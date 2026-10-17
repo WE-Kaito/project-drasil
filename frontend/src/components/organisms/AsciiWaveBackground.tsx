@@ -5,15 +5,27 @@ import { hoverStore } from '../../state/hoverStore';
 const DIGICODE_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const FONT_FAMILY = 'Digicode';
 
+// ---- tunables (edit live via HMR) ----
+/** Minimum time between drawn frames: 30 fps cap. */
+const FRAME_MS = 1000 / 30;
+/** Duration of one fade-out/fade-in cycle of a single cell. */
+const TWINKLE_PERIOD_MS = 6000;
+/** Per-cell period spread (±20 %), seeded, so the field never pulses in sync. */
+const TWINKLE_JITTER = 0.2;
+/** A cell swaps its glyph once per cycle when its visibility drops below this (invisible). */
+const GLYPH_SWAP_THRESHOLD = 0.03;
+/** Upward flow speed of the brightness bands (per ms). */
+const FLOW_SPEED = 0.0035;
+/** Speed of the global breathing of the column heights (per ms). */
+const BREATH_SPEED = 0.002;
+/** Alpha at the wave crest for a fully visible cell. */
+const MAX_ALPHA = 0.3;
+/** Maximum pastel tint weight mixed into ghostwhite. */
+const MAX_TINT = 0.35;
+
 /** Cell size in CSS pixels. */
 const CELL_W = 14;
 const CELL_H = 16;
-const FRAME_MS = 1000 / 30;
-/** Fraction of cells that get a new glyph each frame. */
-const REROLL = 0.02;
-/** Share of cells hidden as glitch dropouts; the mask is re-rolled every Nth drawn frame (15 Hz). */
-const DROPOUT_DENSITY = 0.05;
-const DROPOUT_EVERY_N_FRAMES = 2;
 /**
  * Glyph colours: ghostwhite with a faint pastel shimmer towards baby pink (first rows) and baby
  * blue (last rows), tint weight at most 0.35. One atlas row per tint level; a slow sine field
@@ -22,9 +34,7 @@ const DROPOUT_EVERY_N_FRAMES = 2;
 const GHOSTWHITE = [248, 248, 255] as const;
 const BABY_BLUE = [191, 227, 255] as const;
 const BABY_PINK = [255, 214, 231] as const;
-const MAX_TINT = 0.35;
 const TINT_LEVELS = [-1, -0.5, 0, 0.5, 1]; // negative = pink, positive = blue
-const MAX_ALPHA = 0.3;
 
 function tintColor(level: number) {
   const target = level < 0 ? BABY_PINK : BABY_BLUE;
@@ -32,7 +42,6 @@ function tintColor(level: number) {
   const [r, g, b] = GHOSTWHITE.map((c, i) => Math.round(c + (target[i]! - c) * k));
   return `rgb(${r} ${g} ${b})`;
 }
-const SPEED = 1;
 const RESIZE_DEBOUNCE_MS = 150;
 
 /** Small seeded PRNG (mulberry32): the glyph field is reproducible per seed. */
@@ -50,7 +59,8 @@ function mulberry32(seed: number) {
 /**
  * Full-viewport ASCII wave in Digicode behind the app. Follows Lightswind's ascii-wave algorithm
  * (standing-wave column heights, vertical flow, top fade), but every cell shows a random Digicode
- * glyph and the wave drives only its alpha. 30 fps cap, ≤ 0.5× DPR, paused when the tab is hidden
+ * glyph, the wave drives only its alpha, and each cell twinkles smoothly (fades out and back in),
+ * swapping its glyph only while invisible. 30 fps cap, ≤ 0.5× DPR, paused when the tab is hidden
  * or while dragging, one static frame under reduced motion. No React state; one rAF loop.
  */
 export function AsciiWaveBackground() {
@@ -77,9 +87,11 @@ export function AsciiWaveBackground() {
     let cols = 0;
     let rows = 0;
     let glyphs = new Uint8Array(0);
-    /** 1 = cell hidden (glitch dropout). */
-    let dropouts = new Uint8Array(0);
-    let drawnFrames = 0;
+    /** Per-cell twinkle phase (radians) and angular speed (radians per ms, jittered). */
+    let phases = new Float32Array(0);
+    let omegas = new Float32Array(0);
+    /** 1 = glyph already swapped in the current trough; cleared once the cell is visible again. */
+    let swapped = new Uint8Array(0);
     let atlas: HTMLCanvasElement | null = null;
 
     /** Pre-renders every glyph once per tint level, so a frame is only drawImage calls. */
@@ -108,48 +120,54 @@ export function AsciiWaveBackground() {
       cellH = Math.max(1, Math.round(CELL_H * scale));
       cols = Math.ceil(canvas!.width / cellW);
       rows = Math.ceil(canvas!.height / cellH);
-      glyphs = new Uint8Array(cols * rows);
-      for (let i = 0; i < glyphs.length; i++) glyphs[i] = Math.floor(rand() * glyphCount);
-      dropouts = new Uint8Array(cols * rows);
-      rollDropouts();
-      buildAtlas();
-    }
-
-    function rollDropouts() {
-      for (let i = 0; i < dropouts.length; i++) dropouts[i] = rand() < DROPOUT_DENSITY ? 1 : 0;
-    }
-
-    function reroll() {
-      const n = Math.ceil(glyphs.length * REROLL);
-      for (let i = 0; i < n; i++) {
-        glyphs[Math.floor(rand() * glyphs.length)] = Math.floor(rand() * glyphCount);
+      const cells = cols * rows;
+      glyphs = new Uint8Array(cells);
+      phases = new Float32Array(cells);
+      omegas = new Float32Array(cells);
+      swapped = new Uint8Array(cells);
+      for (let i = 0; i < cells; i++) {
+        glyphs[i] = Math.floor(rand() * glyphCount);
+        phases[i] = rand() * Math.PI * 2;
+        const period = TWINKLE_PERIOD_MS * (1 + (rand() * 2 - 1) * TWINKLE_JITTER);
+        omegas[i] = (Math.PI * 2) / period;
       }
+      buildAtlas();
     }
 
     function draw(time: number) {
       ctx!.clearRect(0, 0, canvas!.width, canvas!.height);
       if (!atlas) return;
-      const breath = Math.sin(time * 0.002 * SPEED) * 0.1;
-      const flowShift = time * 0.005 * SPEED;
+      const breath = Math.sin(time * BREATH_SPEED) * 0.1;
+      const flowShift = time * FLOW_SPEED;
       for (let x = 0; x < cols; x++) {
-        // standing wave: fixed mountain shape, global breath, non-travelling flicker
+        // standing wave: fixed mountain shape plus global breath (height flicker removed: calmer)
         const shapeBase = Math.sin(x * 0.1) * 0.6 + Math.cos(x * 0.25) * 0.4;
-        const flicker = Math.sin(time * 0.004 * SPEED + x * 100) * 0.05;
-        const height = Math.max(0.15, ((shapeBase + breath + flicker + 1) / 2) * 0.6 + 0.15);
+        const height = Math.max(0.15, ((shapeBase + breath + 1) / 2) * 0.6 + 0.15);
         const activeRows = Math.floor(height * rows);
         const top = rows - activeRows;
         for (let y = rows - 1; y > top; y--) {
-          // glitch dropouts (holes in the flame), persistent between mask re-rolls
-          if (dropouts[y * cols + x]) continue;
+          const cell = y * cols + x;
+          // twinkle: smooth per-cell fade, squared so cells linger near invisible
+          const wave = 0.5 + 0.5 * Math.sin(time * omegas[cell]! + phases[cell]!);
+          const visibility = wave * wave;
+          // glyph swap only at the invisible trough, once per cycle: no visible pops
+          if (visibility < GLYPH_SWAP_THRESHOLD) {
+            if (!swapped[cell]) {
+              glyphs[cell] = Math.floor(rand() * glyphCount);
+              swapped[cell] = 1;
+            }
+            continue;
+          }
+          if (visibility > 0.5) swapped[cell] = 0;
           const flow = (Math.sin(y * 0.2 - flowShift + x * 10) + 1) / 2;
           const fade = Math.min(1, (y - top) / 6);
-          ctx!.globalAlpha = MAX_ALPHA * fade * (0.15 + 0.85 * flow);
+          ctx!.globalAlpha = MAX_ALPHA * fade * (0.15 + 0.85 * flow) * visibility;
           // slow, smooth pastel field in [-1, 1] → nearest tint row
           const shimmer =
             Math.sin(x * 0.045 + y * 0.03 + time * 0.0004) * 0.6 +
             Math.sin(x * 0.02 - y * 0.05 - time * 0.00025) * 0.4;
           const tintRow = Math.round(((shimmer + 1) / 2) * (TINT_LEVELS.length - 1));
-          const glyph = glyphs[y * cols + x]!;
+          const glyph = glyphs[cell]!;
           ctx!.drawImage(
             atlas,
             glyph * cellW,
@@ -179,9 +197,6 @@ export function AsciiWaveBackground() {
       rafId = requestAnimationFrame(frame);
       if (now - lastFrame < FRAME_MS - 1) return;
       lastFrame = now;
-      reroll();
-      drawnFrames += 1;
-      if (drawnFrames % DROPOUT_EVERY_N_FRAMES === 0) rollDropouts();
       draw(now - start);
     }
 
