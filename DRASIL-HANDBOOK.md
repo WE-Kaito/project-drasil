@@ -92,8 +92,8 @@ Lightswind's liquid-glass components (glass button, card/panel, login card, navi
 `backdrop-filter: blur()` re-blurs whatever is behind it every frame; an animated background behind glass means every frame. Therefore:
 - **`Card` is never glass.** Opaque, GPU-cheap, hand-written Tailwind atom.
 - **At most one glass layer over any pixel.** No glass inside glass on the board.
-- **Glass tokens are CSS variables** (`--glass-blur`, `--glass-alpha`, `--glass-border`) in `frontend/src/styles/tokens.css`.
-- **No blur on mobile screens.** One media query in `tokens.css` (`max-width: 767px`) sets `--glass-blur: 0px` and raises `--glass-alpha` so panes become semi-opaque solids. No user setting, no runtime switch, no second component set — the same atoms simply render without blur below the breakpoint. Browser-level `prefers-reduced-motion` is respected by the animation CSS as usual; that is a browser setting, not ours.
+- **Glass tokens are CSS variables** (`--glass-blur`, `--glass-tint`, `--glass-border`) in `frontend/src/styles/tokens.css`.
+- **No blur on mobile screens.** One media query in `tokens.css` (`max-width: 767px`) sets `--glass-blur: 0px` and sets `--glass-tint` (transparent on desktop) to a translucent colour so panes stay readable without blur. No user setting, no runtime switch, no second component set — the same atoms simply render without blur below the breakpoint. Browser-level `prefers-reduced-motion` is respected by the animation CSS as usual; that is a browser setting, not ours.
 
 ### D10. ASCII Wave in Digicode is the signature background
 Lightswind `ascii-wave` (Canvas, draws characters instead of pixels) as the shell background (landing, lobby, board backdrop), drawn in the **Digicode** font (TwoNineFive, 56 glyphs, listed as free for commercial use; the license file inside the download is checked and recorded in `ADR.md` before shipping).
@@ -367,14 +367,14 @@ Verify: `node -v`, `npm -v`, `git -v` all print versions.
    ```css
    :root {
      --glass-blur: 14px;
-     --glass-alpha: 0.18;
+     --glass-tint: transparent;
      --glass-border: rgba(255, 255, 255, 0.25);
    }
    /* mobile screens: no backdrop blur, semi-opaque panes instead (D9) */
    @media (max-width: 767px) {
      :root {
        --glass-blur: 0px;
-       --glass-alpha: 0.85;
+       --glass-tint: rgb(8 58 84 / 0.55);
      }
    }
    @font-face {
@@ -385,7 +385,7 @@ Verify: `node -v`, `npm -v`, `git -v` all print versions.
    ```
    Glass atoms read these variables; nothing else hard-codes blur or alpha.
 
-**Verify:** a `<div className="p-4 rounded-xl backdrop-blur-[var(--glass-blur)] bg-white/[var(--glass-alpha)]">` renders as glass on desktop; narrowing the window below 768 px turns it solid.
+**Verify:** a `<div className="p-4 rounded-xl backdrop-blur-[var(--glass-blur)] bg-[var(--glass-tint)]">` renders as glass on desktop; narrowing the window below 768 px turns it solid.
 
 ## C4. Neon (Postgres) + Drizzle
 
