@@ -10,7 +10,10 @@ const CELL_W = 14;
 const CELL_H = 16;
 const FRAME_MS = 1000 / 30;
 /** Fraction of cells that get a new glyph each frame. */
-const REROLL = 0.01;
+const REROLL = 0.02;
+/** Share of cells hidden as glitch dropouts; the mask is re-rolled every Nth drawn frame (15 Hz). */
+const DROPOUT_DENSITY = 0.05;
+const DROPOUT_EVERY_N_FRAMES = 2;
 /**
  * Glyph colours: ghostwhite with a faint pastel shimmer towards baby pink (first rows) and baby
  * blue (last rows), tint weight at most 0.35. One atlas row per tint level; a slow sine field
@@ -29,7 +32,7 @@ function tintColor(level: number) {
   const [r, g, b] = GHOSTWHITE.map((c, i) => Math.round(c + (target[i]! - c) * k));
   return `rgb(${r} ${g} ${b})`;
 }
-const SPEED = 0.5;
+const SPEED = 1;
 const RESIZE_DEBOUNCE_MS = 150;
 
 /** Small seeded PRNG (mulberry32): the glyph field is reproducible per seed. */
@@ -74,6 +77,9 @@ export function AsciiWaveBackground() {
     let cols = 0;
     let rows = 0;
     let glyphs = new Uint8Array(0);
+    /** 1 = cell hidden (glitch dropout). */
+    let dropouts = new Uint8Array(0);
+    let drawnFrames = 0;
     let atlas: HTMLCanvasElement | null = null;
 
     /** Pre-renders every glyph once per tint level, so a frame is only drawImage calls. */
@@ -104,7 +110,13 @@ export function AsciiWaveBackground() {
       rows = Math.ceil(canvas!.height / cellH);
       glyphs = new Uint8Array(cols * rows);
       for (let i = 0; i < glyphs.length; i++) glyphs[i] = Math.floor(rand() * glyphCount);
+      dropouts = new Uint8Array(cols * rows);
+      rollDropouts();
       buildAtlas();
+    }
+
+    function rollDropouts() {
+      for (let i = 0; i < dropouts.length; i++) dropouts[i] = rand() < DROPOUT_DENSITY ? 1 : 0;
     }
 
     function reroll() {
@@ -122,13 +134,13 @@ export function AsciiWaveBackground() {
       for (let x = 0; x < cols; x++) {
         // standing wave: fixed mountain shape, global breath, non-travelling flicker
         const shapeBase = Math.sin(x * 0.1) * 0.6 + Math.cos(x * 0.25) * 0.4;
-        const flicker = Math.sin(time * 0.008 * SPEED + x * 100) * 0.05;
+        const flicker = Math.sin(time * 0.004 * SPEED + x * 100) * 0.05;
         const height = Math.max(0.15, ((shapeBase + breath + flicker + 1) / 2) * 0.6 + 0.15);
         const activeRows = Math.floor(height * rows);
         const top = rows - activeRows;
         for (let y = rows - 1; y > top; y--) {
-          // glitch dropouts (holes in the flame)
-          if (rand() > 0.95) continue;
+          // glitch dropouts (holes in the flame), persistent between mask re-rolls
+          if (dropouts[y * cols + x]) continue;
           const flow = (Math.sin(y * 0.2 - flowShift + x * 10) + 1) / 2;
           const fade = Math.min(1, (y - top) / 6);
           ctx!.globalAlpha = MAX_ALPHA * fade * (0.15 + 0.85 * flow);
@@ -168,6 +180,8 @@ export function AsciiWaveBackground() {
       if (now - lastFrame < FRAME_MS - 1) return;
       lastFrame = now;
       reroll();
+      drawnFrames += 1;
+      if (drawnFrames % DROPOUT_EVERY_N_FRAMES === 0) rollDropouts();
       draw(now - start);
     }
 
