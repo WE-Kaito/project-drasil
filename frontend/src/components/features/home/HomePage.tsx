@@ -23,13 +23,16 @@ export function HomePage() {
           <GlassButton
             key={tile.to}
             blur={false}
+            variant="glass"
             size="xl"
             fullWidth
-            className="h-auto min-h-28 rounded-3xl py-6 md:min-h-40 [&>span:last-child]:flex-col [&>span:last-child]:gap-3"
+            className="h-auto min-h-28 py-6 md:min-h-40"
             onClick={() => void navigate(tile.to)}
           >
-            <FontAwesomeIcon icon={tile.icon} className="text-3xl" />
-            <span>{tile.label}</span>
+            <span className="flex flex-col items-center gap-3">
+              <FontAwesomeIcon icon={tile.icon} className="text-3xl" />
+              {tile.label}
+            </span>
           </GlassButton>
         ))}
       </nav>

@@ -30,9 +30,9 @@ export function LoginPage() {
                 </p>
               )}
               <GlassButton
+                variant="discord"
                 blur={false}
                 size="lg"
-                className="text-white before:border-transparent before:bg-[#5865F2] before:saturate-100 hover:before:bg-[#4752C4] dark:text-white"
                 icon={<FontAwesomeIcon icon={faDiscord} />}
                 onClick={loginWithDiscord}
               >

@@ -4,15 +4,15 @@ import { LiquidGlassCard } from './lightswind/liquid-glass-card';
 
 export type GlassPanelProps = ComponentProps<typeof LiquidGlassCard> & {
   /**
-   * `false`: no backdrop blur, tint + border only. Use it for panes in scrolling content, which the
-   * sticky glass header passes over; only the header keeps its blur. Default `true`.
+   * `false`: no backdrop blur, everything else identical. Use it for panes in scrolling content,
+   * which the sticky glass header passes over. Default `true`.
    */
   blur?: boolean;
 };
 
 /**
- * Liquid Glass pane. Blur, tint alpha and border come from the tokens in `styles/tokens.css`;
- * the Lightswind defaults (fixed blur, light gradient, bright glare) are overridden here.
+ * Lightswind liquid-glass-card as-is (glass variant). Overridden: backdrop blur and border colour
+ * from the tokens, and below `md` the semi-opaque `--glass-alpha` pane required for mobile.
  */
 export function GlassPanel({
   className,
@@ -25,9 +25,8 @@ export function GlassPanel({
       hoverEffect={hoverEffect}
       className={cn(
         blur ? 'backdrop-blur-[var(--glass-blur)]' : 'backdrop-blur-none',
-        'bg-none bg-[rgb(64_64_64/var(--glass-alpha))]',
-        'border-[color:var(--glass-border)] dark:border-[color:var(--glass-border)]',
-        'text-neutral-100 [&>span]:opacity-15',
+        'dark:border-[color:var(--glass-border)]',
+        'max-md:bg-none max-md:bg-[rgb(64_64_64/var(--glass-alpha))]',
         className,
       )}
       {...props}

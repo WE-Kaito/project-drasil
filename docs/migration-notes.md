@@ -123,3 +123,30 @@
 
 - The live presence path (browser → real backend → room) is not exercised by automated tests; the F6 migration is applied, so the human can click it through.
 - Follow-up fix: the header is the only blurred layer; `GlassPanel`/`GlassButton` got `blur={false}` (replaces `nested`), used by the tiles, the lobby panel and buttons on glass panes (ADR-021).
+
+## GlassButton fork of Lightswind liquid-glass-button — 2026-10-17
+
+### Old code provided (intent only)
+
+- none
+
+### Created / changed
+
+- `frontend/src/components/atoms/GlassButton.tsx` — rewritten as a fork of Lightswind's `glass` recipe (dark values verbatim); surface span scales, text never does; `variant: 'glass' | 'discord'`, `size`, `fullWidth`, `icon`, `blur`; no framer-motion (ADR-022).
+- `frontend/src/components/atoms/GlassPanel.tsx` — trimmed to the Lightswind card as-is plus blur token, border token and the mobile `--glass-alpha` pane.
+- `frontend/src/components/atoms/lightswind/liquid-glass-button.tsx` — deleted; nothing imports it.
+- `frontend/package.json`, `package-lock.json` — `lucide-react` removed (only the deleted file used it); `framer-motion` stays for the card.
+- `frontend/src/components/features/home/HomePage.tsx`, `auth/LoginPage.tsx`, `shell/AppShell.tsx` — tiles with column content, login uses `variant="discord"`, header buttons without size overrides.
+- `frontend/tests/e2e/shell.spec.ts` — backdrop assertions target the button surface span.
+
+### Assets copied verbatim
+
+- none
+
+### Divergences logged
+
+- none
+
+### Notes
+
+- Added `focus-visible` ring on the button; Lightswind ships `outline-none` with no focus style.

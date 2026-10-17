@@ -58,7 +58,7 @@
 
 ### ADR-009: Liquid Glass as core atoms; Card never glass; blur desktop-only
 
-- Decision: Panels, menus, dialogs, nav and buttons use Lightswind liquid-glass components wrapped by our atoms (`GlassPanel`, `GlassButton`). Glass tokens `--glass-blur`, `--glass-alpha`, `--glass-border` live in `frontend/src/styles/tokens.css`; a `max-width: 767px` media query sets blur to 0 and panes semi-opaque. `Card` is never glass; at most one glass layer per pixel (a `GlassButton` on a panel uses `nested` and drops its own blur; superseded in naming by ADR-021). No runtime performance toggle.
+- Decision: Panels, menus, dialogs, nav and buttons use Lightswind liquid-glass components wrapped by our atoms (`GlassPanel`, `GlassButton`). Glass tokens `--glass-blur`, `--glass-alpha`, `--glass-border` live in `frontend/src/styles/tokens.css`; a `max-width: 767px` media query sets blur to 0 and panes semi-opaque. `Card` is never glass; at most one glass layer per pixel (a `GlassButton` on a panel uses `nested` and drops its own blur; superseded in naming by ADR-021; GlassButton forked in ADR-022). No runtime performance toggle.
 - Alternatives considered: A runtime "performance mode" switch; glass on cards.
 - Why: Backdrop blur is the most expensive effect; limiting it by viewport and layer count keeps the budget without user-facing settings.
 - Date / status: 2026-10-17, accepted
@@ -145,4 +145,11 @@
 - Decision: `GlassPanel` and `GlassButton` take one prop `blur` (default `true`); `blur={false}` means "no backdrop blur, tint + border only". It replaces `GlassButton`'s `nested`. In the app shell the sticky glass header is the only element with a backdrop blur; everything in the scrolling outlet (home tiles, lobby panel, future pages) uses `blur={false}`. Buttons sitting on a glass pane (header, login panel) also use `blur={false}`.
 - Alternatives considered: non-sticky header (gives up the always-visible header); keeping blurred content and accepting two blur layers while scrolling (breaks the one-glass-layer rule and costs GPU on weak hardware).
 - Why: Keeps CLAUDE.md's "at most one glass layer over any pixel" under scrolling, with one prop that has one meaning in both atoms. Mobile is unchanged (blur token is 0 there).
+- Date / status: 2026-10-17, accepted
+
+### ADR-022: GlassButton is a fork of Lightswind liquid-glass-button
+
+- Decision: `frontend/src/components/atoms/GlassButton.tsx` is our own plain `<button>` carrying the dark values of Lightswind's `glass` recipe verbatim (gradient, saturate, shadow stack, hover gradient/shadow, size presets, both glare spans with their original gradients at full opacity). Structure: the button only translates (lift on hover, push on press); an `aria-hidden` surface span behind the content holds blur, gradient, border, shadow and the glare spans and is the only part that scales. Tokenized: `--glass-blur` and `--glass-border`, plus the `blur` prop from ADR-021. Variants `glass` and `discord`, the latter built like Lightswind's coloured variants. No framer-motion. The CLI file `lightswind/liquid-glass-button.tsx` is deleted; `lucide-react`, imported only by that file, is removed. `GlassPanel` stays a thin wrapper of the Lightswind card (blur token, border token, mobile `--glass-alpha` pane), so `framer-motion` stays for the card.
+- Alternatives considered: wrapper with className overrides (tried in 2402447, 7a657d7, dc10541; ended as 60 lines fighting the component and no longer looked like Lightswind); keeping Lightswind's whole-button scale (Chrome renders the label from a 1x raster during the animation: blurry text).
+- Why: Faithful Lightswind look with crisp text and a short, readable class list we own.
 - Date / status: 2026-10-17, accepted

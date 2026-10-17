@@ -59,8 +59,6 @@ export function AppShell() {
             </GlassButton>
             <GlassButton
               blur={false}
-              size="sm"
-              className="h-10"
               icon={<FontAwesomeIcon icon={faRightFromBracket} />}
               onClick={() => void logout()}
             >
