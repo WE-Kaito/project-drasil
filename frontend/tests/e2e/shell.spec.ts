@@ -47,10 +47,7 @@ for (const [label, path] of [
   test(`home tile ${label} navigates to ${path}`, async ({ page }) => {
     await loggedIn(page);
     await page.goto('/');
-    await page
-      .getByRole('navigation', { name: 'Main' })
-      .getByRole('button', { name: label })
-      .click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: label }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
   });
 }
@@ -72,35 +69,43 @@ test('/lobby renders icon, count and status without a backend', async ({ page })
   await expect(page.getByRole('status')).toHaveText('Offline');
 });
 
-test('desktop: the header is the only blurred layer, content is tint-only', async ({ page }) => {
+// Runs in the page (the test tsconfig has no DOM lib, so getComputedStyle is reached via globalThis).
+const style = (el: unknown) =>
+  (
+    globalThis as unknown as {
+      getComputedStyle: (e: unknown) => { backdropFilter: string; position: string };
+    }
+  ).getComputedStyle(el);
+
+const tilePanes = (page: Page) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('link').locator('> div');
+
+test('desktop: header is static, tiles and lobby panel are blurred glass', async ({ page }) => {
   await loggedIn(page);
-  // getComputedStyle is reached through globalThis: the test tsconfig has no DOM lib.
-  // Runs in the page; the pseudo-element comes in as the evaluate argument.
-  const backdrop = (el: unknown, pseudo: string | null) =>
-    (
-      globalThis as unknown as {
-        getComputedStyle: (e: unknown, p: string | null) => { backdropFilter: string };
-      }
-    ).getComputedStyle(el, pseudo).backdropFilter;
-
   await page.goto('/');
-  const headerPane = page
-    .getByRole('banner')
-    .locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
-  expect(await headerPane.evaluate(backdrop, null)).toContain('blur');
-  for (const tile of await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('button')
-    .all()) {
-    // vanilla Lightswind button: the blur lives on the button element itself
-    expect(await tile.evaluate(backdrop, null)).toBe('none');
+  const headerWrapper = page.getByRole('banner').locator('xpath=../../..');
+  expect((await headerWrapper.evaluate(style)).position).not.toBe('sticky');
+  for (const pane of await tilePanes(page).all()) {
+    expect((await pane.evaluate(style)).backdropFilter).toMatch(/blur\([1-9]/);
   }
-
   await page.goto('/lobby');
   const lobbyPane = page
     .getByRole('list', { name: 'Online users list' })
     .locator('xpath=ancestor::div[contains(@class,"rounded-3xl")][1]');
-  expect(await lobbyPane.evaluate(backdrop, null)).toBe('none');
+  expect((await lobbyPane.evaluate(style)).backdropFilter).toMatch(/blur\([1-9]/);
+});
+
+test.describe('mobile 360: no backdrop blur', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('tiles have no effective backdrop blur', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/');
+    await expect(tilePanes(page)).toHaveCount(3);
+    for (const pane of await tilePanes(page).all()) {
+      expect((await pane.evaluate(style)).backdropFilter).toMatch(/^(none|blur\(0px\))$/);
+    }
+  });
 });
 
 test.describe('mobile 360x740', () => {

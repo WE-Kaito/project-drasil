@@ -32,7 +32,7 @@ export function LobbyPage() {
 
   return (
     <main className="mx-auto max-w-screen-md p-4">
-      <GlassPanel blur={false}>
+      <GlassPanel>
         <div className="flex flex-col gap-4 p-5">
           <div className="flex items-center justify-between gap-3">
             <h1 className="flex items-center gap-3 text-xl font-bold">

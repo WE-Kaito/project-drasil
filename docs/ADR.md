@@ -146,6 +146,7 @@
 - Alternatives considered: non-sticky header (gives up the always-visible header); keeping blurred content and accepting two blur layers while scrolling (breaks the one-glass-layer rule and costs GPU on weak hardware).
 - Why: Keeps CLAUDE.md's "at most one glass layer over any pixel" under scrolling, with one prop that has one meaning in both atoms. Mobile is unchanged (blur token is 0 there).
 - Date / status: 2026-10-17, accepted
+- Update 2026-10-17: the header is now static (not sticky), so no glass surface ever scrolls under another one and the rule holds by layout. Tiles (now `GlassPanel` cards inside a `Link`), the lobby panel, the login panel and the header all keep their blur; `blur={false}` remains only for buttons sitting inside a glass pane (header bell and logout, login button). Tint-only content surfaces are no longer used.
 
 ### ADR-022: GlassButton is a fork of Lightswind liquid-glass-button
 

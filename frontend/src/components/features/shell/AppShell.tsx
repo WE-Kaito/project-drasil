@@ -23,8 +23,7 @@ function initials(name: string) {
 
 /**
  * Layout for every protected route: glass header, page outlet, app-wide presence.
- * The header is the only blurred glass layer in the shell; everything in the outlet scrolls under
- * it and therefore uses `blur={false}` surfaces (tint + border only).
+ * The header is static (not sticky), so no glass surface ever scrolls under another one.
  */
 export function AppShell() {
   const { data: me } = useMe();
@@ -42,7 +41,7 @@ export function AppShell() {
 
   return (
     <div className="min-h-dvh">
-      <div className="sticky top-0 z-20 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
+      <div className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <GlassPanel className="mx-auto max-w-screen-md rounded-2xl">
           <header className="flex items-center gap-3 px-3 py-2">
             <Link

@@ -4,8 +4,8 @@ import { LiquidGlassCard } from './lightswind/liquid-glass-card';
 
 export type GlassPanelProps = ComponentProps<typeof LiquidGlassCard> & {
   /**
-   * `false`: no backdrop blur, everything else identical. Use it for panes in scrolling content,
-   * which the sticky glass header passes over. Default `true`.
+   * `false`: no backdrop blur, everything else identical. Only for a pane sitting on another
+   * glass pane. Default `true`.
    */
   blur?: boolean;
 };

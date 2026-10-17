@@ -5,8 +5,8 @@ import {
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useNavigate } from 'react-router';
-import { GlassButton } from '../../atoms/GlassButton';
+import { Link } from 'react-router';
+import { GlassPanel } from '../../atoms/GlassPanel';
 
 const tiles: { to: string; label: string; icon: IconDefinition }[] = [
   { to: '/decks', label: 'Decks', icon: faBookAtlas },
@@ -15,24 +15,23 @@ const tiles: { to: string; label: string; icon: IconDefinition }[] = [
 ];
 
 export function HomePage() {
-  const navigate = useNavigate();
   return (
     <main className="mx-auto max-w-screen-md p-4">
       <nav aria-label="Main" className="grid gap-4 md:grid-cols-3">
         {tiles.map((tile) => (
-          <GlassButton
+          <Link
             key={tile.to}
-            blur={false}
-            size="xl"
-            fullWidth
-            className="h-auto min-h-28 py-6 md:min-h-40"
-            onClick={() => void navigate(tile.to)}
+            to={tile.to}
+            aria-label={tile.label}
+            className="block rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950"
           >
-            <span className="flex flex-col items-center gap-3">
-              <FontAwesomeIcon icon={tile.icon} className="text-3xl" />
-              {tile.label}
-            </span>
-          </GlassButton>
+            <GlassPanel hoverEffect>
+              <div className="flex min-h-36 flex-col items-center justify-center gap-3 p-6">
+                <FontAwesomeIcon icon={tile.icon} className="text-2xl" />
+                <span className="text-lg font-semibold tracking-wide">{tile.label}</span>
+              </div>
+            </GlassPanel>
+          </Link>
         ))}
       </nav>
     </main>

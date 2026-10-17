@@ -173,3 +173,26 @@
 ### Divergences logged
 
 - none
+
+## Nav tiles as glass cards, static header — 2026-10-17
+
+### Old code provided (intent only)
+
+- none
+
+### Created / changed
+
+- `frontend/src/components/features/home/HomePage.tsx` — tiles are `Link`s (with `aria-label` and focus ring) wrapping a `GlassPanel` with the card's vanilla `hoverEffect`; icon above label, `min-h-36`, `md:grid-cols-3`.
+- `frontend/src/components/features/shell/AppShell.tsx` — header no longer sticky.
+- `frontend/src/components/features/lobby/LobbyPage.tsx` — lobby panel blurred again.
+- `frontend/src/components/atoms/GlassPanel.tsx` — JSDoc of `blur` updated.
+- `frontend/tests/e2e/shell.spec.ts` — tiles are links; header not sticky; tiles/lobby blurred at desktop, no effective blur at 360px.
+- `docs/ADR.md` — ADR-021 updated.
+
+### Assets copied verbatim
+
+- none
+
+### Divergences logged
+
+- none
