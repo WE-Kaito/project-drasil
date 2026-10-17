@@ -11,9 +11,24 @@ const CELL_H = 16;
 const FRAME_MS = 1000 / 30;
 /** Fraction of cells that get a new glyph each frame. */
 const REROLL = 0.02;
-/** Dim mint tint; alpha peaks at MAX_ALPHA on the crest so the field stays behind the glass. */
-const COLOR = 'rgb(120 255 180)';
+/**
+ * Glyph colours: ghostwhite with a faint pastel shimmer towards baby pink (first rows) and baby
+ * blue (last rows), tint weight at most 0.35. One atlas row per tint level; a slow sine field
+ * picks the row per cell. Alpha (wave) peaks at MAX_ALPHA on the crest.
+ */
+const GHOSTWHITE = [248, 248, 255] as const;
+const BABY_BLUE = [191, 227, 255] as const;
+const BABY_PINK = [255, 214, 231] as const;
+const MAX_TINT = 0.35;
+const TINT_LEVELS = [-1, -0.5, 0, 0.5, 1]; // negative = pink, positive = blue
 const MAX_ALPHA = 0.3;
+
+function tintColor(level: number) {
+  const target = level < 0 ? BABY_PINK : BABY_BLUE;
+  const k = Math.abs(level) * MAX_TINT;
+  const [r, g, b] = GHOSTWHITE.map((c, i) => Math.round(c + (target[i]! - c) * k));
+  return `rgb(${r} ${g} ${b})`;
+}
 const SPEED = 1;
 const RESIZE_DEBOUNCE_MS = 150;
 
@@ -61,20 +76,22 @@ export function AsciiWaveBackground() {
     let glyphs = new Uint8Array(0);
     let atlas: HTMLCanvasElement | null = null;
 
-    /** Pre-renders every glyph once, so a frame is only drawImage calls. */
+    /** Pre-renders every glyph once per tint level, so a frame is only drawImage calls. */
     function buildAtlas() {
       atlas = document.createElement('canvas');
       atlas.width = cellW * glyphCount;
-      atlas.height = cellH;
+      atlas.height = cellH * TINT_LEVELS.length;
       const a = atlas.getContext('2d');
       if (!a) return;
       a.font = `${cellH}px ${FONT_FAMILY}`;
-      a.fillStyle = COLOR;
       a.textAlign = 'center';
       a.textBaseline = 'middle';
-      for (let i = 0; i < glyphCount; i++) {
-        a.fillText(DIGICODE_GLYPHS[i]!, i * cellW + cellW / 2, cellH / 2);
-      }
+      TINT_LEVELS.forEach((level, row) => {
+        a.fillStyle = tintColor(level);
+        for (let i = 0; i < glyphCount; i++) {
+          a.fillText(DIGICODE_GLYPHS[i]!, i * cellW + cellW / 2, row * cellH + cellH / 2);
+        }
+      });
     }
 
     function resize() {
@@ -115,8 +132,23 @@ export function AsciiWaveBackground() {
           const flow = (Math.sin(y * 0.2 - flowShift + x * 10) + 1) / 2;
           const fade = Math.min(1, (y - top) / 6);
           ctx!.globalAlpha = MAX_ALPHA * fade * (0.15 + 0.85 * flow);
+          // slow, smooth pastel field in [-1, 1] → nearest tint row
+          const shimmer =
+            Math.sin(x * 0.045 + y * 0.03 + time * 0.0004) * 0.6 +
+            Math.sin(x * 0.02 - y * 0.05 - time * 0.00025) * 0.4;
+          const tintRow = Math.round(((shimmer + 1) / 2) * (TINT_LEVELS.length - 1));
           const glyph = glyphs[y * cols + x]!;
-          ctx!.drawImage(atlas, glyph * cellW, 0, cellW, cellH, x * cellW, y * cellH, cellW, cellH);
+          ctx!.drawImage(
+            atlas,
+            glyph * cellW,
+            tintRow * cellH,
+            cellW,
+            cellH,
+            x * cellW,
+            y * cellH,
+            cellW,
+            cellH,
+          );
         }
       }
       ctx!.globalAlpha = 1;

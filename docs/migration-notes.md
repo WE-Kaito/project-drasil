@@ -221,3 +221,7 @@
 ### Divergences logged
 
 - none
+
+## Aurora background image, ghostwhite pastel wave glyphs — 2026-10-17
+
+- Asset copied: `frontend/public/backgrounds/aurora-bg.jpg` (origin: provided by the human; downscaled with `sips -Z 2000`, re-encoded JPEG quality 80: 1499×2000, 234 KB); layered via a fixed `body::before` in `index.css`. Wave glyph colours changed to ghostwhite with a pastel tint atlas (ADR-023 update). Divergences: none.
