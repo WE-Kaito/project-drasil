@@ -30,9 +30,10 @@ export function LoginPage() {
                 </p>
               )}
               <GlassButton
-                variant="discord"
+                variant="accent"
                 blur={false}
                 size="lg"
+                className="from-[#6a75f5]/90 via-[#5865F2]/85 to-[#4752C4]/90"
                 icon={<FontAwesomeIcon icon={faDiscord} />}
                 onClick={loginWithDiscord}
               >

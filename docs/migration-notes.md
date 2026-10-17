@@ -150,3 +150,26 @@
 ### Notes
 
 - Added `focus-visible` ring on the button; Lightswind ships `outline-none` with no focus style.
+
+## GlassButton back to vanilla Lightswind — 2026-10-17
+
+### Old code provided (intent only)
+
+- none
+
+### Created / changed
+
+- `frontend/src/components/atoms/lightswind/liquid-glass-button.tsx` — re-added via `npx lightswind@latest add liquid-glass-button` (identical to the earlier copy). CLI side effects removed: `@plugin 'lightswind/plugin'` line in `index.css`, `src/lightswind.css`, `lightswind.config.json`, `src/hooks/`, duplicate `src/components/lightswind/`.
+- `frontend/src/components/atoms/GlassButton.tsx` — thin pass-through: blur token, `blur` prop, 44px touch target below `sm` for `icon`/`sm` (icon also gets `min-w-11` so it stays round).
+- `frontend/package.json`, `package-lock.json` — `lucide-react` re-added (imported by the Lightswind file).
+- `LoginPage.tsx` — `variant="accent"` plus the three Discord gradient stops; `AppShell.tsx`, `HomePage.tsx` — custom button classes removed.
+- `frontend/tests/e2e/shell.spec.ts` — backdrop assertion back on the button element.
+- `docs/ADR.md` — ADR-022 superseded.
+
+### Assets copied verbatim
+
+- none
+
+### Divergences logged
+
+- none

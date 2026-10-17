@@ -23,7 +23,6 @@ export function HomePage() {
           <GlassButton
             key={tile.to}
             blur={false}
-            variant="glass"
             size="xl"
             fullWidth
             className="h-auto min-h-28 py-6 md:min-h-40"

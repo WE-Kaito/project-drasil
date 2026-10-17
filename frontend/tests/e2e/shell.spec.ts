@@ -92,10 +92,8 @@ test('desktop: the header is the only blurred layer, content is tint-only', asyn
     .getByRole('navigation', { name: 'Main' })
     .getByRole('button')
     .all()) {
+    // vanilla Lightswind button: the blur lives on the button element itself
     expect(await tile.evaluate(backdrop, null)).toBe('none');
-    // the forked GlassButton keeps its glass on the surface span
-    const surface = tile.locator('[data-glass-surface]');
-    expect(await surface.evaluate(backdrop, null)).toBe('none');
   }
 
   await page.goto('/lobby');
