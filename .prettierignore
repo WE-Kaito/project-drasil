@@ -4,3 +4,6 @@ package-lock.json
 legacy
 CLAUDE.md
 DRASIL-HANDBOOK.md
+frontend/src/components/atoms/lightswind
+frontend/src/lib/utils.ts
+backend/drizzle

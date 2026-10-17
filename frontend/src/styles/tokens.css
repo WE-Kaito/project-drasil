@@ -1,0 +1,19 @@
+:root {
+  --glass-blur: 14px;
+  --glass-alpha: 0.18;
+  --glass-border: rgba(255, 255, 255, 0.25);
+}
+
+/* mobile screens: no backdrop blur, semi-opaque panes instead */
+@media (max-width: 767px) {
+  :root {
+    --glass-blur: 0px;
+    --glass-alpha: 0.85;
+  }
+}
+
+@font-face {
+  font-family: 'Digicode';
+  src: url('/fonts/Digicode-Regular.woff2') format('woff2');
+  font-display: block;
+}

@@ -17,6 +17,7 @@
     "format": "prettier --write ."
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@types/node": "^22.20.2",
     "prettier": "^3.9.6",
     "tsx": "^4.23.13",
