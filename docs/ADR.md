@@ -162,3 +162,10 @@
 - Why: Gives the Digicode look on every page while staying within the weak-hardware budget: one canvas, capped frame rate, quarter-pixel-count rendering, and pausing whenever the user cannot see it or is dragging.
 - Date / status: 2026-10-17, accepted
 - Update 2026-10-17 (colour + backdrop): glyphs are ghostwhite `#F8F8FF` with a faint pastel shimmer towards baby blue `#BFE3FF` / baby pink `#FFD6E7` (tint weight ≤ 0.35), chosen per cell by a slow two-sine field over (x, y, time); the atlas holds one row per tint level (pink 0.35, pink 0.175, white, blue 0.175, blue 0.35), so a frame is still only `drawImage` calls; the wave drives alpha only (crest ≤ 0.3). Behind the canvas sits the aurora image as a fixed `body::before` at `-z-10` (pure CSS; chosen over `background-attachment: fixed`, which iOS ignores).
+
+### ADR-024: `--glass-tint` replaces `--glass-alpha`
+
+- Decision: `tokens.css` drops `--glass-alpha` for a colour token `--glass-tint`: `transparent` on desktop, `rgb(8 58 84 / 0.55)` (deep teal from the aurora palette) below 768px, where blur is 0. `GlassPanel` sets it as `background-color` under the vanilla Lightswind gradient (`background-image`) on all breakpoints, so desktop renders exactly like the vanilla card. Buttons get no tint (vanilla gradient, blur token only).
+- Alternatives considered: the previous neutral `rgb(64 64 64 / 0.85)` background below `md` (replaced the gradient and turned panes grey on the teal backdrop); a `before:` tint layer (an extra layer for the same result).
+- Why: Mobile panes stay readable without blur and keep the aurora colour family instead of going grey.
+- Date / status: 2026-10-17, accepted. Supersedes the `--glass-alpha` token in ADR-009; CLAUDE.md's token list still names `--glass-alpha` until the human updates it.

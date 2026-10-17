@@ -1,14 +1,15 @@
 :root {
   --glass-blur: 8px;
-  --glass-alpha: 0.18;
+  /* base colour under the vanilla Lightswind gradient; none on desktop */
+  --glass-tint: transparent;
   --glass-border: rgba(255, 255, 255, 0.25);
 }
 
-/* mobile screens: no backdrop blur, semi-opaque panes instead */
+/* mobile: no backdrop blur, translucent tint keeps text readable */
 @media (max-width: 767px) {
   :root {
     --glass-blur: 0px;
-    --glass-alpha: 0.85;
+    --glass-tint: rgb(8 58 84 / 0.55);
   }
 }
 

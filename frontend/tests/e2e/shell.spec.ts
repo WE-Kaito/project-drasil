@@ -73,7 +73,11 @@ test('/lobby renders icon, count and status without a backend', async ({ page })
 const style = (el: unknown) =>
   (
     globalThis as unknown as {
-      getComputedStyle: (e: unknown) => { backdropFilter: string; position: string };
+      getComputedStyle: (e: unknown) => {
+        backdropFilter: string;
+        position: string;
+        backgroundColor: string;
+      };
     }
   ).getComputedStyle(el);
 
@@ -103,7 +107,11 @@ test.describe('mobile 360: no backdrop blur', () => {
     await page.goto('/');
     await expect(tilePanes(page)).toHaveCount(3);
     for (const pane of await tilePanes(page).all()) {
-      expect((await pane.evaluate(style)).backdropFilter).toMatch(/^(none|blur\(0px\))$/);
+      const computed = await pane.evaluate(style);
+      expect(computed.backdropFilter).toMatch(/^(none|blur\(0px\))$/);
+      // translucent teal tint instead of grey: a real, non-transparent background colour
+      expect(computed.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+      expect(computed.backgroundColor).not.toBe('transparent');
     }
   });
 });

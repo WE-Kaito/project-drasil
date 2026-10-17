@@ -12,7 +12,8 @@ export type GlassPanelProps = ComponentProps<typeof LiquidGlassCard> & {
 
 /**
  * Lightswind liquid-glass-card as-is (glass variant). Overridden: backdrop blur and border colour
- * from the tokens, and below `md` the semi-opaque `--glass-alpha` pane required for mobile.
+ * from the tokens, and `--glass-tint` as the background colour under the vanilla gradient
+ * (transparent on desktop, a translucent teal on mobile where blur is 0).
  */
 export function GlassPanel({
   className,
@@ -26,7 +27,7 @@ export function GlassPanel({
       className={cn(
         blur ? 'backdrop-blur-[var(--glass-blur)]' : 'backdrop-blur-none',
         'dark:border-[color:var(--glass-border)]',
-        'max-md:bg-none max-md:bg-[rgb(64_64_64/var(--glass-alpha))]',
+        'bg-[color:var(--glass-tint)]',
         className,
       )}
       {...props}

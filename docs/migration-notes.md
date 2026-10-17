@@ -225,3 +225,7 @@
 ## Aurora background image, ghostwhite pastel wave glyphs — 2026-10-17
 
 - Asset copied: `frontend/public/backgrounds/aurora-bg.jpg` (origin: provided by the human; downscaled with `sips -Z 2000`, re-encoded JPEG quality 80: 1499×2000, 234 KB); layered via a fixed `body::before` in `index.css`. Wave glyph colours changed to ghostwhite with a pastel tint atlas (ADR-023 update). Divergences: none.
+
+## Mobile panes: teal tint token instead of grey — 2026-10-17
+
+- `tokens.css`: `--glass-alpha` replaced by `--glass-tint` (desktop transparent, mobile `rgb(8 58 84 / 0.55)`); `GlassPanel` uses it as background colour under the vanilla gradient (ADR-024); 360px e2e asserts no blur and a non-transparent background. CLAUDE.md token list not edited by the agent (pending the human). Divergences: none.
