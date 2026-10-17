@@ -51,3 +51,38 @@
 - The Lightswind CLI also created `src/hooks/use-mobile.tsx`, `src/hooks/use-toast.tsx` and a standalone `src/lightswind.css`; none is used, all were removed. `lightswind init` was not run because it installs every component. The npm package `lightswind` is not used (source-first) and was not kept.
 - The meta-package `colyseus` was replaced by `@colyseus/core` (it pulled in auth, tools, monitor, playground and Redis drivers).
 - The Neon database is not empty: it holds tables from the reverted earlier attempt (`account`, `blocked_account`, `card` with rows, `deck`, `session`, `user`, `verification`) and an empty `drizzle.__drizzle_migrations`. `db:migrate` fails on them. Nothing was dropped; the human decides.
+
+## Auth: Better Auth → Arctic + own sessions — 2026-10-17
+
+### Old code provided (intent only)
+
+- none
+
+### Created / changed
+
+- `backend/package.json`, `frontend/package.json`, `package-lock.json` — `better-auth` removed from both workspaces; `arctic` added to backend.
+- `backend/src/env.ts` — reads and validates env once; fails fast if `BACKEND_ORIGIN`, `FRONTEND_ORIGIN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` or `DATABASE_URL` is missing.
+- `backend/src/db/schema.ts` — `users` and `sessions` tables replace the Better Auth tables.
+- `backend/src/db/client.ts`, `backend/src/server.ts` — read config from `env.ts` (Colyseus dispatch unchanged).
+- `backend/drizzle/0000_auth_tables.sql` + `meta/` — deleted and regenerated; not applied.
+- `backend/src/auth/session.ts` — token generation, sha256 hashing, expiry/refresh helpers, create/validate/invalidate session.
+- `backend/src/auth/cookie.ts` — `drasil_session` and the two transient OAuth cookies.
+- `backend/src/auth/middleware.ts` — `requireSession` Hono middleware with typed `session` / `user` / `sessionToken` variables.
+- `backend/src/http/auth.ts` — `GET /api/auth/discord`, `GET /api/auth/callback/discord`, `POST /api/auth/logout`, `GET /api/auth/token`.
+- `backend/src/http/app.ts` — mounts the auth routes; `/api/me` uses `requireSession` and returns the Discord CDN avatar URL.
+- `backend/src/auth/auth.ts`, `backend/src/auth/discordIdentity.ts`, `backend/tests/discordIdentity.test.ts`, `frontend/src/auth/authClient.ts` — deleted.
+- `backend/vitest.config.ts`, `backend/tests/session.test.ts`, `backend/tests/http.test.ts` — dummy env, session helper tests, route tests (no DB, no network).
+- `shared/src/types/api.ts` — `MeUser.discordId` is now non-null.
+- `frontend/src/data/auth.ts` — `loginWithDiscord()` (full-page navigation to the backend) and `logout()`.
+- `frontend/src/components/features/auth/LoginPage.tsx` — uses `loginWithDiscord`; shows "Login failed, try again." on `?error=oauth`.
+- `frontend/src/components/features/home/HomePage.tsx` — logout via `POST /api/auth/logout`.
+- `frontend/tests/e2e/auth.spec.ts` — new spec for `?error=oauth`.
+- `.env.example`, `CLAUDE.md`, `DRASIL-HANDBOOK.md`, `docs/ADR.md` (ADR-001 rewritten, ADR-017 replaced, ADR-018 added), `docs/progress.md`, this file.
+
+### Assets copied verbatim
+
+- none
+
+### Divergences logged
+
+- none

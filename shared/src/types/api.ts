@@ -1,7 +1,7 @@
 /** `GET /api/me` 200 body. */
 export interface MeUser {
   id: string;
-  discordId: string | null;
+  discordId: string;
   displayName: string;
   avatar: string | null;
 }

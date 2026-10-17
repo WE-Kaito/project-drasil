@@ -16,7 +16,7 @@ Browser-based, fan-made **manual** simulator for the Digimon Card Game (web + in
 
 ## Stack (fixed — do not substitute)
 
-Node 25 · TypeScript strict · npm workspaces `shared/` `backend/` `frontend/` · Colyseus (rooms) · Hono (REST) · Better Auth (Discord) · Neon Postgres + Drizzle (`pg` driver) · React 19.2 + React Compiler + Vite · Zustand · TanStack Query + native `fetch` · dnd-kit · Tailwind CSS v4 (sole styling) · Lightswind UI (source-first via CLI) · Font Awesome · Vitest / Colyseus test utils / Playwright · Prettier · Vercel (frontend) + Railway (backend).
+Node 25 · TypeScript strict · npm workspaces `shared/` `backend/` `frontend/` · Colyseus (rooms) · Hono (REST) · Arctic (Discord OAuth2) + own cookie sessions · Neon Postgres + Drizzle (`pg` driver) · React 19.2 + React Compiler + Vite · Zustand · TanStack Query + native `fetch` · dnd-kit · Tailwind CSS v4 (sole styling) · Lightswind UI (source-first via CLI) · Font Awesome · Vitest / Colyseus test utils / Playwright · Prettier · Vercel (frontend) + Railway (backend).
 Not used: Emotion, Axios, react-arrows, react-awesome-reveal, tsParticles, contexify, Lottie (unless an old asset is ported).
 
 ## Architecture rules
@@ -30,7 +30,7 @@ Not used: Emotion, Axios, react-arrows, react-awesome-reveal, tsParticles, conte
 - Colyseus is a **deterministic action relay**. `GameRoom` holds a plain `GameState` + `seq`. On a client action: check authority only (does this seat own that zone/card), resolve randomness server-side into the action, assign `seq`, apply the shared reducer, broadcast the enriched `ServerAction`. Send `snapshot { seq, state }` on join/reconnect and on request. No optimistic prediction on the client.
 - `@colyseus/schema` only for room metadata (seats, connection status, names). Never for `GameState`.
 - Hono + Colyseus run in **one process on one port**: Node `http` server from `@hono/node-server`'s `getRequestListener(app.fetch)`, Colyseus `WebSocketTransport({ server })` attached. `PORT` from env. `GET /health` → 200.
-- WebSocket auth: client passes the Better Auth session token as `joinOptions.token`; `onAuth` validates it, loads the user, rejects missing or `banned`. REST uses Better Auth cookies (`SameSite=Lax`, `Secure`, `Domain` from `COOKIE_DOMAIN`), CORS `origin: FRONTEND_ORIGIN, credentials: true`.
+- WebSocket auth: client passes the session token from `GET /api/auth/token` as `joinOptions.token`; `onAuth` validates it against the `sessions` table, loads the user, rejects missing or `banned`. REST uses the `drasil_session` HttpOnly cookie (`SameSite=Lax`, `Secure` in prod, `Domain` from `COOKIE_DOMAIN`), CORS `origin: FRONTEND_ORIGIN, credentials: true`.
 - Backend runs TS directly with `tsx` (`dev`: `tsx watch`, `start`: `tsx`). No build step. Drizzle migrations in `backend/drizzle/`, committed; `drizzle-kit` uses `DATABASE_URL_UNPOOLED`, runtime uses `DATABASE_URL`.
 
 **Frontend**
@@ -85,4 +85,4 @@ Hover sweep over 50 cards: no Long Task > 50 ms, zero React commits in the `Card
 
 ## Env variables (names are fixed)
 
-Backend: `PORT` `NODE_ENV` `DATABASE_URL` `DATABASE_URL_UNPOOLED` `BETTER_AUTH_SECRET` `BETTER_AUTH_URL` `FRONTEND_ORIGIN` `COOKIE_DOMAIN` `DISCORD_CLIENT_ID` `DISCORD_CLIENT_SECRET` `ADMIN_DISCORD_IDS`. Frontend: `VITE_API_URL` `VITE_WS_URL`. Keep `.env.example` at the root current whenever one is added.
+Backend: `PORT` `NODE_ENV` `DATABASE_URL` `DATABASE_URL_UNPOOLED` `BACKEND_ORIGIN` `FRONTEND_ORIGIN` `COOKIE_DOMAIN` `DISCORD_CLIENT_ID` `DISCORD_CLIENT_SECRET` `ADMIN_DISCORD_IDS`. Frontend: `VITE_API_URL` `VITE_WS_URL`. Keep `.env.example` at the root current whenever one is added.

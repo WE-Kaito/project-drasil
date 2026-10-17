@@ -37,3 +37,10 @@ test('banned user sees the ban reason instead of the login button', async ({ pag
   await expect(page.getByRole('alert')).toHaveText('This account is banned: cheating');
   await expect(page.getByRole('button', { name: 'Login with Discord' })).toHaveCount(0);
 });
+
+test('/login?error=oauth shows the failure line above the login button', async ({ page }) => {
+  await mockMe(page, 401, { error: 'unauthenticated' });
+  await page.goto('/login?error=oauth');
+  await expect(page.getByRole('alert')).toHaveText('Login failed, try again.');
+  await expect(page.getByRole('button', { name: 'Login with Discord' })).toBeVisible();
+});

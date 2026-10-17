@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { authClient } from '../../../auth/authClient';
+import { logout as endSession } from '../../../data/auth';
 import { meQueryKey, useMe } from '../../../data/useMe';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
@@ -11,7 +11,7 @@ export function HomePage() {
   const navigate = useNavigate();
 
   async function logout() {
-    await authClient.signOut();
+    await endSession();
     await queryClient.invalidateQueries({ queryKey: meQueryKey });
     await navigate('/login', { replace: true });
   }

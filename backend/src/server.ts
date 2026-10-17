@@ -2,10 +2,11 @@ import { createServer, type RequestListener } from 'node:http';
 import { matchMaker, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { getRequestListener } from '@hono/node-server';
+import { env } from './env';
 import { app } from './http/app';
 
-const port = Number(process.env.PORT ?? 3000);
-const frontendOrigin = process.env.FRONTEND_ORIGIN ?? '';
+const port = env.port;
+const frontendOrigin = env.frontendOrigin;
 
 // Colyseus' default CORS reflects any Origin with credentials; restrict it to the frontend.
 matchMaker.controller.getCorsHeaders = () => ({

@@ -1,27 +1,29 @@
 import type { BannedResponse, MeUser } from '@drasil/shared';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { auth } from '../auth/auth';
+import { requireSession } from '../auth/middleware';
+import { env } from '../env';
+import { authRoutes } from './auth';
 
 export const app = new Hono();
 
-app.use('/api/*', cors({ origin: process.env.FRONTEND_ORIGIN ?? '', credentials: true }));
+app.use('/api/*', cors({ origin: env.frontendOrigin, credentials: true }));
 
 app.get('/health', (c) => c.json({ ok: true }));
 
-app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
+app.route('/api/auth', authRoutes);
 
-app.get('/api/me', async (c) => {
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
-  if (!session) return c.json({ error: 'unauthenticated' }, 401);
-  const { user } = session;
+app.get('/api/me', requireSession, (c) => {
+  const user = c.get('user');
   if (user.banned) {
-    return c.json<BannedResponse>({ error: 'banned', reason: user.banReason ?? null }, 403);
+    return c.json<BannedResponse>({ error: 'banned', reason: user.banReason }, 403);
   }
   return c.json<MeUser>({
     id: user.id,
-    discordId: user.discordId ?? null,
-    displayName: user.name,
-    avatar: user.image ?? null,
+    discordId: user.discordId,
+    displayName: user.displayName,
+    avatar: user.avatar
+      ? `https://cdn.discordapp.com/avatars/${user.discordId}/${user.avatar}.png`
+      : null,
   });
 });

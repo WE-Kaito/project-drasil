@@ -1,77 +1,33 @@
-import { boolean, index, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
-/*
- * Better Auth core tables (user, session, account, verification) in the shape its Drizzle
- * adapter expects for better-auth 1.7. TS keys are what Better Auth addresses; columns are
- * snake_case. `user` carries our additional fields discordId / banned / banReason.
- */
-
-export const user = pgTable('user', {
+export const users = pgTable('users', {
   id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  /** Placeholder `<discordId>@discord.invalid`: scope is `identify` only, no real email. */
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').notNull().default(false),
-  image: text('image'),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-  updatedAt: timestamp('updated_at').notNull().defaultNow(),
-  /** Discord user id (snowflake). Nullable because Better Auth additional fields are optional. */
-  discordId: text('discord_id').unique(),
+  /** Discord user id (snowflake). Bans key on this. */
+  discordId: text('discord_id').notNull().unique(),
+  /** Discord `global_name` ?? `username`, refreshed on every login. */
+  displayName: text('display_name').notNull(),
+  username: text('username').notNull(),
+  /** Discord avatar hash, not a URL. */
+  avatar: text('avatar'),
   banned: boolean('banned').notNull().default(false),
   banReason: text('ban_reason'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  lastLoginAt: timestamp('last_login_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const session = pgTable(
-  'session',
+export const sessions = pgTable(
+  'sessions',
   {
+    /** sha256 hex of the raw session token; the raw token never touches the DB. */
     id: text('id').primaryKey(),
-    expiresAt: timestamp('expires_at').notNull(),
-    token: text('token').notNull().unique(),
-    createdAt: timestamp('created_at').notNull().defaultNow(),
-    updatedAt: timestamp('updated_at').notNull().defaultNow(),
-    ipAddress: text('ip_address'),
-    userAgent: text('user_agent'),
     userId: text('user_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('session_user_id_idx').on(t.userId)],
+  (t) => [index('sessions_user_id_idx').on(t.userId)],
 );
 
-export const account = pgTable(
-  'account',
-  {
-    id: text('id').primaryKey(),
-    accountId: text('account_id').notNull(),
-    providerId: text('provider_id').notNull(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    accessToken: text('access_token'),
-    refreshToken: text('refresh_token'),
-    idToken: text('id_token'),
-    accessTokenExpiresAt: timestamp('access_token_expires_at'),
-    refreshTokenExpiresAt: timestamp('refresh_token_expires_at'),
-    scope: text('scope'),
-    password: text('password'),
-    createdAt: timestamp('created_at').notNull().defaultNow(),
-    updatedAt: timestamp('updated_at').notNull().defaultNow(),
-  },
-  (t) => [
-    index('account_user_id_idx').on(t.userId),
-    uniqueIndex('account_provider_account_uidx').on(t.providerId, t.accountId),
-  ],
-);
-
-export const verification = pgTable(
-  'verification',
-  {
-    id: text('id').primaryKey(),
-    identifier: text('identifier').notNull(),
-    value: text('value').notNull(),
-    expiresAt: timestamp('expires_at').notNull(),
-    createdAt: timestamp('created_at').notNull().defaultNow(),
-    updatedAt: timestamp('updated_at').notNull().defaultNow(),
-  },
-  (t) => [index('verification_identifier_idx').on(t.identifier)],
-);
+export type User = typeof users.$inferSelect;
+export type Session = typeof sessions.$inferSelect;

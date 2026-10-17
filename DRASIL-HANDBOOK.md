@@ -3,7 +3,7 @@
 > **Single source of truth.** Four parts:
 > **A — Architecture:** every decision, with the reasoning, so nothing is re-argued.
 > **B — Order of operations:** what must exist before what. Not a roadmap; a dependency list you check against before prompting a feature.
-> **C — Setup runbooks:** step-by-step instructions for the repo and every external service (Neon, Discord, Better Auth, Railway, Vercel, domain/DNS, GitHub Actions, fonts). Written for someone doing this the first time.
+> **C — Setup runbooks:** step-by-step instructions for the repo and every external service (Neon, Discord, auth env, Railway, Vercel, domain/DNS, GitHub Actions, fonts). Written for someone doing this the first time.
 > **D — Working with Claude:** session protocol, prompt templates, log files, `CLAUDE.md`.
 >
 > **Who reads what:** this handbook is for you. Claude reads `CLAUDE.md` (separate file, auto-loaded) and, only when you tell it to, a specific runbook section of Part C. Nothing else from here goes into Claude's context.
@@ -31,7 +31,7 @@
 | Monorepo | npm workspaces: `shared/`, `backend/`, `frontend/` | One `node_modules`, one lockfile, both at the root. Never `npm install` inside a workspace folder. |
 | Realtime | **Colyseus** | Used as an **action relay** (D2), not as a state-sync engine. |
 | REST | **Hono** via `@hono/node-server` | Same process and port as Colyseus (D5). |
-| Auth | **Better Auth**, Discord provider only | Cookie sessions for REST on same-site subdomains (D12); explicit token for WebSocket (D1). |
+| Auth | **Arctic** (Discord OAuth2 client) + own `users`/`sessions` tables and cookie | Single provider, scope `identify` only; Better Auth needs an email, which `identify` does not return. Cookie sessions for REST on same-site subdomains (D12); explicit token for WebSocket (D1). |
 | DB | **Neon (Postgres) + Drizzle** with `pg` driver | Long-running Node server → plain `pg`, not the serverless driver. |
 | Frontend | React 19.2 + React Compiler + Vite | Compiler handles memoization; it does not replace the hover rule (G3). |
 | Client state | Zustand | |
@@ -52,7 +52,7 @@
 ## A3. Decisions (D1–D12)
 
 ### D1. WebSocket auth uses an explicit session token, not the cookie
-After login the client reads the Better Auth session token (`authClient.getSession()` / Better Auth client) and passes it as `joinOptions.token`. `Room.onAuth(client, options)` validates it via Better Auth's server API, loads the user, rejects if missing or `banned`, and attaches `{ userId, discordId, displayName }` to the client. Works regardless of cookie/site configuration; nothing changes if the domain setup changes.
+After login the client fetches its session token from `GET /api/auth/token` (cookie-authenticated) and passes it as `joinOptions.token`. `Room.onAuth(client, options)` validates it against our `sessions` table, loads the user, rejects if missing or `banned`, and attaches `{ userId, discordId, displayName }` to the client. Works regardless of cookie/site configuration; nothing changes if the domain setup changes.
 
 ### D2. Colyseus is a deterministic action relay; game state is a plain object
 - The room holds `state: GameState` (plain object) and `seq: number`.
@@ -188,7 +188,7 @@ You prompt features in whatever order you like. This table tells you what has to
 | F4 | `shared/types/state.ts` approved + minimal actions + reducers + Vitest (you provide the old Java state classes and message handler) | F2 | D2 (prompt) |
 | F5 | Backend process: Hono + Colyseus on one port, `/health`, `GameRoom` relay + snapshot, Colyseus test | F4 | C6 for env layout, D2 (prompt) |
 | F6 | Neon project + `DATABASE_URL` + Drizzle client + first migration | F5 | C4 |
-| F7 | Discord app + Better Auth + `/api/auth/*` + `useMe()` + login/logout UI | F6, F3 | C5, C6 |
+| F7 | Discord app + Arctic + own sessions + `/api/auth/*` + `useMe()` + login/logout UI | F6, F3 | C5, C6 |
 | F8 | Domain + DNS, Railway, Vercel, production env, CORS/cookies | F7 | C7, C8, C9 |
 | F9 | GitHub Actions PR test workflow | F4, F5 | C10 |
 
@@ -420,26 +420,25 @@ Verify: `node -v`, `npm -v`, `git -v` all print versions.
     - `http://localhost:3000/api/auth/callback/discord` (local backend)
     - `https://api.<your-domain>/api/auth/callback/discord` (production; add once C9 is done, or add the Railway URL temporarily)
       Save.
-4. Scopes are requested by Better Auth in code (`identify`, optionally `email`). Do **not** enable anything under *Bot* — this is not a bot.
+4. Scopes are requested by our code (`identify`, optionally `email`). Do **not** enable anything under *Bot* — this is not a bot.
 5. Optional: *General Information* → app icon and description (shown on the consent screen).
 
 **Verify:** after F7 is built, `http://localhost:5173` → Login → Discord consent → back on the app, logged in.
 
 **Common mistakes:** redirect URI must match **exactly** (scheme, host, port, path, no trailing slash). "Invalid OAuth2 redirect_uri" means exactly this. Secret leaked/pasted into chat → *Reset Secret* and update env.
 
-## C6. Better Auth secret and the `.env` layout
+## C6. The `.env` layout
 
 **When:** F7.
 
-1. Generate the secret once: `openssl rand -base64 32` (macOS/Linux) or `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
+1. No auth secret to generate: session tokens are random per login and stored hashed.
 2. **`backend/.env` (local, gitignored):**
    ```
    PORT=3000
    NODE_ENV=development
    DATABASE_URL=...
    DATABASE_URL_UNPOOLED=...
-   BETTER_AUTH_SECRET=<generated>
-   BETTER_AUTH_URL=http://localhost:3000
+   BACKEND_ORIGIN=http://localhost:3000
    FRONTEND_ORIGIN=http://localhost:5173
    COOKIE_DOMAIN=
    DISCORD_CLIENT_ID=...
@@ -453,7 +452,9 @@ Verify: `node -v`, `npm -v`, `git -v` all print versions.
    ```
    (With the Vite proxy from C3, REST calls can also go to `/api` relative; Colyseus needs the explicit WS URL.)
 4. **`.env.example` at root** lists every variable with an empty value and a one-line comment. Keep it updated; it is the checklist for Railway/Vercel.
-5. Better Auth config (Claude writes it): `baseURL: process.env.BETTER_AUTH_URL`, `trustedOrigins: [process.env.FRONTEND_ORIGIN]`, Drizzle adapter, `socialProviders.discord`, cookie attributes `sameSite: 'lax', secure: NODE_ENV === 'production', domain: COOKIE_DOMAIN || undefined`, user additional fields `discordId`, `banned`, `banReason`.
+5. Auth flow (Claude writes it): `GET /api/auth/discord` uses Arctic's `Discord` provider (state + PKCE in short-lived cookies) and redirects to Discord; the callback at `${BACKEND_ORIGIN}/api/auth/callback/discord` exchanges the code, reads `/users/@me` and upserts the user by Discord id.
+   Two tables: `users` (Discord id, display name, avatar hash, `banned`, `banReason`) and `sessions` (sha256 of the token, user, expiry; 30-day sliding).
+   The raw token lives only in the `drasil_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in production, `Domain` from `COOKIE_DOMAIN` if set).
 
 **Verify:** `npm run dev:backend` prints "listening on 3000"; `curl localhost:3000/health` → `200`.
 
@@ -470,8 +471,8 @@ Verify: `node -v`, `npm -v`, `git -v` all print versions.
     - **Healthcheck Path:** `/health`.
     - **Watch Paths** (optional, avoids redeploys on frontend-only commits): `backend/**`, `shared/**`, `package.json`, `package-lock.json`.
 3. **Variables** tab → add everything from `.env.example` with production values:
-    - `NODE_ENV=production`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET` (**a different one than local**), `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `ADMIN_DISCORD_IDS`
-    - `BETTER_AUTH_URL=https://api.<domain>`, `FRONTEND_ORIGIN=https://app.<domain>`, `COOKIE_DOMAIN=.<domain>` (leading dot). Until the domain exists (C9) use the Railway URL and leave `COOKIE_DOMAIN` empty — login will **not** work cross-site yet, that is expected.
+    - `NODE_ENV=production`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `ADMIN_DISCORD_IDS`
+    - `BACKEND_ORIGIN=https://api.<domain>`, `FRONTEND_ORIGIN=https://app.<domain>`, `COOKIE_DOMAIN=.<domain>` (leading dot). Until the domain exists (C9) use the Railway URL and leave `COOKIE_DOMAIN` empty — login will **not** work cross-site yet, that is expected.
     - Do **not** set `PORT`; Railway injects it.
 4. **Networking** → *Generate Domain* (gives `xxx.up.railway.app`, useful for the health check) → later *Custom Domain* → `api.<domain>` → Railway shows a CNAME target; enter it at your DNS (C9).
 5. Deploy → *Deployments* → open logs → wait for "listening".
@@ -508,7 +509,7 @@ Verify: `node -v`, `npm -v`, `git -v` all print versions.
     - `api` → CNAME → value shown by Railway (C7 step 4).
     - If using Cloudflare: set both records to **DNS only (grey cloud)**, not proxied, so the platforms can issue TLS and WebSockets aren't interfered with.
 3. Wait for both dashboards to show the domain as verified (minutes to an hour). Both issue TLS certificates automatically.
-4. **Update env:** Railway `BETTER_AUTH_URL`, `FRONTEND_ORIGIN`, `COOKIE_DOMAIN=.<domain>`; Vercel `VITE_API_URL`, `VITE_WS_URL`. Redeploy both.
+4. **Update env:** Railway `BACKEND_ORIGIN`, `FRONTEND_ORIGIN`, `COOKIE_DOMAIN=.<domain>`; Vercel `VITE_API_URL`, `VITE_WS_URL`. Redeploy both.
 5. **Discord:** add `https://api.<domain>/api/auth/callback/discord` to redirects (C5).
 6. **CORS (in code, Claude):** Hono `cors({ origin: FRONTEND_ORIGIN, credentials: true })`. Frontend `fetch` with `credentials: 'include'`.
 
@@ -613,7 +614,7 @@ Then GitHub → *Settings → Branches → Branch protection* on `main` → requ
 - Why: …
 - Date / status: YYYY-MM-DD, accepted
 ```
-Seed with D1–D12 and: Tailwind+Lightswind instead of Emotion; tsx-in-production instead of a build step; `pg` instead of the serverless driver; Digicode license check.
+Seed with D1–D12 and: Tailwind+Lightswind instead of Emotion; tsx-in-production instead of a build step; `pg` instead of the serverless driver; Arctic + own sessions instead of Better Auth; Digicode license check.
 
 ## D4. Review checklist per feature (yours, 5 minutes)
 

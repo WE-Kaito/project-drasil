@@ -1,17 +1,15 @@
 import { faDiscord } from '@fortawesome/free-brands-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { Navigate } from 'react-router';
-import { authClient } from '../../../auth/authClient';
+import { Navigate, useSearchParams } from 'react-router';
+import { loginWithDiscord } from '../../../data/auth';
 import { useMe } from '../../../data/useMe';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
 
-function signInWithDiscord() {
-  void authClient.signIn.social({ provider: 'discord', callbackURL: window.location.origin + '/' });
-}
-
 export function LoginPage() {
   const { data: me, isPending } = useMe();
+  const [searchParams] = useSearchParams();
+  const oauthFailed = searchParams.get('error') === 'oauth';
   if (isPending) return null;
   if (me && !me.banned) return <Navigate to="/" replace />;
 
@@ -25,14 +23,21 @@ export function LoginPage() {
               This account is banned{me.reason ? `: ${me.reason}` : '.'}
             </p>
           ) : (
-            <GlassButton
-              nested
-              size="lg"
-              icon={<FontAwesomeIcon icon={faDiscord} />}
-              onClick={signInWithDiscord}
-            >
-              Login with Discord
-            </GlassButton>
+            <>
+              {oauthFailed && (
+                <p role="alert" className="text-center text-sm text-red-300">
+                  Login failed, try again.
+                </p>
+              )}
+              <GlassButton
+                nested
+                size="lg"
+                icon={<FontAwesomeIcon icon={faDiscord} />}
+                onClick={loginWithDiscord}
+              >
+                Login with Discord
+              </GlassButton>
+            </>
           )}
         </div>
       </GlassPanel>

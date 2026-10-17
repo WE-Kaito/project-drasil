@@ -2,7 +2,7 @@
 
 ### ADR-001: WebSocket auth via explicit session token (not cookie)
 
-- Decision: The client passes the Better Auth session token as `joinOptions.token`; `GameRoom.onAuth` validates it, loads the user and rejects missing or banned users. REST keeps using Better Auth cookies.
+- Decision: The client fetches its session token from `GET /api/auth/token` (cookie-authenticated) and passes it as `joinOptions.token`; `GameRoom.onAuth` hashes it, validates it against our `sessions` table, loads the user and rejects missing or banned users. REST keeps using the `drasil_session` HttpOnly cookie.
 - Alternatives considered: Reading the session cookie from the WebSocket upgrade request.
 - Why: Cookie delivery on cross-origin WebSocket upgrades depends on browser and domain setup; an explicit token is deterministic, testable with Colyseus test utils and independent of cookie attributes.
 - Date / status: 2026-10-17, accepted
@@ -112,9 +112,16 @@
 - Why: Few routes; smallest footprint and no build-time codegen.
 - Date / status: 2026-10-17, accepted
 
-### ADR-017: Better Auth schema in our Drizzle schema, with Discord identity fields
+### ADR-017: Arctic + own sessions instead of Better Auth
 
-- Decision: Better Auth's core tables (`user`, `session`, `account`, `verification`) live in `backend/src/db/schema.ts` with user additional fields `discordId` (unique, nullable), `banned` (default false) and `banReason`, all `input: false`. Discord is requested with scope `identify` only (`disableDefaultScope: true`; the provider's default is identify + email). Because Better Auth requires an email and Discord sends none without the `email` scope, `mapProfileToUser` sets a non-deliverable placeholder `<discordId>@discord.invalid`, and a `databaseHooks.user.create.before` hook derives `discordId` from it.
-- Alternatives considered: Requesting the `email` scope; `discordId` with `input: true` via `mapProfileToUser` (clients could then set it through `/update-user`); an `account.create.after` hook (runs inside the user-creation transaction, would need a second write).
-- Why: Keeps scope `identify` only, keys bans on the Discord id, and stays within Better Auth's supported extension points.
+- Decision: Discord OAuth2 runs through Arctic's `Discord` provider (authorization code + PKCE, scope `identify`) in `backend/src/http/auth.ts`. Users live in our `users` table keyed by `discordId`; sessions live in our `sessions` table (id = sha256 of a 32-byte random token, 30-day expiry, sliding refresh when less than 15 days remain). The raw token sits only in the `drasil_session` HttpOnly cookie and is handed to the Colyseus client via `GET /api/auth/token`.
+- Alternatives considered: Better Auth (tried in 8b81bbf: it requires an email, Discord `identify` returns none, so it needed a placeholder email `<discordId>@discord.invalid` plus a user-create hook deriving `discordId` back from it; superseded); `@hono/oauth-providers` (middleware-shaped, less control over state, cookies and error redirects).
+- Why: One provider, identify-only, bans keyed on `discordId`. About 150 owned lines beat a framework that needs workarounds for our identity model.
+- Date / status: 2026-10-17, accepted
+
+### ADR-018: Colyseus request listener takeover
+
+- Decision: `backend/src/server.ts` creates one Node `http` server whose request listener dispatches per path. Colyseus prepends its own catch-all request listener (answering every path with permissive CORS) during `listen()`; after `listen()` we remove that listener and keep a reference, routing only `/matchmake/*` to it and everything else to Hono. Colyseus' CORS headers are overridden to allow only `FRONTEND_ORIGIN`.
+- Alternatives considered: Separate ports or processes for Hono and Colyseus (rejected by D5: one process, one port).
+- Why: Keeps one port without letting Colyseus answer REST paths or reflect arbitrary origins with credentials.
 - Date / status: 2026-10-17, accepted
