@@ -2,8 +2,10 @@ import { createServer, type RequestListener } from 'node:http';
 import { matchMaker, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { getRequestListener } from '@hono/node-server';
+import { PRESENCE_ROOM } from '@drasil/shared';
 import { env } from './env';
 import { app } from './http/app';
+import { PresenceRoom } from './rooms/PresenceRoom';
 
 const port = env.port;
 const frontendOrigin = env.frontendOrigin;
@@ -33,7 +35,8 @@ const gameServer = new Server({
   transport: new WebSocketTransport({ server: httpServer }),
   greet: false,
 });
-// Rooms (GameRoom) are defined in a later foundation step.
+gameServer.define(PRESENCE_ROOM, PresenceRoom);
+// GameRoom is defined in a later foundation step (F4).
 
 await gameServer.listen(port);
 

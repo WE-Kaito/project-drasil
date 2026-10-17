@@ -1,9 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
-function mockMe(page: Page, status: number, body: unknown) {
-  return page.route('**/api/me', (route) =>
+async function mockMe(page: Page, status: number, body: unknown) {
+  await page.route('**/api/me', (route) =>
     route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }),
   );
+  // No backend in e2e: the presence adapter gets 401 and stays offline; matchmaking is blocked.
+  await page.route('**/api/auth/token', (route) => route.fulfill({ status: 401, body: '' }));
+  await page.route('**/matchmake/**', (route) => route.abort());
 }
 
 test('unauthenticated visit to / ends on /login with the login button', async ({ page }) => {
@@ -26,7 +29,7 @@ test('authenticated visit to /login redirects to / and shows the display name', 
   await mockMe(page, 200, { id: 'u1', discordId: '1', displayName: 'Tamer', avatar: null });
   await page.goto('/login');
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText('Logged in as Tamer')).toBeVisible();
+  await expect(page.getByRole('banner').getByText('Tamer')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible();
 });
 

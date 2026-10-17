@@ -4,7 +4,11 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { LoginPage } from './components/features/auth/LoginPage';
 import { RequireAuth } from './components/features/auth/RequireAuth';
+import { DecksPage } from './components/features/decks/DecksPage';
 import { HomePage } from './components/features/home/HomePage';
+import { LobbyPage } from './components/features/lobby/LobbyPage';
+import { AppShell } from './components/features/shell/AppShell';
+import { TrainingPage } from './components/features/training/TrainingPage';
 import './index.css';
 
 const queryClient = new QueryClient();
@@ -16,7 +20,12 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<RequireAuth />}>
-            <Route path="/" element={<HomePage />} />
+            <Route element={<AppShell />}>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/decks" element={<DecksPage />} />
+              <Route path="/training" element={<TrainingPage />} />
+              <Route path="/lobby" element={<LobbyPage />} />
+            </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

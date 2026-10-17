@@ -1,35 +1,37 @@
-import { useQueryClient } from '@tanstack/react-query';
+import {
+  faBookAtlas,
+  faDumbbell,
+  faUsers,
+  type IconDefinition,
+} from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useNavigate } from 'react-router';
-import { logout as endSession } from '../../../data/auth';
-import { meQueryKey, useMe } from '../../../data/useMe';
 import { GlassButton } from '../../atoms/GlassButton';
-import { GlassPanel } from '../../atoms/GlassPanel';
+
+const tiles: { to: string; label: string; icon: IconDefinition }[] = [
+  { to: '/decks', label: 'Decks', icon: faBookAtlas },
+  { to: '/training', label: 'Training', icon: faDumbbell },
+  { to: '/lobby', label: 'Lobby', icon: faUsers },
+];
 
 export function HomePage() {
-  const { data: me } = useMe();
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
-
-  async function logout() {
-    await endSession();
-    await queryClient.invalidateQueries({ queryKey: meQueryKey });
-    await navigate('/login', { replace: true });
-  }
-
-  if (!me || me.banned) return null;
-
   return (
-    <main className="grid min-h-dvh place-items-center p-4">
-      <GlassPanel className="max-w-sm">
-        <div className="flex flex-col items-center gap-6 p-8">
-          <p>
-            Logged in as <span className="font-semibold">{me.displayName}</span>
-          </p>
-          <GlassButton nested onClick={() => void logout()}>
-            Logout
+    <main className="mx-auto max-w-screen-md p-4">
+      <nav aria-label="Main" className="grid gap-4 md:grid-cols-3">
+        {tiles.map((tile) => (
+          <GlassButton
+            key={tile.to}
+            size="xl"
+            fullWidth
+            className="h-auto min-h-28 rounded-3xl py-6 md:min-h-40 [&>span:last-child]:flex-col [&>span:last-child]:gap-3"
+            onClick={() => void navigate(tile.to)}
+          >
+            <FontAwesomeIcon icon={tile.icon} className="text-3xl" />
+            <span>{tile.label}</span>
           </GlassButton>
-        </div>
-      </GlassPanel>
+        ))}
+      </nav>
     </main>
   );
 }

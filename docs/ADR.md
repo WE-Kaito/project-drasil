@@ -125,3 +125,17 @@
 - Alternatives considered: Separate ports or processes for Hono and Colyseus (rejected by D5: one process, one port).
 - Why: Keeps one port without letting Colyseus answer REST paths or reflect arbitrary origins with credentials.
 - Date / status: 2026-10-17, accepted
+
+### ADR-019: Presence via broadcast messages, one global PresenceRoom
+
+- Decision: One global Colyseus room `presence` (`backend/src/rooms/PresenceRoom.ts`, `autoDispose = false`, `maxClients = 10000`). Clients `joinOrCreate('presence', { token })` with the session token from `GET /api/auth/token`; static `onAuth` validates it and rejects missing/invalid (401) and banned (403). The room keeps `userId → { displayName, connections }`, so several tabs count as one user. On every join and leave it broadcasts a plain `presence` message with the full list, sorted by displayName (case-insensitive). The frontend adapter writes it into `presenceStore`; the lobby moves the current user to the top. The connection is opened by the protected app shell and closed on logout.
+- Alternatives considered: `@colyseus/schema` state (delta sync, but CLAUDE.md reserves schema for room metadata of the GameRoom, and the list is small); per-page rooms (presence would only exist while the lobby is open, and each navigation would reconnect).
+- Why: The list is tiny and changes rarely, so resending it whole is cheaper to reason about than schema deltas. One room keeps "who is online" app-wide with one socket per tab.
+- Date / status: 2026-10-17, accepted
+
+### ADR-020: Colyseus 0.18 client and room tests without `@colyseus/testing`
+
+- Decision: The browser client is `@colyseus/sdk` 0.18 (the brief named `colyseus.js`, whose last release is 0.16 and does not match server 0.18). Room tests boot the real `Server` with `WebSocketTransport` on a free port and connect with `@colyseus/sdk` (backend devDependency); session validation is mocked with `vi.mock`.
+- Alternatives considered: `@colyseus/testing` 0.18.
+- Why: `@colyseus/testing` imports `@colyseus/tools`, which on import loads `backend/.env` into the test process via dotenv and pulls in `@pm2/io`. The tests must stay free of real configuration; the hand-rolled boot is about 15 lines.
+- Date / status: 2026-10-17, accepted

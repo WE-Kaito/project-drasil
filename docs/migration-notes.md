@@ -86,3 +86,39 @@
 ### Divergences logged
 
 - none
+
+## Home shell, nav, lobby presence — 2026-10-17
+
+### Old code provided (intent only)
+
+- none
+
+### Created / changed
+
+- `shared/src/types/presence.ts`, `shared/src/index.ts` — `PresenceUser`, `PresenceMessage`, `PRESENCE_ROOM`, `PRESENCE_MESSAGE`.
+- `backend/src/rooms/PresenceRoom.ts` — global presence room: static `onAuth(token, options, context)` reads `options.token` (falls back to `token`), 401 missing/invalid, 403 banned; per-user connection counting; sorted `presence` broadcast on join/leave.
+- `backend/src/server.ts` — `gameServer.define(PRESENCE_ROOM, PresenceRoom)`.
+- `backend/tests/PresenceRoom.test.ts` — 8 cases on a real Server + `@colyseus/sdk` client, session mocked (ADR-020).
+- `frontend/src/state/presenceStore.ts` — Zustand store: status, users, count.
+- `frontend/src/colyseus/adapter.ts` — only Colyseus import: `connectPresence()` / `disconnectPresence()`, token fetch, own reconnect with backoff 1s→15s, 10 tries.
+- `frontend/src/components/atoms/Avatar.tsx` — dumb round avatar with initials fallback.
+- `frontend/src/components/features/shell/AppShell.tsx` — sticky glass header (avatar, name, bell placeholder, logout), outlet, presence connector.
+- `frontend/src/components/features/session/PresenceConnector.tsx` — connects on mount, disconnects on unmount.
+- `frontend/src/components/features/home/HomePage.tsx` — three nav tiles (Decks, Training, Lobby).
+- `frontend/src/components/features/{decks,training}/*Page.tsx`, `shell/PlaceholderPage.tsx` — "Coming soon" pages.
+- `frontend/src/components/features/lobby/LobbyPage.tsx` — online count, status chip, user list with self on top.
+- `frontend/src/main.tsx` — protected layout route with `/`, `/decks`, `/training`, `/lobby`.
+- `frontend/tests/e2e/shell.spec.ts`, `frontend/tests/e2e/auth.spec.ts` — shell, tiles, lobby, 360px check; auth spec adjusted to the header.
+- `backend/package.json`, `frontend/package.json`, `package-lock.json` — `@colyseus/sdk` (frontend dep, backend devDep), `zustand`.
+
+### Assets copied verbatim
+
+- none
+
+### Divergences logged
+
+- none
+
+### Notes
+
+- The live presence path (browser → real backend → room) is not exercised end to end; it needs a real session, which depends on the F6 migration.
