@@ -17,3 +17,8 @@
 - [x] /login + gated home (2026-10-17) — migration applied; end-to-end Discord login can be clicked through by the human
 - [x] app shell (header, avatar, logout, bell placeholder), home nav tiles, /decks + /training placeholders, /lobby with live presence (2026-10-17) — live presence path ready for a manual click-through by the human
 - [x] single glass layer: header is the only blur, content surfaces tint-only (2026-10-17)
+- [x] D10 — ASCII wave background in Digicode on every page, `hoverStore` (2026-10-17)
+
+## Perf gates
+
+- [ ] Perf gate (D7): idle shell with wave + glass — NOT measured yet, human to measure in DevTools 6× CPU, desktop + mobile viewport

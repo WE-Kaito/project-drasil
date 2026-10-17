@@ -1,0 +1,199 @@
+import { useEffect, useRef } from 'react';
+import { hoverStore } from '../../state/hoverStore';
+
+/** Derived from the font's cmap, 2026-10-17, 52 glyphs (A–Z, a–z; space and controls excluded). */
+const DIGICODE_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+const FONT_FAMILY = 'Digicode';
+
+/** Cell size in CSS pixels. */
+const CELL_W = 14;
+const CELL_H = 16;
+const FRAME_MS = 1000 / 30;
+/** Fraction of cells that get a new glyph each frame. */
+const REROLL = 0.02;
+/** Dim mint tint; alpha peaks at MAX_ALPHA on the crest so the field stays behind the glass. */
+const COLOR = 'rgb(120 255 180)';
+const MAX_ALPHA = 0.3;
+const SPEED = 1;
+const RESIZE_DEBOUNCE_MS = 150;
+
+/** Small seeded PRNG (mulberry32): the glyph field is reproducible per seed. */
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Full-viewport ASCII wave in Digicode behind the app. Follows Lightswind's ascii-wave algorithm
+ * (standing-wave column heights, vertical flow, top fade), but every cell shows a random Digicode
+ * glyph and the wave drives only its alpha. 30 fps cap, ≤ 0.5× DPR, paused when the tab is hidden
+ * or while dragging, one static frame under reduced motion. No React state; one rAF loop.
+ */
+export function AsciiWaveBackground() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+
+    const rand = mulberry32(0x5eed);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const glyphCount = DIGICODE_GLYPHS.length;
+    const start = performance.now();
+
+    let disposed = false;
+    let ready = false;
+    let rafId = 0;
+    let lastFrame = -Infinity;
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    // canvas-pixel geometry
+    let cellW = 0;
+    let cellH = 0;
+    let cols = 0;
+    let rows = 0;
+    let glyphs = new Uint8Array(0);
+    let atlas: HTMLCanvasElement | null = null;
+
+    /** Pre-renders every glyph once, so a frame is only drawImage calls. */
+    function buildAtlas() {
+      atlas = document.createElement('canvas');
+      atlas.width = cellW * glyphCount;
+      atlas.height = cellH;
+      const a = atlas.getContext('2d');
+      if (!a) return;
+      a.font = `${cellH}px ${FONT_FAMILY}`;
+      a.fillStyle = COLOR;
+      a.textAlign = 'center';
+      a.textBaseline = 'middle';
+      for (let i = 0; i < glyphCount; i++) {
+        a.fillText(DIGICODE_GLYPHS[i]!, i * cellW + cellW / 2, cellH / 2);
+      }
+    }
+
+    function resize() {
+      const scale = Math.min(window.devicePixelRatio || 1, 1) * 0.5;
+      canvas!.width = Math.ceil(window.innerWidth * scale);
+      canvas!.height = Math.ceil(window.innerHeight * scale);
+      cellW = Math.max(1, Math.round(CELL_W * scale));
+      cellH = Math.max(1, Math.round(CELL_H * scale));
+      cols = Math.ceil(canvas!.width / cellW);
+      rows = Math.ceil(canvas!.height / cellH);
+      glyphs = new Uint8Array(cols * rows);
+      for (let i = 0; i < glyphs.length; i++) glyphs[i] = Math.floor(rand() * glyphCount);
+      buildAtlas();
+    }
+
+    function reroll() {
+      const n = Math.ceil(glyphs.length * REROLL);
+      for (let i = 0; i < n; i++) {
+        glyphs[Math.floor(rand() * glyphs.length)] = Math.floor(rand() * glyphCount);
+      }
+    }
+
+    function draw(time: number) {
+      ctx!.clearRect(0, 0, canvas!.width, canvas!.height);
+      if (!atlas) return;
+      const breath = Math.sin(time * 0.002 * SPEED) * 0.1;
+      const flowShift = time * 0.005 * SPEED;
+      for (let x = 0; x < cols; x++) {
+        // standing wave: fixed mountain shape, global breath, non-travelling flicker
+        const shapeBase = Math.sin(x * 0.1) * 0.6 + Math.cos(x * 0.25) * 0.4;
+        const flicker = Math.sin(time * 0.008 * SPEED + x * 100) * 0.05;
+        const height = Math.max(0.15, ((shapeBase + breath + flicker + 1) / 2) * 0.6 + 0.15);
+        const activeRows = Math.floor(height * rows);
+        const top = rows - activeRows;
+        for (let y = rows - 1; y > top; y--) {
+          // glitch dropouts (holes in the flame)
+          if (rand() > 0.95) continue;
+          const flow = (Math.sin(y * 0.2 - flowShift + x * 10) + 1) / 2;
+          const fade = Math.min(1, (y - top) / 6);
+          ctx!.globalAlpha = MAX_ALPHA * fade * (0.15 + 0.85 * flow);
+          const glyph = glyphs[y * cols + x]!;
+          ctx!.drawImage(atlas, glyph * cellW, 0, cellW, cellH, x * cellW, y * cellH, cellW, cellH);
+        }
+      }
+      ctx!.globalAlpha = 1;
+    }
+
+    const animating = () =>
+      ready &&
+      !disposed &&
+      !reducedMotion.matches &&
+      !document.hidden &&
+      !hoverStore.getSnapshot().dragging;
+
+    function frame(now: number) {
+      rafId = 0;
+      if (!animating()) return;
+      rafId = requestAnimationFrame(frame);
+      if (now - lastFrame < FRAME_MS - 1) return;
+      lastFrame = now;
+      reroll();
+      draw(now - start);
+    }
+
+    /** Starts the loop when allowed, or draws the single static frame under reduced motion. */
+    function kick() {
+      if (!ready || disposed) return;
+      if (reducedMotion.matches) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+        draw(0);
+        return;
+      }
+      if (!rafId && animating()) rafId = requestAnimationFrame(frame);
+    }
+
+    function onResize() {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!ready || disposed) return;
+        resize();
+        if (reducedMotion.matches) draw(0);
+      }, RESIZE_DEBOUNCE_MS);
+    }
+
+    const fontSpec = `16px ${FONT_FAMILY}`;
+    document.fonts
+      .load(fontSpec)
+      .then((faces) => {
+        // No system-font fallback: without Digicode the background stays empty.
+        if (disposed || faces.length === 0 || !document.fonts.check(fontSpec)) return;
+        ready = true;
+        resize();
+        kick();
+      })
+      .catch(() => undefined);
+
+    const unsubscribeHover = hoverStore.subscribe(kick);
+    document.addEventListener('visibilitychange', kick);
+    reducedMotion.addEventListener('change', kick);
+    window.addEventListener('resize', onResize);
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      clearTimeout(resizeTimer);
+      unsubscribeHover();
+      document.removeEventListener('visibilitychange', kick);
+      reducedMotion.removeEventListener('change', kick);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden
+      data-testid="ascii-wave"
+      className="pointer-events-none fixed inset-0 z-0 size-full"
+    />
+  );
+}

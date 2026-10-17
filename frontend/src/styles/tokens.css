@@ -14,6 +14,6 @@
 
 @font-face {
   font-family: 'Digicode';
-  src: url('/fonts/Digicode-Regular.woff2') format('woff2');
+  src: url('/fonts/Digicode-Regular.ttf') format('truetype');
   font-display: block;
 }

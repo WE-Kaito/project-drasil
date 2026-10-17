@@ -196,3 +196,28 @@
 ### Divergences logged
 
 - none
+
+## ASCII wave background in Digicode, hoverStore — 2026-10-17
+
+### Old code provided (intent only)
+
+- none
+
+### Created / changed
+
+- `frontend/src/components/organisms/AsciiWaveBackground.tsx` — Digicode ASCII wave canvas (ADR-023); `DIGICODE_GLYPHS` derived from the TTF cmap (52 glyphs, A–Z a–z) with a throwaway scratchpad script, no repo dependency.
+- `frontend/src/state/hoverStore.ts` — minimal external store `{ hoveredId, dragging }`.
+- `frontend/src/main.tsx` — wave mounted outside the router; app content in a `relative z-10` wrapper.
+- `frontend/src/styles/tokens.css` — `@font-face` points to the TTF.
+- `frontend/tests/e2e/background.spec.ts` — canvas fixed, click-through, aria-hidden, ≤ 0.5× size; `document.fonts.check('16px Digicode')` true.
+- Lightswind `ascii-wave` added via CLI, read, then deleted (not imported); CLI side effects (`index.css` plugin line, `lightswind.css`, `lightswind.config.json`, `src/hooks/`) removed.
+- `frontend/src/fonts/` (Bold, Light, message, .DS_Store) deleted.
+
+### Assets copied verbatim
+
+- `frontend/public/fonts/Digicode-Regular.ttf` (from `Digicode Regular.ttf`)
+- `frontend/public/fonts/DIGICODE-LICENSE.txt` (the download's `digicode message.txt`, with a two-line source header)
+
+### Divergences logged
+
+- none
