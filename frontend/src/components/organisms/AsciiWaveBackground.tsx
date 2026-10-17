@@ -10,7 +10,7 @@ const CELL_W = 14;
 const CELL_H = 16;
 const FRAME_MS = 1000 / 30;
 /** Fraction of cells that get a new glyph each frame. */
-const REROLL = 0.02;
+const REROLL = 0.01;
 /**
  * Glyph colours: ghostwhite with a faint pastel shimmer towards baby pink (first rows) and baby
  * blue (last rows), tint weight at most 0.35. One atlas row per tint level; a slow sine field
@@ -29,7 +29,7 @@ function tintColor(level: number) {
   const [r, g, b] = GHOSTWHITE.map((c, i) => Math.round(c + (target[i]! - c) * k));
   return `rgb(${r} ${g} ${b})`;
 }
-const SPEED = 1;
+const SPEED = 0.5;
 const RESIZE_DEBOUNCE_MS = 150;
 
 /** Small seeded PRNG (mulberry32): the glyph field is reproducible per seed. */
