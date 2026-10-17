@@ -1,5 +1,5 @@
 :root {
-  --glass-blur: 14px;
+  --glass-blur: 8px;
   --glass-alpha: 0.18;
   --glass-border: rgba(255, 255, 255, 0.25);
 }
