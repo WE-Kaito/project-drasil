@@ -4,10 +4,11 @@ import { LiquidGlassButton } from './lightswind/liquid-glass-button';
 
 export type GlassButtonProps = ComponentProps<typeof LiquidGlassButton> & {
   /**
-   * Set when the button sits on another glass layer (e.g. inside a `GlassPanel`): it then drops
-   * its own backdrop blur, so there is never more than one glass layer over a pixel.
+   * `false`: no backdrop blur, tint + border only. Use it for every button that is not the one
+   * blurred layer over its pixels: buttons on a glass pane (header, login panel) and buttons in
+   * scrolling content, which the sticky glass header passes over. Default `true`.
    */
-  nested?: boolean;
+  blur?: boolean;
 };
 
 /**
@@ -22,7 +23,7 @@ export type GlassButtonProps = ComponentProps<typeof LiquidGlassButton> & {
  * The button carries no `filter`/`backdrop-filter`, otherwise it would become the backdrop root
  * and the `::before` blur would see nothing. `isolate` keeps `before:-z-10` inside the button.
  */
-export function GlassButton({ className, nested = false, ...props }: GlassButtonProps) {
+export function GlassButton({ className, blur = true, ...props }: GlassButtonProps) {
   return (
     <LiquidGlassButton
       glow={false}
@@ -44,9 +45,9 @@ export function GlassButton({ className, nested = false, ...props }: GlassButton
         'hover:before:shadow-[0_25px_45px_-6px_rgba(0,0,0,0.85)]',
         'before:transition-[scale,background-color,box-shadow] before:duration-200 before:ease-[cubic-bezier(0.34,1.56,0.64,1)]',
         'hover:before:scale-[1.035] active:before:scale-95 active:before:duration-100 active:before:ease-out',
-        nested
-          ? 'before:backdrop-blur-none before:bg-white/10 hover:before:bg-white/15'
-          : 'before:backdrop-blur-[var(--glass-blur)] before:bg-[rgb(64_64_64/var(--glass-alpha))]',
+        blur
+          ? 'before:backdrop-blur-[var(--glass-blur)] before:bg-[rgb(64_64_64/var(--glass-alpha))]'
+          : 'before:backdrop-blur-none before:bg-white/10 hover:before:bg-white/15',
         // glare spans: scale with the surface, 20 % opacity
         '[&>span:nth-child(-n+2)]:opacity-20 [&>span:nth-child(-n+2)]:transform-gpu',
         '[&>span:nth-child(-n+2)]:duration-200 [&>span:nth-child(-n+2)]:ease-[cubic-bezier(0.34,1.56,0.64,1)]',

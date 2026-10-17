@@ -21,7 +21,11 @@ function initials(name: string) {
   );
 }
 
-/** Layout for every protected route: glass header, page outlet, app-wide presence. */
+/**
+ * Layout for every protected route: glass header, page outlet, app-wide presence.
+ * The header is the only blurred glass layer in the shell; everything in the outlet scrolls under
+ * it and therefore uses `blur={false}` surfaces (tint + border only).
+ */
 export function AppShell() {
   const { data: me } = useMe();
   const queryClient = useQueryClient();
@@ -50,11 +54,11 @@ export function AppShell() {
                 {me.displayName}
               </span>
             </Link>
-            <GlassButton nested size="icon" aria-label="Notifications">
+            <GlassButton blur={false} size="icon" aria-label="Notifications">
               <FontAwesomeIcon icon={faBell} />
             </GlassButton>
             <GlassButton
-              nested
+              blur={false}
               size="sm"
               className="h-10"
               icon={<FontAwesomeIcon icon={faRightFromBracket} />}

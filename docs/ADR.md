@@ -58,7 +58,7 @@
 
 ### ADR-009: Liquid Glass as core atoms; Card never glass; blur desktop-only
 
-- Decision: Panels, menus, dialogs, nav and buttons use Lightswind liquid-glass components wrapped by our atoms (`GlassPanel`, `GlassButton`). Glass tokens `--glass-blur`, `--glass-alpha`, `--glass-border` live in `frontend/src/styles/tokens.css`; a `max-width: 767px` media query sets blur to 0 and panes semi-opaque. `Card` is never glass; at most one glass layer per pixel (a `GlassButton` on a panel uses `nested` and drops its own blur). No runtime performance toggle.
+- Decision: Panels, menus, dialogs, nav and buttons use Lightswind liquid-glass components wrapped by our atoms (`GlassPanel`, `GlassButton`). Glass tokens `--glass-blur`, `--glass-alpha`, `--glass-border` live in `frontend/src/styles/tokens.css`; a `max-width: 767px` media query sets blur to 0 and panes semi-opaque. `Card` is never glass; at most one glass layer per pixel (a `GlassButton` on a panel uses `nested` and drops its own blur; superseded in naming by ADR-021). No runtime performance toggle.
 - Alternatives considered: A runtime "performance mode" switch; glass on cards.
 - Why: Backdrop blur is the most expensive effect; limiting it by viewport and layer count keeps the budget without user-facing settings.
 - Date / status: 2026-10-17, accepted
@@ -138,4 +138,11 @@
 - Decision: The browser client is `@colyseus/sdk` 0.18 (the brief named `colyseus.js`, whose last release is 0.16 and does not match server 0.18). Room tests boot the real `Server` with `WebSocketTransport` on a free port and connect with `@colyseus/sdk` (backend devDependency); session validation is mocked with `vi.mock`.
 - Alternatives considered: `@colyseus/testing` 0.18.
 - Why: `@colyseus/testing` imports `@colyseus/tools`, which on import loads `backend/.env` into the test process via dotenv and pulls in `@pm2/io`. The tests must stay free of real configuration; the hand-rolled boot is about 15 lines.
+- Date / status: 2026-10-17, accepted
+
+### ADR-021: Single blurred layer; content surfaces are tint-only
+
+- Decision: `GlassPanel` and `GlassButton` take one prop `blur` (default `true`); `blur={false}` means "no backdrop blur, tint + border only". It replaces `GlassButton`'s `nested`. In the app shell the sticky glass header is the only element with a backdrop blur; everything in the scrolling outlet (home tiles, lobby panel, future pages) uses `blur={false}`. Buttons sitting on a glass pane (header, login panel) also use `blur={false}`.
+- Alternatives considered: non-sticky header (gives up the always-visible header); keeping blurred content and accepting two blur layers while scrolling (breaks the one-glass-layer rule and costs GPU on weak hardware).
+- Why: Keeps CLAUDE.md's "at most one glass layer over any pixel" under scrolling, with one prop that has one meaning in both atoms. Mobile is unchanged (blur token is 0 there).
 - Date / status: 2026-10-17, accepted

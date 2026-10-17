@@ -22,6 +22,7 @@ export function HomePage() {
         {tiles.map((tile) => (
           <GlassButton
             key={tile.to}
+            blur={false}
             size="xl"
             fullWidth
             className="h-auto min-h-28 rounded-3xl py-6 md:min-h-40 [&>span:last-child]:flex-col [&>span:last-child]:gap-3"

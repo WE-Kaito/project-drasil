@@ -121,4 +121,5 @@
 
 ### Notes
 
-- The live presence path (browser → real backend → room) is not exercised end to end; it needs a real session, which depends on the F6 migration.
+- The live presence path (browser → real backend → room) is not exercised by automated tests; the F6 migration is applied, so the human can click it through.
+- Follow-up fix: the header is the only blurred layer; `GlassPanel`/`GlassButton` got `blur={false}` (replaces `nested`), used by the tiles, the lobby panel and buttons on glass panes (ADR-021).

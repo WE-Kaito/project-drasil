@@ -72,6 +72,37 @@ test('/lobby renders icon, count and status without a backend', async ({ page })
   await expect(page.getByRole('status')).toHaveText('Offline');
 });
 
+test('desktop: the header is the only blurred layer, content is tint-only', async ({ page }) => {
+  await loggedIn(page);
+  // getComputedStyle is reached through globalThis: the test tsconfig has no DOM lib.
+  // Runs in the page; the pseudo-element comes in as the evaluate argument.
+  const backdrop = (el: unknown, pseudo: string | null) =>
+    (
+      globalThis as unknown as {
+        getComputedStyle: (e: unknown, p: string | null) => { backdropFilter: string };
+      }
+    ).getComputedStyle(el, pseudo).backdropFilter;
+
+  await page.goto('/');
+  const headerPane = page
+    .getByRole('banner')
+    .locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
+  expect(await headerPane.evaluate(backdrop, null)).toContain('blur');
+  for (const tile of await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('button')
+    .all()) {
+    expect(await tile.evaluate(backdrop, '::before')).toBe('none');
+    expect(await tile.evaluate(backdrop, null)).toBe('none');
+  }
+
+  await page.goto('/lobby');
+  const lobbyPane = page
+    .getByRole('list', { name: 'Online users list' })
+    .locator('xpath=ancestor::div[contains(@class,"rounded-3xl")][1]');
+  expect(await lobbyPane.evaluate(backdrop, null)).toBe('none');
+});
+
 test.describe('mobile 360x740', () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
