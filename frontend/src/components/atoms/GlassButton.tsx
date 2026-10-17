@@ -10,13 +10,22 @@ export type GlassButtonProps = ComponentProps<typeof LiquidGlassButton> & {
   nested?: boolean;
 };
 
-/** Liquid Glass button. Blur, tint alpha and border come from the tokens in `styles/tokens.css`. */
+/**
+ * Liquid Glass button. Blur, tint alpha and border come from the tokens in `styles/tokens.css`.
+ *
+ * The Lightswind button animates a hover/tap `scale` + `y` spring via Framer Motion while its own
+ * `transition-all` also tweens that inline transform (and the backdrop-filter). Text inside a
+ * scaling layer is re-rasterized, so labels blurred and sharpened again with a visible lag. We
+ * turn the Framer gestures off and only transition colors/shadow, so the text never moves.
+ */
 export function GlassButton({ className, nested = false, ...props }: GlassButtonProps) {
   return (
     <LiquidGlassButton
       glow={false}
+      whileHover={undefined}
+      whileTap={undefined}
       className={cn(
-        'bg-none hover:bg-none',
+        'bg-none hover:bg-none transition-[background-color,border-color,box-shadow,opacity]',
         nested
           ? 'backdrop-blur-none bg-white/10 hover:bg-white/15'
           : 'backdrop-blur-[var(--glass-blur)] bg-[rgb(64_64_64/var(--glass-alpha))]',
