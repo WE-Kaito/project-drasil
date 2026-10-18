@@ -48,7 +48,7 @@ export function AppShell() {
                 <FontAwesomeIcon icon={faPen} />
               </span>
             </span>
-            <span className="hidden truncate font-semibold min-[400px]:block">
+            <span className="hidden truncate text-lg font-semibold min-[400px]:block">
               {me.displayName}
             </span>
           </Link>

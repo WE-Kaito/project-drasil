@@ -45,6 +45,11 @@
   font-display: block;
 }
 
+/*
+ * League Spartan's own metrics (ascent 0.70em, descent 0.22em, cap height 0.66em) put the cap-height
+ * centre 0.09em above the line-box centre, so text looked high in buttons and bars. The overrides
+ * make ascent − descent = cap height (0.86 − 0.20 = 0.66): caps are centred on every line box.
+ */
 /* App default font League Spartan (400/500/600/700, the weights the UI uses); Cousine 400 for deck panel numbers */
 @font-face {
   font-family: 'League Spartan';
@@ -52,6 +57,9 @@
   font-weight: 400;
   src: url('/fonts/LeagueSpartan-Regular.ttf') format('truetype');
   font-display: swap;
+  ascent-override: 86%;
+  descent-override: 20%;
+  line-gap-override: 0%;
 }
 
 @font-face {
@@ -60,6 +68,9 @@
   font-weight: 500;
   src: url('/fonts/LeagueSpartan-Medium.ttf') format('truetype');
   font-display: swap;
+  ascent-override: 86%;
+  descent-override: 20%;
+  line-gap-override: 0%;
 }
 
 @font-face {
@@ -68,6 +79,9 @@
   font-weight: 600;
   src: url('/fonts/LeagueSpartan-SemiBold.ttf') format('truetype');
   font-display: swap;
+  ascent-override: 86%;
+  descent-override: 20%;
+  line-gap-override: 0%;
 }
 
 @font-face {
@@ -76,6 +90,9 @@
   font-weight: 700;
   src: url('/fonts/LeagueSpartan-Bold.ttf') format('truetype');
   font-display: swap;
+  ascent-override: 86%;
+  descent-override: 20%;
+  line-gap-override: 0%;
 }
 
 @font-face {

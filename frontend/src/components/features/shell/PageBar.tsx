@@ -33,7 +33,7 @@ export function PageBar({ title, to = '/', children }: PageBarProps) {
           >
             <FontAwesomeIcon icon={faArrowLeft} />
           </GlassButton>
-          {title && <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>}
+          {title && <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h1>}
           {children && <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>}
         </div>
       </GlassPanel>
