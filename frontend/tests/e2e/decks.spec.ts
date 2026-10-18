@@ -19,7 +19,7 @@ const card = (
 });
 
 /**
- * Every card of "[STARTER] Gallantmon" (so it resolves completely); the other three starter decks
+ * Every card of "Gallantmon" (so it resolves completely); the other three starter decks
  * resolve to the fallback card and show "missing cards".
  */
 const CARDS = [
@@ -82,12 +82,7 @@ test('toggle switches to ?view=starter with four starter panels, and back', asyn
   await expect(toggle(page)).toHaveAttribute('aria-checked', 'true');
   const panels = page.getByRole('article');
   await expect(panels).toHaveCount(4);
-  for (const name of [
-    '[STARTER] Gallantmon',
-    '[STARTER] Beelzemon',
-    '[STARTER] Dragon Of Courage',
-    '[STARTER] Vortex Warriors',
-  ]) {
+  for (const name of ['Gallantmon', 'Beelzemon', 'Dragon Of Courage', 'Vortex Warriors']) {
     await expect(page.getByRole('article', { name })).toBeVisible();
   }
   await toggle(page).click();
@@ -100,7 +95,7 @@ test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves an
 }) => {
   await loggedIn(page);
   await page.goto('/decks?view=starter');
-  const panel = page.getByRole('article', { name: '[STARTER] Gallantmon' });
+  const panel = page.getByRole('article', { name: 'Gallantmon' });
   await expect(panel.getByTestId('count-digimon')).toHaveText('40');
   await expect(panel.getByTestId('count-tamer')).toHaveText('4');
   await expect(panel.getByTestId('count-option')).toHaveText('6');
@@ -132,7 +127,7 @@ test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves an
     'src',
     '/sleeves/egg/default.jpg',
   );
-  await expect(panel.getByRole('img', { name: '[STARTER] Gallantmon cover' })).toHaveAttribute(
+  await expect(panel.getByRole('img', { name: 'Gallantmon cover' })).toHaveAttribute(
     'src',
     'https://web-garage.takaotaku.de/ST7-09.webp',
   );
@@ -143,11 +138,11 @@ test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves an
 test('unknown cards: crimson "missing cards" label and Hackmon cover', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/decks?view=starter');
-  const panel = page.getByRole('article', { name: '[STARTER] Vortex Warriors' });
+  const panel = page.getByRole('article', { name: 'Vortex Warriors' });
   const label = panel.getByText('54 missing cards');
   await expect(label).toBeVisible();
   await expect(label).toHaveCSS('color', 'rgb(220, 20, 60)');
-  await expect(panel.getByRole('img', { name: '[STARTER] Vortex Warriors cover' })).toHaveAttribute(
+  await expect(panel.getByRole('img', { name: 'Vortex Warriors cover' })).toHaveAttribute(
     'src',
     '/cards/hackmon.webp',
   );
@@ -160,9 +155,9 @@ test('the scroll button logs the resolved starter deck', async ({ page }) => {
   page.on('console', (message) => lines.push(message.text()));
   await loggedIn(page);
   await page.goto('/decks?view=starter');
-  await page.getByRole('button', { name: 'Use [STARTER] Gallantmon' }).click();
+  await page.getByRole('button', { name: 'Use Gallantmon' }).click();
   await expect.poll(() => lines.find((line) => line.startsWith('[starter deck]'))).toBeDefined();
-  expect(lines.find((line) => line.startsWith('[starter deck]'))).toContain('[STARTER] Gallantmon');
+  expect(lines.find((line) => line.startsWith('[starter deck]'))).toContain('Gallantmon');
 });
 
 test('503 from /api/cards shows an error with a working retry', async ({ page }) => {
@@ -181,7 +176,7 @@ test('503 from /api/cards shows an error with a working retry', async ({ page })
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(
-    page.getByRole('article', { name: '[STARTER] Gallantmon' }).getByTestId('count-tamer'),
+    page.getByRole('article', { name: 'Gallantmon' }).getByTestId('count-tamer'),
   ).toHaveText('4');
 });
 

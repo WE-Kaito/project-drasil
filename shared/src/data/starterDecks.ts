@@ -36,7 +36,7 @@ export const expandDeck = (list: readonly CardCount[]): string[] =>
 export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-gallantmon',
-    name: '[STARTER] Gallantmon',
+    name: 'Gallantmon',
     mainSleeveId: 'guilmon',
     eggSleeveId: 'default',
     coverCardNumber: 'ST7-09',
@@ -61,7 +61,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   },
   {
     id: 'starter-beelzemon',
-    name: '[STARTER] Beelzemon',
+    name: 'Beelzemon',
     mainSleeveId: 'impmon',
     eggSleeveId: 'default',
     coverCardNumber: 'ST14-10',
@@ -86,7 +86,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   },
   {
     id: 'starter-dragon-of-courage',
-    name: '[STARTER] Dragon Of Courage',
+    name: 'Dragon Of Courage',
     mainSleeveId: 'agumon',
     eggSleeveId: 'default',
     coverCardNumber: 'ST15-12',
@@ -113,7 +113,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   },
   {
     id: 'starter-vortex-warriors',
-    name: '[STARTER] Vortex Warriors',
+    name: 'Vortex Warriors',
     mainSleeveId: 'pteromon',
     eggSleeveId: 'default',
     coverCardNumber: 'P-038_P4-J',

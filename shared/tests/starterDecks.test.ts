@@ -4,10 +4,10 @@ import { STARTER_DECKS, expandDeck, isEggSleeveId, isSleeveId } from '../src';
 describe('STARTER_DECKS', () => {
   it('has the four old starter decks with unique ids', () => {
     expect(STARTER_DECKS.map((d) => d.name)).toEqual([
-      '[STARTER] Gallantmon',
-      '[STARTER] Beelzemon',
-      '[STARTER] Dragon Of Courage',
-      '[STARTER] Vortex Warriors',
+      'Gallantmon',
+      'Beelzemon',
+      'Dragon Of Courage',
+      'Vortex Warriors',
     ]);
     expect(new Set(STARTER_DECKS.map((d) => d.id)).size).toBe(4);
   });
