@@ -169,3 +169,10 @@
 - Alternatives considered: the previous neutral `rgb(64 64 64 / 0.85)` background below `md` (replaced the gradient and turned panes grey on the teal backdrop); a `before:` tint layer (an extra layer for the same result).
 - Why: Mobile panes stay readable without blur and keep the aurora colour family instead of going grey.
 - Date / status: 2026-10-17, accepted. Supersedes the `--glass-alpha` token in ADR-009; CLAUDE.md's token list still names `--glass-alpha` until the human updates it.
+
+### ADR-025: Process never dies on a lost DB connection
+
+- Decision: `backend/src/db/client.ts` creates the `pg` pool with `idleTimeoutMillis: 30_000`, `keepAlive: true`, `max: 10` and registers a pool `'error'` listener that logs and lets the pool recycle the client. Hono gets `onError` (log, `500 { error: 'internal' }`) and `notFound` (`404 { error: 'not_found' }`). `backend/src/process.ts` `installProcessGuards()`, called in `server.ts`, logs `unhandledRejection` and keeps running, and logs `uncaughtException` then exits 1 after 100 ms so the platform restarts a possibly corrupt process.
+- Alternatives considered: rely on Railway restarts only (rejected: every restart drops all in-memory rooms); disable Neon auto-suspend (paid plan, and the pool must survive dropped connections anyway).
+- Why: Neon's free tier suspends after about 5 minutes idle and closes pooled connections; `pg.Pool` emits `'error'` for the idle client, and without a listener Node exits ("Connection terminated unexpectedly"). A lost idle connection is routine and must never take live rooms down.
+- Date / status: 2026-10-17, accepted

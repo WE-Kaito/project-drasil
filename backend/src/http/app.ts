@@ -7,6 +7,13 @@ import { authRoutes } from './auth';
 
 export const app = new Hono();
 
+app.onError((err, c) => {
+  console.error('http', c.req.method, c.req.path, err);
+  return c.json({ error: 'internal' }, 500);
+});
+
+app.notFound((c) => c.json({ error: 'not_found' }, 404));
+
 app.use('/api/*', cors({ origin: env.frontendOrigin, credentials: true }));
 
 app.get('/health', (c) => c.json({ ok: true }));

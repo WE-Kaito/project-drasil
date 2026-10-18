@@ -18,6 +18,7 @@
 - [x] app shell (header, avatar, logout, bell placeholder), home nav tiles, /decks + /training placeholders, /lobby with live presence (2026-10-17) — live presence path ready for a manual click-through by the human
 - [x] single glass layer: header is the only blur, content surfaces tint-only (2026-10-17)
 - [x] D10 — ASCII wave background in Digicode on every page, `hoverStore` (2026-10-17)
+- [x] backend crash guards: pg pool `error` listener + 30 s idle timeout, Hono `onError`/`notFound`, process guards (2026-10-17)
 
 ## Perf gates
 

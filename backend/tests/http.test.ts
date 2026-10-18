@@ -1,10 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { pool } from '../src/db/client';
 import { app } from '../src/http/app';
 
 const FRONTEND = 'http://localhost:5173';
 
 describe('http app', () => {
+  // Hono freezes its router on the first request, so the throwing route is added up front.
+  beforeAll(() => {
+    app.get('/__throw', () => {
+      throw new Error('boom');
+    });
+  });
+
   it('GET /health → 200 { ok: true }', async () => {
     const res = await app.request('/health');
     expect(res.status).toBe(200);
@@ -80,5 +87,20 @@ describe('http app', () => {
   it('POST /api/auth/logout without a cookie → 204', async () => {
     const res = await app.request('/api/auth/logout', { method: 'POST' });
     expect(res.status).toBe(204);
+  });
+
+  it('an exception in a handler → 500 { error: internal }, logged', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await app.request('/__throw');
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'internal' });
+    expect(log).toHaveBeenCalledWith('http', 'GET', '/__throw', expect.any(Error));
+    log.mockRestore();
+  });
+
+  it('unknown path → 404 JSON', async () => {
+    const res = await app.request('/nope');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not_found' });
   });
 });

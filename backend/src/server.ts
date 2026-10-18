@@ -5,7 +5,11 @@ import { getRequestListener } from '@hono/node-server';
 import { PRESENCE_ROOM } from '@drasil/shared';
 import { env } from './env';
 import { app } from './http/app';
+import { installProcessGuards } from './process';
 import { PresenceRoom } from './rooms/PresenceRoom';
+
+// First statement: ESM evaluates imports before it, so env validation errors still crash loudly.
+installProcessGuards();
 
 const port = env.port;
 const frontendOrigin = env.frontendOrigin;

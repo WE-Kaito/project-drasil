@@ -230,3 +230,7 @@
 
 - `tokens.css`: `--glass-alpha` replaced by `--glass-tint` (desktop transparent, mobile `rgb(8 58 84 / 0.55)`); `GlassPanel` uses it as background colour under the vanilla gradient (ADR-024); 360px e2e asserts no blur and a non-transparent background. CLAUDE.md token list not edited by the agent (pending the human). Divergences: none.
 - `aurora-bg.jpg` replaced by the human with a purple/blue version (1499×2000, 271 KB). Wave: dropout holes are a persistent per-cell mask re-rolled every 2nd frame (15 Hz), height flicker time factor halved, flow speed restored to 1, re-roll 0.02.
+
+## Backend crash guards — 2026-10-17
+
+- No old code involved. Trigger: the dev backend exited with `Connection terminated unexpectedly` after Neon closed an idle pooled connection (no pool `'error'` listener). Changed `backend/src/db/client.ts` (pool options + `'error'` listener), `backend/src/http/app.ts` (`onError`, `notFound`), `backend/src/server.ts` (calls guards); created `backend/src/process.ts`, `backend/tests/dbPool.test.ts`, `backend/tests/process.test.ts`; extended `backend/tests/http.test.ts`. CLAUDE.md Server rule added (orchestrator-approved). ADR-025. Divergences: none.
