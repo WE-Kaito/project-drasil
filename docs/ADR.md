@@ -147,6 +147,7 @@
 - Why: Keeps CLAUDE.md's "at most one glass layer over any pixel" under scrolling, with one prop that has one meaning in both atoms. Mobile is unchanged (blur token is 0 there).
 - Date / status: 2026-10-17, accepted
 - Update 2026-10-17: the header is now static (not sticky), so no glass surface ever scrolls under another one and the rule holds by layout. Tiles (now `GlassPanel` cards inside a `Link`), the lobby panel, the login panel and the header all keep their blur; `blur={false}` remains only for buttons sitting inside a glass pane (header bell and logout, login button). Tint-only content surfaces are no longer used.
+- Update 2026-10-18 (sticky page bar): the `PageBar` is sticky (`top-0`). At the top of the page it is a floating pill below the static header; once the page scrolls, the header is off-screen and the bar morphs into a full-bleed 44px strip with the header's look (IntersectionObserver on a zero-height sentinel, CSS transitions). This strip over scrolling content is the one accepted glass overlap: one blurred 44px band, never two bars at once (the header has scrolled away whenever the bar is stuck). Content under it stays unblurred.
 
 ### ADR-022: GlassButton is a fork of Lightswind liquid-glass-button
 

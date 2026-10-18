@@ -257,3 +257,53 @@ test.describe('mobile 360x740', () => {
     expect(scrollWidth).toBeLessThanOrEqual(360);
   });
 });
+
+for (const viewport of [
+  { width: 360, height: 600 },
+  { width: 600, height: 500 },
+]) {
+  test.describe(`sticky page bar ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test('morphs from pill to full-bleed bar on scroll and back', async ({ page }) => {
+      await loggedIn(page);
+      await page.goto('/decks?view=starter');
+      await expect(page.getByRole('article')).toHaveCount(4);
+      const nav = page.getByRole('navigation', { name: 'Page' });
+      const pill = nav.locator(':scope > div');
+      const geometry = () =>
+        pill.evaluate((el) => {
+          const { left, width, top } = el.getBoundingClientRect();
+          const css = (
+            globalThis as unknown as {
+              getComputedStyle: (e: unknown) => { borderTopLeftRadius: string };
+            }
+          ).getComputedStyle(el);
+          return { left, width, top, radius: css.borderTopLeftRadius };
+        });
+      const position = await nav.evaluate(
+        (el) =>
+          (
+            globalThis as unknown as { getComputedStyle: (e: unknown) => { position: string } }
+          ).getComputedStyle(el).position,
+      );
+      expect(position).toBe('sticky');
+
+      await expect(nav).toHaveAttribute('data-scrolled', 'false');
+      const top = await geometry();
+      expect(top.left).toBeGreaterThan(0);
+      expect(top.width).toBeLessThan(viewport.width);
+      expect(top.radius).not.toBe('0px');
+
+      await page.mouse.wheel(0, 300);
+      await expect(nav).toHaveAttribute('data-scrolled', 'true');
+      await expect
+        .poll(geometry)
+        .toEqual({ left: 0, width: viewport.width, top: 0, radius: '0px' });
+
+      await page.mouse.wheel(0, -1000);
+      await expect(nav).toHaveAttribute('data-scrolled', 'false');
+      await expect.poll(geometry).toEqual(top);
+    });
+  });
+}
