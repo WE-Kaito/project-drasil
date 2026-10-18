@@ -1,5 +1,4 @@
 import {
-  CHART_LEVELS,
   TOKEN_IMAGE_PATH,
   cardImageUrl,
   colorStripe,
@@ -25,6 +24,7 @@ import {
   faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { LevelChart } from '../../molecules/LevelChart';
 import { HACKMON_URL, eggSleeveUrl, showCardBackOnError, sleeveUrl } from '../../../data/sleeves';
 
 export interface DeckPanelProps {
@@ -55,37 +55,6 @@ const readyChip: Record<DeckReadiness, { bg: string; icon: IconDefinition; title
 };
 
 const hoverGlow = 'hover:drop-shadow-[0_0_2px_rgba(87,160,255,0.5)] hover:contrast-[1.1]';
-
-/** Level 3–7 bars of the main deck's Digimon (old LevelDistribution). */
-function LevelChart({ heights }: { heights: number[] }) {
-  return (
-    <div className="relative col-[4/6] row-[4/6] -translate-x-[3px] -translate-y-[12px]">
-      <svg
-        className="absolute left-[2px] h-[20px] w-[50px]"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-label="Level distribution"
-        role="img"
-      >
-        {heights.map((height, i) => (
-          <line
-            key={CHART_LEVELS[i]}
-            x1={5 + i * 11}
-            y1={20}
-            x2={5 + i * 11}
-            y2={20 - height}
-            stroke="white"
-            strokeWidth="3"
-          />
-        ))}
-      </svg>
-      <div className="absolute top-[22px] left-[4px] flex w-[50px] justify-between text-[12px] text-white">
-        {CHART_LEVELS.map((level) => (
-          <span key={level}>{level}</span>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function TypeCount({
   area,
@@ -170,7 +139,10 @@ export function DeckPanel({
         {name}
       </h2>
       <div className="relative box-content grid h-[81.5%] w-full grid-cols-[1fr_1fr_1fr_0.8fr_0.8fr_1.2fr_1.2fr] grid-rows-6 items-center justify-center gap-[4px] rounded-[10px] bg-[#070707] p-[6px] shadow-[inset_0_0_3px_0_rgba(0,0,0,0.7)]">
-        <LevelChart heights={levelBarHeights(levelCounts(mainCards))} />
+        <LevelChart
+          heights={levelBarHeights(levelCounts(mainCards))}
+          className="col-[4/6] row-[4/6] -translate-x-[3px] -translate-y-[12px]"
+        />
 
         <TypeCount area="col-[6] row-[4]" icon={faDragon} label="Digimon" count={types.digimon} />
         <TypeCount area="col-[7] row-[4]" icon={faChild} small label="Tamer" count={types.tamer} />

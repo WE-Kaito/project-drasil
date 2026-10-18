@@ -150,14 +150,11 @@ test('unknown cards: crimson "missing cards" label and Hackmon cover', async ({ 
   await expect(panel.getByTestId('count-digimon')).toHaveText('50');
 });
 
-test('the scroll button logs the resolved starter deck', async ({ page }) => {
-  const lines: string[] = [];
-  page.on('console', (message) => lines.push(message.text()));
+test('the scroll button opens the starter deck view', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/decks?view=starter');
   await page.getByRole('button', { name: 'Use Gallantmon' }).click();
-  await expect.poll(() => lines.find((line) => line.startsWith('[starter deck]'))).toBeDefined();
-  expect(lines.find((line) => line.startsWith('[starter deck]'))).toContain('Gallantmon');
+  await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
 });
 
 test('503 from /api/cards shows an error with a working retry', async ({ page }) => {

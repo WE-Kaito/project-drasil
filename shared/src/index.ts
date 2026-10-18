@@ -24,3 +24,6 @@ export type { SleeveMeta } from './data/sleeves';
 export { STARTER_DECKS, expandDeck } from './data/starterDecks';
 export type { CardCount, StarterDeck, StarterDeckId } from './data/starterDecks';
 export * from './decks/index';
+export { STARTER_ID_PREFIX, isStarterDeckId } from './types/deck';
+export type { DeckDto, DeckNotFound } from './types/deck';
+export * from './effects/index';

@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './styles/tokens.css';
+@import './styles/cardDetails.css';
 
 /* The app is always dark: Lightswind `dark:` variants follow the `.dark` class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -8,6 +9,8 @@
 @theme {
   --font-sans: 'League Spartan', ui-sans-serif, system-ui, sans-serif;
   --font-cousine: 'Cousine', sans-serif;
+  --font-awsum: 'AwsumSans', sans-serif;
+  --font-sakana: 'Sakana', sans-serif;
 }
 
 @layer base {

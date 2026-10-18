@@ -205,3 +205,17 @@
 - Alternatives considered: Vite-imported assets as in the old app (rejected: hashed URLs make ids unusable as data, and a sleeve list in shared could not reference them); storing file names as ids (rejected: the old names are inconsistent and include the egg sleeve "Negamon" stored under main/).
 - Why: Stable ids that the backend can validate (`isSleeveId`) without knowing files, and plain cacheable URLs.
 - Date / status: 2026-10-18, accepted
+
+### ADR-030: Deck view: selection store outside React, token cache, mobile details dialog
+
+- Decision: hovered and selected card ids live in `frontend/src/state/cardSelectionStore.ts`, an external store like `hoverStore`; stack cards call `setHovered`/`setSelected` from `onMouseEnter`/`onMouseLeave`/`onClick` and never subscribe, only `CardDetailsPanel` (desktop) and `CardDetailsDialog` (below 768px) read it with `useSyncExternalStore`. Effect text is tokenized by the pure `tokenizeEffect` in `shared/src/effects/` (old highlighter rules incl. its quirks) and cached per unique card number and field in `features/cards/effectTokens.ts` for the session, so repeated hovers never re-tokenize. Below `md` the details column is replaced by `GlassDialog`, a native `<dialog>` (`showModal`) around a `GlassPanel` with an unblurred `bg-black/50` backdrop. Lightswind `liquid-glass-dialog` was added via CLI, read and deleted with its side effects: it stacks a `backdrop-blur-md` backdrop under a `backdrop-blur-2xl` panel (two glass layers), sets `document.body.style.overflow` and has no focus trap. Keyword and header tooltips use Floating UI (ADR-031).
+- Alternatives considered: the old global Zustand hover/selected state read by every card and highlighter (rejected: every hover re-rendered the page); tokenizing during render (rejected: repeated work on every hover); the Lightswind dialog (rejected, above).
+- Why: Hover changes re-render only the details panel, never the stacks; the dialog keeps one glass layer and gets focus trap, Escape and inert background from the platform.
+- Date / status: 2026-10-18, accepted
+
+### ADR-031: Floating UI for tooltips/popovers
+
+- Decision: tooltips are `frontend/src/components/molecules/Tooltip.tsx` on `@floating-ui/react` (frontend dependency): `useFloating` with `placement: 'top'`, `offset(8)`, `flip`, `shift`, `arrow` and `autoUpdate`; interactions `useHover` (80ms open/close delay, `safePolygon` so the pointer can reach links in the bubble), `useFocus`, `useClick` only on `(hover: none)` screens, `useDismiss` (Escape, outside press), `useRole('tooltip')` for `role="tooltip"` and `aria-describedby`; rendered in `FloatingPortal` at `document.body`, or inside the enclosing modal `<dialog>` (the rest of the page is inert under `showModal`). Open state is local to each tooltip. Later popovers use the same library.
+- Alternatives considered: CSS-only tooltips (rejected: bubbles are clipped by scroll containers such as the details column, no flip); Lightswind `tooltip` / `popover` / `hover-card` (checked in the catalog: all depend on framer-motion, no collision handling).
+- Why: Correct placement in scroll containers and dialogs, accessible semantics and touch support from a small, headless library instead of hand-written positioning.
+- Date / status: 2026-10-18, accepted

@@ -64,19 +64,25 @@ export function PageBar({ title, to = '/', children }: PageBarProps) {
           ].join(' ')}
         >
           <div
-            className={`mx-auto flex h-full w-full max-w-screen-md items-center gap-3 px-3 transition-[padding] group-data-[scrolled=true]:px-4 ${morph}`}
+            className={`mx-auto grid h-full w-full max-w-screen-md grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 px-3 transition-[padding] group-data-[scrolled=true]:px-4 ${morph}`}
           >
             <GlassButton
               blur={false}
               size="icon"
               aria-label="Back"
-              className="size-9 shrink-0 max-sm:min-h-9 max-sm:min-w-9"
+              className="size-9 shrink-0 justify-self-start max-sm:min-h-9 max-sm:min-w-9"
               onClick={() => void navigate(to)}
             >
               <FontAwesomeIcon icon={faArrowLeft} />
             </GlassButton>
-            {title && <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h1>}
-            {children && <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>}
+            {/* Three columns, the outer two share the free space equally: the title is centred
+                between back button and actions and truncates when space runs out. */}
+            {title ? (
+              <h1 className="min-w-0 truncate text-center text-lg font-semibold">{title}</h1>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2 justify-self-end">{children}</div>
           </div>
         </GlassPanel>
       </nav>

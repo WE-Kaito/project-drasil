@@ -21,6 +21,14 @@
     rgba(14, 16, 20, 0.28) 70%,
     rgba(20, 22, 26, 0.24) 100%
   );
+  /* black glass (GlassPanel tone="dark"): only the mobile card details dialog */
+  --glass-tint-dark: transparent;
+  --glass-gradient-dark: linear-gradient(
+    135deg,
+    rgba(10, 12, 16, 0.78) 0%,
+    rgba(12, 14, 20, 0.78) 70%,
+    rgba(16, 18, 24, 0.74) 100%
+  );
   --glass-gradient-hover: linear-gradient(
     135deg,
     rgba(87, 171, 255, 0.18) 0%,
@@ -36,6 +44,7 @@
     --glass-blur: 0px;
     --glass-tint: rgb(30 80 140 / 0.55);
     --glass-tint-neutral: rgb(40 42 46 / 0.55);
+    --glass-tint-dark: rgb(10 12 16 / 0.85);
   }
 }
 
@@ -108,4 +117,21 @@
   --loader-head: #f8f8ff;
   --loader-trail: rgba(148, 224, 255, 0.85);
   --loader-glow: rgba(148, 224, 255, 0.7);
+}
+
+/* Deck view numbers and card details metrics (old AwsumSans), ACE badge (old Sakana) */
+@font-face {
+  font-family: 'AwsumSans';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/AwsumSans.otf') format('opentype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sakana';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/Sakana-Regular.ttf') format('truetype');
+  font-display: swap;
 }

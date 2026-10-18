@@ -49,5 +49,28 @@ export const cardSync = pgTable('card_sync', {
   count: integer('count').notNull(),
 });
 
+/** User decks. `main`/`egg` hold one unique card number per copy, in the user's order. */
+export const decks = pgTable(
+  'decks',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    main: text('main').array().notNull(),
+    egg: text('egg').array().notNull(),
+    coverCardNumber: text('cover_card_number').notNull(),
+    mainSleeveId: text('main_sleeve_id').notNull(),
+    eggSleeveId: text('egg_sleeve_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('decks_owner_id_idx').on(t.ownerId)],
+);
+
 export type User = typeof users.$inferSelect;
+export type Deck = typeof decks.$inferSelect;
 export type Session = typeof sessions.$inferSelect;

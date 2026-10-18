@@ -12,3 +12,5 @@ export {
   typeCounts,
 } from './stats';
 export type { StripeColor, StripeSegment, TypeCounts } from './stats';
+export { groupStacks, sortDeck } from './sort';
+export type { Stack } from './sort';

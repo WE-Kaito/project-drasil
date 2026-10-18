@@ -6,6 +6,7 @@ import { AsciiWaveBackground } from './components/organisms/AsciiWaveBackground'
 import { LoginPage } from './components/features/auth/LoginPage';
 import { RequireAuth } from './components/features/auth/RequireAuth';
 import { DecksPage } from './components/features/decks/DecksPage';
+import { DeckDetailPage } from './components/features/decks/view/DeckDetailPage';
 import { HomePage } from './components/features/home/HomePage';
 import { LobbyPage } from './components/features/lobby/LobbyPage';
 import { ProfilePage } from './components/features/profile/ProfilePage';
@@ -27,6 +28,7 @@ createRoot(document.getElementById('root')!).render(
               <Route element={<AppShell />}>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/decks" element={<DecksPage />} />
+                <Route path="/decks/:id" element={<DeckDetailPage />} />
                 <Route path="/training" element={<TrainingPage />} />
                 <Route path="/lobby" element={<LobbyPage />} />
                 <Route path="/profile" element={<ProfilePage />} />

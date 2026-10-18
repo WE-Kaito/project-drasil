@@ -304,3 +304,51 @@
 
 - The old deck routes had no ownership checks (any user could modify any deck id). The new deck routes must check the owner.
 - The served card array is sorted by unique number (the old list kept upstream order). Check against the old card browser when it is ported.
+
+## /decks/:id: view-only deck details + card details — 2026-10-18
+
+### Old code provided
+
+- `legacy/frontend/src/pages/Deckbuilder.tsx` — three columns (details 380px with big image, deck, search); with an id it loads that deck (`setDeckById`: exact unique number, else fallback card). Name input 35ch.
+- `components/deckbuilder/DeckSelection.tsx` — stats bar, sorted `[...egg, ...main]` grouped by unique number (plain object, see divergence #4), stack rendering (offsets 5/10/15px, max 4 drawn), count row with −/+ (yellow count above 4), `neon-inset-glow`. `DeckbuilderCard.tsx` — deck card 100px (`!important`, divergence #6), hover sets hoverCard, click selects. `components/deckPanel/LevelDistribution.tsx` (already ported).
+- `hooks/useDeckStates.ts` — `sortCards` (three stable sorts), `setDeckById`; `hooks/useGeneralStates.ts` — global hoverCard/selectedCard.
+- `components/cardDetails/{CardDetails,ColorSpan,EffectCard,EffectVariant,HighlightedKeyWords,KeywordTooltip}.tsx`, `utils/effectTiming.ts` — details layout and box styles, hover-wins-over-selected per field (with `cardNumber` falling back to the selected card), highlighter classes and chip styles, 24 timings, 222 traits, 42 keyword explanations and 38 ruling slugs. The other remaining deckbuilder files (`DeckImport`, `SearchForm`, `FetchedCards`, `FetchCard`, `UpdateDeckButtons`) were read for scope only: editor parts.
+
+### Created / changed
+
+- shared: `src/types/deck.ts` (`DeckDto`, `DeckNotFound`, `isStarterDeckId`, `STARTER_ID_PREFIX`), `src/decks/sort.ts` (`sortDeck`, `groupStacks`), `src/effects/{timing,traits,keywords,tokenize,index}.ts` (data lists extracted verbatim by script from the old files); tests `deckSort.test.ts`, `effects.test.ts`.
+- backend: schema `decks` (`main`/`egg` as `text[]`, index on `owner_id`), migration `drizzle/0004_decks.sql` (generated, NOT applied), `src/http/decks.ts` (`GET /api/decks`, `GET /api/decks/:id`; unknown, foreign and starter ids → 404 `not_found`); test `decks.test.ts`.
+- frontend: route `/decks/:id`; `state/{cardSelectionStore,useMediaQuery}.ts`; `data/{useDeck,useMyDecks}.ts`; atoms `CssTooltip`, `GlassDialog`; molecule `LevelChart` (moved out of `DeckPanel`); `features/cards/{CardDetails,CardDetailsPanel,CardDetailsDialog,EffectText,effectTokens,shownCard}`; `features/decks/view/{DeckDetailPage,DeckNamePill,DeckStatsBar,DeckStacks,DeckStack,StackCard}.tsx`; `DecksPage` lists own decks and both panel actions navigate to `/decks/<id>`; `styles/cardDetails.css` (special-box, ACE metal, stacks scrollbar, `neon-inset-glow`), fonts `font-awsum`/`font-sakana`; e2e `decks-view.spec.ts`. ADR-030.
+- The deck view resolves entries like the old deckbuilder (exact unique number, else the fallback card); the `/decks` panels keep `resolveCard` (base-number fallback for unknown alt arts) from the previous step.
+
+### Assets copied verbatim
+
+- 13 attribute icons → `public/icons/attribute/{virus,data,vaccine,free,variable,unknown}.png` and `public/icons/attribute/appmon/{god,game,life,navi,social,system,tool}.png`.
+- Fonts → `public/fonts/AwsumSans.otf`, `public/fonts/Sakana-Regular.ttf` (from `Sakana_Regular.ttf`). AwsumSans Bold is not used by these views.
+
+### Deferred
+
+- Editor parts (name input, −/+ per stack, import/export, save/delete, card search column, sounds `place-card`/`trash-card`) → deck editor step; marked with `TODO(editor)` comments.
+- Game-only details parts (linked cards box, inherited-from-digivolution-cards box, click-to-target on timings, details view setting).
+
+### Divergences logged
+
+- #2 extended (type icons in details and stats bar, effect-heading icons), #4 (fallback stack order, approved), #5 (mobile details dialog, approved), #6 (100px deck cards reproduced, approved: no), #7 (tooltip placement, approved: no).
+- Old quirks reproduced as data/behavior, not divergences: the "Enf of Opponent's Turn" timing, four keywords without ruling slug (Ascension, Detach, Engage, Guard), Burst Digivolve cutting the last character, the BT19-100 first-chip workaround, traits rendered as inline-blocks so " | " loses its leading space ("Holy Knight| Royal Knight"), `Lv.` 0 / `Play:` 0 defaults.
+
+### Redesign pass (same day)
+
+- Divergences #8 (centred details header, image/details toggle persisted in `cardSelectionStore.detailsView`) and #9 (glass name pill, glass stack area without border and glow, fanned stacks with the front card at the bottom, stats bar `rgba(255, 214, 231, 0.24)` aligned to the stack area), both approved.
+- Created: `features/cards/DetailsViewToggle.tsx`. Removed: the `neon-inset-glow` keyframes and `animate-neon-inset-glow` token.
+
+### Correction pass (same day)
+
+- Stack area back to a plain container; every stack is its own small glass panel with the fan front-bottom, copies 5px up behind at the same x; hatch dropped (divergence #9 reworded).
+- #6 decided: fixed card sizes per breakpoint, 5:7 (61×85, 70×98 from 391px, 80×112 from 500px, 90×126 from 768px, 100×140 from 1000px).
+- #7 decided: `@floating-ui/react` added (ADR-031), `molecules/Tooltip.tsx` for keyword pills, type/attribute icons and the ACE badge; `atoms/CssTooltip.tsx` removed.
+- Mobile details dialog is black glass: `GlassPanel tone="dark"` with tokens `--glass-gradient-dark` and `--glass-tint-dark` (mobile `rgb(10 12 16 / 0.85)`), used only there.
+- Follow-ups: `atoms/GlassTile.tsx` (framer-free tint-only glass div) for stack tiles; count in a flush `GlassTile` pill under each tile; the outer stack box is back in pale pink (border `rgba(255, 214, 231, 0.35)`, tint `rgba(255, 214, 231, 0.06)`), divergence #9 updated.
+- Details column empty state: renders nothing (no card back, no toggle), width reserved (divergence #10).
+- Name pill removed from the view (name in the page bar; `DeckNamePill.tsx` deleted, `TODO(editor)` placeholder), big details image full column width (#8, #9 updated). `PageBar` title is centred on every page: three-column grid (`1fr · minmax(0,auto) · 1fr`), back button left, actions right, title truncates.
+- Mobile deck view: full-width stack box and compact stats bar without level chart below md (divergence #11). NOTE: stats bar will be fully refactored later (human note 2026-10-18).
+- Mobile: the stack box fills the remaining screen height via the shell's flex column (main `flex-1 basis-0 min-h-0`, box `flex-1 min-h-0`), page does not scroll (divergence #11 updated).

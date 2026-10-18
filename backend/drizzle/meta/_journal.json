@@ -29,6 +29,13 @@
       "when": 1792300010325,
       "tag": "0003_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792310842315,
+      "tag": "0004_decks",
+      "breakpoints": true
     }
   ]
 }

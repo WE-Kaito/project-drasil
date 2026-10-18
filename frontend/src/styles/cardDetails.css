@@ -1,0 +1,180 @@
+/*
+ * Card details box surfaces, verbatim from the old CardDetails.tsx / EffectCard.tsx (too long for
+ * arbitrary-value classes). Everything else in the details is Tailwind classes.
+ */
+
+/* Special effect box (DNA, Burst, special digivolve, DigiXros, assembly, option): dotted circuit grid */
+@utility effect-special {
+  background-image:
+    radial-gradient(circle at 0% 0%, rgba(0, 255, 180, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 5% 0%, rgba(0, 255, 180, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 10% 0%, rgba(0, 220, 255, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 15% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 20% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 25% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 30% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 35% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 40% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 45% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 50% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 55% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 60% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 65% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 70% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 75% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 80% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 85% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 90% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 95% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 100% 0%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 0% 25%, rgba(0, 255, 180, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 5% 25%, rgba(0, 255, 180, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 10% 25%, rgba(0, 220, 255, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 15% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 20% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 25% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 30% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 35% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 40% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 45% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 50% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 55% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 60% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 65% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 70% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 75% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 80% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 85% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 90% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 95% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 100% 25%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 0% 50%, rgba(0, 255, 180, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 5% 50%, rgba(0, 255, 180, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 10% 50%, rgba(0, 220, 255, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 15% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 20% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 25% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 30% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 35% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 40% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 45% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 50% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 55% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 60% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 65% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 70% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 75% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 80% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 85% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 90% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 95% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 100% 50%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 0% 75%, rgba(0, 255, 180, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 5% 75%, rgba(0, 255, 180, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 10% 75%, rgba(0, 220, 255, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 15% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 20% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 25% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 30% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 35% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 40% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 45% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 50% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 55% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 60% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 65% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 70% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 75% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 80% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 85% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 90% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 95% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 100% 75%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 0% 100%, rgba(0, 255, 180, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 5% 100%, rgba(0, 255, 180, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 10% 100%, rgba(0, 220, 255, 0.125) 0%, transparent 3%),
+    radial-gradient(circle at 15% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 20% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 25% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 30% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 35% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 40% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 45% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 50% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 55% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 60% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 65% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 70% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 75% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 80% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 85% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 90% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 95% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    radial-gradient(circle at 100% 100%, rgba(100, 255, 200, 0.1) 0%, transparent 3%),
+    linear-gradient(135deg, rgba(10, 20, 25, 0.1), rgba(5, 15, 20, 0.05));
+  background-size: 20% 20%;
+  border: 1px solid rgba(6, 164, 159, 0.55);
+  box-shadow: inset 0 0 5px rgba(0, 255, 255, 0.25);
+}
+
+/* Stats box of an ACE card: brushed metal */
+@utility ace-metal {
+  background-image:
+    repeating-linear-gradient(
+      135deg,
+      rgba(230, 239, 255, 0) 0%,
+      rgba(230, 239, 255, 0) 3%,
+      rgba(230, 239, 255, 0.06) 4%
+    ),
+    repeating-linear-gradient(
+      135deg,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 0) 2%,
+      rgba(0, 0, 0, 0.12) 2.5%
+    ),
+    repeating-linear-gradient(
+      135deg,
+      rgba(230, 239, 255, 0) 0%,
+      rgba(230, 239, 255, 0) 0.6%,
+      rgba(230, 239, 255, 0.08) 1.2%
+    ),
+    linear-gradient(
+      135deg,
+      rgba(20, 25, 30, 1) 0%,
+      rgba(40, 50, 60, 1) 45%,
+      rgba(30, 38, 48, 1) 55%,
+      rgba(15, 20, 25, 1) 100%
+    );
+  text-shadow: 0 0 2px #000000;
+  border: 1px solid rgba(124, 124, 118, 0.1);
+}
+
+/* Deck stacks scroll area: blue scrollbar of the old DeckSelection container */
+@utility deck-stacks-scroll {
+  @supports (-moz-appearance: none) {
+    scrollbar-width: thin;
+  }
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: linear-gradient(
+      to bottom right,
+      rgba(63, 109, 207, 0.75) 0%,
+      rgba(48, 95, 217, 0.75) 50%,
+      rgba(84, 126, 215, 0.75) 100%
+    );
+    border-radius: 5px;
+    box-shadow:
+      inset 0 1px 2px rgba(255, 255, 255, 0.6),
+      inset 0 -1px 3px rgba(0, 0, 0, 0.9);
+  }
+}
+
+/* Scroll container without a visible scrollbar (details column) */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

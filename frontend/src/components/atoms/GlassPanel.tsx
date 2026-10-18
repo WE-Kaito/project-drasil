@@ -8,8 +8,11 @@ export type GlassPanelProps = ComponentProps<typeof LiquidGlassCard> & {
    * glass pane. Default `true`.
    */
   blur?: boolean;
-  /** Surface gradient: `blue` (`--glass-gradient`, default) or colourless `neutral` (`--glass-gradient-neutral`). */
-  tone?: 'blue' | 'neutral';
+  /**
+   * Surface gradient: `blue` (`--glass-gradient`, default), colourless `neutral`
+   * (`--glass-gradient-neutral`) or black `dark` (`--glass-gradient-dark`, card details dialog only).
+   */
+  tone?: 'blue' | 'neutral' | 'dark';
   /**
    * `false`: flat bar look: no top gloss / bottom refraction spans, a soft luminous inset edge
    * (deck panel style) instead of the hard border, and the header's drop shadow. Default `true`.
@@ -43,7 +46,9 @@ export function GlassPanel({
           ? // `[&>span]`: the card's only direct span children are its top and bottom white glare
             // layers (content sits in a div), so this dims exactly those two.
             'bg-[color:var(--glass-tint-neutral)] bg-[image:var(--glass-gradient-neutral)]! [&>span]:opacity-30'
-          : 'bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient)]!',
+          : tone === 'dark'
+            ? 'bg-[color:var(--glass-tint-dark)] bg-[image:var(--glass-gradient-dark)]!'
+            : 'bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient)]!',
         // Flat bar: no glare spans; instead of a hard border a soft luminous edge like the deck
         // panel's (inset glow rgba(148,224,255,.4)), plus the header's drop shadow.
         !glare &&

@@ -1,0 +1,527 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
+
+/** Full card record (the details view reads every field). */
+const card = (
+  id: string,
+  cardType: string,
+  level: number | null,
+  over: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  uniqueCardNumber: id,
+  cardNumber: id,
+  name: `Card ${id}`,
+  imgUrl: `https://web-garage.takaotaku.de/${id}.webp`,
+  cardType,
+  color: ['Red'],
+  attribute: cardType === 'Digimon' ? 'Virus' : null,
+  digivolveConditions: [],
+  specialDigivolve: null,
+  stage: null,
+  digiType: [],
+  dp: null,
+  playCost: 3,
+  level,
+  mainEffect: null,
+  inheritedEffect: null,
+  aceEffect: null,
+  burstDigivolve: null,
+  digiXros: null,
+  dnaDigivolve: null,
+  securityEffect: null,
+  rule: null,
+  linkDP: null,
+  linkEffect: null,
+  linkRequirement: null,
+  assembly: null,
+  dualEffect: null,
+  optionCardColorRequirement: null,
+  optionCardEffect: null,
+  restrictions: null,
+  illustrator: 'Someone',
+  ...over,
+});
+
+/** ST7-09 carries every effect field, timings, traits and keywords. */
+const GALLANTMON = card('ST7-09', 'Digimon', 6, {
+  name: 'Gallantmon',
+  color: ['Red', 'Blue'],
+  stage: 'Mega',
+  digiType: ['Holy Knight', 'Royal Knight'],
+  dp: 12000,
+  playCost: 12,
+  digivolveConditions: [{ color: 'Red', cost: 3, level: 5 }],
+  mainEffect:
+    "[When Digivolving] ＜Blocker＞ Delete 1 of your opponent's [Royal Knight] Digimon.\n[Once Per Turn] ＜Security Attack +1＞",
+  inheritedEffect: '[Your Turn] This Digimon gets +1000 DP.',
+  securityEffect: '[Security] Play this card.',
+  specialDigivolve: 'Digivolve from [Guilmon]',
+  burstDigivolve: '＜Burst Digivolve: 0 from [Guilmon]＞',
+  dnaDigivolve: '[DNA Digivolve] red Lv.5 + all Lv.5 : Cost 0',
+  digiXros: '[DigiXros -2] [Guilmon]×[Growlmon]',
+  rule: '[Rule] Name: also treated as [Dukemon].',
+  linkDP: 2000,
+  linkEffect: '[Your Turn] Gains ＜Rush＞.',
+  linkRequirement: '[Link] Lv.4 Digimon',
+  assembly: '[Assembly -3] 3 [Guilmon]',
+  dualEffect: 'Dual text',
+  aceEffect: 'Overflow ＜-4＞',
+  illustrator: 'Tamer Artist',
+});
+
+const CARDS = [
+  card('ST1-16', 'Option', null, { optionCardColorRequirement: 'Red', optionCardEffect: 'x' }),
+  card('ST7-11', 'Option', null),
+  card('ST7-12', 'Tamer', null, { name: 'Takato Matsuki', inheritedEffect: '[Your Turn] x' }),
+  card('BT1-009', 'Digimon', 3),
+  card('ST7-02', 'Digimon', 3),
+  card('ST7-03', 'Digimon', 3),
+  card('ST7-04', 'Digimon', 4),
+  card('BT1-019', 'Digimon', 4),
+  card('ST7-05', 'Digimon', 4),
+  card('ST7-06', 'Digimon', 5),
+  card('BT1-020', 'Digimon', 5),
+  card('ST7-07', 'Digimon', 5),
+  card('ST7-08', 'Digimon', 6),
+  GALLANTMON,
+  card('ST7-10', 'Digimon', 6),
+  card('ST7-01', 'Digi-Egg', 2),
+];
+
+/** Own deck with an unknown card: the fallback stack must sit in its sorted place. */
+const OWN_DECK = {
+  id: 'd1',
+  ownerId: 'u1',
+  name: 'Own Deck',
+  main: ['BT1-009', 'NOPE-1', 'ST7-12'],
+  egg: ['ST7-01'],
+  coverCardNumber: 'BT1-009',
+  mainSleeveId: 'default',
+  eggSleeveId: 'default',
+  createdAt: '2026-10-18T10:00:00.000Z',
+  updatedAt: '2026-10-18T10:00:00.000Z',
+};
+
+const json = (body: unknown, status = 200) => ({
+  status,
+  contentType: 'application/json',
+  body: JSON.stringify(body),
+});
+
+async function loggedIn(page: Page) {
+  await page.route('**/api/me', (route) => route.fulfill(json(tamer)));
+  await page.route('**/api/cards', (route) => route.fulfill(json(CARDS)));
+  await page.route('**/api/decks', (route) => route.fulfill(json([OWN_DECK])));
+  await page.route('**/api/decks/*', (route) =>
+    route.request().url().endsWith('/api/decks/d1')
+      ? route.fulfill(json(OWN_DECK))
+      : route.fulfill(json({ error: 'not_found' }, 404)),
+  );
+  await page.route('https://web-garage.takaotaku.de/**', (route) =>
+    route.fulfill({ path: 'public/cards/token.jpg' }),
+  );
+  await page.route('**/api/auth/token', (route) => route.fulfill({ status: 401, body: '' }));
+  await page.route('**/matchmake/**', (route) => route.abort());
+}
+
+const details = (page: Page) => page.getByRole('complementary', { name: 'Card details' });
+const detailsSwitch = (scope: Page | ReturnType<Page['getByRole']>) =>
+  scope.getByRole('switch', { name: 'Details' });
+
+test.describe('desktop', () => {
+  test('starter deck: name pill, stats, sorted stacks with counts', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    await expect(page.getByRole('heading', { level: 1, name: 'Gallantmon' })).toBeVisible();
+    await expect(page.getByTestId('deck-name')).toHaveCount(0);
+    await expect(page.getByTestId('stat-main')).toHaveText('50 / 50');
+    await expect(page.getByTestId('stat-egg')).toContainText('4 / 5');
+    await expect(page.getByTestId('stat-option')).toContainText('6');
+    await expect(page.getByTestId('stat-tamer')).toContainText('4');
+    await expect(page.getByTestId('stat-digimon')).toContainText('40');
+    await expect(
+      page.getByTestId('deck-stats').getByRole('img', { name: 'Level distribution' }),
+    ).toHaveCount(1);
+
+    const stacks = page.getByTestId('deck-stack');
+    await expect(stacks).toHaveCount(16);
+    const order = await stacks.evaluateAll((els) => els.map((el) => el.getAttribute('data-card')));
+    expect(order).toEqual([
+      'ST7-01',
+      'ST1-16',
+      'ST7-11',
+      'ST7-12',
+      'BT1-009',
+      'ST7-02',
+      'ST7-03',
+      'BT1-019',
+      'ST7-04',
+      'ST7-05',
+      'BT1-020',
+      'ST7-06',
+      'ST7-07',
+      'ST7-08',
+      'ST7-09',
+      'ST7-10',
+    ]);
+    const counts = await page.getByTestId('stack-count').allTextContents();
+    expect(counts).toEqual([
+      '4',
+      '4',
+      '2',
+      '4',
+      '4',
+      '4',
+      '2',
+      '4',
+      '4',
+      '2',
+      '2',
+      '4',
+      '4',
+      '4',
+      '2',
+      '4',
+    ]);
+    for (const stack of await stacks.all()) {
+      expect(await stack.getByRole('img').count()).toBeLessThanOrEqual(4);
+    }
+    await expect(stacks.first().getByRole('img')).toHaveCount(4);
+    await expect(stacks.nth(2).getByRole('img')).toHaveCount(2);
+  });
+
+  test('empty column without a card; image/details toggle survives hover changes', async ({
+    page,
+  }) => {
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    const panel = details(page);
+    const stacksBefore = await page.getByTestId('deck-stacks').boundingBox();
+    await expect(panel.locator('*')).toHaveCount(0);
+
+    const gallantmon = page.getByAltText('Gallantmon ST7-09').first();
+    await gallantmon.hover();
+    const toggle = detailsSwitch(panel);
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await expect(panel.getByRole('img', { name: 'Gallantmon' })).toBeVisible();
+    await expect(panel.getByRole('heading')).toHaveCount(0);
+    // The column is reserved: hovering does not move the deck.
+    expect(await page.getByTestId('deck-stacks').boundingBox()).toEqual(stacksBefore);
+
+    await page.mouse.move(5, 5);
+    await expect(panel.locator('*')).toHaveCount(0);
+
+    await gallantmon.click();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(panel.getByRole('img', { name: 'Gallantmon' })).toHaveCount(0);
+    await page.getByAltText('Card BT1-009 BT1-009').first().hover();
+    await expect(panel.getByRole('heading', { name: 'Card BT1-009' })).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('hover shows a card in the details panel, click keeps it', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    const panel = details(page);
+    const gallantmon = page.getByAltText('Gallantmon ST7-09').first();
+    const agumon = page.getByAltText('Card BT1-009 BT1-009').first();
+
+    // Select a card so the toggle stays reachable, switch to details.
+    await agumon.click();
+    await detailsSwitch(panel).click();
+    await expect(panel.getByRole('heading', { name: 'Card BT1-009' })).toBeVisible();
+
+    await gallantmon.hover();
+    const name = panel.getByRole('heading', { name: 'Gallantmon' });
+    await expect(name).toBeVisible();
+    await expect(name).toHaveCSS('text-align', 'center');
+    await expect(panel.getByText('Holy Knight')).toBeVisible();
+    await expect(panel.getByText('MAIN EFFECT')).toBeVisible();
+    await expect(panel.getByText('SECURITY EFFECT')).toBeVisible();
+    await expect(panel.getByText('ACE-4')).toBeVisible();
+    await expect(panel.getByRole('link', { name: 'ℹ️ Rulings' }).last()).toHaveAttribute(
+      'href',
+      'https://digimoncardgame.fandom.com/wiki/ST7-09/Rulings',
+    );
+
+    // leaving falls back to the selected card
+    await page.mouse.move(5, 5);
+    await expect(panel.getByRole('heading', { name: 'Card BT1-009' })).toBeVisible();
+
+    await gallantmon.click();
+    await page.mouse.move(5, 5);
+    await expect(panel.getByRole('heading', { name: 'Gallantmon' })).toBeVisible();
+
+    // hovering another card wins over the selection
+    await agumon.hover();
+    await expect(panel.getByRole('heading', { name: 'Card BT1-009' })).toBeVisible();
+  });
+
+  test('stacks: own glass panel each, front card at the bottom, copies 5px up behind it', async ({
+    page,
+  }) => {
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    const stack = page.getByTestId('deck-stack').first();
+    const copies = stack.locator('[data-copy]');
+    await expect(copies).toHaveCount(4);
+    const boxes = await copies.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          top: r.top,
+          left: r.left,
+          width: r.width,
+          height: r.height,
+          z: Number(
+            (
+              globalThis as unknown as { getComputedStyle: (e: unknown) => { zIndex: string } }
+            ).getComputedStyle(el).zIndex,
+          ),
+        };
+      }),
+    );
+    // Desktop Chrome is 1280px wide: 100×140 cards.
+    expect(boxes[0]!.width).toBeCloseTo(100, 0);
+    expect(boxes[0]!.height).toBeCloseTo(140, 0);
+    for (let i = 1; i < boxes.length; i++) {
+      expect(boxes[i]!.top).toBeCloseTo(boxes[i - 1]!.top - 5, 0);
+      expect(boxes[i]!.left).toBeCloseTo(boxes[i - 1]!.left, 0);
+      expect(boxes[i]!.z).toBeLessThan(boxes[i - 1]!.z);
+    }
+
+    // Every stack panel has the same size, also for 2-copy stacks.
+    const fans = await page
+      .getByTestId('stack-fan')
+      .evaluateAll((els) => els.map((el) => `${el.clientWidth}x${el.clientHeight}`));
+    expect(new Set(fans)).toEqual(new Set(['108x163']));
+
+    // The count pill hangs flush under the tile (1px overlap), same width, count centred.
+    const tile = await stack.getByTestId('stack-fan').boundingBox();
+    const pill = await stack.getByTestId('stack-pill').boundingBox();
+    expect(pill!.y).toBeCloseTo(tile!.y + tile!.height - 1, 0);
+    expect(pill!.width).toBeCloseTo(tile!.width, 0);
+    expect(pill!.x).toBeCloseTo(tile!.x, 0);
+    const count = await stack.getByTestId('stack-count').boundingBox();
+    expect(count!.x + count!.width / 2).toBeCloseTo(pill!.x + pill!.width / 2, 0);
+
+    const bar = await page.getByTestId('deck-stats').boundingBox();
+    const area = await page.getByTestId('deck-stacks').boundingBox();
+    expect(Math.abs(bar!.x - area!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bar!.width - area!.width)).toBeLessThanOrEqual(1);
+    await expect(page.getByTestId('deck-stats')).toHaveCSS(
+      'background-color',
+      'rgba(255, 214, 231, 0.24)',
+    );
+    await expect(page.getByTestId('deck-stacks')).toHaveCSS(
+      'background-color',
+      'rgba(255, 214, 231, 0.06)',
+    );
+    await expect(page.getByTestId('deck-stacks')).toHaveCSS(
+      'border-top-color',
+      'rgba(255, 214, 231, 0.35)',
+    );
+    await expect(page.getByTestId('deck-stacks')).toHaveCSS('border-top-width', '2px');
+  });
+
+  test('keyword pill tooltip on hover and focus, with Rulings link', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    await page.getByAltText('Gallantmon ST7-09').first().click();
+    await detailsSwitch(details(page)).click();
+    await page.mouse.move(5, 5);
+
+    const blocker = details(page).getByText('Blocker', { exact: true });
+    const tip = page.getByRole('tooltip');
+    await expect(tip).toHaveCount(0);
+    await blocker.hover();
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText('This Digimon can block in the blocker timing');
+    await expect(tip.getByRole('link', { name: 'ℹ️ Rulings' })).toHaveAttribute(
+      'href',
+      'https://digimoncardgame.fandom.com/wiki/Blocker#Rulings',
+    );
+    // Portal: a direct descendant of <body>, outside the details column.
+    expect(
+      await tip.evaluate(
+        (el) => el.closest('[data-floating-ui-portal]')?.parentElement?.tagName ?? null,
+      ),
+    ).toBe('BODY');
+    await expect(details(page).getByRole('tooltip')).toHaveCount(0);
+    // The trigger is described by the tooltip.
+    const describedBy = await blocker.locator('..').getAttribute('aria-describedby');
+    expect(describedBy).toBe(await tip.getAttribute('id'));
+
+    await page.keyboard.press('Escape');
+    await expect(tip).toHaveCount(0);
+  });
+
+  test('view only: no editing controls', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+    for (const name of [/save/i, /delete/i, /^\+$/, /^−$/, /import/i, /export/i, /search/i]) {
+      await expect(page.getByRole('button', { name })).toHaveCount(0);
+    }
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+  });
+
+  test('own deck: fallback stack in its sorted position', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks/d1');
+    await expect(page.getByRole('heading', { level: 1, name: 'Own Deck' })).toBeVisible();
+    const order = await page
+      .getByTestId('deck-stack')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-card')));
+    expect(order).toEqual(['ST7-01', 'ST7-12', '1110101', 'BT1-009']);
+  });
+
+  test('unknown or foreign deck id → Deck not found', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks/someone-elses');
+    await expect(page.getByRole('alert')).toHaveText('Deck not found');
+    await page.goto('/decks/starter-nope');
+    await expect(page.getByRole('alert')).toHaveText('Deck not found');
+  });
+
+  test('deck panel actions open the deck view; back returns to the list', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks?view=starter');
+    await page.getByRole('button', { name: 'Use Gallantmon' }).click();
+    await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Gallantmon' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page).toHaveURL(/\/decks\?view=starter$/);
+
+    await page.goto('/decks');
+    await page.getByRole('button', { name: 'Open Own Deck' }).click();
+    await expect(page).toHaveURL(/\/decks\/d1$/);
+  });
+});
+
+test.describe('page bar title', () => {
+  for (const path of ['/profile', '/lobby', '/training', '/decks', '/decks/starter-gallantmon']) {
+    test(`centred on ${path}`, async ({ page }) => {
+      await loggedIn(page);
+      await page.goto(path);
+      const bar = page.getByRole('navigation', { name: 'Page' });
+      const title = bar.getByRole('heading', { level: 1 });
+      await expect(title).toBeVisible();
+      // the inner row (back button · title · actions) spans the pill minus its padding
+      const row = await title.locator('..').boundingBox();
+      const box = await title.boundingBox();
+      expect(Math.abs(box!.x + box!.width / 2 - (row!.x + row!.width / 2))).toBeLessThanOrEqual(2);
+    });
+  }
+
+  test('long title truncates at 360px', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await loggedIn(page);
+    const long = { ...OWN_DECK, name: 'A really very long deck name for truncation' };
+    await page.route('**/api/decks/d1', (route) => route.fulfill(json(long)));
+    await page.goto('/decks/d1');
+    const title = page.getByRole('heading', { level: 1, name: long.name });
+    await expect(title).toBeVisible();
+    expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const overflow = await page.evaluate<number>(
+      'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
+
+for (const viewport of [
+  { width: 360, height: 740 },
+  { width: 390, height: 844 },
+]) {
+  test(`${viewport.width}×${viewport.height}: stack box reaches the screen bottom, page does not scroll`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+    const area = page.getByTestId('deck-stacks');
+    const box = await area.boundingBox();
+    expect(Math.round(box!.y + box!.height)).toBe(viewport.height);
+    const [scrollHeight, innerHeight] = await page.evaluate<[number, number]>(
+      '[document.documentElement.scrollHeight, innerHeight]',
+    );
+    expect(scrollHeight).toBeLessThanOrEqual(innerHeight);
+    // the box scrolls internally (at 390×844 all 16 stacks happen to fit)
+    await expect(area).toHaveCSS('overflow-y', 'auto');
+    if (viewport.width === 360) {
+      expect(await area.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    }
+  });
+}
+
+test('desktop: stack box keeps its max height and the page layout', async ({ page }) => {
+  await loggedIn(page);
+  await page.goto('/decks/starter-gallantmon');
+  await expect(page.getByTestId('deck-stacks')).toHaveCSS('max-height', '470px');
+  await expect(page.getByTestId('deck-stacks')).toHaveCSS('border-bottom-width', '2px');
+});
+
+test.describe('phone', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('full-width stacks box, compact one-row stats bar without level chart', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+    const bar = page.getByTestId('deck-stats');
+    await expect(bar.getByRole('img', { name: 'Level distribution' })).toHaveCount(0);
+
+    const area = await page.getByTestId('deck-stacks').boundingBox();
+    expect(area!.x).toBe(0);
+    expect(area!.width).toBe(360);
+    const barBox = await bar.boundingBox();
+    expect(barBox!.x).toBe(0);
+    expect(barBox!.width).toBe(360);
+
+    // one row: every stat is vertically inside the bar's single line
+    const tops = await bar
+      .locator('[data-testid^="stat-"]')
+      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(8);
+    expect(barBox!.height).toBeLessThan(45);
+    await expect(page.getByTestId('stat-main')).toHaveCSS('font-size', '18px');
+
+    const overflow = await page.evaluate<number>(
+      'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('no details column; tapping a card opens the details dialog', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+    await expect(details(page)).toBeHidden();
+
+    await page.getByAltText('Gallantmon ST7-09').first().click();
+    const dialog = page.getByRole('dialog', { name: 'Gallantmon' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('img', { name: 'Gallantmon' })).toBeVisible();
+    await detailsSwitch(dialog).click();
+    await expect(dialog.getByText('MAIN EFFECT')).toBeVisible();
+    await expect(dialog.getByRole('img', { name: 'Gallantmon' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.getByAltText('Card BT1-009 BT1-009').first().click();
+    await expect(page.getByRole('dialog', { name: 'Card BT1-009' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    // String expression: the e2e tsconfig has no DOM lib.
+    const overflow = await page.evaluate<number>(
+      'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});

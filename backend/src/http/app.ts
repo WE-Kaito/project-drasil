@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { env } from '../env';
 import { authRoutes } from './auth';
 import { cardRoutes } from './cards';
+import { deckRoutes } from './decks';
 import { meRoutes } from './me';
 
 export const app = new Hono();
@@ -23,3 +24,5 @@ app.route('/api/auth', authRoutes);
 app.route('/api/me', meRoutes);
 
 app.route('/api/cards', cardRoutes);
+
+app.route('/api/decks', deckRoutes);

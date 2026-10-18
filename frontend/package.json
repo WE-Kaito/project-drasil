@@ -13,6 +13,7 @@
   "dependencies": {
     "@colyseus/sdk": "^0.18.5",
     "@drasil/shared": "^0.0.0",
+    "@floating-ui/react": "^0.27.20",
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
     "@fortawesome/free-brands-svg-icons": "^7.3.1",
     "@fortawesome/free-solid-svg-icons": "^7.3.1",
