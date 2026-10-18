@@ -180,8 +180,63 @@ test('503 from /api/cards shows an error with a working retry', async ({ page })
   ).toHaveText('4');
 });
 
+test('a loader with label shows until the card data has arrived', async ({ page }) => {
+  await loggedIn(page);
+  await page.route('**/api/cards', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(CARDS),
+    });
+  });
+  await page.goto('/decks?view=starter');
+  const loading = page.getByRole('status').filter({ hasText: 'Loading cards…' });
+  await expect(loading).toBeVisible();
+  await expect(loading.getByTestId('magic-loader')).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await expectCentredWithoutScroll(page);
+  await expect(page.getByRole('article')).toHaveCount(4);
+  await expect(loading).toHaveCount(0);
+});
+
+/**
+ * The loader sits in the middle of the area between the page bar and the viewport bottom (minus
+ * the main's 16px padding), both ways, and the page does not scroll.
+ */
+async function expectCentredWithoutScroll(page: Page) {
+  const viewport = page.viewportSize()!;
+  const bar = (await page.getByRole('navigation', { name: 'Page' }).boundingBox())!;
+  const status = (await page
+    .getByRole('status')
+    .filter({ hasText: 'Loading cards…' })
+    .boundingBox())!;
+  const areaTop = bar.y + bar.height + 16;
+  const areaBottom = viewport.height - 16;
+  expect(Math.abs(status.y + status.height / 2 - (areaTop + areaBottom) / 2)).toBeLessThan(2);
+  expect(Math.abs(status.x + status.width / 2 - viewport.width / 2)).toBeLessThan(2);
+  const scroll = await page.evaluate(() => {
+    const el = (
+      globalThis as unknown as {
+        document: { documentElement: { scrollWidth: number; scrollHeight: number } };
+      }
+    ).document.documentElement;
+    return { width: el.scrollWidth, height: el.scrollHeight };
+  });
+  expect(scroll.width).toBeLessThanOrEqual(viewport.width);
+  expect(scroll.height).toBeLessThanOrEqual(viewport.height);
+}
+
 test.describe('mobile 360x740', () => {
   test.use({ viewport: { width: 360, height: 740 } });
+
+  test('loading view is centred without scroll', async ({ page }) => {
+    await loggedIn(page);
+    await page.route('**/api/cards', () => {}); // never answers
+    await page.goto('/decks?view=starter');
+    await expect(page.getByRole('status').filter({ hasText: 'Loading cards…' })).toBeVisible();
+    await expectCentredWithoutScroll(page);
+  });
 
   test('/decks?view=starter has no horizontal scroll', async ({ page }) => {
     await loggedIn(page);

@@ -102,3 +102,10 @@
   src: url('/fonts/Cousine-Regular.ttf') format('truetype');
   font-display: swap;
 }
+
+/* MagicLoader (atoms/MagicLoader.tsx): comet head, trail and glow */
+:root {
+  --loader-head: #f8f8ff;
+  --loader-trail: rgba(148, 224, 255, 0.85);
+  --loader-glow: rgba(148, 224, 255, 0.7);
+}

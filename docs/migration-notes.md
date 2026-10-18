@@ -297,6 +297,7 @@
 ### Divergences logged
 
 - #2 Deck panel type icons: Font Awesome instead of legacy PNGs (intentional redesign, approved by the human).
+- #3 /decks loading view instead of panels while card data loads (intentional redesign, approved by the human). Lightswind `magic-loader` was added via CLI, read and deleted (canvas particles with per-frame JS and random sparkles); `atoms/MagicLoader.tsx` re-implements its look in CSS, `molecules/LoadingView.tsx` wraps it.
 - Otherwise none (read-only step). Known old bugs not reproduced, by design of the approved pipeline: shared mutable card list, no fetch timeout or error handling, one bad card aborting the whole refresh, delete-all + save-all, linear card lookups, boot-relative 24 h schedule.
 
 ### Notes for the deck editor step

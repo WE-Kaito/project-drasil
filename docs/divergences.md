@@ -13,3 +13,10 @@
 - New: Font Awesome solid `faDragon`, `faChild`, `faMicrochip`, `faEgg` in a 22px box, ghostwhite.
 - Kind: intentional redesign
 - Approved by human: yes
+
+### #3 /decks: loading view instead of panels while card data loads — 2026-10-18
+
+- Old: deck panels render before the card list has arrived; every card resolves to the fallback token (Digimon count = deck size, empty level chart and colour stripe, no cover) until the fetch completes.
+- New: a centred loader with "Loading cards…" (`LoadingView`, CSS comet spinner after Lightswind magic-loader) replaces the panels until the card query has settled; errors keep the retry message.
+- Kind: intentional redesign
+- Approved by human: yes

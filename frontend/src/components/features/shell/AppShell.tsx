@@ -30,7 +30,9 @@ export function AppShell() {
   if (!me || me.banned) return null;
 
   return (
-    <div className="min-h-dvh">
+    // Flex column so a page's `main` can take the remaining height (`flex-1`, e.g. LoadingView);
+    // `*:w-full` keeps `mx-auto max-w-*` children (page bar, mains) at their full column width.
+    <div className="flex min-h-dvh flex-col *:w-full">
       <GlassNav className="pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-screen-md items-center gap-3 px-4">
           <Link

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { useCards } from '../../../data/useCards';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
+import { LoadingView } from '../../molecules/LoadingView';
 import { ViewToggle } from '../../molecules/ViewToggle';
 import { PageBar } from '../shell/PageBar';
 import { DeckPanel } from './DeckPanel';
@@ -50,10 +51,13 @@ export function DecksPage() {
           blur={false}
         />
       </PageBar>
-      <main className="mx-auto flex max-w-screen-xl flex-col gap-4 p-4">
+      <main className="mx-auto flex w-full max-w-screen-xl flex-1 flex-col gap-4 p-4">
         {cards.isError && <CardsError onRetry={() => void cards.refetch()} />}
 
-        {view === 'own' ? (
+        {/* Until the card data has arrived the panels would show unresolved cards: loader instead. */}
+        {cards.isPending ? (
+          <LoadingView label="Loading cards…" />
+        ) : view === 'own' ? (
           <div className="flex justify-center">
             <GlassPanel
               tone="neutral"
