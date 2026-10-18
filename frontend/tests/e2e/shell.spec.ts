@@ -33,16 +33,20 @@ test('header shows the selected avatar sprite', async ({ page }) => {
   );
 });
 
-test('back button: absent on home, present on /lobby, goes to /', async ({ page }) => {
+test('back button: absent on home, in the page bar on /lobby, goes to /', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/');
   const banner = page.getByRole('banner');
   await expect(banner.getByRole('button', { name: 'Notifications' })).toBeVisible();
-  await expect(banner.getByRole('button', { name: 'Back' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Page' })).toHaveCount(0);
   await page.goto('/lobby');
-  await banner.getByRole('button', { name: 'Back' }).click();
-  await expect(page).toHaveURL(/\/$/);
   await expect(banner.getByRole('button', { name: 'Back' })).toHaveCount(0);
+  const bar = page.getByRole('navigation', { name: 'Page' });
+  await expect(bar.getByRole('heading', { level: 1, name: 'Lobby' })).toBeVisible();
+  await bar.getByRole('button', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0);
 });
 
 for (const [label, path] of [

@@ -9,6 +9,7 @@ import { GlassButton } from '../../atoms/GlassButton';
 import { GlassInput } from '../../atoms/GlassInput';
 import { GlassPanel } from '../../atoms/GlassPanel';
 import { GlassAccordion } from '../../molecules/GlassAccordion';
+import { PageBar } from '../shell/PageBar';
 import { AvatarPicker } from './AvatarPicker';
 
 const errorText: Record<string, string> = {
@@ -67,18 +68,20 @@ export function ProfilePage() {
   if (!me || me.banned) return null;
 
   return (
-    <main className="mx-auto flex max-w-screen-md flex-col gap-4 p-4">
-      <h1 className="sr-only">Profile</h1>
-      <GlassPanel>
-        <div className="flex items-center gap-4 p-5 max-sm:flex-col max-sm:items-stretch">
-          <Avatar avatarId={me.avatarId} alt={me.displayName} size="lg" className="self-center" />
-          {/* Remount after a save so the field starts from the stored (normalized) name. */}
-          <DisplayNameForm key={me.displayName} current={me.displayName} />
-        </div>
-      </GlassPanel>
-      <GlassAccordion title="Avatar selection" tone="neutral" defaultOpen={false}>
-        <AvatarPicker selectedId={me.avatarId} />
-      </GlassAccordion>
-    </main>
+    <>
+      <PageBar title="Profile" />
+      <main className="mx-auto flex max-w-screen-md flex-col gap-4 p-4">
+        <GlassPanel>
+          <div className="flex items-center gap-4 p-5 max-sm:flex-col max-sm:items-stretch">
+            <Avatar avatarId={me.avatarId} alt={me.displayName} size="lg" className="self-center" />
+            {/* Remount after a save so the field starts from the stored (normalized) name. */}
+            <DisplayNameForm key={me.displayName} current={me.displayName} />
+          </div>
+        </GlassPanel>
+        <GlassAccordion title="Avatar selection" tone="neutral" defaultOpen={false}>
+          <AvatarPicker selectedId={me.avatarId} />
+        </GlassAccordion>
+      </main>
+    </>
   );
 }

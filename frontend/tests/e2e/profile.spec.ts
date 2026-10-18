@@ -43,7 +43,9 @@ test('header avatar + name link to /profile', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('banner').getByRole('link', { name: 'Edit profile' }).click();
   await expect(page).toHaveURL(/\/profile$/);
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Back' })).toBeVisible();
+  const bar = page.getByRole('navigation', { name: 'Page' });
+  await expect(bar.getByRole('button', { name: 'Back' })).toBeVisible();
+  await expect(bar.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
 });
 
 test('avatars render uncropped: no rounding, ring or background', async ({ page }) => {

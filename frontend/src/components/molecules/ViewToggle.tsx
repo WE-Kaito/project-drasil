@@ -11,6 +11,10 @@ export type ViewToggleProps = Omit<ComponentProps<'button'>, 'onChange' | 'role'
   onLabel: string;
   offIcon: IconDefinition;
   onIcon: IconDefinition;
+  /** Hide the text labels below `sm` (icons and accessible name stay). */
+  compact?: boolean;
+  /** `false` drops the track's backdrop blur; for toggles sitting on a glass pane. Default `true`. */
+  blur?: boolean;
 };
 
 /**
@@ -26,10 +30,13 @@ export function ViewToggle({
   onLabel,
   offIcon,
   onIcon,
+  compact = false,
+  blur = true,
   className,
   ...props
 }: ViewToggleProps) {
   const icon = 'absolute transition-[rotate,scale,opacity] duration-400 ease-out';
+  const label = compact ? 'transition-colors max-sm:hidden' : 'transition-colors';
   return (
     <button
       type="button"
@@ -44,10 +51,7 @@ export function ViewToggle({
       )}
       {...props}
     >
-      <span
-        aria-hidden
-        className={cn('transition-colors', checked ? 'text-neutral-400' : 'text-neutral-50')}
-      >
+      <span aria-hidden className={cn(label, checked ? 'text-neutral-400' : 'text-neutral-50')}>
         {offLabel}
       </span>
       <span
@@ -55,7 +59,8 @@ export function ViewToggle({
         className={cn(
           'relative flex h-8 w-16 items-center rounded-full border p-1',
           'border-[color:var(--glass-border)] bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient)]',
-          'saturate-[var(--glass-saturate)] backdrop-blur-[var(--glass-blur)]',
+          'saturate-[var(--glass-saturate)]',
+          blur ? 'backdrop-blur-[var(--glass-blur)]' : 'backdrop-blur-none',
           'shadow-[inset_0_1px_4px_rgba(0,0,0,0.35)] transition-colors group-hover:bg-[image:var(--glass-gradient-hover)]',
         )}
       >
@@ -84,10 +89,7 @@ export function ViewToggle({
           />
         </span>
       </span>
-      <span
-        aria-hidden
-        className={cn('transition-colors', checked ? 'text-neutral-50' : 'text-neutral-400')}
-      >
+      <span aria-hidden className={cn(label, checked ? 'text-neutral-50' : 'text-neutral-400')}>
         {onLabel}
       </span>
     </button>

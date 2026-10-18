@@ -1,7 +1,7 @@
-import { faArrowLeft, faBell, faPen, faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
+import { faBell, faPen, faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Outlet, useNavigate } from 'react-router';
 import { disconnectPresence } from '../../../colyseus/adapter';
 import { logout as endSession } from '../../../data/auth';
 import { meQueryKey, useMe } from '../../../data/useMe';
@@ -12,16 +12,13 @@ import { PresenceConnector } from '../session/PresenceConnector';
 
 /**
  * Layout for every protected route except `/login`: full-width glass header, page outlet,
- * app-wide presence. The header is static (not sticky), so no glass surface ever scrolls under
+ * app-wide presence. Back button and page title live in each page's `PageBar`, not here. The header is static (not sticky), so no glass surface ever scrolls under
  * another one. The in-game board will not use this shell (later).
  */
 export function AppShell() {
   const { data: me } = useMe();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  // First-level pages go back to home; nested pages will pass their own parent later.
-  const backTo = pathname === '/' ? null : '/';
 
   async function logout() {
     disconnectPresence();
@@ -36,16 +33,6 @@ export function AppShell() {
     <div className="min-h-dvh">
       <GlassNav className="pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-screen-md items-center gap-3 px-4">
-          {backTo !== null && (
-            <GlassButton
-              blur={false}
-              size="icon"
-              aria-label="Back"
-              onClick={() => void navigate(backTo)}
-            >
-              <FontAwesomeIcon icon={faArrowLeft} />
-            </GlassButton>
-          )}
           <Link
             to="/profile"
             aria-label="Edit profile"

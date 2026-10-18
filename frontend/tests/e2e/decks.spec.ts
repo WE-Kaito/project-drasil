@@ -62,7 +62,9 @@ async function loggedIn(page: Page, cardsStatus = 200) {
   await page.route('**/matchmake/**', (route) => route.abort());
 }
 
-const toggle = (page: Page) => page.getByRole('switch', { name: 'Starter decks' });
+/** The view toggle lives in the page bar, next to the back button and the "Decks" title. */
+const toggle = (page: Page) =>
+  page.getByRole('navigation', { name: 'Page' }).getByRole('switch', { name: 'Starter decks' });
 
 test('/decks defaults to own decks with the empty state', async ({ page }) => {
   await loggedIn(page);
@@ -190,6 +192,13 @@ test.describe('mobile 360x740', () => {
     await loggedIn(page);
     await page.goto('/decks?view=starter');
     await expect(page.getByRole('article')).toHaveCount(4);
+    // back + title + toggle in one 44px row; labels hidden, icons stay
+    const bar = page.getByRole('navigation', { name: 'Page' });
+    const back = await bar.getByRole('button', { name: 'Back' }).boundingBox();
+    const sw = await toggle(page).boundingBox();
+    expect(Math.abs(back!.y + back!.height / 2 - (sw!.y + sw!.height / 2))).toBeLessThan(1);
+    expect(sw!.x + sw!.width).toBeLessThanOrEqual(360);
+    await expect(toggle(page).getByText('Starter decks')).toBeHidden();
     const scrollWidth = await page.evaluate(
       () =>
         (globalThis as unknown as { document: { documentElement: { scrollWidth: number } } })

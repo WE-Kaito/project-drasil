@@ -5,6 +5,7 @@ import { useCards } from '../../../data/useCards';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
 import { ViewToggle } from '../../molecules/ViewToggle';
+import { PageBar } from '../shell/PageBar';
 import { DeckPanel } from './DeckPanel';
 
 type View = 'own' | 'starter';
@@ -36,8 +37,8 @@ export function DecksPage() {
   const cards = useCards();
 
   return (
-    <main className="mx-auto flex max-w-screen-xl flex-col gap-4 p-4">
-      <div className="flex justify-center">
+    <>
+      <PageBar title="Decks">
         <ViewToggle
           checked={view === 'starter'}
           onCheckedChange={(starter) => setParams({ view: starter ? 'starter' : 'own' })}
@@ -45,39 +46,42 @@ export function DecksPage() {
           onLabel="Starter decks"
           offIcon={faPen}
           onIcon={faSprout}
+          compact
+          blur={false}
         />
-      </div>
+      </PageBar>
+      <main className="mx-auto flex max-w-screen-xl flex-col gap-4 p-4">
+        {cards.isError && <CardsError onRetry={() => void cards.refetch()} />}
 
-      {cards.isError && <CardsError onRetry={() => void cards.refetch()} />}
-
-      {view === 'own' ? (
-        <div className="flex justify-center">
-          <GlassPanel
-            tone="neutral"
-            className="h-[180px] w-[280px] rounded-[12px] text-neutral-300"
-          >
-            <p className="m-auto">No decks yet</p>
-          </GlassPanel>
-        </div>
-      ) : (
-        <section aria-label="Starter decks" className="flex flex-wrap justify-center gap-4">
-          {STARTERS.map((deck) => (
-            <DeckPanel
-              key={deck.id}
-              name={deck.name}
-              main={deck.mainIds}
-              egg={deck.eggIds}
-              coverCardNumber={deck.coverCardNumber}
-              mainSleeveId={deck.mainSleeveId}
-              eggSleeveId={deck.eggSleeveId}
-              cards={cards.data}
-              actionIcon={faScroll}
-              actionLabel={`Use ${deck.name}`}
-              onAction={({ main, egg }) => console.log('[starter deck]', deck.name, main, egg)}
-            />
-          ))}
-        </section>
-      )}
-    </main>
+        {view === 'own' ? (
+          <div className="flex justify-center">
+            <GlassPanel
+              tone="neutral"
+              className="h-[180px] w-[280px] rounded-[12px] text-neutral-300"
+            >
+              <p className="m-auto">No decks yet</p>
+            </GlassPanel>
+          </div>
+        ) : (
+          <section aria-label="Starter decks" className="flex flex-wrap justify-center gap-4">
+            {STARTERS.map((deck) => (
+              <DeckPanel
+                key={deck.id}
+                name={deck.name}
+                main={deck.mainIds}
+                egg={deck.eggIds}
+                coverCardNumber={deck.coverCardNumber}
+                mainSleeveId={deck.mainSleeveId}
+                eggSleeveId={deck.eggSleeveId}
+                cards={cards.data}
+                actionIcon={faScroll}
+                actionLabel={`Use ${deck.name}`}
+                onAction={({ main, egg }) => console.log('[starter deck]', deck.name, main, egg)}
+              />
+            ))}
+          </section>
+        )}
+      </main>
+    </>
   );
 }
