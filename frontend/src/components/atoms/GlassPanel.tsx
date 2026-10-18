@@ -11,9 +11,9 @@ export type GlassPanelProps = ComponentProps<typeof LiquidGlassCard> & {
 };
 
 /**
- * Lightswind liquid-glass-card as-is (glass variant). Overridden: backdrop blur and border colour
- * from the tokens, and `--glass-tint` as the background colour under the vanilla gradient
- * (transparent on desktop, a translucent teal on mobile where blur is 0).
+ * Lightswind liquid-glass-card as-is (glass variant). Overridden from the tokens: backdrop blur,
+ * border colour, the surface gradient (`--glass-gradient`) and `--glass-tint` as the colour under
+ * it (transparent on desktop, a translucent blue on mobile where blur is 0).
  */
 export function GlassPanel({
   className,
@@ -27,7 +27,9 @@ export function GlassPanel({
       className={cn(
         blur ? 'backdrop-blur-[var(--glass-blur)]' : 'backdrop-blur-none',
         'dark:border-[color:var(--glass-border)]',
-        'bg-[color:var(--glass-tint)]',
+        // `!`: tailwind-merge does not map the card's legacy `bg-gradient-to-b` to background-image,
+        // so the token gradient must win by importance instead of by merge.
+        'bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient)]!',
         className,
       )}
       {...props}

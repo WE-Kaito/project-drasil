@@ -39,6 +39,18 @@ test('header shows the Discord avatar image when there is one', async ({ page })
   await expect(page.getByRole('banner').locator('img')).toHaveAttribute('src', avatar);
 });
 
+test('back button: absent on home, present on /lobby, goes to /', async ({ page }) => {
+  await loggedIn(page);
+  await page.goto('/');
+  const banner = page.getByRole('banner');
+  await expect(banner.getByRole('button', { name: 'Notifications' })).toBeVisible();
+  await expect(banner.getByRole('button', { name: 'Back' })).toHaveCount(0);
+  await page.goto('/lobby');
+  await banner.getByRole('button', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(banner.getByRole('button', { name: 'Back' })).toHaveCount(0);
+});
+
 for (const [label, path] of [
   ['Decks', '/decks'],
   ['Training', '/training'],
@@ -77,6 +89,8 @@ const style = (el: unknown) =>
         backdropFilter: string;
         position: string;
         backgroundColor: string;
+        backgroundImage: string;
+        borderTopLeftRadius: string;
       };
     }
   ).getComputedStyle(el);
@@ -87,8 +101,7 @@ const tilePanes = (page: Page) =>
 test('desktop: header is static, tiles and lobby panel are blurred glass', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/');
-  const headerWrapper = page.getByRole('banner').locator('xpath=../../..');
-  expect((await headerWrapper.evaluate(style)).position).not.toBe('sticky');
+  expect((await page.getByRole('banner').evaluate(style)).position).not.toBe('sticky');
   for (const pane of await tilePanes(page).all()) {
     expect((await pane.evaluate(style)).backdropFilter).toMatch(/blur\([1-9]/);
   }
@@ -99,8 +112,39 @@ test('desktop: header is static, tiles and lobby panel are blurred glass', async
   expect((await lobbyPane.evaluate(style)).backdropFilter).toMatch(/blur\([1-9]/);
 });
 
+/** Header spans the viewport edge to edge, without rounded corners. */
+async function expectFullBleedHeader(page: Page, viewportWidth: number) {
+  await loggedIn(page);
+  await page.goto('/lobby');
+  const header = page.getByRole('banner');
+  const box = await header.boundingBox();
+  expect(box?.x).toBe(0);
+  expect(box?.width).toBe(viewportWidth);
+  expect((await header.evaluate(style)).borderTopLeftRadius).toBe('0px');
+}
+
+test('desktop: header is full-bleed and square', async ({ page }) => {
+  await expectFullBleedHeader(page, page.viewportSize()!.width);
+});
+
+test('glass atoms use the token gradient, not the Lightswind white gradient', async ({ page }) => {
+  await loggedIn(page);
+  await page.goto('/');
+  const tile = tilePanes(page).first();
+  await expect(tile).toBeVisible();
+  const image = (await tile.evaluate(style)).backgroundImage;
+  expect(image).toContain('135deg');
+  expect(image).not.toContain('to bottom');
+  const bell = page.getByRole('banner').getByRole('button', { name: 'Notifications' });
+  expect((await bell.evaluate(style)).backgroundImage).toContain('135deg');
+});
+
 test.describe('mobile 360: no backdrop blur', () => {
   test.use({ viewport: { width: 360, height: 740 } });
+
+  test('header is full-bleed and square at 360', async ({ page }) => {
+    await expectFullBleedHeader(page, 360);
+  });
 
   test('tiles have no effective backdrop blur', async ({ page }) => {
     await loggedIn(page);
