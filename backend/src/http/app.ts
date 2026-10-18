@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { env } from '../env';
 import { authRoutes } from './auth';
+import { cardRoutes } from './cards';
 import { meRoutes } from './me';
 
 export const app = new Hono();
@@ -20,3 +21,5 @@ app.get('/health', (c) => c.json({ ok: true }));
 app.route('/api/auth', authRoutes);
 
 app.route('/api/me', meRoutes);
+
+app.route('/api/cards', cardRoutes);

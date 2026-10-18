@@ -1,0 +1,123 @@
+import { cardImageUrl, type Card, type CardRestrictions } from '@drasil/shared';
+
+/** Upstream card list (TakaOtaku/Digimon-Card-App, English). */
+export const UPSTREAM_CARDS_URL =
+  'https://raw.githubusercontent.com/TakaOtaku/Digimon-Card-App/main/src/assets/cardlists/PreparedDigimonCardsENG.json';
+
+/** Placeholder entries upstream; never cards. */
+const CATEGORY_PLACEHOLDER = '[[:Category:|]]';
+
+type Raw = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is Raw =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const str = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+/** Upstream "-" (and a missing value) → null. */
+const dash = (value: unknown): string | null => {
+  const s = str(value);
+  return s === null || s === '-' ? null : s;
+};
+
+/** Java `Integer.parseInt(value.trim())`, 0 when it is not an integer. */
+const safeParseInt = (value: string): number => {
+  const trimmed = value.trim();
+  return /^[+-]?\d+$/.test(trimmed) ? Number.parseInt(trimmed, 10) : 0;
+};
+
+const dashInt = (value: unknown): number | null => {
+  const s = dash(value);
+  return s === null ? null : safeParseInt(s);
+};
+
+const split = (value: unknown): string[] => (str(value) ?? '').split('/');
+
+/**
+ * `https://web-garage.takaotaku.de/<file name of cardImage without extension>.webp`; the card id
+ * when cardImage is empty.
+ */
+export function buildImageUrl(cardImage: unknown, cardId: string): string {
+  let fileName = (str(cardImage) ?? '').trim();
+  fileName = fileName.slice(fileName.lastIndexOf('/') + 1);
+  if (fileName === '') fileName = cardId;
+  const dot = fileName.lastIndexOf('.');
+  if (dot > 0) fileName = fileName.slice(0, dot);
+  return cardImageUrl(fileName);
+}
+
+/** "Lv.3" → 3. A value without "." is malformed and throws (the card is skipped). */
+function parseLevel(value: unknown): number | null {
+  const s = dash(value);
+  if (s === null) return null;
+  const part = s.split('.')[1];
+  if (part === undefined) throw new Error(`malformed cardLv "${s}"`);
+  return safeParseInt(part);
+}
+
+function parseRestrictions(value: unknown): CardRestrictions | null {
+  if (!isRecord(value)) return null;
+  return {
+    chinese: str(value.chinese) ?? '',
+    english: str(value.english) ?? '',
+    japanese: str(value.japanese) ?? '',
+    korean: str(value.korean) ?? '',
+  };
+}
+
+/**
+ * Maps one upstream entry to a `Card` with the old backend's field rules. Returns null for entries
+ * that are not cards (no id or English name, category placeholders). Throws on malformed values;
+ * the caller skips that card.
+ */
+export function mapUpstreamCard(raw: unknown): Card | null {
+  if (!isRecord(raw)) return null;
+  const id = str(raw.id)?.trim();
+  const name = isRecord(raw.name) ? str(raw.name.english) : null;
+  if (!id || !name || name === CATEGORY_PLACEHOLDER) return null;
+
+  const conditions = Array.isArray(raw.digivolveCondition) ? raw.digivolveCondition : [];
+  return {
+    uniqueCardNumber: id,
+    name,
+    imgUrl: buildImageUrl(raw.cardImage, id),
+    cardType: str(raw.cardType) ?? '',
+    color: split(raw.color),
+    attribute: dash(raw.attribute),
+    cardNumber: dash(raw.cardNumber),
+    digivolveConditions: conditions.filter(isRecord).map((condition) => {
+      const level = str(condition.level) ?? '';
+      return {
+        color: str(condition.color) ?? '',
+        cost: safeParseInt(str(condition.cost) ?? ''),
+        level: /^\d+$/.test(level) ? safeParseInt(level) : null,
+      };
+    }),
+    specialDigivolve: dash(raw.specialDigivolve),
+    stage: dash(raw.form),
+    digiType: split(raw.type),
+    dp: dashInt(raw.dp),
+    playCost: dashInt(raw.playCost),
+    level: parseLevel(raw.cardLv),
+    mainEffect: dash(raw.effect),
+    inheritedEffect: dash(raw.digivolveEffect),
+    aceEffect: dash(raw.aceEffect),
+    burstDigivolve: dash(raw.burstDigivolve),
+    digiXros: dash(raw.digiXros),
+    dnaDigivolve: dash(raw.dnaDigivolve),
+    securityEffect: dash(raw.securityEffect),
+    rule: dash(raw.rule),
+    linkDP: (() => {
+      const s = dash(raw.linkDP);
+      return s === null ? null : safeParseInt(s.replace(/[^\d-]/g, ''));
+    })(),
+    linkEffect: dash(raw.linkEffect),
+    linkRequirement: dash(raw.linkRequirement),
+    assembly: dash(raw.assembly),
+    dualEffect: dash(raw.dualEffect),
+    optionCardColorRequirement: dash(raw.optionCardColourRequirement),
+    optionCardEffect: dash(raw.optionCardEffect),
+    restrictions: parseRestrictions(raw.restrictions),
+    illustrator: str(raw.illustrator),
+  };
+}

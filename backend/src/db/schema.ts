@@ -1,4 +1,5 @@
-import { boolean, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import type { Card } from '@drasil/shared';
+import { boolean, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
@@ -30,6 +31,23 @@ export const sessions = pgTable(
   },
   (t) => [index('sessions_user_id_idx').on(t.userId)],
 );
+
+/** Card list mirrored from upstream. Rows are upserted, never deleted (old cards stay resolvable). */
+export const cards = pgTable('cards', {
+  uniqueCardNumber: text('unique_card_number').primaryKey(),
+  data: jsonb('data').$type<Card>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One row (`id = 'singleton'`) describing the last successful upstream fetch. */
+export const cardSync = pgTable('card_sync', {
+  id: text('id').primaryKey().default('singleton'),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull(),
+  /** sha256 hex of the raw upstream body; an equal hash skips the write. */
+  sourceHash: text('source_hash').notNull(),
+  /** Number of cards mapped from that body. */
+  count: integer('count').notNull(),
+});
 
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;

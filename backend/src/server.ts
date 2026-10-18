@@ -4,6 +4,8 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { getRequestListener } from '@hono/node-server';
 import { PRESENCE_ROOM } from '@drasil/shared';
 import { env } from './env';
+import { cardDb } from './cards/cardDb';
+import { startCardSync } from './cards/cardSync';
 import { app } from './http/app';
 import { installProcessGuards } from './process';
 import { PresenceRoom } from './rooms/PresenceRoom';
@@ -51,3 +53,6 @@ for (const listener of httpServer.listeners('request') as RequestListener[]) {
 }
 
 console.log(`listening on ${port}`);
+
+// Non-blocking: the server answers (503 on /api/cards) until the stored cards are loaded.
+startCardSync({ fetch: globalThis.fetch, now: () => new Date(), db: cardDb, log: console });

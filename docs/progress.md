@@ -21,6 +21,8 @@
 - [x] backend crash guards: pg pool `error` listener + 30 s idle timeout, Hono `onError`/`notFound`, process guards (2026-10-17)
 - [x] /profile: editable display name, sprite avatar picker (131 avatars), header link with pen overlay, `PATCH /api/me`, presence rename, default avatar `pteromon` (2026-10-18) — migrations `0001_profile` + `0002_default_avatar` generated, NOT applied yet (orchestrator)
 
+- [x] /decks: card data pipeline (`GET /api/cards`, upstream sync with 24 h rule), starter deck registry, read-only deck panel, own/starter view toggle (2026-10-18) — migration `0003_cards` generated, NOT applied yet (orchestrator)
+
 ## Perf gates
 
 - [ ] Perf gate (D7): idle shell with wave + glass — NOT measured yet, human to measure in DevTools 6× CPU, desktop + mobile viewport

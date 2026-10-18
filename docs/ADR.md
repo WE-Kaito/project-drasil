@@ -183,3 +183,24 @@
 - Alternatives considered: keep syncing the Discord name on every login (rejected: users want an app identity); store the avatar as the legacy file name (rejected: slugs are stable ids independent of file naming); `matchMaker.getLocalRoomById` (works only in one process).
 - Why: Matches the old app's profile behavior (own name, sprite avatars) with Discord kept purely as identity.
 - Date / status: 2026-10-18, accepted
+
+### ADR-027: Card data pipeline
+
+- Decision: the backend mirrors the upstream English card list (`PreparedDigimonCardsENG.json`, TakaOtaku/Digimon-Card-App). `syncCards` fetches it with a 30 s `AbortController` timeout, hashes the raw body (sha256 = `card_sync.source_hash`) and, when the hash is unchanged, only refreshes `card_sync.fetched_at`. Otherwise every entry goes through `mapUpstreamCard` (the old backend's field rules; entries without id or English name, or category placeholders, are not cards; a malformed value throws and that one card is logged and skipped), then all cards are upserted in one transaction in batches of 500 (`onConflictDoUpdate`) together with the `card_sync` row; rows are never deleted. Afterwards an immutable in-memory snapshot (`cardStore.ts`) replaces the previous one: cards sorted by unique number, a `Map` by number, the JSON body serialized once and its sha256 as the strong ETag. Boot (after `listen`, non-blocking): load cards from the DB into the store, sync if `fetched_at` is missing or ≥ 24 h old, then re-check that rule hourly (`setInterval(...).unref()`, every promise caught). `GET /api/cards` (session required) answers 503 `{ error: 'cards_unavailable' }` while the store is empty, else the cached body with `ETag`, `Cache-Control: private, max-age=3600`, 304 on `If-None-Match` (weak or strong match), gzip/deflate via Hono `compress()` (global `CompressionStream`, no polyfill; it weakens the ETag to `W/`). The frontend fetches once per session (`staleTime: Infinity`) and builds a lookup index in `select`.
+- Alternatives considered: static JSON in the repo (rejected: new sets release monthly and would need a deploy each time); fetching upstream from the client (rejected: CORS, a 15 MB raw body per user, no fallback when upstream is down); the old delete-all + save-all refresh on a boot-relative schedule (rejected: a failed or partial upstream body wipes the card table).
+- Why: Upstream outages or bad entries can never empty or corrupt the card list, unchanged upstream costs one hash, and requests are served from memory without a DB round trip. Measured on the 2026-10-18 upstream: 8810 entries, 8808 cards, 9.56 MB JSON, 0.54 MB gzipped.
+- Date / status: 2026-10-18, accepted
+
+### ADR-028: Starter decks as a code registry in shared/
+
+- Decision: the four starter decks live in `shared/src/data/starterDecks.ts` (`STARTER_DECKS`, compact `{ card, count }` lists that expand to exactly the old card order, sleeve ids, cover image code). They are not copied into per-user deck rows; the `/decks` starter view renders them directly.
+- Alternatives considered: the old behavior of inserting four deck rows per new user (rejected: duplicated data per user, edits to the starters never reach existing users, and it needs the deck table first).
+- Why: One source of truth that both frontend and backend can read, reviewable in code, and testable (50 + 4 cards, sleeve ids exist).
+- Date / status: 2026-10-18, accepted. How a user turns a starter into an own deck is decided with the deck editor.
+
+### ADR-029: Sleeves and card assets served from public/ by slug id
+
+- Decision: sleeve images are copied verbatim to `frontend/public/sleeves/main/<id>.<ext>` and `frontend/public/sleeves/egg/<id>.<ext>`, where `id` is the kebab slug of the old display name; `shared/src/data/sleeves.ts` lists `{ id, name, artist, ext }` in the old order. Decks reference sleeves by id; an unknown id shows the default sleeve, a failing image shows the card back (old `getSleeve` / `handleImageError`). Card backs, Hackmon and the token image live in `public/cards/`, card-type icons in `public/icons/cardtype/`, deck panel fonts in `public/fonts/`. Card images stay on the upstream image host (`https://web-garage.takaotaku.de/<code>.webp`).
+- Alternatives considered: Vite-imported assets as in the old app (rejected: hashed URLs make ids unusable as data, and a sleeve list in shared could not reference them); storing file names as ids (rejected: the old names are inconsistent and include the egg sleeve "Negamon" stored under main/).
+- Why: Stable ids that the backend can validate (`isSleeveId`) without knowing files, and plain cacheable URLs.
+- Date / status: 2026-10-18, accepted

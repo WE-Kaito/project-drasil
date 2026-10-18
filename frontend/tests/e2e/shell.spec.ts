@@ -58,11 +58,9 @@ for (const [label, path] of [
   });
 }
 
-test('/decks and /training are placeholders', async ({ page }) => {
+// /decks is covered by decks.spec.ts.
+test('/training is a placeholder', async ({ page }) => {
   await loggedIn(page);
-  await page.goto('/decks');
-  await expect(page.getByRole('heading', { name: 'Decks' })).toBeVisible();
-  await expect(page.getByText('Coming soon.')).toBeVisible();
   await page.goto('/training');
   await expect(page.getByRole('heading', { name: 'Training' })).toBeVisible();
 });

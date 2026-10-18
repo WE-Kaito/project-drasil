@@ -268,3 +268,37 @@
 - Neutral glass tone (2026-10-18): tokens `--glass-gradient-neutral` (anthracite, alpha 0.09/0.07) and `--glass-tint-neutral` (transparent on desktop, `rgb(40 42 46 / 0.55)` below 768px, because the blue mobile tint made the neutral pane clearly blue at 360px); `GlassPanel` prop `tone?: 'blue' | 'neutral'` (default `blue`); the avatar picker uses `tone="neutral"`. e2e asserts the picker pane's computed gradient.
 - Neutral tone darker (2026-10-18): `--glass-gradient-neutral` now `rgba(18,20,24,0.28)` / `rgba(14,16,20,0.28)` / `rgba(20,22,26,0.24)`; `tone="neutral"` dims the card's two white glare spans (its only direct `span` children) with `[&>span]:opacity-30`. The card's dark inset top highlight (2.5px, white 0.35) is a thin rim, not the dominant shine, so the shadow stays vanilla. Blue tone unchanged.
 - Avatar accordion (2026-10-18): new molecule `frontend/src/components/molecules/GlassAccordion.tsx` (`GlassPanel` + header button with `aria-expanded`/`aria-controls`, rotating `faChevronDown`, CSS grid-rows height transition, `inert` + `invisible` when collapsed, `motion-reduce`). Children mount on the first open: hidden `loading="lazy"` images were still fetched by Chrome (131 requests with the grid collapsed). Lightswind `liquid-glass-collapsible` checked and not used: it needs `lucide-react` and framer-motion springs, nests a second blurred layer and ships its own gradients instead of our tokens. `/profile` wraps the picker in `GlassAccordion title="Avatar selection" tone="neutral"`, collapsed by default.
+
+## /decks: card data pipeline, starter decks, read-only deck panel — 2026-10-18
+
+### Old code provided
+
+- `legacy/frontend/src/components/deckPanel/DeckPanel.tsx` (+ `LevelDistribution.tsx`, `DeckReadyCheck.tsx`; the picker dialogs `ChooseMainDeckSleeve`/`ChooseEggDeckSleeve`/`ChooseDeckImage`, `SortableDeckPanel` and `CustomDialogTitle` only skimmed) — 280×180 panel, grid layout and colours as transcribed into `features/decks/DeckPanel.tsx`; cards resolve by exact unique number, then first card whose `cardNumber` equals the part before `_`, else a Digimon token with the fallback number; the cover is hidden until cards are loaded, replaced by Hackmon when any card is missing; "N missing cards" only once cards are loaded; colour stripe sorts colours by count with ties in the order Blue, White, Green, Purple, Black, Red, Yellow and forces the last stop to 100 % only when all seven colours are present; level chart counts Digimon of the main deck only; ready chip checks main = 50, then bans/limits/choice restrictions over main + egg with ids cut at the first `_`.
+- `legacy/frontend/src/utils/sleeves.ts` — 120 main sleeves and 14 egg sleeves with artists; unknown names fall back to the card backs. `utils/functions.ts` (`getCardTypeImage`, `handleImageError` → card back), `utils/tokens.ts` (`generalToken`), `hooks/useGeneralStates.ts` (`fallbackCardNumber = "1110101"`), `index.css` font faces (DeckPanel uses League Spartan 400 + 500 and Cousine 400; Naston unused).
+- `legacy/backend/.../CardService.java` + `models/{Card,FetchCard,FetchCardName,FetchDigivolveCondition,DigivolveCondition,Restrictions}.java` — upstream URL, field mapping, image URL rule, fallback card.
+- `legacy/backend/.../StarterDeckService.java` — the four starter decks, sleeves and cover URLs.
+
+### Created / changed
+
+- shared: `src/types/card.ts` (`Card`, `FALLBACK_CARD`, `cardImageUrl`), `src/data/sleeves.ts`, `src/data/starterDecks.ts`, `src/decks/{resolveCard,readiness,stats,index}.ts` (`indexCards`, `resolveCard`, `missingCount`, `deckReadiness`, `violatesRestrictions`, `typeCounts`, `levelCounts`, `levelBarHeights`, `colorStripe`, `colorStripeGradient`, `COLOR_HEX`); tests `sleeves.test.ts`, `starterDecks.test.ts`, `decks.test.ts`.
+- backend: schema `cards` + `card_sync`, migration `drizzle/0003_cards.sql` (generated, renamed, NOT applied); `src/cards/{mapUpstreamCard,cardStore,cardDb,cardSync}.ts`, `src/http/cards.ts` (`GET /api/cards`), boot wiring in `server.ts`; tests `mapUpstreamCard.test.ts`, `cardSync.test.ts`, `cards.test.ts`, fixture `tests/fixtures/upstreamCards.ts`. ADR-027.
+- frontend: `data/useCards.ts`, `data/sleeves.ts`, `molecules/ViewToggle.tsx`, `features/decks/{DeckPanel,DecksPage}.tsx`, font faces in `styles/tokens.css`, `font-spartan`/`font-cousine` theme fonts in `index.css`; e2e `decks.spec.ts`; `shell.spec.ts` placeholder test now covers `/training` only. ADR-028, ADR-029.
+- Lightswind `cool-theme-toggle` added via CLI, read and deleted with its side effects (dependencies, `lightswind.css`, `src/hooks/`, `src/components/lightswind/`, `frontend/node_modules`): it is hard-wired to the `dark` class on `<html>` and localStorage. `ViewToggle` re-implements its track/knob/icon animation with Tailwind transitions and glass tokens.
+
+### Assets copied verbatim
+
+- 120 main sleeves → `public/sleeves/main/<slug>.<ext>` (112 png + 8 jpg: `default` = `cardBack.jpg` and the seven `default-<colour>`); 14 egg sleeves → `public/sleeves/egg/` (`default.jpg` = `eggBack.jpg`, `negamon.png` from `main/`). Not copied: `Gammamon_Pink.png`, `Lilithmon.png`, `belphemon_sleep_mode.png`, `elizamon.png` (unreferenced).
+- `public/cards/{card-back.jpg,egg-back.jpg,hackmon.webp,token.jpg}`, `public/icons/cardtype/{gammamon,tamer,option,egg}.png`, `public/fonts/{LeagueSpartan-Regular,LeagueSpartan-Medium,Cousine-Regular}.ttf`. 145 files in total.
+
+### Deferred
+
+- Drag-sort, sleeve/cover pickers, delete, edit navigation, sounds, lobby view of the panel → deck editor step.
+
+### Divergences logged
+
+- None (read-only step). Known old bugs not reproduced, by design of the approved pipeline: shared mutable card list, no fetch timeout or error handling, one bad card aborting the whole refresh, delete-all + save-all, linear card lookups, boot-relative 24 h schedule.
+
+### Notes for the deck editor step
+
+- The old deck routes had no ownership checks (any user could modify any deck id). The new deck routes must check the owner.
+- The served card array is sorted by unique number (the old list kept upstream order). Check against the old card browser when it is ported.

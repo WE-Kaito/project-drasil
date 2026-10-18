@@ -44,3 +44,28 @@
   src: url('/fonts/Digicode-Regular.ttf') format('truetype');
   font-display: block;
 }
+
+/* Deck panel fonts (old app): League Spartan 400/500, Cousine 400 */
+@font-face {
+  font-family: 'League Spartan';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/LeagueSpartan-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'League Spartan';
+  font-style: normal;
+  font-weight: 500;
+  src: url('/fonts/LeagueSpartan-Medium.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Cousine';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/Cousine-Regular.ttf') format('truetype');
+  font-display: swap;
+}

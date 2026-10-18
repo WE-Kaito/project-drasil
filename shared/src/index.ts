@@ -4,3 +4,23 @@ export type { PresenceMessage, PresenceUser } from './types/presence';
 export { AVATARS, DEFAULT_AVATAR_ID, isAvatarId } from './data/avatars';
 export type { AvatarMeta } from './data/avatars';
 export { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, normalizeDisplayName } from './data/displayName';
+export {
+  CARD_IMAGE_BASE_URL,
+  FALLBACK_CARD,
+  FALLBACK_CARD_NUMBER,
+  TOKEN_IMAGE_PATH,
+  cardImageUrl,
+} from './types/card';
+export type { Card, CardRestrictions, DigivolveCondition } from './types/card';
+export {
+  DEFAULT_EGG_SLEEVE_ID,
+  DEFAULT_SLEEVE_ID,
+  EGG_SLEEVES,
+  SLEEVES,
+  isEggSleeveId,
+  isSleeveId,
+} from './data/sleeves';
+export type { SleeveMeta } from './data/sleeves';
+export { STARTER_DECKS, expandDeck } from './data/starterDecks';
+export type { CardCount, StarterDeck, StarterDeckId } from './data/starterDecks';
+export * from './decks/index';

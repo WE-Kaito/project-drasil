@@ -1,0 +1,166 @@
+/**
+ * One selectable card sleeve. Served by the frontend as `/sleeves/main/<id>.<ext>` (main deck) or
+ * `/sleeves/egg/<id>.<ext>` (egg deck).
+ */
+export interface SleeveMeta {
+  /** Kebab slug of the old app's display name, e.g. "Tsukaimon 2" → `tsukaimon-2`. */
+  id: string;
+  name: string;
+  /** Empty for the built-in defaults. */
+  artist: string;
+  ext: 'png' | 'jpg';
+}
+
+/** Main deck sleeve of a deck without a (known) sleeve. */
+export const DEFAULT_SLEEVE_ID = 'default';
+
+/** Egg deck sleeve of a deck without a (known) egg sleeve. */
+export const DEFAULT_EGG_SLEEVE_ID = 'default';
+
+/** Every main deck sleeve, in the order of the old app. */
+export const SLEEVES: readonly SleeveMeta[] = [
+  { id: 'default', name: 'Default', artist: '', ext: 'jpg' },
+  { id: 'default-black', name: 'Default Black', artist: '', ext: 'jpg' },
+  { id: 'default-white', name: 'Default White', artist: '', ext: 'jpg' },
+  { id: 'default-red', name: 'Default Red', artist: '', ext: 'jpg' },
+  { id: 'default-blue', name: 'Default Blue', artist: '', ext: 'jpg' },
+  { id: 'default-green', name: 'Default Green', artist: '', ext: 'jpg' },
+  { id: 'default-yellow', name: 'Default Yellow', artist: '', ext: 'jpg' },
+  { id: 'default-purple', name: 'Default Purple', artist: '', ext: 'jpg' },
+  { id: 'rainbow', name: 'Rainbow', artist: 'StargazerVinny', ext: 'png' },
+  { id: 'agumon', name: 'Agumon', artist: 'Drak', ext: 'png' },
+  { id: 'gabumon', name: 'Gabumon', artist: 'Drak', ext: 'png' },
+  { id: 'rosemon', name: 'Rosemon', artist: 'Drak', ext: 'png' },
+  { id: 'gaomon', name: 'Gaomon', artist: 'Drak', ext: 'png' },
+  { id: 'tapirmon', name: 'Tapirmon', artist: 'Drak', ext: 'png' },
+  { id: 'seadramon', name: 'Seadramon', artist: 'Drak', ext: 'png' },
+  { id: 'boltmon', name: 'Boltmon', artist: 'Drak', ext: 'png' },
+  { id: 'beelstarmon', name: 'Beelstarmon', artist: 'Drak', ext: 'png' },
+  { id: 'grumblemon', name: 'Grumblemon', artist: 'Drak', ext: 'png' },
+  { id: 'impmon', name: 'Impmon', artist: 'Drak', ext: 'png' },
+  { id: 'vamdemon', name: 'Vamdemon', artist: 'Drak', ext: 'png' },
+  { id: 'wizardmon', name: 'Wizardmon', artist: 'Drak', ext: 'png' },
+  { id: 'tsukaimon', name: 'Tsukaimon', artist: 'Drak', ext: 'png' },
+  { id: 'tyrannomon', name: 'Tyrannomon', artist: 'Drak', ext: 'png' },
+  { id: 'shinegreymon', name: 'Shinegreymon', artist: 'Drak', ext: 'png' },
+  { id: 'yasyamon', name: 'Yasyamon', artist: 'Drak', ext: 'png' },
+  { id: 'skullmammothmon', name: 'Skullmammothmon', artist: 'Drak', ext: 'png' },
+  { id: 'coronamon', name: 'Coronamon', artist: 'Drak', ext: 'png' },
+  { id: 'lunamon', name: 'Lunamon', artist: 'Drak', ext: 'png' },
+  { id: 'gammamon', name: 'Gammamon', artist: 'Drak', ext: 'png' },
+  { id: 'jellymon', name: 'Jellymon', artist: 'Drak', ext: 'png' },
+  { id: 'blacktailmonuver', name: 'Blacktailmonuver', artist: 'Drak', ext: 'png' },
+  { id: 'lopmon', name: 'Lopmon', artist: 'Drak', ext: 'png' },
+  { id: 'terriermon', name: 'Terriermon', artist: 'Drak', ext: 'png' },
+  { id: 'angewomon', name: 'Angewomon', artist: 'Drak', ext: 'png' },
+  { id: 'ladydevimon', name: 'Ladydevimon', artist: 'Drak', ext: 'png' },
+  { id: 'astamon', name: 'Astamon', artist: 'Drak', ext: 'png' },
+  { id: 'kokuwamon', name: 'Kokuwamon', artist: 'Drak', ext: 'png' },
+  { id: 'penguinmon', name: 'Penguinmon', artist: 'Drak', ext: 'png' },
+  { id: 'angoramon', name: 'Angoramon', artist: 'Drak', ext: 'png' },
+  { id: 'spadamon', name: 'Spadamon', artist: 'Drak', ext: 'png' },
+  { id: 'commandramon', name: 'Commandramon', artist: 'Drak', ext: 'png' },
+  { id: 'veemon', name: 'Veemon', artist: 'Drak', ext: 'png' },
+  { id: 'guilmon', name: 'Guilmon', artist: 'Drak', ext: 'png' },
+  { id: 'renamon', name: 'Renamon', artist: 'Drak', ext: 'png' },
+  { id: 'machinedramon', name: 'Machinedramon', artist: 'Drak', ext: 'png' },
+  { id: 'monzaemon', name: 'Monzaemon', artist: 'Drak', ext: 'png' },
+  { id: 'leviamon', name: 'Leviamon', artist: 'Drak', ext: 'png' },
+  { id: 'numemon', name: 'Numemon', artist: 'Drak', ext: 'png' },
+  { id: 'pulsemon', name: 'Pulsemon', artist: 'Drak', ext: 'png' },
+  { id: 'loogamon', name: 'Loogamon', artist: 'Drak', ext: 'png' },
+  { id: 'dorumon', name: 'Dorumon', artist: 'Drak', ext: 'png' },
+  { id: 'ryudamon', name: 'Ryudamon', artist: 'Drak', ext: 'png' },
+  { id: 'kurisarimon', name: 'Kurisarimon', artist: 'Drak', ext: 'png' },
+  { id: 'wormmon', name: 'Wormmon', artist: 'Drak', ext: 'png' },
+  { id: 'hawkmon', name: 'Hawkmon', artist: 'Drak', ext: 'png' },
+  { id: 'armadillomon', name: 'Armadillomon', artist: 'Drak', ext: 'png' },
+  { id: 'plesiomon', name: 'Plesiomon', artist: 'Drak', ext: 'png' },
+  { id: 'tsukaimon-2', name: 'Tsukaimon 2', artist: 'Drak', ext: 'png' },
+  { id: 'sukamon', name: 'Sukamon', artist: 'Drak', ext: 'png' },
+  { id: 'pteromon', name: 'Pteromon', artist: 'Drak', ext: 'png' },
+  { id: 'muchomon', name: 'Muchomon', artist: 'Drak', ext: 'png' },
+  { id: 'malomyotismon', name: 'MaloMyotismon', artist: 'Drak', ext: 'png' },
+  { id: 'shoemon', name: 'Shoemon', artist: 'Drak', ext: 'png' },
+  { id: 'meramon', name: 'Meramon', artist: 'Drak', ext: 'png' },
+  { id: 'labramon', name: 'Labramon', artist: 'Drak', ext: 'png' },
+  { id: 'mervamon', name: 'Mervamon', artist: 'Drak', ext: 'png' },
+  { id: 'funbeemon', name: 'Funbeemon', artist: 'Drak', ext: 'png' },
+  { id: 'medievalgallantmon', name: 'MedievalGallantmon', artist: 'Drak', ext: 'png' },
+  { id: 'otamamon', name: 'Otamamon', artist: 'Drak', ext: 'png' },
+  { id: 'lilithmon', name: 'Lilithmon', artist: 'Drak', ext: 'png' },
+  { id: 'gracenovamon', name: 'Gracenovamon', artist: 'Drak', ext: 'png' },
+  { id: 'dobermon', name: 'Dobermon', artist: 'Drak', ext: 'png' },
+  { id: 'lillymon', name: 'Lillymon', artist: 'Drak', ext: 'png' },
+  { id: 'psychemon', name: 'Psychemon', artist: 'Drak', ext: 'png' },
+  { id: 'duftmon', name: 'Duftmon', artist: 'Drak', ext: 'png' },
+  { id: 'searsmon', name: 'Searsmon', artist: 'Drak', ext: 'png' },
+  { id: 'sunflowmon', name: 'Sunflowmon', artist: 'Drak', ext: 'png' },
+  { id: 'dracomon', name: 'Dracomon', artist: 'Drak', ext: 'png' },
+  { id: 'phascomon', name: 'Phascomon', artist: 'Drak', ext: 'png' },
+  { id: 'punkmon', name: 'Punkmon', artist: 'Drak', ext: 'png' },
+  { id: 'gaogamon', name: 'Gaogamon', artist: 'Drak', ext: 'png' },
+  { id: 'jijimon', name: 'Jijimon', artist: 'Drak', ext: 'png' },
+  { id: 'darkknightmon', name: 'Darkknightmon', artist: 'Drak', ext: 'png' },
+  { id: 'hanimon', name: 'Hanimon', artist: 'Drak', ext: 'png' },
+  { id: 'gomamon', name: 'Gomamon', artist: 'Drak', ext: 'png' },
+  { id: 'wankomon', name: 'Wankomon', artist: 'Drak', ext: 'png' },
+  { id: 'pristimon-2', name: 'Pristimon 2', artist: 'Drak', ext: 'png' },
+  { id: 'deputymon', name: 'Deputymon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'justimon', name: 'Justimon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'sanzomon', name: 'Sanzomon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'vemmon', name: 'Vemmon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'tentomon', name: 'Tentomon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'medusamon', name: 'Medusamon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'abbadomon-core', name: 'Abbadomon Core', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'recomon', name: 'Recomon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'goblimon', name: 'Goblimon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'aegiomon', name: 'Aegiomon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'lucemon-cm', name: 'Lucemon CM', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'digitamamon', name: 'Digitamamon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'kazemon', name: 'Kazemon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'invisimon', name: 'Invisimon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'darcmon', name: 'Darcmon', artist: 'TicoSanchezz', ext: 'png' },
+  { id: 'belphemon-sleep-mode', name: 'Belphemon Sleep Mode', artist: 'Drak', ext: 'png' },
+  { id: 'elecmon', name: 'Elecmon', artist: 'Drak', ext: 'png' },
+  { id: 'pillomon', name: 'Pillomon', artist: 'Drak', ext: 'png' },
+  { id: 'alturballistamon', name: 'AlturBallistamon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'jellymon-2', name: 'Jellymon 2', artist: 'gigadrillx', ext: 'png' },
+  { id: 'kakamon', name: 'Kakamon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'minervamon', name: 'Minervamon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'parasaurmon', name: 'Parasaurmon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'pawnchessmon', name: 'Pawnchessmon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'suijinmon', name: 'Suijinmon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'phoenixmon', name: 'Phoenixmon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'ranamon', name: 'Ranamon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'rapidmon', name: 'Rapidmon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'sharkmon', name: 'Sharkmon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'chiropmon', name: 'Chiropmon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'pristimon', name: 'Pristimon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'wolvermon', name: 'Wolvermon', artist: 'gigadrillx', ext: 'png' },
+  { id: 'murasamemon', name: 'Murasamemon', artist: 'gigadrillx', ext: 'png' },
+];
+
+/** Every egg deck sleeve, in the order of the old app. */
+export const EGG_SLEEVES: readonly SleeveMeta[] = [
+  { id: 'default', name: 'Default', artist: '', ext: 'jpg' },
+  { id: 'koromon', name: 'Koromon', artist: 'Drak', ext: 'png' },
+  { id: 'tsunomon', name: 'Tsunomon', artist: 'Drak', ext: 'png' },
+  { id: 'tanemon', name: 'Tanemon', artist: 'Drak', ext: 'png' },
+  { id: 'bosamon', name: 'Bosamon', artist: 'Drak', ext: 'png' },
+  { id: 'upamon', name: 'Upamon', artist: 'Drak', ext: 'png' },
+  { id: 'tokomon', name: 'Tokomon', artist: 'Drak', ext: 'png' },
+  { id: 'viximon', name: 'Viximon', artist: 'Drak', ext: 'png' },
+  { id: 'gigimon', name: 'Gigimon', artist: 'Drak', ext: 'png' },
+  { id: 'tsunomon-with-dorimon', name: 'Tsunomon with Dorimon', artist: 'Drak', ext: 'png' },
+  { id: 'bowmon', name: 'Bowmon', artist: 'Drak', ext: 'png' },
+  { id: 'yaamon', name: 'Yaamon', artist: 'Drak', ext: 'png' },
+  { id: 'wanyamon', name: 'Wanyamon', artist: 'Drak', ext: 'png' },
+  { id: 'negamon', name: 'Negamon', artist: 'TicoSanchezz', ext: 'png' },
+];
+
+const sleeveIds = new Set(SLEEVES.map((s) => s.id));
+const eggSleeveIds = new Set(EGG_SLEEVES.map((s) => s.id));
+
+export const isSleeveId = (id: string) => sleeveIds.has(id);
+export const isEggSleeveId = (id: string) => eggSleeveIds.has(id);
