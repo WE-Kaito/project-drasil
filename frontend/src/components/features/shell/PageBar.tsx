@@ -22,7 +22,7 @@ export function PageBar({ title, to = '/', children }: PageBarProps) {
   const navigate = useNavigate();
   return (
     <nav aria-label="Page" className="mx-auto mt-3 max-w-screen-md px-4">
-      <GlassPanel className="h-11 rounded-full">
+      <GlassPanel glare={false} className="h-11 rounded-full">
         <div className="flex h-full items-center gap-3 px-3">
           <GlassButton
             blur={false}

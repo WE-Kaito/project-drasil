@@ -10,6 +10,11 @@ export type GlassPanelProps = ComponentProps<typeof LiquidGlassCard> & {
   blur?: boolean;
   /** Surface gradient: `blue` (`--glass-gradient`, default) or colourless `neutral` (`--glass-gradient-neutral`). */
   tone?: 'blue' | 'neutral';
+  /**
+   * `false`: flat bar look: no top gloss / bottom refraction spans, a soft luminous inset edge
+   * (deck panel style) instead of the hard border, and the header's drop shadow. Default `true`.
+   */
+  glare?: boolean;
 };
 
 /**
@@ -22,6 +27,7 @@ export function GlassPanel({
   hoverEffect = false,
   blur = true,
   tone = 'blue',
+  glare = true,
   ...props
 }: GlassPanelProps) {
   return (
@@ -38,6 +44,10 @@ export function GlassPanel({
             // layers (content sits in a div), so this dims exactly those two.
             'bg-[color:var(--glass-tint-neutral)] bg-[image:var(--glass-gradient-neutral)]! [&>span]:opacity-30'
           : 'bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient)]!',
+        // Flat bar: no glare spans; instead of a hard border a soft luminous edge like the deck
+        // panel's (inset glow rgba(148,224,255,.4)), plus the header's drop shadow.
+        !glare &&
+          '[&>span]:hidden border-transparent dark:border-transparent shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4),inset_0_0_12px_rgba(148,224,255,0.12),0_8px_24px_-12px_rgba(0,0,0,0.5)] dark:shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4),inset_0_0_12px_rgba(148,224,255,0.12),0_8px_24px_-12px_rgba(0,0,0,0.5)]',
         className,
       )}
       {...props}
