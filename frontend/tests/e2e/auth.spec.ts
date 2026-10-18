@@ -26,7 +26,7 @@ test('/login renders the panel and the button', async ({ page }) => {
 test('authenticated visit to /login redirects to / and shows the display name', async ({
   page,
 }) => {
-  await mockMe(page, 200, { id: 'u1', discordId: '1', displayName: 'Tamer', avatar: null });
+  await mockMe(page, 200, { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' });
   await page.goto('/login');
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('banner').getByText('Tamer')).toBeVisible();

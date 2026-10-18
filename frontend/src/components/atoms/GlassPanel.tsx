@@ -8,6 +8,8 @@ export type GlassPanelProps = ComponentProps<typeof LiquidGlassCard> & {
    * glass pane. Default `true`.
    */
   blur?: boolean;
+  /** Surface gradient: `blue` (`--glass-gradient`, default) or colourless `neutral` (`--glass-gradient-neutral`). */
+  tone?: 'blue' | 'neutral';
 };
 
 /**
@@ -19,6 +21,7 @@ export function GlassPanel({
   className,
   hoverEffect = false,
   blur = true,
+  tone = 'blue',
   ...props
 }: GlassPanelProps) {
   return (
@@ -26,10 +29,15 @@ export function GlassPanel({
       hoverEffect={hoverEffect}
       className={cn(
         blur ? 'backdrop-blur-[var(--glass-blur)]' : 'backdrop-blur-none',
+        'saturate-[var(--glass-saturate)]',
         'dark:border-[color:var(--glass-border)]',
         // `!`: tailwind-merge does not map the card's legacy `bg-gradient-to-b` to background-image,
         // so the token gradient must win by importance instead of by merge.
-        'bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient)]!',
+        tone === 'neutral'
+          ? // `[&>span]`: the card's only direct span children are its top and bottom white glare
+            // layers (content sits in a div), so this dims exactly those two.
+            'bg-[color:var(--glass-tint-neutral)] bg-[image:var(--glass-gradient-neutral)]! [&>span]:opacity-30'
+          : 'bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient)]!',
         className,
       )}
       {...props}

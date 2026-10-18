@@ -8,6 +8,20 @@
       "when": 1792213402528,
       "tag": "0000_auth_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792294979402,
+      "tag": "0001_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792296793290,
+      "tag": "0002_default_avatar",
+      "breakpoints": true
     }
   ]
 }

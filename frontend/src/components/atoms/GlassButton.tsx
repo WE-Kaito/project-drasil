@@ -27,7 +27,7 @@ export function GlassButton({
         blur ? 'backdrop-blur-[var(--glass-blur)]' : 'backdrop-blur-none',
         // `!`: tailwind-merge keeps the legacy `bg-gradient-to-b`, so the token must win by importance
         variant === 'glass' &&
-          'bg-[image:var(--glass-gradient)]! hover:bg-[image:var(--glass-gradient-hover)]!',
+          'saturate-[var(--glass-saturate)] bg-[image:var(--glass-gradient)]! hover:bg-[image:var(--glass-gradient-hover)]!',
         size === 'sm' && 'max-sm:min-h-11',
         size === 'icon' && 'max-sm:min-h-11 max-sm:min-w-11',
         className,

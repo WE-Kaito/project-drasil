@@ -11,7 +11,7 @@ export function GlassNav({ className, ...props }: ComponentProps<'header'>) {
       className={cn(
         'w-full border-b border-[color:var(--glass-border)]',
         'bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient)]',
-        'backdrop-blur-[var(--glass-blur)] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)]',
+        'backdrop-blur-[var(--glass-blur)] saturate-[var(--glass-saturate)] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)]',
         className,
       )}
       {...props}

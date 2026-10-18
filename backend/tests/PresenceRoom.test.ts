@@ -145,6 +145,32 @@ describe('PresenceRoom', () => {
     expect(names(message)).toEqual(['Amy']);
   });
 
+  it('updateDisplayName re-broadcasts the sorted list with the new name', async () => {
+    const amy = await join('tok-amy');
+    await join('tok-bob');
+    await until(amy.latest, (m) => m.users.length === 2);
+    await matchMaker.remoteRoomCall<PresenceRoom>(amy.room.roomId, 'updateDisplayName', [
+      'u-amy',
+      'Zora',
+    ]);
+    const message = await until(amy.latest, (m) => names(m).includes('Zora'));
+    expect(message.users).toEqual([
+      { id: 'u-bob', displayName: 'bob' },
+      { id: 'u-amy', displayName: 'Zora' },
+    ]);
+  });
+
+  it('updateDisplayName for an offline user is a no-op', async () => {
+    const amy = await join('tok-amy');
+    await until(amy.latest, (m) => m.users.length === 1);
+    await matchMaker.remoteRoomCall<PresenceRoom>(amy.room.roomId, 'updateDisplayName', [
+      'u-nobody',
+      'Ghost',
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(names(amy.latest()!)).toEqual(['Amy']);
+  });
+
   it('is not disposed after the last client leaves', async () => {
     const amy = await join('tok-amy');
     const roomId = amy.room.roomId;

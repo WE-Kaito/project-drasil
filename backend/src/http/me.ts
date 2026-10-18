@@ -1,0 +1,69 @@
+import {
+  isAvatarId,
+  normalizeDisplayName,
+  type BannedResponse,
+  type MeUser,
+  type UpdateMeError,
+} from '@drasil/shared';
+import { eq } from 'drizzle-orm';
+import { Hono } from 'hono';
+import { requireSession, type SessionVariables } from '../auth/middleware';
+import { db } from '../db/client';
+import { users, type User } from '../db/schema';
+import { notifyDisplayNameChanged } from '../rooms/presenceNotify';
+
+const toMeUser = (user: User): MeUser => ({
+  id: user.id,
+  discordId: user.discordId,
+  displayName: user.displayName,
+  avatarId: user.avatarId,
+});
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export const meRoutes = new Hono<{ Variables: SessionVariables }>();
+
+meRoutes.use(requireSession);
+
+meRoutes.get('/', (c) => {
+  const user = c.get('user');
+  if (user.banned) {
+    return c.json<BannedResponse>({ error: 'banned', reason: user.banReason }, 403);
+  }
+  return c.json<MeUser>(toMeUser(user));
+});
+
+meRoutes.patch('/', async (c) => {
+  const user = c.get('user');
+  if (user.banned) {
+    return c.json<BannedResponse>({ error: 'banned', reason: user.banReason }, 403);
+  }
+  const body: unknown = await c.req.json().catch(() => null);
+  if (!isRecord(body)) return c.json<UpdateMeError>({ error: 'nothing_to_update' }, 400);
+
+  const update: { displayName?: string; avatarId?: string } = {};
+  if (body.displayName !== undefined) {
+    const name =
+      typeof body.displayName === 'string' ? normalizeDisplayName(body.displayName) : null;
+    if (name === null) return c.json<UpdateMeError>({ error: 'invalid_display_name' }, 400);
+    update.displayName = name;
+  }
+  if (body.avatarId !== undefined) {
+    const id = body.avatarId;
+    if (typeof id !== 'string' || !isAvatarId(id)) {
+      return c.json<UpdateMeError>({ error: 'invalid_avatar' }, 400);
+    }
+    update.avatarId = id;
+  }
+  if (Object.keys(update).length === 0) {
+    return c.json<UpdateMeError>({ error: 'nothing_to_update' }, 400);
+  }
+
+  const [row] = await db.update(users).set(update).where(eq(users.id, user.id)).returning();
+  if (!row) return c.json({ error: 'unauthenticated' }, 401);
+  if (update.displayName !== undefined && update.displayName !== user.displayName) {
+    await notifyDisplayNameChanged(row.id, row.displayName);
+  }
+  return c.json<MeUser>(toMeUser(row));
+});

@@ -1,3 +1,4 @@
+import { DEFAULT_AVATAR_ID } from '@drasil/shared';
 import { Discord, generateCodeVerifier, generateState } from 'arctic';
 import { Hono } from 'hono';
 import { requireSession } from '../auth/middleware';
@@ -37,18 +38,27 @@ async function fetchDiscordUser(accessToken: string): Promise<DiscordUser> {
   return (await res.json()) as DiscordUser;
 }
 
-/** Insert by discordId, or refresh the profile fields of the existing row. Returns the user id. */
+/**
+ * Insert by discordId, or refresh the Discord fields of the existing row. `displayName` comes from
+ * Discord on insert only; afterwards it belongs to the user (PATCH /api/me). Returns the user id.
+ */
 async function upsertUser(profile: DiscordUser, now: Date): Promise<string> {
-  const fields = {
-    displayName: profile.global_name ?? profile.username,
+  const discordFields = {
     username: profile.username,
-    avatar: profile.avatar,
+    discordAvatar: profile.avatar,
     lastLoginAt: now,
   };
   const [row] = await db
     .insert(users)
-    .values({ id: crypto.randomUUID(), discordId: profile.id, createdAt: now, ...fields })
-    .onConflictDoUpdate({ target: users.discordId, set: fields })
+    .values({
+      id: crypto.randomUUID(),
+      discordId: profile.id,
+      displayName: profile.global_name ?? profile.username,
+      avatarId: DEFAULT_AVATAR_ID,
+      createdAt: now,
+      ...discordFields,
+    })
+    .onConflictDoUpdate({ target: users.discordId, set: discordFields })
     .returning({ id: users.id });
   return row!.id;
 }

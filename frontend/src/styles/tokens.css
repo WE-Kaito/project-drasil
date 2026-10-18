@@ -2,7 +2,10 @@
   --glass-blur: 8px;
   /* base colour under the glass gradient; none on desktop */
   --glass-tint: transparent;
+  --glass-tint-neutral: transparent;
   --glass-border: rgba(255, 255, 255, 0.25);
+  /* backdrop saturation of every glass atom; replaces Lightswind's saturate-[220%] (all breakpoints) */
+  --glass-saturate: 100%;
   /* surface of every glass atom (replaces the Lightswind white gradients) */
   --glass-gradient: linear-gradient(
     135deg,
@@ -10,6 +13,13 @@
     rgba(93, 159, 236, 0.125) 70%,
     rgba(94, 187, 245, 0.125) 98%,
     rgba(94, 187, 245, 0.1) 100%
+  );
+  /* colourless dark anthracite surface (GlassPanel tone="neutral") */
+  --glass-gradient-neutral: linear-gradient(
+    135deg,
+    rgba(18, 20, 24, 0.28) 0%,
+    rgba(14, 16, 20, 0.28) 70%,
+    rgba(20, 22, 26, 0.24) 100%
   );
   --glass-gradient-hover: linear-gradient(
     135deg,
@@ -25,6 +35,7 @@
   :root {
     --glass-blur: 0px;
     --glass-tint: rgb(30 80 140 / 0.55);
+    --glass-tint-neutral: rgb(40 42 46 / 0.55);
   }
 }
 

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatar: null };
+const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
 
 /** Logged-in session without a backend: /api/me mocked, presence goes offline quietly. */
 async function loggedIn(page: Page, me: object = tamer) {
@@ -11,32 +11,26 @@ async function loggedIn(page: Page, me: object = tamer) {
   await page.route('**/matchmake/**', (route) => route.abort());
 }
 
-test('header shows display name, initials fallback, bell and logout', async ({ page }) => {
+test('header shows display name, default avatar, bell and logout', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/');
   const header = page.getByRole('banner');
   await expect(header.getByText('Tamer')).toBeVisible();
-  await expect(header.getByRole('img', { name: 'Tamer' })).toHaveText('T');
+  await expect(header.getByRole('img', { name: 'Tamer' })).toHaveAttribute(
+    'src',
+    '/avatars/pteromon.png',
+  );
   await expect(header.getByRole('button', { name: 'Notifications' })).toBeVisible();
   await expect(header.getByRole('button', { name: 'Logout' })).toBeVisible();
 });
 
-test('header shows the Discord avatar image when there is one', async ({ page }) => {
-  const avatar = 'https://cdn.discordapp.com/avatars/1/abc.png';
-  await page.route(avatar, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'image/png',
-      // 1x1 transparent PNG
-      body: Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-        'base64',
-      ),
-    }),
-  );
-  await loggedIn(page, { ...tamer, avatar });
+test('header shows the selected avatar sprite', async ({ page }) => {
+  await loggedIn(page, { ...tamer, avatarId: 'guilmon' });
   await page.goto('/');
-  await expect(page.getByRole('banner').locator('img')).toHaveAttribute('src', avatar);
+  await expect(page.getByRole('banner').getByRole('img', { name: 'Tamer' })).toHaveAttribute(
+    'src',
+    '/avatars/guilmon.png',
+  );
 });
 
 test('back button: absent on home, present on /lobby, goes to /', async ({ page }) => {

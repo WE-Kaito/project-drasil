@@ -1,39 +1,32 @@
-import { useState, type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
+import { avatarUrl } from '../../data/avatars';
 
-export type AvatarProps = Omit<ComponentProps<'span'>, 'children'> & {
-  src: string | null;
+const sizes = {
+  /** 36px, header */
+  sm: 'size-9',
+  /** 96px, profile page */
+  lg: 'size-24',
+} as const;
+
+export type AvatarProps = Omit<ComponentProps<'img'>, 'src' | 'children'> & {
+  /** Sprite id from the shared `AVATARS` list. */
+  avatarId: string;
   alt: string;
-  /** Shown when there is no `src` or the image fails to load, e.g. initials. */
-  fallback: string;
+  size?: keyof typeof sizes;
 };
 
-/** Round user picture with a text fallback. Dumb: no stores, no data fetching. */
-export function Avatar({ src, alt, fallback, className, ...props }: AvatarProps) {
-  const [failed, setFailed] = useState(false);
-  const showImage = src !== null && !failed;
+/**
+ * Avatar sprite as-is: no crop, rounding, frame or background (sprites are mostly not square;
+ * `object-contain` keeps the whole sprite inside the box). Dumb: no stores, no data fetching.
+ */
+export function Avatar({ avatarId, alt, size = 'sm', className, ...props }: AvatarProps) {
   return (
-    <span
-      className={cn(
-        'inline-grid size-9 shrink-0 place-items-center overflow-hidden rounded-full',
-        'bg-neutral-700 text-sm font-semibold text-neutral-100 ring-1 ring-white/25',
-        className,
-      )}
+    <img
+      src={avatarUrl(avatarId)}
+      alt={alt}
+      className={cn('shrink-0 object-contain', sizes[size], className)}
       {...props}
-    >
-      {showImage ? (
-        <img
-          src={src}
-          alt={alt}
-          className="size-full object-cover"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <span role="img" aria-label={alt}>
-          {fallback}
-        </span>
-      )}
-    </span>
+    />
   );
 }

@@ -1,4 +1,4 @@
-import { faArrowLeft, faBell, faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft, faBell, faPen, faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
@@ -9,17 +9,6 @@ import { Avatar } from '../../atoms/Avatar';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassNav } from '../../atoms/GlassNav';
 import { PresenceConnector } from '../session/PresenceConnector';
-
-function initials(name: string) {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]!.toUpperCase())
-      .join('') || '?'
-  );
-}
 
 /**
  * Layout for every protected route except `/login`: full-width glass header, page outlet,
@@ -58,10 +47,20 @@ export function AppShell() {
             </GlassButton>
           )}
           <Link
-            to="/"
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            to="/profile"
+            aria-label="Edit profile"
+            className="group flex min-w-0 flex-1 items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >
-            <Avatar src={me.avatar} alt={me.displayName} fallback={initials(me.displayName)} />
+            <span className="relative shrink-0">
+              <Avatar avatarId={me.avatarId} alt={me.displayName} />
+              <span
+                aria-hidden
+                data-testid="avatar-edit-overlay"
+                className="absolute inset-0 grid place-items-center bg-black/50 text-xs opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+              >
+                <FontAwesomeIcon icon={faPen} />
+              </span>
+            </span>
             <span className="hidden truncate font-semibold min-[400px]:block">
               {me.displayName}
             </span>

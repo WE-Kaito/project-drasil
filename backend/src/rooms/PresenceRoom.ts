@@ -73,6 +73,17 @@ export class PresenceRoom extends Room {
     this.broadcastPresence();
   }
 
+  /**
+   * Called via `matchMaker.remoteRoomCall` after `PATCH /api/me` changed a display name. No-op
+   * (no broadcast) when the user is offline.
+   */
+  updateDisplayName(userId: string, displayName: string) {
+    const entry = this.online.get(userId);
+    if (!entry) return;
+    entry.displayName = displayName;
+    this.broadcastPresence();
+  }
+
   private broadcastPresence() {
     const users: PresenceUser[] = [...this.online]
       .map(([id, { displayName }]) => ({ id, displayName }))

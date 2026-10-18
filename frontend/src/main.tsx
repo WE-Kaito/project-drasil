@@ -8,6 +8,7 @@ import { RequireAuth } from './components/features/auth/RequireAuth';
 import { DecksPage } from './components/features/decks/DecksPage';
 import { HomePage } from './components/features/home/HomePage';
 import { LobbyPage } from './components/features/lobby/LobbyPage';
+import { ProfilePage } from './components/features/profile/ProfilePage';
 import { AppShell } from './components/features/shell/AppShell';
 import { TrainingPage } from './components/features/training/TrainingPage';
 import './index.css';
@@ -28,6 +29,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="/decks" element={<DecksPage />} />
                 <Route path="/training" element={<TrainingPage />} />
                 <Route path="/lobby" element={<LobbyPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
               </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
