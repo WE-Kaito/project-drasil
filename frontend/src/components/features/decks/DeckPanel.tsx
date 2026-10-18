@@ -15,7 +15,15 @@ import {
   type DeckReadiness,
 } from '@drasil/shared';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faCheck, faExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
+import {
+  faCheck,
+  faChild,
+  faDragon,
+  faEgg,
+  faExclamation,
+  faMicrochip,
+  faXmark,
+} from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { HACKMON_URL, eggSleeveUrl, showCardBackOnError, sleeveUrl } from '../../../data/sleeves';
 
@@ -85,19 +93,28 @@ function TypeCount({
   label,
   count,
   iconClass,
+  small = false,
 }: {
   area: string;
-  icon: string;
+  icon: IconDefinition;
   label: string;
   count: number;
   iconClass?: string;
+  /** Glyph 2px smaller (20px) inside the same 22px box. */
+  small?: boolean;
 }) {
   return (
     <div
+      role="group"
+      aria-label={label}
       className={`relative flex translate-y-[3px] items-center justify-between ${area}`}
       data-testid={`count-${label.toLowerCase()}`}
     >
-      <img src={icon} alt={label} className={`h-[22px] ${iconClass ?? ''}`} />
+      <FontAwesomeIcon
+        icon={icon}
+        aria-hidden
+        className={`${small ? 'h-[20px]!' : 'h-[22px]!'} w-[22px] text-[ghostwhite] ${iconClass ?? ''}`}
+      />
       <span className="absolute top-0 left-[25px] font-cousine text-[16px]">{count}</span>
     </div>
   );
@@ -155,31 +172,17 @@ export function DeckPanel({
       <div className="relative box-content grid h-[81.5%] w-full grid-cols-[1fr_1fr_1fr_0.8fr_0.8fr_1.2fr_1.2fr] grid-rows-6 items-center justify-center gap-[4px] rounded-[10px] bg-[#070707] p-[6px] shadow-[inset_0_0_3px_0_rgba(0,0,0,0.7)]">
         <LevelChart heights={levelBarHeights(levelCounts(mainCards))} />
 
-        <TypeCount
-          area="col-[6] row-[4]"
-          icon="/icons/cardtype/gammamon.png"
-          label="Digimon"
-          count={types.digimon}
-        />
-        <TypeCount
-          area="col-[7] row-[4]"
-          icon="/icons/cardtype/tamer.png"
-          label="Tamer"
-          count={types.tamer}
-        />
+        <TypeCount area="col-[6] row-[4]" icon={faDragon} label="Digimon" count={types.digimon} />
+        <TypeCount area="col-[7] row-[4]" icon={faChild} small label="Tamer" count={types.tamer} />
         <TypeCount
           area="col-[6] row-[5]"
-          icon="/icons/cardtype/option.png"
+          icon={faMicrochip}
+          small
           label="Option"
           count={types.option}
           iconClass="translate-y-[1px]"
         />
-        <TypeCount
-          area="col-[7] row-[5]"
-          icon="/icons/cardtype/egg.png"
-          label="Egg"
-          count={egg.length}
-        />
+        <TypeCount area="col-[7] row-[5]" icon={faEgg} small label="Egg" count={egg.length} />
 
         <button
           type="button"

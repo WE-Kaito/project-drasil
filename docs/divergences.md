@@ -6,3 +6,10 @@
 - New: every sprite always at opacity 1; hover glow, selected outline and background unchanged.
 - Kind: intentional redesign
 - Approved by human: yes
+
+### #2 Deck panel type icons: Font Awesome instead of legacy PNGs — 2026-10-18
+
+- Old: `cardtype_icons/{gammamon,tamer,option,egg}.png`, 22px high, next to the Digimon / Tamer / Option / Egg counts.
+- New: Font Awesome solid `faDragon`, `faChild`, `faMicrochip`, `faEgg` in a 22px box, ghostwhite.
+- Kind: intentional redesign
+- Approved by human: yes

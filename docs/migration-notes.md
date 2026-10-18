@@ -288,7 +288,7 @@
 ### Assets copied verbatim
 
 - 120 main sleeves → `public/sleeves/main/<slug>.<ext>` (112 png + 8 jpg: `default` = `cardBack.jpg` and the seven `default-<colour>`); 14 egg sleeves → `public/sleeves/egg/` (`default.jpg` = `eggBack.jpg`, `negamon.png` from `main/`). Not copied: `Gammamon_Pink.png`, `Lilithmon.png`, `belphemon_sleep_mode.png`, `elizamon.png` (unreferenced).
-- `public/cards/{card-back.jpg,egg-back.jpg,hackmon.webp,token.jpg}`, `public/icons/cardtype/{gammamon,tamer,option,egg}.png`, `public/fonts/{LeagueSpartan-Regular,LeagueSpartan-Medium,Cousine-Regular}.ttf`. 145 files in total.
+- `public/cards/{card-back.jpg,egg-back.jpg,hackmon.webp,token.jpg}`, `public/fonts/{LeagueSpartan-Regular,LeagueSpartan-Medium,Cousine-Regular}.ttf`. 141 files in total (the 4 card-type icons first copied were removed again with divergence #2).
 
 ### Deferred
 
@@ -296,7 +296,8 @@
 
 ### Divergences logged
 
-- None (read-only step). Known old bugs not reproduced, by design of the approved pipeline: shared mutable card list, no fetch timeout or error handling, one bad card aborting the whole refresh, delete-all + save-all, linear card lookups, boot-relative 24 h schedule.
+- #2 Deck panel type icons: Font Awesome instead of legacy PNGs (intentional redesign, approved by the human).
+- Otherwise none (read-only step). Known old bugs not reproduced, by design of the approved pipeline: shared mutable card list, no fetch timeout or error handling, one bad card aborting the whole refresh, delete-all + save-all, linear card lookups, boot-relative 24 h schedule.
 
 ### Notes for the deck editor step
 
