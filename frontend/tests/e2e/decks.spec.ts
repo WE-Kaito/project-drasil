@@ -305,5 +305,45 @@ for (const viewport of [
       await expect(nav).toHaveAttribute('data-scrolled', 'false');
       await expect.poll(geometry).toEqual(top);
     });
+
+    test('1px steps through the transition zone flip data-scrolled exactly once', async ({
+      page,
+    }) => {
+      await loggedIn(page);
+      await page.goto('/decks?view=starter');
+      await expect(page.getByRole('article')).toHaveCount(4);
+      const nav = page.getByRole('navigation', { name: 'Page' });
+      // The sentinel sits directly above the bar, i.e. at the header's bottom edge.
+      const start = Math.round((await nav.boundingBox())!.y) - 20;
+      const samples = await page.evaluate(async (from) => {
+        const g = globalThis as unknown as {
+          scrollTo: (x: number, y: number) => void;
+          requestAnimationFrame: (cb: () => void) => void;
+          document: {
+            documentElement: { scrollHeight: number };
+            querySelector: (s: string) => { getAttribute: (n: string) => string | null };
+          };
+        };
+        const frame = () => new Promise<void>((r) => g.requestAnimationFrame(() => r()));
+        const out: { scrolled: string | null; height: number }[] = [];
+        for (let y = from; y < from + 40; y++) {
+          g.scrollTo(0, y);
+          await frame();
+          await frame();
+          out.push({
+            scrolled: g.document
+              .querySelector('nav[aria-label="Page"]')
+              .getAttribute('data-scrolled'),
+            height: g.document.documentElement.scrollHeight,
+          });
+        }
+        return out;
+      }, start);
+      const flips = samples.filter((s, i) => i > 0 && s.scrolled !== samples[i - 1]!.scrolled);
+      expect(samples[0]!.scrolled).toBe('false');
+      expect(samples.at(-1)!.scrolled).toBe('true');
+      expect(flips).toHaveLength(1);
+      expect(new Set(samples.map((s) => s.height)).size).toBe(1);
+    });
   });
 }

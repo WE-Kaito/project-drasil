@@ -19,7 +19,10 @@ export interface PageBarProps {
  * floating glass pill in the content column; once the page scrolls (the header is then off-screen)
  * it morphs into a full-bleed bar with the header's look, and back on return. "Scrolled" comes
  * from an IntersectionObserver on a zero-height sentinel above the bar (one boolean, no scroll
- * listener); the morph itself is CSS transitions keyed on `data-scrolled`. ADR-021 notes this
+ * listener); the morph itself is CSS transitions keyed on `data-scrolled` and is layout-neutral:
+ * the sticky wrapper is always 56px (`h-14`), the pill moves by transform (`translate-y-3` → 0) and
+ * only changes its own width/radius, so document height never changes and the sentinel cannot
+ * oscillate. The wrapper is click-through; the 12px under the stuck bar is transparent. ADR-021 notes this
  * sticky bar as the one accepted glass overlap.
  */
 export function PageBar({ title, to = '/', children }: PageBarProps) {
@@ -30,7 +33,11 @@ export function PageBar({ title, to = '/', children }: PageBarProps) {
   useEffect(() => {
     const el = sentinel.current;
     if (!el) return;
-    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry!.isIntersecting));
+    // -1px top margin: the sentinel counts as gone only once it is fully above the viewport, so
+    // sub-pixel scroll positions cannot toggle it back and forth.
+    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry!.isIntersecting), {
+      rootMargin: '-1px 0px 0px 0px',
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -43,15 +50,15 @@ export function PageBar({ title, to = '/', children }: PageBarProps) {
       <nav
         aria-label="Page"
         data-scrolled={scrolled}
-        className={`group sticky top-0 z-20 px-4 transition-[padding] data-[scrolled=true]:px-0 ${morph}`}
+        className="group pointer-events-none sticky top-0 z-20 h-14"
       >
         <GlassPanel
           glare={false}
           className={[
-            'mx-auto mt-3 h-11 max-w-[46rem] rounded-full',
-            `transition-[max-width,border-radius,margin] ${morph}`,
+            'pointer-events-auto mx-auto h-11 w-[calc(100%_-_2rem)] max-w-[46rem] translate-y-3 rounded-full',
+            `transition-[translate,width,max-width,border-radius] ${morph}`,
             // full-bleed: the header's look (bottom border only, same drop shadow)
-            'group-data-[scrolled=true]:mt-0 group-data-[scrolled=true]:max-w-full group-data-[scrolled=true]:rounded-none',
+            'group-data-[scrolled=true]:w-full group-data-[scrolled=true]:max-w-full group-data-[scrolled=true]:translate-y-0 group-data-[scrolled=true]:rounded-none',
             'group-data-[scrolled=true]:border-0 group-data-[scrolled=true]:border-b group-data-[scrolled=true]:border-[color:var(--glass-border)] group-data-[scrolled=true]:dark:border-[color:var(--glass-border)]',
             'group-data-[scrolled=true]:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)] group-data-[scrolled=true]:dark:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)]',
           ].join(' ')}
