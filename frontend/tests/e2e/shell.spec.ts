@@ -169,3 +169,25 @@ test.describe('mobile 360x740', () => {
     }
   });
 });
+
+test('League Spartan is the default font and loads', async ({ page }) => {
+  await loggedIn(page);
+  await page.goto('/');
+  await expect(page.getByRole('banner')).toBeVisible();
+  const font = await page.evaluate(async () => {
+    const { document, getComputedStyle } = globalThis as unknown as {
+      document: {
+        body: unknown;
+        fonts: { load: (f: string) => Promise<unknown>; check: (f: string) => boolean };
+      };
+      getComputedStyle: (e: unknown) => { fontFamily: string };
+    };
+    await document.fonts.load('16px "League Spartan"');
+    return {
+      family: getComputedStyle(document.body).fontFamily,
+      loaded: document.fonts.check('16px "League Spartan"'),
+    };
+  });
+  expect(font.family.startsWith('"League Spartan"')).toBe(true);
+  expect(font.loaded).toBe(true);
+});

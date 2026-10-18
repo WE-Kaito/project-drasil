@@ -70,7 +70,7 @@ function LevelChart({ heights }: { heights: number[] }) {
           />
         ))}
       </svg>
-      <div className="absolute top-[22px] left-[4px] flex w-[50px] justify-between font-spartan text-[12px] text-white">
+      <div className="absolute top-[22px] left-[4px] flex w-[50px] justify-between text-[12px] text-white">
         {CHART_LEVELS.map((level) => (
           <span key={level}>{level}</span>
         ))}
@@ -145,11 +145,11 @@ export function DeckPanel({
       className="relative box-content flex h-[180px] w-[280px] shrink-0 items-end justify-center rounded-[12px] bg-[linear-gradient(20deg,rgba(87,171,255,0.12)_0%,rgba(93,159,236,0.12)_70%,rgba(94,187,245,0.22)_100%)] p-[3px] shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4)]"
     >
       {missing > 0 && cards && (
-        <span className="absolute bottom-[3px] left-[10px] z-[6] font-spartan text-[16px] font-medium text-[crimson]">
+        <span className="absolute bottom-[3px] left-[10px] z-[6] text-[16px] font-medium text-[crimson]">
           {`${missing} missing cards`}
         </span>
       )}
-      <h2 className="absolute top-[2px] left-[10px] max-w-[240px] overflow-x-clip text-left font-spartan text-[16px] font-normal text-[ghostwhite] [text-shadow:1px_1px_2px_black]">
+      <h2 className="absolute top-[2px] left-[10px] max-w-[240px] overflow-x-clip text-left text-[16px] font-normal text-[ghostwhite] [text-shadow:1px_1px_2px_black]">
         {name}
       </h2>
       <div className="relative box-content grid h-[81.5%] w-full grid-cols-[1fr_1fr_1fr_0.8fr_0.8fr_1.2fr_1.2fr] grid-rows-6 items-center justify-center gap-[4px] rounded-[10px] bg-[#070707] p-[6px] shadow-[inset_0_0_3px_0_rgba(0,0,0,0.7)]">

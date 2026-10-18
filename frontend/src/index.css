@@ -4,15 +4,15 @@
 /* The app is always dark: Lightswind `dark:` variants follow the `.dark` class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* `font-spartan`, `font-cousine` utilities; faces are declared in tokens.css */
+/* League Spartan is the default (`font-sans`); `font-cousine` opts out. Faces are in tokens.css. */
 @theme {
-  --font-spartan: 'League Spartan', sans-serif;
+  --font-sans: 'League Spartan', ui-sans-serif, system-ui, sans-serif;
   --font-cousine: 'Cousine', sans-serif;
 }
 
 @layer base {
   body {
-    @apply min-h-dvh bg-neutral-950 text-neutral-100 antialiased;
+    @apply min-h-dvh bg-neutral-950 font-sans text-neutral-100 antialiased;
   }
 
   /*

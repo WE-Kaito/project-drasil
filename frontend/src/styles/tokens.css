@@ -45,7 +45,7 @@
   font-display: block;
 }
 
-/* Deck panel fonts (old app): League Spartan 400/500, Cousine 400 */
+/* App default font League Spartan (400/500/600/700, the weights the UI uses); Cousine 400 for deck panel numbers */
 @font-face {
   font-family: 'League Spartan';
   font-style: normal;
@@ -59,6 +59,22 @@
   font-style: normal;
   font-weight: 500;
   src: url('/fonts/LeagueSpartan-Medium.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'League Spartan';
+  font-style: normal;
+  font-weight: 600;
+  src: url('/fonts/LeagueSpartan-SemiBold.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'League Spartan';
+  font-style: normal;
+  font-weight: 700;
+  src: url('/fonts/LeagueSpartan-Bold.ttf') format('truetype');
   font-display: swap;
 }
 
