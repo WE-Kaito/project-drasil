@@ -352,3 +352,11 @@
 - Name pill removed from the view (name in the page bar; `DeckNamePill.tsx` deleted, `TODO(editor)` placeholder), big details image full column width (#8, #9 updated). `PageBar` title is centred on every page: three-column grid (`1fr · minmax(0,auto) · 1fr`), back button left, actions right, title truncates.
 - Mobile deck view: full-width stack box and compact stats bar without level chart below md (divergence #11). NOTE: stats bar will be fully refactored later (human note 2026-10-18).
 - Mobile: the stack box fills the remaining screen height via the shell's flex column (main `flex-1 basis-0 min-h-0`, box `flex-1 min-h-0`), page does not scroll (divergence #11 updated).
+
+## 2026-10-19 — /decks/:id: resizable image/details split column (desktop card details)
+
+- Old code provided: none (redesign requested by the human).
+- Created: `frontend/src/state/detailsSplitStore.ts` (external store, clamp 10..90, default 50, `localStorage` key `drasil.cardDetailsSplit` in try/catch), `features/cards/SplitColumn.tsx` (image box, separator with pointer capture and keyboard, details box; drag writes only `--split` and the frame geometry via refs, commit on pointer up), `features/cards/SplitFrame.tsx` (pure `frameGeometry` + masked single glass element and stroke-only SVG, ADR-032).
+- Changed: `CardDetailsPanel.tsx` (no toggle, image and details at once), `DeckDetailPage.tsx` (desktop main keeps `flex-1 basis-0 min-h-0` so the page never scrolls; the column is `h-full min-h-0` in a `grid-rows-1`, no sticky), `cardSelectionStore.ts` JSDoc (`detailsView` mobile-only), `tests/e2e/decks-view.spec.ts` (desktop details tests rewritten, new separator drag/keyboard test).
+- Assets copied: none.
+- Divergences: #12 (approved), #8 and #10 amended.

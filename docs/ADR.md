@@ -219,3 +219,10 @@
 - Alternatives considered: CSS-only tooltips (rejected: bubbles are clipped by scroll containers such as the details column, no flip); Lightswind `tooltip` / `popover` / `hover-card` (checked in the catalog: all depend on framer-motion, no collision handling).
 - Why: Correct placement in scroll containers and dialogs, accessible semantics and touch support from a small, headless library instead of hand-written positioning.
 - Date / status: 2026-10-18, accepted
+
+### ADR-032: Card details split frame: one masked glass element plus a stroke-only SVG
+
+- Decision: the 5px glass frame of the desktop card details split column (outer ring with 5% rounded corners plus the separator line, joined by concave fillets) is ONE absolutely positioned glass element (`backdrop-blur-[var(--glass-blur)]`, `saturate-[var(--glass-saturate)]`, `--glass-gradient` over a stronger `rgba(87,171,255,0.22)` tint) restricted to the band by `mask-image`/`-webkit-mask-image`: a data-URI SVG with one even-odd path (outer rounded rect minus the image and details holes, each rounded on all four corners). A sibling inline SVG strokes the same outlines 1px in `--glass-border`. The pure `frameGeometry(w, h, split)` builds both; a `ResizeObserver` and the separator drag write mask and path `d` to the DOM via refs, so dragging causes no React render until pointer up.
+- Alternatives considered: two glass panels (image and details) with a gap as the separator (rejected: two blur layers and no shared band, the gap is not glass); a CSS border on the column plus a separate divider element (rejected: no smooth junction between divider and frame, corners of the divider cannot flow into the ring).
+- Why: keeps one glass layer per pixel, one continuous band with smooth fillets, and constant cost per drag frame (one mask string + one path update).
+- Date / status: 2026-10-19, accepted

@@ -1,20 +1,21 @@
 import { useSyncExternalStore } from 'react';
-import { cn } from '@/lib/utils';
 import { showCardBackOnError } from '../../../data/sleeves';
 import { useCards } from '../../../data/useCards';
 import { cardSelectionStore } from '../../../state/cardSelectionStore';
 import { CardDetails } from './CardDetails';
-import { DetailsViewToggle } from './DetailsViewToggle';
 import { lookupCard, shownCard } from './shownCard';
+import { SplitColumn } from './SplitColumn';
 
 /**
- * Details column (old Deckbuilder details container) for the hovered, else selected card. A toggle
- * switches between the big image and the details text (divergence #8). With nothing hovered or
- * selected the column renders nothing, not even the toggle (divergence #10); the card back appears
- * only when a card image fails to load. The only subscriber of the selection store on desktop.
+ * Desktop details column (old Deckbuilder details container) for the hovered, else selected card:
+ * the big image on top and the details text below at the same time, split by a draggable separator
+ * inside a 5px glass frame (divergence #12; the image/details toggle of #8 is mobile-only now).
+ * With nothing hovered or selected the frame stays and both boxes are empty (divergence #10); the
+ * card back appears only when a card image fails to load. The only subscriber of the selection
+ * store on desktop.
  */
 export function CardDetailsPanel({ className }: { className?: string }) {
-  const { hoveredId, selectedId, detailsView } = useSyncExternalStore(
+  const { hoveredId, selectedId } = useSyncExternalStore(
     cardSelectionStore.subscribe,
     cardSelectionStore.getSnapshot,
   );
@@ -25,23 +26,21 @@ export function CardDetailsPanel({ className }: { className?: string }) {
   const alt = hover?.name ?? (!hover ? (selected?.name ?? 'Card') : 'Card');
 
   return (
-    // Nothing hovered or selected: the column stays (the grid reserves its width) but is empty.
-    <aside aria-label="Card details" className={cn('flex flex-col gap-2', className)}>
-      {card && (
-        <>
-          <DetailsViewToggle view={detailsView} />
-          {detailsView === 'image' ? (
+    // The grid reserves the column's width, so the deck does not move when a card is hovered.
+    <aside aria-label="Card details" className={className}>
+      <SplitColumn
+        top={
+          card && (
             <img
               src={card.imgUrl}
               alt={alt}
               onError={showCardBackOnError}
-              className="aspect-[7/10] h-auto w-full rounded-[10px] drop-shadow-[0_0_3px_#060e18]"
+              className="max-h-full max-w-full rounded-[10px] object-contain drop-shadow-[0_0_3px_#060e18]"
             />
-          ) : (
-            <CardDetails card={card} />
-          )}
-        </>
-      )}
+          )
+        }
+        bottom={card && <CardDetails card={card} />}
+      />
     </aside>
   );
 }

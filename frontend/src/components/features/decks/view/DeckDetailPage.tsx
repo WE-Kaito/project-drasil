@@ -46,10 +46,11 @@ function DeckView({
   const stacks = groupStacks(sortDeck([...egg, ...main]));
 
   return (
-    // Below md the page itself never scrolls: in the shell's flex column (min-h-dvh) this main
-    // takes exactly the remaining height (basis 0, min-h 0) and the stack box scrolls inside it.
-    <main className="mx-auto flex w-full max-w-screen-xl min-h-0 flex-1 basis-0 flex-col gap-4 pt-4 md:grid md:basis-auto md:grid-cols-[380px_1fr] md:p-4">
-      <CardDetailsPanel className="scrollbar-none sticky top-16 hidden max-h-[calc(100dvh-4.5rem)] self-start overflow-x-hidden overflow-y-auto pr-[5px] md:flex" />
+    // The page itself never scrolls: in the shell's flex column (min-h-dvh) this main takes
+    // exactly the remaining height (basis 0, min-h 0); the stack box scrolls inside it and, from
+    // md, the details column fills the full remaining height down to the bottom of the viewport.
+    <main className="mx-auto flex w-full max-w-screen-xl min-h-0 flex-1 basis-0 flex-col gap-4 pt-4 md:grid md:grid-cols-[380px_1fr] md:grid-rows-1 md:p-4">
+      <CardDetailsPanel className="hidden h-full min-h-0 md:block" />
       <section aria-label="Deck" className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* TODO(editor): DeckNameInput (GlassInput); view mode shows the name in the PageBar only */}
         <DeckStatsBar main={main} egg={egg} />

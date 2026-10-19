@@ -126,6 +126,8 @@ async function loggedIn(page: Page) {
 }
 
 const details = (page: Page) => page.getByRole('complementary', { name: 'Card details' });
+const separator = (page: Page) =>
+  details(page).getByRole('separator', { name: 'Resize image and details' });
 const detailsSwitch = (scope: Page | ReturnType<Page['getByRole']>) =>
   scope.getByRole('switch', { name: 'Details' });
 
@@ -191,34 +193,73 @@ test.describe('desktop', () => {
     await expect(stacks.nth(2).getByRole('img')).toHaveCount(2);
   });
 
-  test('empty column without a card; image/details toggle survives hover changes', async ({
-    page,
-  }) => {
+  test('empty frame without a card; image and details side by side', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/decks/starter-gallantmon');
     const panel = details(page);
     const stacksBefore = await page.getByTestId('deck-stacks').boundingBox();
-    await expect(panel.locator('*')).toHaveCount(0);
+    // Nothing hovered or selected: frame and separator only, both boxes empty.
+    await expect(separator(page)).toBeVisible();
+    await expect(panel.getByRole('img')).toHaveCount(0);
+    await expect(panel.getByRole('heading')).toHaveCount(0);
+    await expect(detailsSwitch(panel)).toHaveCount(0);
 
     const gallantmon = page.getByAltText('Gallantmon ST7-09').first();
     await gallantmon.hover();
-    const toggle = detailsSwitch(panel);
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await expect(panel.getByRole('img', { name: 'Gallantmon' })).toBeVisible();
-    await expect(panel.getByRole('heading')).toHaveCount(0);
+    await expect(panel.getByRole('heading', { name: 'Gallantmon' })).toBeVisible();
     // The column is reserved: hovering does not move the deck.
     expect(await page.getByTestId('deck-stacks').boundingBox()).toEqual(stacksBefore);
 
     await page.mouse.move(5, 5);
-    await expect(panel.locator('*')).toHaveCount(0);
+    await expect(panel.getByRole('img')).toHaveCount(0);
+    await expect(panel.getByRole('heading')).toHaveCount(0);
 
     await gallantmon.click();
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await expect(panel.getByRole('img', { name: 'Gallantmon' })).toHaveCount(0);
     await page.getByAltText('Card BT1-009 BT1-009').first().hover();
     await expect(panel.getByRole('heading', { name: 'Card BT1-009' })).toBeVisible();
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(panel.getByRole('img', { name: 'Card BT1-009' })).toBeVisible();
+    await page.mouse.move(5, 5);
+    await expect(panel.getByRole('heading', { name: 'Gallantmon' })).toBeVisible();
+    await expect(panel.getByRole('img', { name: 'Gallantmon' })).toBeVisible();
+  });
+
+  test('separator drag persists the split', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    await page.getByAltText('Gallantmon ST7-09').first().click();
+    const handle = separator(page);
+    await expect(handle).toHaveAttribute('aria-valuenow', '50');
+
+    const box = (await handle.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 100, { steps: 10 });
+    await page.mouse.up();
+
+    await expect(handle).not.toHaveAttribute('aria-valuenow', '50');
+    const value = Number(await handle.getAttribute('aria-valuenow'));
+    expect(value).toBeGreaterThan(50);
+    expect(
+      await page.evaluate<string | null>("localStorage.getItem('drasil.cardDetailsSplit')"),
+    ).toBe(String(value));
+
+    await page.reload();
+    await expect(separator(page)).toHaveAttribute('aria-valuenow', String(value));
+    const image = (await page.getByTestId('details-image-box').boundingBox())!;
+    const text = (await page.getByTestId('details-text-box').boundingBox())!;
+    expect(image.height).toBeGreaterThan(text.height);
+
+    // keyboard: ArrowUp moves the separator up by 2 per press
+    await separator(page).focus();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await expect(separator(page)).toHaveAttribute('aria-valuenow', String(value - 4));
+    expect(
+      await page.evaluate<string | null>("localStorage.getItem('drasil.cardDetailsSplit')"),
+    ).toBe(String(value - 4));
   });
 
   test('hover shows a card in the details panel, click keeps it', async ({ page }) => {
@@ -228,15 +269,14 @@ test.describe('desktop', () => {
     const gallantmon = page.getByAltText('Gallantmon ST7-09').first();
     const agumon = page.getByAltText('Card BT1-009 BT1-009').first();
 
-    // Select a card so the toggle stays reachable, switch to details.
     await agumon.click();
-    await detailsSwitch(panel).click();
     await expect(panel.getByRole('heading', { name: 'Card BT1-009' })).toBeVisible();
 
     await gallantmon.hover();
     const name = panel.getByRole('heading', { name: 'Gallantmon' });
     await expect(name).toBeVisible();
     await expect(name).toHaveCSS('text-align', 'center');
+    await expect(panel.getByRole('img', { name: 'Gallantmon' })).toBeVisible();
     await expect(panel.getByText('Holy Knight')).toBeVisible();
     await expect(panel.getByText('MAIN EFFECT')).toBeVisible();
     await expect(panel.getByText('SECURITY EFFECT')).toBeVisible();
@@ -330,7 +370,6 @@ test.describe('desktop', () => {
     await loggedIn(page);
     await page.goto('/decks/starter-gallantmon');
     await page.getByAltText('Gallantmon ST7-09').first().click();
-    await detailsSwitch(details(page)).click();
     await page.mouse.move(5, 5);
 
     const blocker = details(page).getByText('Blocker', { exact: true });
@@ -464,6 +503,29 @@ test('desktop: stack box keeps its max height and the page layout', async ({ pag
   await page.goto('/decks/starter-gallantmon');
   await expect(page.getByTestId('deck-stacks')).toHaveCSS('max-height', '470px');
   await expect(page.getByTestId('deck-stacks')).toHaveCSS('border-bottom-width', '2px');
+});
+
+test('desktop: details column reaches the screen bottom, page does not scroll, image fits', async ({
+  page,
+}) => {
+  await loggedIn(page);
+  await page.goto('/decks/starter-gallantmon');
+  await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+  const viewport = page.viewportSize()!;
+  const column = await details(page).boundingBox();
+  // `md:p-4`: 16px below the column is the viewport bottom
+  expect(Math.round(column!.y + column!.height)).toBe(viewport.height - 16);
+  const [scrollHeight, innerHeight] = await page.evaluate<[number, number]>(
+    '[document.documentElement.scrollHeight, innerHeight]',
+  );
+  expect(scrollHeight).toBeLessThanOrEqual(innerHeight);
+
+  await page.getByAltText('Gallantmon ST7-09').first().hover();
+  const image = await details(page).getByRole('img', { name: 'Gallantmon' }).boundingBox();
+  const box = await page.getByTestId('details-image-box').boundingBox();
+  expect(image!.y).toBeGreaterThanOrEqual(box!.y);
+  expect(image!.y + image!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
+  expect(image!.width / image!.height).toBeCloseTo(0.7, 1);
 });
 
 test.describe('phone', () => {

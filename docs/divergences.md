@@ -54,6 +54,7 @@
 
 - Old: name and traits left-aligned; the details column showed the big image and the details text below it at the same time.
 - New: name and traits line are centred; the big image fills the column width (7:10, no 380px height cap) in the panel and the mobile dialog. A switch at the top of the details column and of the mobile dialog (`ViewToggle`: "Image" with `faImage` / "Details" with `faTableList`) shows either the big image only (default) or the details without the image. The choice lives in the card selection store for the session, so hovering other cards keeps it.
+- Since 2026-10-19: on desktop the toggle is replaced by the resizable image/details split column (#12); the mobile dialog keeps the toggle.
 - Kind: intentional redesign
 - Approved by human: yes
 
@@ -68,6 +69,7 @@
 
 - Old: with nothing hovered or selected the details column showed the card back image (`(hoverCard ?? selectedCard)?.imgUrl ?? cardBackSrc`) above an empty 500px block.
 - New: with nothing hovered or selected the column renders nothing at all (no image, no hint, no toggle); its width stays reserved by the grid, so the deck does not move when a card is hovered. The card back is only the `onError` fallback of a broken card image.
+- Since #12 (2026-10-19): the 5px glass frame and the separator stay visible while empty; only the image and details boxes are empty.
 - Kind: intentional redesign
 - Approved by human: yes
 
@@ -77,3 +79,10 @@
 - New: below 768px the stack box with the stats bar as its head spans the full screen width (no side gutters, no side borders, no radius) and reaches down to the bottom of the screen (no bottom border); it scrolls internally, the page itself does not scroll. The stats bar uses AwsumSans 18px, 28px icon boxes (32px for Option) and 10px gaps, and the level chart is not rendered at all. The stats bar will be fully refactored later (human note 2026-10-18).
 - Kind: intentional redesign
 - Approved by human: yes
+
+### #12 Card details: resizable image/details split column on desktop — 2026-10-19
+
+- Old: the details column showed the big image and the details text below it in one scrolling column (since #8: either image or details via a toggle).
+- New: from 768px the page itself no longer scrolls (as on phones since #11): the main takes the remaining shell height and the details column fills it down to the viewport bottom (16px gutter), framed by a 5px glass band with 5% rounded corners. The image box sits on top (card image fully visible, 7:10, centred), the scrollable details box below, separated by a 5px glass line that joins the outer frame with concave fillets. The separator is draggable (pointer and keyboard: ArrowUp/ArrowDown ±2, Home/End 10/90); the image share (10..90 %, default 50) is persisted in `localStorage` (`drasil.cardDetailsSplit`). Hover/selection precedence unchanged; the mobile dialog keeps the image/details toggle.
+- Kind: intentional redesign
+- Approved by human: yes (requested by human)

@@ -23,6 +23,7 @@
 
 - [x] /decks: card data pipeline (`GET /api/cards`, upstream sync with 24 h rule), starter deck registry, read-only deck panel, own/starter view toggle (2026-10-18) — migration `0003_cards` generated, NOT applied yet (orchestrator)
 - [x] /decks/:id: view-only deck details (stats bar, sorted stacks) + card details panel / mobile dialog, `GET /api/decks[/:id]`, own decks listed on /decks (2026-10-18) — migration `0004_decks` generated, NOT applied yet (orchestrator); divergences #2 (ext.), #4–#9 approved
+- [x] /decks/:id: resizable image/details split column in the desktop card details (5px glass frame, split persisted in localStorage) (2026-10-19)
 
 ## Perf gates
 
