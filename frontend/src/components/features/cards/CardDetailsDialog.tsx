@@ -12,7 +12,8 @@ const close = () => cardSelectionStore.setSelected(null);
 
 /**
  * Below `md` there is no details column: tapping a card selects it and this dialog shows the
- * selected card with the same image/details toggle; closing clears the selection (divergence #5).
+ * selected card with the image/details toggle in its top row; closing clears the selection
+ * (divergence #5). Both views share one fixed box, so toggling never resizes the dialog.
  */
 export function CardDetailsDialog() {
   const narrow = useMediaQuery('(max-width: 767px)');
@@ -25,10 +26,20 @@ export function CardDetailsDialog() {
   const nameId = useId();
 
   return (
-    <GlassDialog open={card !== null} onClose={close} labelledBy={nameId} tone="dark">
+    <GlassDialog
+      open={card !== null}
+      onClose={close}
+      labelledBy={nameId}
+      tone="dark"
+      header={card && <DetailsViewToggle view={detailsView} />}
+    >
       {card && (
-        <div className="flex flex-col gap-2">
-          <DetailsViewToggle view={detailsView} />
+        // One fixed box for both views: the 7:10 image box (capped by the dialog's 90dvh minus the
+        // 3rem top row and 0.75rem bottom padding). The image fills it, the details scroll in it.
+        <div
+          data-testid="dialog-details-box"
+          className="aspect-[7/10] max-h-[calc(90dvh-2px-3.75rem)] w-full"
+        >
           {detailsView === 'image' ? (
             <>
               <h2 id={nameId} className="sr-only">
@@ -38,11 +49,13 @@ export function CardDetailsDialog() {
                 src={card.imgUrl}
                 alt={card.name}
                 onError={showCardBackOnError}
-                className="aspect-[7/10] h-auto w-full rounded-[10px] drop-shadow-[0_0_3px_#060e18]"
+                className="size-full rounded-[10px] object-contain drop-shadow-[0_0_3px_#060e18]"
               />
             </>
           ) : (
-            <CardDetails card={card} nameId={nameId} />
+            <div className="scrollbar-none size-full overflow-y-auto overscroll-contain">
+              <CardDetails card={card} nameId={nameId} />
+            </div>
           )}
         </div>
       )}

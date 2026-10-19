@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// Screenshots of the mobile dialog (outside the repo; override with E2E_SHOTS).
+const SHOTS = process.env.E2E_SHOTS ?? 'test-results/shots';
+
 const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
 
 /** Full card record (the details view reads every field). */
@@ -569,9 +572,42 @@ test.describe('phone', () => {
     const dialog = page.getByRole('dialog', { name: 'Gallantmon' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('img', { name: 'Gallantmon' })).toBeVisible();
-    await detailsSwitch(dialog).click();
+
+    // The toggle sits in the top row, left of the close button, on the same line.
+    const toggle = detailsSwitch(dialog);
+    const close = dialog.getByRole('button', { name: 'Close' });
+    const toggleBox = (await toggle.boundingBox())!;
+    const closeBox = (await close.boundingBox())!;
+    const dialogBox = (await dialog.boundingBox())!;
+    expect(toggleBox.x + toggleBox.width).toBeLessThan(closeBox.x);
+    expect(toggleBox.x - dialogBox.x).toBeLessThan(dialogBox.width / 2);
+    expect(
+      Math.abs(toggleBox.y + toggleBox.height / 2 - (closeBox.y + closeBox.height / 2)),
+    ).toBeLessThanOrEqual(1);
+    const contentBox = (await dialog.getByTestId('dialog-details-box').boundingBox())!;
+    expect(toggleBox.y + toggleBox.height).toBeLessThanOrEqual(contentBox.y);
+    // The image fills the fixed 7:10 box.
+    expect(contentBox.width / contentBox.height).toBeCloseTo(0.7, 2);
+
+    await page.screenshot({ path: `${SHOTS}/dialog-image-360x740.png` });
+    await toggle.click();
     await expect(dialog.getByText('MAIN EFFECT')).toBeVisible();
     await expect(dialog.getByRole('img', { name: 'Gallantmon' })).toHaveCount(0);
+    await page.screenshot({ path: `${SHOTS}/dialog-details-360x740.png` });
+
+    // Same dialog box in both views; the long details scroll inside it.
+    const detailsDialogBox = (await dialog.boundingBox())!;
+    for (const key of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(detailsDialogBox[key] - dialogBox[key])).toBeLessThanOrEqual(1);
+    }
+    const scroller = dialog.getByTestId('dialog-details-box').locator('> div');
+    expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await toggle.click();
+    await expect(dialog.getByRole('img', { name: 'Gallantmon' })).toBeVisible();
+    const backBox = (await dialog.boundingBox())!;
+    for (const key of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(backBox[key] - dialogBox[key])).toBeLessThanOrEqual(1);
+    }
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect(dialog).toBeHidden();
 
