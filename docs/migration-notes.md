@@ -360,3 +360,12 @@
 - Changed: `CardDetailsPanel.tsx` (no toggle, image and details at once), `DeckDetailPage.tsx` (desktop main keeps `flex-1 basis-0 min-h-0` so the page never scrolls; the column is `h-full min-h-0` in a `grid-rows-1`, no sticky), `cardSelectionStore.ts` JSDoc (`detailsView` mobile-only), `tests/e2e/decks-view.spec.ts` (desktop details tests rewritten, new separator drag/keyboard test).
 - Assets copied: none.
 - Divergences: #12 (approved), #8 and #10 amended.
+
+## 2026-10-19 — /decks/:id: Vista-style deck window with sort buttons
+
+- Old code provided: none (redesign requested by the human).
+- Created: `shared/src/decks/sortStacks.ts` (+ `shared/tests/sortStacks.test.ts`), `frontend/src/components/organisms/GlassWindow.tsx` (dumb Vista Aero frame: title/controls slots, unblurred client area), `molecules/SortButton.tsx` (tri-state icon button), `features/decks/view/DeckSortButtons.tsx` (DP/Lv/Cost cycle, one key at a time).
+- Changed: `DeckDetailPage.tsx` (window `flex-1 min-h-0` in the deck column, sort state via `useState`), `DeckStacks.tsx` (no max height, no pink frame; fills the client area and scrolls), `DeckStatsBar.tsx` (title-bar sizes), `tests/e2e/decks-view.spec.ts` (fixture DP values, window/sort tests, layout checks on the window).
+- Assets copied: none.
+- Divergences: #13 (approved), #9 and #11 amended.
+- Follow-ups: deck view max width 1292px so seven 110px stack tiles fit the window at full width (e2e at 1600×900). Card details split rebuilt as one title-less `GlassWindow` with two `GlassWindowPane`s split by a frame band (`SplitFrame.tsx` deleted, ADR-033 supersedes ADR-032, divergence #12 amended); `GlassWindow` title bar optional, `client={false}` for pane layouts; new token `--glass-gradient-window` for window frames only.

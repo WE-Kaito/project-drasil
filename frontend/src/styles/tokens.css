@@ -29,6 +29,13 @@
     rgba(12, 14, 20, 0.78) 70%,
     rgba(16, 18, 24, 0.74) 100%
   );
+  /* GlassWindow frames only (deck window, card details): --glass-gradient shifted to grey, ~15% darker */
+  --glass-gradient-window: linear-gradient(
+    135deg,
+    rgba(70, 96, 128, 0.18) 0%,
+    rgba(66, 88, 116, 0.18) 70%,
+    rgba(72, 100, 130, 0.16) 100%
+  );
   --glass-gradient-hover: linear-gradient(
     135deg,
     rgba(87, 171, 255, 0.18) 0%,

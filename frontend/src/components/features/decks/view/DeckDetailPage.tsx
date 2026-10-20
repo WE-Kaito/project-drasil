@@ -3,9 +3,10 @@ import {
   groupStacks,
   isStarterDeckId,
   sortDeck,
+  sortStacks,
   type CardIndex,
 } from '@drasil/shared';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useCards } from '../../../../data/useCards';
 import { useDeck, type ViewDeck } from '../../../../data/useDeck';
@@ -13,9 +14,11 @@ import { useMe } from '../../../../data/useMe';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { GlassPanel } from '../../../atoms/GlassPanel';
 import { LoadingView } from '../../../molecules/LoadingView';
+import { GlassWindow } from '../../../organisms/GlassWindow';
 import { CardDetailsDialog } from '../../cards/CardDetailsDialog';
 import { CardDetailsPanel } from '../../cards/CardDetailsPanel';
 import { PageBar } from '../../shell/PageBar';
+import { DeckSortButtons, type DeckSort } from './DeckSortButtons';
 import { DeckStacks } from './DeckStacks';
 import { DeckStatsBar } from './DeckStatsBar';
 
@@ -44,17 +47,28 @@ function DeckView({
   const main = deck.main.map((id) => resolveExact(index, id));
   const egg = deck.egg.map((id) => resolveExact(index, id));
   const stacks = groupStacks(sortDeck([...egg, ...main]));
+  // View-local, not persisted: neutral = legacy order (divergence #13).
+  const [sort, setSort] = useState<DeckSort>({ key: null, dir: null });
 
   return (
+    // Max width 1292px = 7 desktop stack columns in the deck window: tiles 7·110 (100px card + 2·4px
+    // padding + 2·1px border) + 6·10 gaps + 12 left padding + 8 scrollbar = 850 content, + 2·6 frame
+    // + 2·1 border = 864 window; + 380 details + 16 gap + 2·16 padding = 1292.
     // The page itself never scrolls: in the shell's flex column (min-h-dvh) this main takes
-    // exactly the remaining height (basis 0, min-h 0); the stack box scrolls inside it and, from
-    // md, the details column fills the full remaining height down to the bottom of the viewport.
-    <main className="mx-auto flex w-full max-w-screen-xl min-h-0 flex-1 basis-0 flex-col gap-4 pt-4 md:grid md:grid-cols-[380px_1fr] md:grid-rows-1 md:p-4">
+    // exactly the remaining height (basis 0, min-h 0); the deck window fills its column down to the
+    // bottom and its stack area scrolls inside; from md the details column fills the same height.
+    <main className="mx-auto flex w-full max-w-[1292px] min-h-0 flex-1 basis-0 flex-col gap-4 pt-4 md:grid md:grid-cols-[380px_1fr] md:grid-rows-1 md:p-4">
       <CardDetailsPanel className="hidden h-full min-h-0 md:block" />
       <section aria-label="Deck" className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* TODO(editor): DeckNameInput (GlassInput); view mode shows the name in the PageBar only */}
-        <DeckStatsBar main={main} egg={egg} />
-        <DeckStacks stacks={stacks} />
+        <GlassWindow
+          data-testid="deck-window"
+          className="min-h-0 flex-1"
+          title={<DeckStatsBar main={main} egg={egg} />}
+          controls={<DeckSortButtons sort={sort} onChange={setSort} />}
+        >
+          <DeckStacks stacks={sortStacks(stacks, sort.key, sort.dir)} />
+        </GlassWindow>
         {/* TODO(editor): DeckImportExport */}
         {editable && null /* TODO(editor): SaveDeleteButtons */}
       </section>

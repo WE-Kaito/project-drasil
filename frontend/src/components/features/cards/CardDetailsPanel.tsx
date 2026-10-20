@@ -8,9 +8,9 @@ import { SplitColumn } from './SplitColumn';
 
 /**
  * Desktop details column (old Deckbuilder details container) for the hovered, else selected card:
- * the big image on top and the details text below at the same time, split by a draggable separator
- * inside a 5px glass frame (divergence #12; the image/details toggle of #8 is mobile-only now).
- * With nothing hovered or selected the frame stays and both boxes are empty (divergence #10); the
+ * the big image on top and the details text below at the same time, two panes in one GlassWindow
+ * split by a draggable frame band (divergence #12, ADR-033; the image/details toggle of #8 is
+ * mobile-only now). With nothing hovered or selected both panes stay empty (divergence #10); the
  * card back appears only when a card image fails to load. The only subscriber of the selection
  * store on desktop.
  */

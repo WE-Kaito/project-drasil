@@ -77,13 +77,13 @@ const CARDS = [
   card('ST1-16', 'Option', null, { optionCardColorRequirement: 'Red', optionCardEffect: 'x' }),
   card('ST7-11', 'Option', null),
   card('ST7-12', 'Tamer', null, { name: 'Takato Matsuki', inheritedEffect: '[Your Turn] x' }),
-  card('BT1-009', 'Digimon', 3),
+  card('BT1-009', 'Digimon', 3, { dp: 3000 }),
   card('ST7-02', 'Digimon', 3),
   card('ST7-03', 'Digimon', 3),
-  card('ST7-04', 'Digimon', 4),
+  card('ST7-04', 'Digimon', 4, { dp: 5000 }),
   card('BT1-019', 'Digimon', 4),
   card('ST7-05', 'Digimon', 4),
-  card('ST7-06', 'Digimon', 5),
+  card('ST7-06', 'Digimon', 5, { dp: 7000 }),
   card('BT1-020', 'Digimon', 5),
   card('ST7-07', 'Digimon', 5),
   card('ST7-08', 'Digimon', 6),
@@ -349,24 +349,6 @@ test.describe('desktop', () => {
     expect(pill!.x).toBeCloseTo(tile!.x, 0);
     const count = await stack.getByTestId('stack-count').boundingBox();
     expect(count!.x + count!.width / 2).toBeCloseTo(pill!.x + pill!.width / 2, 0);
-
-    const bar = await page.getByTestId('deck-stats').boundingBox();
-    const area = await page.getByTestId('deck-stacks').boundingBox();
-    expect(Math.abs(bar!.x - area!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(bar!.width - area!.width)).toBeLessThanOrEqual(1);
-    await expect(page.getByTestId('deck-stats')).toHaveCSS(
-      'background-color',
-      'rgba(255, 214, 231, 0.24)',
-    );
-    await expect(page.getByTestId('deck-stacks')).toHaveCSS(
-      'background-color',
-      'rgba(255, 214, 231, 0.06)',
-    );
-    await expect(page.getByTestId('deck-stacks')).toHaveCSS(
-      'border-top-color',
-      'rgba(255, 214, 231, 0.35)',
-    );
-    await expect(page.getByTestId('deck-stacks')).toHaveCSS('border-top-width', '2px');
   });
 
   test('keyword pill tooltip on hover and focus, with Rulings link', async ({ page }) => {
@@ -487,7 +469,7 @@ for (const viewport of [
     await page.goto('/decks/starter-gallantmon');
     await expect(page.getByTestId('deck-stack')).toHaveCount(16);
     const area = page.getByTestId('deck-stacks');
-    const box = await area.boundingBox();
+    const box = await page.getByTestId('deck-window').boundingBox();
     expect(Math.round(box!.y + box!.height)).toBe(viewport.height);
     const [scrollHeight, innerHeight] = await page.evaluate<[number, number]>(
       '[document.documentElement.scrollHeight, innerHeight]',
@@ -501,11 +483,121 @@ for (const viewport of [
   });
 }
 
-test('desktop: stack box keeps its max height and the page layout', async ({ page }) => {
+test('desktop: deck window fills its column, no fixed max height', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/decks/starter-gallantmon');
-  await expect(page.getByTestId('deck-stacks')).toHaveCSS('max-height', '470px');
-  await expect(page.getByTestId('deck-stacks')).toHaveCSS('border-bottom-width', '2px');
+  await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+  const window = page.getByTestId('deck-window');
+  await expect(window).toHaveCSS('max-height', 'none');
+  await expect(page.getByTestId('deck-stacks')).toHaveCSS('max-height', 'none');
+  await expect(page.getByTestId('deck-stacks')).toHaveCSS('overflow-y', 'auto');
+  // main has `md:p-4`: its content box ends 16px above the viewport bottom
+  const viewport = page.viewportSize()!;
+  const box = (await window.boundingBox())!;
+  expect(Math.abs(box.y + box.height - (viewport.height - 16))).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: `${SHOTS}/deck-window-desktop.png` });
+});
+
+test('1600×900: seven stack columns fit at max width, window inside its column', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await loggedIn(page);
+  await page.goto('/decks/starter-gallantmon');
+  const stacks = page.getByTestId('deck-stack');
+  await expect(stacks).toHaveCount(16);
+  const tops = await stacks.evaluateAll((els) =>
+    els.map((el) => Math.round(el.getBoundingClientRect().top)),
+  );
+  expect(tops.filter((top) => top === tops[0]).length).toBe(7);
+  const section = (await page.getByRole('region', { name: 'Deck' }).boundingBox())!;
+  const window = (await page.getByTestId('deck-window').boundingBox())!;
+  expect(window.x).toBeGreaterThanOrEqual(section.x - 0.5);
+  expect(window.x + window.width).toBeLessThanOrEqual(section.x + section.width + 0.5);
+  // Gallantmon sits in the third row, visible without scrolling the deck window.
+  await page.getByAltText('Gallantmon ST7-09').first().hover();
+  await expect(details(page).getByRole('heading', { name: 'Gallantmon' })).toBeVisible();
+  expect(await page.getByTestId('deck-stacks').evaluate((el) => el.scrollTop)).toBe(0);
+  await page.screenshot({ path: `${SHOTS}/deck-window-1600x900.png` });
+});
+
+test('deck window: title-bar stats and frame, unblurred content area', async ({ page }) => {
+  await loggedIn(page);
+  await page.goto('/decks/starter-gallantmon');
+  const window = page.getByTestId('deck-window');
+  const stats = window.getByTestId('deck-stats');
+  await expect(stats).toBeVisible();
+  await expect(window.getByTestId('stat-main')).toHaveText('50 / 50');
+  await expect(window.getByTestId('stat-main')).toHaveCSS('font-size', '14px');
+  await expect(window.getByTestId('stat-egg')).toContainText('4 / 5');
+  await expect(stats.getByRole('img', { name: 'Level distribution' })).toHaveCount(1);
+  const sortGroup = window.getByRole('group', { name: 'Sort stacks' });
+  await expect(sortGroup.getByRole('button')).toHaveText(['DP', 'Lv', 'Cost']);
+
+  // Title bar above the content; the controls sit right of the stats on the same row.
+  const statsBox = (await stats.boundingBox())!;
+  const groupBox = (await sortGroup.boundingBox())!;
+  const area = page.getByTestId('deck-stacks');
+  const areaBox = (await area.boundingBox())!;
+  expect(statsBox.y + statsBox.height).toBeLessThanOrEqual(areaBox.y);
+  expect(groupBox.y + groupBox.height).toBeLessThanOrEqual(areaBox.y);
+  expect(groupBox.x).toBeGreaterThan(statsBox.x);
+  // Frame blurs, client area does not.
+  await expect(window).toHaveCSS('backdrop-filter', /blur/);
+  const client = area.locator('..');
+  await expect(client).toHaveCSS('background-color', 'rgba(8, 10, 14, 0.35)');
+  await expect(client).toHaveCSS('backdrop-filter', 'none');
+});
+
+test('sort buttons cycle neutral → desc → asc → neutral; one key at a time', async ({ page }) => {
+  await loggedIn(page);
+  await page.goto('/decks/starter-gallantmon');
+  const stacks = page.getByTestId('deck-stack');
+  await expect(stacks).toHaveCount(16);
+  const order = () => stacks.evaluateAll((els) => els.map((el) => el.getAttribute('data-card')));
+  const legacy = await order();
+  const group = page.getByRole('group', { name: 'Sort stacks' });
+  const dp = group.getByRole('button', { name: /^Sort by DP/ });
+  const lv = group.getByRole('button', { name: /^Sort by Lv/ });
+
+  await expect(dp).toHaveAttribute('aria-pressed', 'false');
+  await expect(dp).toHaveAttribute('data-direction', 'none');
+  await expect(dp.locator('svg')).toHaveAttribute('data-icon', 'genderless');
+
+  await dp.click();
+  await expect(dp).toHaveAccessibleName('Sort by DP, descending');
+  await expect(dp).toHaveAttribute('aria-pressed', 'true');
+  await expect(dp.locator('svg')).toHaveAttribute('data-icon', 'caret-down');
+  expect((await order()).slice(0, 4)).toEqual(['ST7-09', 'ST7-06', 'ST7-04', 'BT1-009']);
+  // no DP: legacy order behind the sorted ones
+  expect((await order()).slice(4)).toEqual(
+    legacy.filter((key) => !['ST7-09', 'ST7-06', 'ST7-04', 'BT1-009'].includes(key!)),
+  );
+  await page.screenshot({ path: `${SHOTS}/deck-window-desktop-dp-desc.png` });
+
+  await dp.click();
+  await expect(dp).toHaveAccessibleName('Sort by DP, ascending');
+  await expect(dp.locator('svg')).toHaveAttribute('data-icon', 'caret-up');
+  expect((await order()).slice(0, 4)).toEqual(['BT1-009', 'ST7-04', 'ST7-06', 'ST7-09']);
+
+  await dp.click();
+  await expect(dp).toHaveAccessibleName('Sort by DP');
+  await expect(dp).toHaveAttribute('aria-pressed', 'false');
+  expect(await order()).toEqual(legacy);
+
+  // Activating Lv resets DP.
+  await dp.click();
+  await lv.click();
+  await expect(lv).toHaveAccessibleName('Sort by Lv, descending');
+  await expect(dp).toHaveAccessibleName('Sort by DP');
+  await expect(dp).toHaveAttribute('aria-pressed', 'false');
+  const byLevel = await order();
+  expect(byLevel.slice(0, 3)).toEqual(['ST7-08', 'ST7-09', 'ST7-10']);
+
+  // Keyboard focusable and operable.
+  await lv.focus();
+  await page.keyboard.press('Enter');
+  await expect(lv).toHaveAccessibleName('Sort by Lv, ascending');
 });
 
 test('desktop: details column reaches the screen bottom, page does not scroll, image fits', async ({
@@ -529,6 +621,20 @@ test('desktop: details column reaches the screen bottom, page does not scroll, i
   expect(image!.y).toBeGreaterThanOrEqual(box!.y);
   expect(image!.y + image!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
   expect(image!.width / image!.height).toBeCloseTo(0.7, 1);
+  // One title-less GlassWindow frame; image and details are tinted panes inside it, connected by
+  // the frame band that is the separator.
+  const frame = page.getByTestId('details-window');
+  await expect(frame).toHaveCSS('backdrop-filter', /blur/);
+  await expect(frame.getByTestId('details-image-box')).toHaveCSS(
+    'background-color',
+    'rgba(8, 10, 14, 0.35)',
+  );
+  const text = frame.getByTestId('details-text-box');
+  await expect(text).toHaveCSS('background-color', 'rgba(8, 10, 14, 0.35)');
+  await expect(frame.getByRole('separator', { name: 'Resize image and details' })).toHaveCount(1);
+  // Details scroll inside their pane.
+  await expect(text).toHaveCSS('overflow-y', 'auto');
+  expect(await text.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
 });
 
 test.describe('phone', () => {
@@ -541,12 +647,10 @@ test.describe('phone', () => {
     const bar = page.getByTestId('deck-stats');
     await expect(bar.getByRole('img', { name: 'Level distribution' })).toHaveCount(0);
 
-    const area = await page.getByTestId('deck-stacks').boundingBox();
+    const area = await page.getByTestId('deck-window').boundingBox();
     expect(area!.x).toBe(0);
     expect(area!.width).toBe(360);
     const barBox = await bar.boundingBox();
-    expect(barBox!.x).toBe(0);
-    expect(barBox!.width).toBe(360);
 
     // one row: every stat is vertically inside the bar's single line
     const tops = await bar
@@ -554,7 +658,15 @@ test.describe('phone', () => {
       .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(8);
     expect(barBox!.height).toBeLessThan(45);
-    await expect(page.getByTestId('stat-main')).toHaveCSS('font-size', '18px');
+    await expect(page.getByTestId('stat-main')).toHaveCSS('font-size', '14px');
+    // stats and sort buttons share the title bar row
+    const group = await page.getByRole('group', { name: 'Sort stacks' }).boundingBox();
+    expect(group!.x).toBeGreaterThanOrEqual(barBox!.x + barBox!.width - 1);
+    expect(group!.x + group!.width).toBeLessThanOrEqual(360);
+    expect(
+      Math.abs(group!.y + group!.height / 2 - (barBox!.y + barBox!.height / 2)),
+    ).toBeLessThanOrEqual(2);
+    await page.screenshot({ path: `${SHOTS}/deck-window-360x740.png` });
 
     const overflow = await page.evaluate<number>(
       'document.documentElement.scrollWidth - document.documentElement.clientWidth',
