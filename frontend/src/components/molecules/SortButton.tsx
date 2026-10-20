@@ -35,11 +35,11 @@ export function SortButton({ label, direction, className, ...props }: SortButton
       )}
       {...props}
     >
-      <span className="translate-y-px">{label}</span>
+      <span className="translate-y-3px">{label}</span>
       <FontAwesomeIcon
         aria-hidden
         icon={direction ? ICONS[direction] : faGenderless}
-        className="w-2.5! text-[10px]"
+        className="w-2.5! text-[12px]"
       />
     </button>
   );
