@@ -2,6 +2,7 @@
 @import './styles/tokens.css';
 @import './styles/cardDetails.css';
 @import './styles/cursors.css';
+@import './styles/decode.css';
 
 /* The app is always dark: Lightswind `dark:` variants follow the `.dark` class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));

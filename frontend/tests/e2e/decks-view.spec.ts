@@ -446,6 +446,32 @@ test.describe('page bar title', () => {
     });
   }
 
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 360, height: 740 },
+  ]) {
+    test(`${viewport.width}px: a fitting title is fully visible after the decode`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await loggedIn(page);
+      // Home first so Digicode is loaded and the decode runs on the client-side navigation.
+      await page.goto('/');
+      await page.waitForFunction(`document.fonts.check("16px 'Digicode'")`);
+      await page.evaluate(`history.pushState({}, '', '/decks/starter-gallantmon');
+        dispatchEvent(new PopStateEvent('popstate'))`);
+      const title = page.getByRole('heading', { level: 1, name: 'Gallantmon' });
+      await expect(title).toBeVisible();
+      await page.waitForTimeout(1500);
+      const row = title.locator('[data-decoded-title]');
+      // The decode ran: every letter is a decode cell.
+      await expect(row.locator('[data-decode-final]')).toHaveCount(10);
+      expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expect(title).toHaveText(/Gallantmon/);
+    });
+  }
+
   test('long title truncates at 360px', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await loggedIn(page);
@@ -454,7 +480,10 @@ test.describe('page bar title', () => {
     await page.goto('/decks/d1');
     const title = page.getByRole('heading', { level: 1, name: long.name });
     await expect(title).toBeVisible();
-    expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    // The letter row inside the h1 truncates with an ellipsis.
+    const row = title.locator('[data-decoded-title]');
+    expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect(row).toHaveCSS('text-overflow', 'ellipsis');
     const overflow = await page.evaluate<number>(
       'document.documentElement.scrollWidth - document.documentElement.clientWidth',
     );

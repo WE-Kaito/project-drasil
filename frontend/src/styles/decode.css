@@ -1,0 +1,49 @@
+/* EXPERIMENTAL: keyframes for the page-title decode effect (DecodedTitle.tsx). */
+/*
+ * Page title decode (molecules/DecodedTitle.tsx). Per letter, after its delay of
+ * `--i × --stagger`: the Digicode glyph (0.8 opacity) disappears and the final character, which
+ * held the layout invisibly the whole time, appears at the midpoint of the 120ms run and fades
+ * 0.6 → 1. `both` fill keeps the start state during the delay. Without animation (reduced motion)
+ * the base styles apply: final visible, glyph hidden.
+ */
+@keyframes decode-final {
+  0%,
+  49.9% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes decode-glyph {
+  0%,
+  49.9% {
+    opacity: 0.8;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@utility decode-final {
+  animation: decode-final 120ms linear both;
+  animation-delay: calc(var(--i, 0) * var(--stagger, 35ms));
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility decode-glyph {
+  opacity: 0;
+  pointer-events: none;
+  animation: decode-glyph 120ms linear both;
+  animation-delay: calc(var(--i, 0) * var(--stagger, 35ms));
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

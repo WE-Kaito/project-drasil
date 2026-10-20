@@ -377,3 +377,10 @@
 - Assets copied (verbatim, 5 cursors) to `frontend/public/cursors/`: `Arrow_Down.cur`, `Neon Normal Select Cyan.cur` → `neon-select.cur`, `BlueglassTextSelect.cur` → `blueglass-text.cur` (renamed only: no spaces in URLs), `sticker-grab.cur`, `sticker-grabbing.cur`.
 - Notes: links (`a`) and `summary` also get the neon select cursor (old app: only `button`/`.button`); `!important` overrides `cursor-pointer`/`cursor-not-allowed` on buttons as in the old app; `cursor-help` on stack cards and keyword pills and `cursor-row-resize` on the details separator stay. Safari ignores `.cur` and shows `auto` (same as the old app).
 - Divergences: none new.
+
+## 2026-10-20 — Page bar title decode effect
+
+- Old code provided: none (new effect requested by the human).
+- Created: `frontend/src/components/molecules/DecodedTitle.tsx` (per-letter spans with a `--i` CSS variable via `style`, since `attr()` in `calc()` is not broadly supported; stagger 35ms capped so titles finish within 1.2s; skipped when Digicode is not loaded), `frontend/src/styles/decode.css` (keyframes and utilities `decode-final` / `decode-glyph`, none under reduced motion), e2e `tests/e2e/page-title.spec.ts`.
+- Changed: `PageBar.tsx` (h1 `relative`; the letter row itself sizes it and truncates long titles with an ellipsis). An earlier invisible sizing copy was one kerned text run, a fraction of a pixel narrower than the per-letter spans, so fitting titles showed an ellipsis; removed. Digicode glyph boxes clip their overhang so they add no overflow. Letters flip in place: each cell is the final League Spartan character (transparent until its switch) with the Digicode glyph absolutely centred over it at a fixed 0.66em (Digicode is monospaced, advance 0.88em, ink ~0.57em), so width and start position never change; no measuring.
+- Assets copied: none. Divergences: none (new behaviour, not a port).

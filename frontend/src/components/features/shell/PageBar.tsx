@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
+import { DecodedTitle } from '../../molecules/DecodedTitle';
 
 export interface PageBarProps {
   /** Page title, rendered as the page's `h1`. */
@@ -78,7 +79,10 @@ export function PageBar({ title, to = '/', children }: PageBarProps) {
             {/* Three columns, the outer two share the free space equally: the title is centred
                 between back button and actions and truncates when space runs out. */}
             {title ? (
-              <h1 className="min-w-0 truncate text-center text-lg font-semibold">{title}</h1>
+              <h1 className="relative min-w-0 text-center text-lg font-semibold">
+                {/* Decodes Digicode → League Spartan on every new title (remount via key). */}
+                <DecodedTitle key={title} text={title} />
+              </h1>
             ) : (
               <span />
             )}
