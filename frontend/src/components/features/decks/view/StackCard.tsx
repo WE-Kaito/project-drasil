@@ -5,7 +5,8 @@ import { cardSelectionStore } from '../../../../state/cardSelectionStore';
 /**
  * One card image in a deck stack (old DeckbuilderCard, location "deck"). Hover and click write to
  * the selection store from the event handlers only; the card never subscribes. A broken image
- * swaps to the card back in the DOM (no state). Fixed size per breakpoint, 5:7 (divergence #6):
+ * swaps to the card back in the DOM (no state). Neon select cursor instead of the old `help`
+ * (divergence #14). Fixed size per breakpoint, 5:7 (divergence #6):
  * 61×85 up to 390px, 70×98 from 391px, 80×112 from 500px, 90×126 from 768px, 100×140 from 1000px.
  */
 export function StackCard({ card }: { card: Card }) {
@@ -21,7 +22,7 @@ export function StackCard({ card }: { card: Card }) {
         event.stopPropagation();
         cardSelectionStore.setSelected(card.uniqueCardNumber);
       }}
-      className="block h-[85px] w-[61px] cursor-help rounded-[5px] object-cover drop-shadow-[0_0_1.5px_#004567] transition-all duration-150 ease-out hover:drop-shadow-[0_0_1.5px_ghostwhite] min-[391px]:h-[98px] min-[391px]:w-[70px] min-[500px]:h-[112px] min-[500px]:w-[80px] min-[768px]:h-[126px] min-[768px]:w-[90px] min-[1000px]:h-[140px] min-[1000px]:w-[100px]"
+      className="block h-[85px] w-[61px] cursor-select rounded-[5px] object-cover drop-shadow-[0_0_1.5px_#004567] transition-all duration-150 ease-out hover:drop-shadow-[0_0_1.5px_ghostwhite] min-[391px]:h-[98px] min-[391px]:w-[70px] min-[500px]:h-[112px] min-[500px]:w-[80px] min-[768px]:h-[126px] min-[768px]:w-[90px] min-[1000px]:h-[140px] min-[1000px]:w-[100px]"
     />
   );
 }

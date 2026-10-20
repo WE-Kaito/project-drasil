@@ -369,3 +369,11 @@
 - Assets copied: none.
 - Divergences: #13 (approved), #9 and #11 amended.
 - Follow-ups: deck view max width 1292px so seven 110px stack tiles fit the window at full width (e2e at 1600×900). Card details split rebuilt as one title-less `GlassWindow` with two `GlassWindowPane`s split by a frame band (`SplitFrame.tsx` deleted, ADR-033 supersedes ADR-032, divergence #12 amended); `GlassWindow` title bar optional, `client={false}` for pane layouts; new token `--glass-gradient-window` for window frames only.
+
+## 2026-10-20 — Custom cursors
+
+- Old code provided: `legacy/frontend/src/App.css` lines 50–90 (cursor rules) and the folder `legacy/frontend/src/assets/cursors/`. They told us: body arrow `Arrow_Down.cur`; `button`/`.button` neon select (`!important`); `input`/`textarea`/`.text` blue glass text cursor (`!important`); `.MuiPopper-root` arrow; `.custom-hand-cursor`/`.custom-grab-cursor` sticker grab/grabbing; every rule with an `auto` fallback.
+- Created: `frontend/src/styles/cursors.css` (imported in `index.css`): base-layer rules for `body`; `button, [role='button'], a, summary`; `input, textarea, [contenteditable='true']`; `[role='tooltip'], dialog` (Floating UI tooltips and modal dialogs as the `.MuiPopper-root` equivalent); utilities `cursor-hand` (old `.custom-hand-cursor`) and `cursor-grab-custom` (old `.custom-grab-cursor`) for the board drag. e2e `tests/e2e/cursors.spec.ts`.
+- Assets copied (verbatim, 5 cursors) to `frontend/public/cursors/`: `Arrow_Down.cur`, `Neon Normal Select Cyan.cur` → `neon-select.cur`, `BlueglassTextSelect.cur` → `blueglass-text.cur` (renamed only: no spaces in URLs), `sticker-grab.cur`, `sticker-grabbing.cur`.
+- Notes: links (`a`) and `summary` also get the neon select cursor (old app: only `button`/`.button`); `!important` overrides `cursor-pointer`/`cursor-not-allowed` on buttons as in the old app; `cursor-help` on stack cards and keyword pills and `cursor-row-resize` on the details separator stay. Safari ignores `.cur` and shows `auto` (same as the old app).
+- Divergences: none new.

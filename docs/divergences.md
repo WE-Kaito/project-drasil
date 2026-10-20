@@ -96,3 +96,10 @@
 - New: stats header and stack area form one Windows Vista Aero style window (`organisms/GlassWindow.tsx`): a single glass frame (token blur, gradient, border, saturation, 1px inner light edge `inset 0 0 0 1px rgba(255,255,255,0.18)`, rounded top corners) with a 36px title bar and 6px side/bottom borders around an unblurred client area tinted `rgba(8,10,14,0.35)`. The pale pink of #9 stays only as a faint accent in the title bar gloss. No fixed max height: the window fills the deck column down to the bottom of the main area (desktop 16px gutter, phones the screen bottom) and the stack area scrolls inside. The title bar holds the stats, smaller (AwsumSans 14px, Font Awesome icons 16px; level chart from md scaled to a 12px tallest bar, not rendered below md). Top right, in Vista's window-buttons spot, three small glass sort buttons DP, Lv and Cost (play/use cost) cycle neutral → descending → ascending → neutral (`faGenderless` / `faCaretDown` / `faCaretUp`); only one key is active at a time. Sorting (`shared/src/decks/sortStacks.ts`) is a stable sort of the stacks by the field with missing values last in both directions, ties in the deck order; neutral is the deck order unchanged. The choice is local to the view and not persisted.
 - Kind: intentional redesign
 - Approved by human: yes (requested by human)
+
+### #14 Deck view: neon select cursor on stack cards — 2026-10-20
+
+- Old: deck cards (DeckbuilderCard, location "deck") showed the `help` question-mark cursor.
+- New: stack cards in the deck view use the button/interactable cursor `neon-select.cur` (`cursor-select` utility, `auto` fallback). Keyword pills in the card details keep `help`.
+- Kind: intentional redesign
+- Approved by human: yes (requested by human)

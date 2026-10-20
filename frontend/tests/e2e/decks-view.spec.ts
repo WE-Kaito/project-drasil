@@ -390,6 +390,11 @@ test.describe('desktop', () => {
       await expect(page.getByRole('button', { name })).toHaveCount(0);
     }
     await expect(page.getByRole('textbox')).toHaveCount(0);
+    // Stack cards: neon select cursor (divergence #14), keyword pills keep `help`.
+    await expect(page.getByAltText('Gallantmon ST7-09').first()).toHaveCSS(
+      'cursor',
+      /\/cursors\/neon-select\.cur/,
+    );
     await expect(page.getByRole('searchbox')).toHaveCount(0);
   });
 
