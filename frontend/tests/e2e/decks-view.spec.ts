@@ -414,9 +414,11 @@ test.describe('desktop', () => {
     await loggedIn(page);
     await page.goto('/decks/starter-gallantmon');
     await expect(page.getByTestId('deck-stack')).toHaveCount(16);
-    for (const name of [/save/i, /delete/i, /^\+$/, /^−$/, /import/i, /export/i, /search/i]) {
+    for (const name of [/save/i, /delete/i, /^\+$/, /^−$/, /search/i]) {
       await expect(page.getByRole('button', { name })).toHaveCount(0);
     }
+    // Only the Import / Export dialog button (export and "Add to my collection").
+    await expect(page.getByRole('button', { name: 'Import / Export' })).toHaveCount(1);
     await expect(page.getByRole('textbox')).toHaveCount(0);
     // Stack cards: neon select cursor (divergence #14), keyword pills keep `help`.
     await expect(page.getByAltText('Gallantmon ST7-09').first()).toHaveCSS(

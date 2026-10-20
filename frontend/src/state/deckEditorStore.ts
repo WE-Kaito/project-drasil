@@ -44,6 +44,11 @@ interface DeckEditorActions {
    */
   removeOne(id: string, index: CardIndex): void;
   setName(name: string): void;
+  /**
+   * Import: replaces both lists (and the name when given), marks dirty. A cover whose card left the
+   * deck becomes the default cover, as on removal.
+   */
+  replaceLists(lists: { main: string[]; egg: string[] }, index: CardIndex): void;
   setCover(coverCardNumber: string): void;
   setMainSleeve(id: string): void;
   setEggSleeve(id: string): void;
@@ -94,6 +99,15 @@ export const useDeckEditor = create<DeckEditorState & DeckEditorActions>()((set)
       return { ...next, coverCardNumber, dirty: true };
     }),
   setName: (name) => set({ name, dirty: true }),
+  replaceLists: ({ main, egg }, index) =>
+    set((state) => {
+      const cover = state.coverCardNumber;
+      const coverCardNumber =
+        cover !== null && hasCoverCard(state, cover, index)
+          ? reconcileCover({ main, egg, coverCardNumber: cover }, index)
+          : cover;
+      return { main, egg, coverCardNumber, dirty: true };
+    }),
   setCover: (coverCardNumber) => set({ coverCardNumber, dirty: true }),
   setMainSleeve: (mainSleeveId) => set({ mainSleeveId, dirty: true }),
   setEggSleeve: (eggSleeveId) => set({ eggSleeveId, dirty: true }),

@@ -121,7 +121,7 @@ export function SaveDeckButton({ mode, index }: { mode: 'new' | 'edit'; index: C
                 ? faTriangleExclamation
                 : faFloppyDisk
           }
-          className={status === 'failed' ? 'text-[#ffcf00]' : undefined}
+          className={status === 'failed' ? 'text-[#ffcf00]' : 'text-[aquamarine]'}
         />
       </GlassButton>
     </Tooltip>

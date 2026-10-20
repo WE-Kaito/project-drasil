@@ -9,6 +9,7 @@ import { GlassPanel } from '../../../atoms/GlassPanel';
 import { LoadingView } from '../../../molecules/LoadingView';
 import { PageBar } from '../../shell/PageBar';
 import { DeckEditor } from '../editor/DeckEditor';
+import { DeckIoButton } from '../io/DeckIoButton';
 import { DeckView } from './DeckView';
 
 function Notice({ children }: { children: ReactNode }) {
@@ -110,7 +111,9 @@ function ExistingDeckPage({ id }: { id: string }) {
   if (editable) return <DeckEditor mode="edit" deck={deck} index={cards.data} />;
   return (
     <>
-      <PageBar title={deck.name} to={back} />
+      <PageBar title={deck.name} to={back}>
+        <DeckIoButton mode="view" deck={deck} index={cards.data} />
+      </PageBar>
       <DeckView main={deck.main} egg={deck.egg} index={cards.data} />
     </>
   );

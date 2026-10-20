@@ -173,3 +173,10 @@
 - New: when a removal takes out the last card showing the cover, the cover becomes the default cover (`reconcileCover` in `shared/src/decks/rules.ts`: last card of the sorted main deck, else last egg, else none); the assets row updates at once. A cover no deck card shows (e.g. an image-only variant) is left alone.
 - Kind: intentional redesign
 - Approved by human: yes (requested by human)
+
+### #25 Deck import / export: dialog from the page bar; "Add to my collection" — 2026-10-20
+
+- Old: an inline panel under the deck (DeckImport) with IMPORT / EXPORT buttons, PD / TTS / Text radios and a textarea; only in the deckbuilder.
+- New: a dodgerblue `faUpDown` button in the page bar opens an Import / Export `GlassDialog` (segmented PD / TTS / Text control of native radios, `GlassTextarea`, Export `faUpload`, Import `faDownload`). Formats, parsing, validation and the 3.5s "Copied" / "Imported" / "INVALID!" (crimson) states are the old ones (`shared/src/decks/importExport.ts`). On a deck the user cannot edit (starter decks) the dialog offers Export and, new, "Add to my collection" (`faFolderPlus`): `POST /api/decks` with the deck's name, lists, cover and sleeves, disabled at 32 / 32 decks, then the copy opens in the editor. Save icon aquamarine, Delete icon lightcoral.
+- Kind: intentional redesign (copy-to-collection is new)
+- Approved by human: yes

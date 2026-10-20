@@ -28,7 +28,7 @@ export function DeleteDeckButton({ id }: { id: string }) {
         onClick={() => setOpen(true)}
         className="size-9 shrink-0 max-sm:min-h-9 max-sm:min-w-9"
       >
-        <FontAwesomeIcon icon={faXmark} />
+        <FontAwesomeIcon icon={faXmark} className="text-[lightcoral]" />
       </GlassButton>
       <GlassDialog
         open={open}

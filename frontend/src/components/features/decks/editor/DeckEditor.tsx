@@ -5,6 +5,7 @@ import { readDraft, writeDraft } from '../../../../data/deckDraft';
 import type { ViewDeck } from '../../../../data/useDeck';
 import { draftOf, useDeckEditor, type DeckEditorState } from '../../../../state/deckEditorStore';
 import { PageBar } from '../../shell/PageBar';
+import { DeckIoButton } from '../io/DeckIoButton';
 import { DeckView } from '../view/DeckView';
 import { CardSearchPanel } from './CardSearchPanel';
 import { DeckAssetsRow } from './DeckAssetsRow';
@@ -75,6 +76,7 @@ export function DeckEditor(props: DeckEditorProps) {
   return (
     <>
       <PageBar to="/decks" center={<DeckNameInput />}>
+        <DeckIoButton mode="edit" index={index} />
         <SaveDeckButton mode={mode} index={index} />
         {mode === 'edit' && <DeleteDeckButton id={props.deck.id} />}
       </PageBar>

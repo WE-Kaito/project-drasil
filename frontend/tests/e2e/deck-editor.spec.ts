@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { STARTER_DECKS, expandDeck } from '@drasil/shared';
 
 // Screenshots (outside the repo; override with E2E_SHOTS).
 const SHOTS = process.env.E2E_SHOTS ?? 'test-results/shots';
@@ -597,6 +598,99 @@ test('mobile 390×844: deck and results are single horizontally scrolling rows',
   );
   expect(overflow).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `${SHOTS}/deck-editor-390x844.png`, fullPage: true });
+});
+
+test.describe('import / export dialog', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+  const openDialog = async (page: Page) => {
+    await bar(page).getByRole('button', { name: 'Import / Export' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import / Export' });
+    await expect(dialog).toBeVisible();
+    return dialog;
+  };
+
+  test('edit: export PD to textarea and clipboard, import replaces the deck, invalid text', async ({
+    page,
+  }) => {
+    await backend(page, { decks: [deck('d1', { main: ['BT1-009', 'BT1-009'], egg: ['ST7-01'] })] });
+    await page.goto('/decks/d1');
+    await expect(count(page, 'BT1-009')).toHaveText('2');
+    const dialog = await openDialog(page);
+    await expect(dialog.getByRole('radio', { name: 'PD' })).toBeChecked();
+    await dialog.getByRole('button', { name: 'Export' }).click();
+    const expected = '["BT1-009","BT1-009","ST7-01"]';
+    await expect(dialog.getByRole('textbox', { name: 'Deck list' })).toHaveValue(expected);
+    await expect(dialog.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate<string>('navigator.clipboard.readText()')).toBe(expected);
+
+    // TEXT export
+    await dialog.getByText('Text', { exact: true }).click();
+    await dialog.getByRole('button', { name: /Export|Copied/ }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Deck list' })).toHaveValue(
+      '// Deck d1\n\n2 Agumon BT1-009\n1 Gigimon ST7-01',
+    );
+    await page.screenshot({ path: `${SHOTS}/deck-io-dialog-edit.png` });
+
+    // Invalid: five copies of one base number.
+    await dialog.getByText('PD', { exact: true }).click();
+    await dialog
+      .getByRole('textbox', { name: 'Deck list' })
+      .fill(JSON.stringify(Array(5).fill('BT1-009')));
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect(dialog.getByRole('status')).toHaveText('INVALID!');
+    await expect(dialog.getByRole('status')).toHaveCSS('background-color', 'rgb(220, 20, 60)');
+    await expect(dialog.getByRole('status')).toHaveCount(0, { timeout: 5000 });
+
+    // Valid PD import replaces the stacks.
+    await dialog
+      .getByRole('textbox', { name: 'Deck list' })
+      .fill('["ST7-09","ST7-09","ST1-16","ST7-01"]');
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Imported');
+    await expect(dialog.getByRole('textbox', { name: 'Deck list' })).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(stack(page, 'BT1-009')).toHaveCount(0);
+    await expect(count(page, 'ST7-09')).toHaveText('2');
+    await expect(count(page, 'ST1-16')).toHaveText('1');
+    await expect(count(page, 'ST7-01')).toHaveText('1');
+    await expect(saveButton(page)).toBeEnabled();
+  });
+
+  test('starter deck: export and "Add to my collection" copies it and opens the editor', async ({
+    page,
+  }) => {
+    const fake = await backend(page);
+    await page.goto('/decks/starter-gallantmon');
+    const dialog = await openDialog(page);
+    await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Export' }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Deck list' })).not.toHaveValue('');
+    await page.screenshot({ path: `${SHOTS}/deck-io-dialog-starter.png` });
+    await dialog.getByRole('button', { name: 'Add to my collection' }).click();
+    await expect(page).toHaveURL(/\/decks\/d1$/);
+    const starter = STARTER_DECKS[0]!;
+    expect(fake.posts).toEqual([
+      {
+        name: starter.name,
+        main: expandDeck(starter.main),
+        egg: expandDeck(starter.egg),
+        coverCardNumber: starter.coverCardNumber,
+        mainSleeveId: starter.mainSleeveId,
+        eggSleeveId: starter.eggSleeveId,
+      },
+    ]);
+    await expect(bar(page).getByRole('button', { name: 'Delete deck' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Deck name' })).toHaveValue(starter.name);
+  });
+
+  test('starter deck at 32 / 32 decks: "Add to my collection" is disabled', async ({ page }) => {
+    await backend(page, { quotaFull: true });
+    await page.goto('/decks/starter-gallantmon');
+    const dialog = await openDialog(page);
+    await expect(dialog.getByRole('button', { name: 'Add to my collection' })).toBeDisabled();
+    await expect(dialog.getByText('Your collection is full (32 / 32 decks).')).toBeVisible();
+  });
 });
 
 test.describe('screenshots', () => {

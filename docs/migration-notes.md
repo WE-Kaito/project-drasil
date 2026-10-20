@@ -392,3 +392,9 @@
 - Assets copied: `legacy/frontend/src/assets/gatchmon.png` → `frontend/public/images/gatchmon.png` (verbatim).
 - Deferred: sounds (place-card on result click, also for rejected adds; trash-card), import/export, panel drag sorting.
 - Divergences: #15–#24 (approved; #23 old bug fixed with approval, #24 cover follows removals).
+
+## 2026-10-20 — Deck import / export dialog, copy to collection
+
+- Old code provided: `legacy/frontend/src/components/deckbuilder/DeckImport.tsx` and `importDeck` / `exportDeck` in `legacy/frontend/src/hooks/useDeckStates.ts`. They told us: PD = JSON array of unique numbers, TTS = JSON array of base numbers, Text = "// name", blank line, "count name number" per base number; export resolves entries like the deckbuilder (unknown ids export as the fallback "1110101"), main deck first. Import: pd/tts must be a non-empty JSON string array (an "Exported from …" first entry is dropped) whose ids all exist (pd by unique number, tts by base number); entries are then looked up by unique number and unknown ones dropped silently (text lines likewise); Text "//" sets the name while parsing, so it sticks even when the import fails; >5 eggs or >50 main → invalid, >4 per base number over the whole deck (rule cards exempt) → invalid; Digi-Eggs → egg deck. Statuses show for 3.5s; "Copied" only after the clipboard accepted the text.
+- Created: `shared/src/decks/importExport.ts` (+ `shared/tests/importExport.test.ts`), `frontend/src/components/atoms/GlassTextarea.tsx`, `frontend/src/components/features/decks/io/DeckIoButton.tsx`; store action `replaceLists` (cover follows like on removal, #24). Changed: `DeckEditor.tsx` and `DeckDetailPage.tsx` (button in the page bar), Save / Delete icon colours, `decks-view.spec.ts` (view mode now has the Import / Export button), e2e in `deck-editor.spec.ts`.
+- Assets copied: none. Divergences: #25 (approved).
