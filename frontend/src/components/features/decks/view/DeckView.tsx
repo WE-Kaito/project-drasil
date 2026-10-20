@@ -47,10 +47,10 @@ export function DeckView({ main: mainIds, egg: eggIds, index, editing, aside }: 
   const editor = aside !== undefined;
 
   return (
-    // View: max width 1292px = 7 desktop stack columns in the deck window: tiles 7·110 (100px card +
-    // 2·4px padding + 2·1px border) + 6·10 gaps + 12 left padding + 8 scrollbar = 850 content, +
-    // 2·6 frame + 2·1 border = 864 window; + 380 details + 16 gap + 2·16 padding = 1292. The editor
-    // adds its 440px column and a 16px gap (1748px).
+    // View: max width 1412px = 8 desktop stack columns in the deck window: tiles 8·110 (100px card +
+    // 2·4px padding + 2·1px border) + 7·10 gaps + 12 left padding + 8 scrollbar = 970 content, +
+    // 2·6 frame + 2·1 border = 984 window; + 380 details + 16 gap + 2·16 padding = 1412. The editor
+    // adds its 440px column and a 16px gap (1868px).
     // The page itself never scrolls in the view: in the shell's flex column (min-h-dvh) this main
     // takes exactly the remaining height (basis 0, min-h 0); the deck window fills its column down
     // to the bottom and its stack area scrolls inside; from md the details column fills the same
@@ -59,8 +59,8 @@ export function DeckView({ main: mainIds, egg: eggIds, index, editing, aside }: 
       className={cn(
         'mx-auto flex w-full flex-1 flex-col gap-4 pt-4',
         editor
-          ? 'max-w-[1748px] max-md:px-2 max-md:pb-4 md:min-h-0 md:basis-0 md:p-4 xl:grid xl:grid-cols-[380px_1fr_440px] xl:grid-rows-1'
-          : 'min-h-0 max-w-[1292px] basis-0 md:grid md:grid-cols-[380px_1fr] md:grid-rows-1 md:p-4',
+          ? 'max-w-[1868px] max-md:px-2 max-md:pb-4 md:min-h-0 md:basis-0 md:p-4 xl:grid xl:grid-cols-[380px_1fr_440px] xl:grid-rows-1'
+          : 'min-h-0 max-w-[1412px] basis-0 md:grid md:grid-cols-[380px_1fr] md:grid-rows-1 md:p-4',
       )}
     >
       <CardDetailsPanel

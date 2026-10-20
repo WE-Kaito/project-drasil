@@ -693,6 +693,41 @@ test.describe('import / export dialog', () => {
   });
 });
 
+const ALL_DECK = deck('d1', {
+  main: ['BT1-009', 'BT1-009_P1', 'ST7-09', 'ST1-16', 'ST7-12', 'BT11-061', 'BT5-109', 'BT16-011'],
+  egg: ['ST7-01'],
+});
+
+for (const viewport of [
+  { width: 1920, height: 1080 },
+  { width: 1280, height: 800 },
+]) {
+  test(`${viewport.width}px editor: ${viewport.width === 1920 ? 'eight stacks in the first row' : 'no overflow'}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await backend(page, { decks: [ALL_DECK] });
+    await page.goto('/decks/d1');
+    await expect(page.getByTestId('deck-stack')).toHaveCount(9);
+    const tops = await page
+      .getByTestId('deck-stack')
+      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    const firstRow = tops.filter((top) => top === tops[0]).length;
+    if (viewport.width === 1920) expect(firstRow).toBe(8);
+    else expect(firstRow).toBeLessThan(8);
+    const section = (await page.getByRole('region', { name: 'Deck' }).boundingBox())!;
+    const window = (await page.getByTestId('deck-window').boundingBox())!;
+    expect(window.x + window.width).toBeLessThanOrEqual(section.x + section.width + 0.5);
+    const overflow = await page.evaluate<number>(
+      'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    if (viewport.width === 1920) {
+      await page.screenshot({ path: `${SHOTS}/deck-editor-1920x1080.png` });
+    }
+  });
+}
+
 test.describe('screenshots', () => {
   test('desktop editor with results and a stack, cover dialog', async ({ page }) => {
     await page.setViewportSize({ width: 1760, height: 960 });

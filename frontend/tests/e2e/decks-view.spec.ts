@@ -567,10 +567,10 @@ test('desktop: deck window fills its column, no fixed max height', async ({ page
   await page.screenshot({ path: `${SHOTS}/deck-window-desktop.png` });
 });
 
-test('1600×900: seven stack columns fit at max width, window inside its column', async ({
+test('1920×1080: eight stack columns fit at max width, window inside its column', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await loggedIn(page);
   await page.goto('/decks/starter-gallantmon');
   const stacks = page.getByTestId('deck-stack');
@@ -578,16 +578,36 @@ test('1600×900: seven stack columns fit at max width, window inside its column'
   const tops = await stacks.evaluateAll((els) =>
     els.map((el) => Math.round(el.getBoundingClientRect().top)),
   );
-  expect(tops.filter((top) => top === tops[0]).length).toBe(7);
+  expect(tops.filter((top) => top === tops[0]).length).toBe(8);
   const section = (await page.getByRole('region', { name: 'Deck' }).boundingBox())!;
   const window = (await page.getByTestId('deck-window').boundingBox())!;
   expect(window.x).toBeGreaterThanOrEqual(section.x - 0.5);
   expect(window.x + window.width).toBeLessThanOrEqual(section.x + section.width + 0.5);
-  // Gallantmon sits in the third row, visible without scrolling the deck window.
+  // Gallantmon sits in the second row, visible without scrolling the deck window.
   await page.getByAltText('Gallantmon ST7-09').first().hover();
   await expect(details(page).getByRole('heading', { name: 'Gallantmon' })).toBeVisible();
   expect(await page.getByTestId('deck-stacks').evaluate((el) => el.scrollTop)).toBe(0);
-  await page.screenshot({ path: `${SHOTS}/deck-window-1600x900.png` });
+  await page.screenshot({ path: `${SHOTS}/deck-window-1920x1080.png` });
+});
+
+test('1280×800: fewer columns, the window stays inside its column, no overflow', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await loggedIn(page);
+  await page.goto('/decks/starter-gallantmon');
+  await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+  const section = (await page.getByRole('region', { name: 'Deck' }).boundingBox())!;
+  const window = (await page.getByTestId('deck-window').boundingBox())!;
+  expect(window.x + window.width).toBeLessThanOrEqual(section.x + section.width + 0.5);
+  const tops = await page
+    .getByTestId('deck-stack')
+    .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+  expect(tops.filter((top) => top === tops[0]).length).toBeLessThan(8);
+  const overflow = await page.evaluate<number>(
+    'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });
 
 test('deck window: title-bar stats and frame, unblurred content area', async ({ page }) => {

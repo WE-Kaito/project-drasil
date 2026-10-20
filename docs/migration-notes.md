@@ -368,7 +368,7 @@
 - Changed: `DeckDetailPage.tsx` (window `flex-1 min-h-0` in the deck column, sort state via `useState`), `DeckStacks.tsx` (no max height, no pink frame; fills the client area and scrolls), `DeckStatsBar.tsx` (title-bar sizes), `tests/e2e/decks-view.spec.ts` (fixture DP values, window/sort tests, layout checks on the window).
 - Assets copied: none.
 - Divergences: #13 (approved), #9 and #11 amended.
-- Follow-ups: deck view max width 1292px so seven 110px stack tiles fit the window at full width (e2e at 1600×900). Card details split rebuilt as one title-less `GlassWindow` with two `GlassWindowPane`s split by a frame band (`SplitFrame.tsx` deleted, ADR-033 supersedes ADR-032, divergence #12 amended); `GlassWindow` title bar optional, `client={false}` for pane layouts; new token `--glass-gradient-window` for window frames only.
+- Follow-ups: deck view max width 1292px so seven 110px stack tiles fit the window at full width (e2e at 1600×900; since 2026-10-20 1412px for eight columns, editor 1868px, e2e at 1920×1080). Card details split rebuilt as one title-less `GlassWindow` with two `GlassWindowPane`s split by a frame band (`SplitFrame.tsx` deleted, ADR-033 supersedes ADR-032, divergence #12 amended); `GlassWindow` title bar optional, `client={false}` for pane layouts; new token `--glass-gradient-window` for window frames only.
 
 ## 2026-10-20 — Custom cursors
 
