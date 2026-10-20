@@ -29,12 +29,12 @@ export function DeckStack({ stack }: { stack: Stack }) {
       </GlassTile>
       <GlassTile
         data-testid="stack-pill"
-        className="-mt-px flex h-[26px] items-center justify-center gap-[5px] rounded-t-none rounded-b-lg text-[18px] text-[ghostwhite] [text-shadow:0_0_2px_black]"
+        className="-mt-px flex h-[27px] items-center pb-px justify-center gap-[5px] rounded-t-none rounded-b-lg text-[18px] text-[ghostwhite] [text-shadow:0_0_2px_black]"
       >
         {/* TODO(editor): StackPlusMinus (− left, + right; justify-between) */}
         <span
           data-testid="stack-count"
-          className={`translate-y-[2px] ${stack.count > 4 ? 'text-[#ffcf00]' : ''}`}
+          className={`translate-y-[1px] ${stack.count > 4 ? 'text-[#ffcf00]' : ''}`}
         >
           {stack.count}
         </span>
