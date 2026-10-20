@@ -1,29 +1,23 @@
-import { STARTER_DECKS, expandDeck } from '@drasil/shared';
 import { faPen, faScroll, faSprout } from '@fortawesome/free-solid-svg-icons';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useCards } from '../../../data/useCards';
+import { useDeckQuota } from '../../../data/useDeckQuota';
 import { useMyDecks } from '../../../data/useMyDecks';
+import { useStarterDecks } from '../../../data/useStarterDecks';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
 import { LoadingView } from '../../molecules/LoadingView';
 import { ViewToggle } from '../../molecules/ViewToggle';
 import { PageBar } from '../shell/PageBar';
 import { DeckPanel } from './DeckPanel';
+import { NewDeckTile } from './NewDeckTile';
 
 type View = 'own' | 'starter';
 
-/** Starter decks with their expanded id lists, computed once. */
-const STARTERS = STARTER_DECKS.map((deck) => ({
-  ...deck,
-  mainIds: expandDeck(deck.main),
-  eggIds: expandDeck(deck.egg),
-}));
-
-function CardsError({ onRetry }: { onRetry: () => void }) {
+function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
   return (
     <GlassPanel tone="neutral" className="flex items-center justify-between gap-4 rounded-2xl p-4">
       <p role="alert" className="text-sm text-red-200">
-        Card data is unavailable right now.
+        {text}
       </p>
       <GlassButton size="sm" blur={false} onClick={onRetry}>
         Retry
@@ -32,14 +26,19 @@ function CardsError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** `/decks`: own decks (`GET /api/decks`) or the four starter decks; a panel's action opens the deck. */
+/**
+ * `/decks`: own decks (`GET /api/decks`) plus the new-deck tile, or the four starter decks
+ * (`GET /api/decks/starters`); a panel's action opens the deck. Panels render from the stored
+ * statistics, so this page never loads the card list (ADR-034).
+ */
 export function DecksPage() {
   const [params, setParams] = useSearchParams();
   const view: View = params.get('view') === 'starter' ? 'starter' : 'own';
-  const cards = useCards();
   const myDecks = useMyDecks();
+  const starters = useStarterDecks();
+  const quota = useDeckQuota();
   const navigate = useNavigate();
-  const own = myDecks.data ?? [];
+  const query = view === 'own' ? myDecks : starters;
 
   return (
     <>
@@ -56,52 +55,48 @@ export function DecksPage() {
         />
       </PageBar>
       <main className="mx-auto flex w-full max-w-screen-xl flex-1 flex-col gap-4 p-4">
-        {cards.isError && <CardsError onRetry={() => void cards.refetch()} />}
-
-        {/* Until the card data has arrived the panels would show unresolved cards: loader instead. */}
-        {cards.isPending ? (
-          <LoadingView label="Loading cards…" />
+        {query.isError ? (
+          <LoadError
+            text={
+              view === 'own'
+                ? 'Your decks are unavailable right now.'
+                : 'Starter decks are unavailable right now.'
+            }
+            onRetry={() => void query.refetch()}
+          />
+        ) : query.isPending ? (
+          <LoadingView label="Loading decks…" />
         ) : view === 'own' ? (
-          own.length > 0 ? (
-            <section aria-label="My decks" className="flex flex-wrap justify-center gap-4">
-              {own.map((deck) => (
-                <DeckPanel
-                  key={deck.id}
-                  name={deck.name}
-                  main={deck.main}
-                  egg={deck.egg}
-                  coverCardNumber={deck.coverCardNumber}
-                  mainSleeveId={deck.mainSleeveId}
-                  eggSleeveId={deck.eggSleeveId}
-                  cards={cards.data}
-                  actionIcon={faPen}
-                  actionLabel={`Open ${deck.name}`}
-                  onAction={() => void navigate(`/decks/${deck.id}`)}
-                />
-              ))}
-            </section>
-          ) : (
-            <div className="flex justify-center">
-              <GlassPanel
-                tone="neutral"
-                className="h-[180px] w-[280px] rounded-[12px] text-neutral-300"
-              >
-                <p className="m-auto">No decks yet</p>
-              </GlassPanel>
-            </div>
-          )
-        ) : (
-          <section aria-label="Starter decks" className="flex flex-wrap justify-center gap-4">
-            {STARTERS.map((deck) => (
+          <section aria-label="My decks" className="flex flex-wrap justify-center gap-4">
+            {myDecks.data?.map((deck) => (
               <DeckPanel
                 key={deck.id}
                 name={deck.name}
-                main={deck.mainIds}
-                egg={deck.eggIds}
+                main={deck.main}
+                egg={deck.egg}
                 coverCardNumber={deck.coverCardNumber}
                 mainSleeveId={deck.mainSleeveId}
                 eggSleeveId={deck.eggSleeveId}
-                cards={cards.data}
+                statistics={deck.statistics}
+                actionIcon={faPen}
+                actionLabel={`Open ${deck.name}`}
+                onAction={() => void navigate(`/decks/${deck.id}`)}
+              />
+            ))}
+            <NewDeckTile quota={quota.data} onClick={() => void navigate('/decks/new')} />
+          </section>
+        ) : (
+          <section aria-label="Starter decks" className="flex flex-wrap justify-center gap-4">
+            {starters.data?.map((deck) => (
+              <DeckPanel
+                key={deck.id}
+                name={deck.name}
+                main={deck.main}
+                egg={deck.egg}
+                coverCardNumber={deck.coverCardNumber}
+                mainSleeveId={deck.mainSleeveId}
+                eggSleeveId={deck.eggSleeveId}
+                statistics={deck.statistics}
                 actionIcon={faScroll}
                 actionLabel={`Use ${deck.name}`}
                 onAction={() => void navigate(`/decks/${deck.id}`)}

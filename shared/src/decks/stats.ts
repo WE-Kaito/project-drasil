@@ -45,6 +45,9 @@ export const COLOR_HEX = {
 
 export type StripeColor = keyof typeof COLOR_HEX;
 
+/** Every stripe colour. */
+export const STRIPE_COLORS = Object.keys(COLOR_HEX) as readonly StripeColor[];
+
 /** Tie order of the stripe: equal counts keep this order. */
 const STRIPE_ORDER: readonly StripeColor[] = [
   'Blue',
@@ -73,7 +76,14 @@ export function colorStripe(cards: readonly Card[]): StripeSegment[] {
       if (current !== undefined) counts.set(color as StripeColor, current + 1);
     }
   }
-  return STRIPE_ORDER.map((color) => ({ color, count: counts.get(color)! }))
+  return colorStripeFromCounts(Object.fromEntries(counts) as Record<StripeColor, number>);
+}
+
+/** The stripe of precomputed colour counts (deck statistics): non-zero only, by count descending. */
+export function colorStripeFromCounts(
+  counts: Readonly<Record<StripeColor, number>>,
+): StripeSegment[] {
+  return STRIPE_ORDER.map((color) => ({ color, count: counts[color] }))
     .filter((segment) => segment.count > 0)
     .sort((a, b) => b.count - a.count);
 }

@@ -16,6 +16,8 @@ export interface GlassDialogProps {
   className?: string;
   /** Left side of the top row, on the same row as the close button (which stays right). */
   header?: ReactNode;
+  /** Maximum width: `md` 28rem (default) or `lg` 56rem for picker grids. */
+  size?: 'md' | 'lg';
   children: ReactNode;
 }
 
@@ -32,6 +34,7 @@ export function GlassDialog({
   tone = 'blue',
   className,
   header,
+  size = 'md',
   children,
 }: GlassDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -50,7 +53,10 @@ export function GlassDialog({
       onClose={onClose}
       // A click on the dialog element itself (not its content) is a click on the backdrop.
       onClick={(event) => event.target === event.currentTarget && onClose()}
-      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-visible bg-transparent p-0 text-inherit backdrop:bg-black/50"
+      className={cn(
+        'm-auto max-h-[90dvh] w-[calc(100%-2rem)] overflow-visible bg-transparent p-0 text-inherit backdrop:bg-black/50',
+        size === 'lg' ? 'max-w-4xl' : 'max-w-md',
+      )}
     >
       <GlassPanel glare={false} tone={tone} className={cn('rounded-2xl', className)}>
         <div className="flex max-h-[calc(90dvh-2px)] flex-col">

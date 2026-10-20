@@ -1,4 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+  FALLBACK_CARD,
+  STARTER_DECKS,
+  deckStatistics,
+  expandDeck,
+  indexCards,
+  type Card,
+} from '@drasil/shared';
 
 // Screenshots of the mobile dialog (outside the repo; override with E2E_SHOTS).
 const SHOTS = process.env.E2E_SHOTS ?? 'test-results/shots';
@@ -102,9 +110,27 @@ const OWN_DECK = {
   coverCardNumber: 'BT1-009',
   mainSleeveId: 'default',
   eggSleeveId: 'default',
+  statistics: deckStatistics(
+    ['BT1-009', 'NOPE-1', 'ST7-12'],
+    ['ST7-01'],
+    indexCards(CARDS as unknown as Card[]),
+  ),
   createdAt: '2026-10-18T10:00:00.000Z',
   updatedAt: '2026-10-18T10:00:00.000Z',
 };
+
+const STARTERS = STARTER_DECKS.map((deck) => {
+  const main = expandDeck(deck.main);
+  const egg = expandDeck(deck.egg);
+  const index = indexCards(CARDS.map((c) => ({ ...FALLBACK_CARD, ...c }) as Card));
+  return {
+    ...deck,
+    ownerId: null,
+    main,
+    egg,
+    statistics: deckStatistics(main, egg, index),
+  };
+});
 
 const json = (body: unknown, status = 200) => ({
   status,
@@ -116,11 +142,13 @@ async function loggedIn(page: Page) {
   await page.route('**/api/me', (route) => route.fulfill(json(tamer)));
   await page.route('**/api/cards', (route) => route.fulfill(json(CARDS)));
   await page.route('**/api/decks', (route) => route.fulfill(json([OWN_DECK])));
-  await page.route('**/api/decks/*', (route) =>
-    route.request().url().endsWith('/api/decks/d1')
-      ? route.fulfill(json(OWN_DECK))
-      : route.fulfill(json({ error: 'not_found' }, 404)),
-  );
+  await page.route('**/api/decks/*', (route) => {
+    const url = route.request().url();
+    if (url.endsWith('/api/decks/d1')) return route.fulfill(json(OWN_DECK));
+    if (url.endsWith('/api/decks/starters')) return route.fulfill(json(STARTERS));
+    if (url.endsWith('/api/decks/quota')) return route.fulfill(json({ count: 1, max: 32 }));
+    return route.fulfill(json({ error: 'not_found' }, 404));
+  });
   await page.route('https://web-garage.takaotaku.de/**', (route) =>
     route.fulfill({ path: 'public/cards/token.jpg' }),
   );
@@ -475,7 +503,12 @@ test.describe('page bar title', () => {
   test('long title truncates at 360px', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await loggedIn(page);
-    const long = { ...OWN_DECK, name: 'A really very long deck name for truncation' };
+    // A deck of someone else (view mode, the name is the decoded title, not the editor's input).
+    const long = {
+      ...OWN_DECK,
+      ownerId: 'u2',
+      name: 'A really very long deck name for truncation',
+    };
     await page.route('**/api/decks/d1', (route) => route.fulfill(json(long)));
     await page.goto('/decks/d1');
     const title = page.getByRole('heading', { level: 1, name: long.name });

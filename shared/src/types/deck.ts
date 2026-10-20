@@ -1,3 +1,6 @@
+import type { DeckIssue } from '../decks/rules';
+import type { DeckStatistics } from '../decks/statistics';
+
 /** A user's deck as served by `GET /api/decks` and `GET /api/decks/:id`. */
 export interface DeckDto {
   id: string;
@@ -11,10 +14,52 @@ export interface DeckDto {
   coverCardNumber: string;
   mainSleeveId: string;
   eggSleeveId: string;
+  /** Panel statistics, computed server-side on save (ADR-034). */
+  statistics: DeckStatistics;
   /** ISO timestamps. */
   createdAt: string;
   updatedAt: string;
 }
+
+/** `GET /api/decks/starters`: a starter deck with its statistics (no owner, no timestamps). */
+export interface StarterDeckDto {
+  id: string;
+  ownerId: null;
+  name: string;
+  main: string[];
+  egg: string[];
+  coverCardNumber: string;
+  mainSleeveId: string;
+  eggSleeveId: string;
+  statistics: DeckStatistics;
+}
+
+/** `POST /api/decks` and `PUT /api/decks/:id` body. */
+export interface DeckWriteRequest {
+  name: string;
+  main: string[];
+  egg: string[];
+  /** Omitted on POST: the default cover; omitted on PUT: unchanged. */
+  coverCardNumber?: string;
+  /** Omitted on POST: the default sleeve; omitted on PUT: unchanged. */
+  mainSleeveId?: string;
+  eggSleeveId?: string;
+}
+
+/** `GET /api/decks/quota`. */
+export interface DeckQuota {
+  count: number;
+  max: number;
+}
+
+/** 400 / 409 / 503 bodies of the deck write routes. */
+export type DeckWriteError =
+  | {
+      error: 'invalid_deck';
+      issues: (DeckIssue | 'body' | 'cover' | 'main_sleeve' | 'egg_sleeve')[];
+    }
+  | { error: 'deck_limit' }
+  | { error: 'cards_unavailable' };
 
 /** `GET /api/decks/:id` 404 body (unknown, foreign or starter id). */
 export interface DeckNotFound {

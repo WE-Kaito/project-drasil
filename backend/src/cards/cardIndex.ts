@@ -1,0 +1,51 @@
+import {
+  STARTER_DECKS,
+  deckStatistics,
+  expandDeck,
+  indexCards,
+  type CardIndex,
+  type StarterDeckDto,
+} from '@drasil/shared';
+import { getCards, getEtag } from './cardStore';
+
+interface Derived {
+  etag: string;
+  index: CardIndex;
+  starters: StarterDeckDto[] | null;
+}
+
+let derived: Derived | null = null;
+
+/** Lookup tables over the current card set, rebuilt only when the card store's ETag changes. */
+function current(): Derived | null {
+  const etag = getEtag();
+  const cards = getCards();
+  if (etag === null || cards === null) return null;
+  if (derived?.etag !== etag) derived = { etag, index: indexCards(cards), starters: null };
+  return derived;
+}
+
+/** Card index for deck statistics and default covers, or null before the first card load. */
+export const getCardIndex = (): CardIndex | null => current()?.index ?? null;
+
+/** The four starter decks with statistics, cached per card set; null before the first load. */
+export function getStarterDtos(): StarterDeckDto[] | null {
+  const state = current();
+  if (!state) return null;
+  state.starters ??= STARTER_DECKS.map((deck) => {
+    const main = expandDeck(deck.main);
+    const egg = expandDeck(deck.egg);
+    return {
+      id: deck.id,
+      ownerId: null,
+      name: deck.name,
+      main,
+      egg,
+      coverCardNumber: deck.coverCardNumber,
+      mainSleeveId: deck.mainSleeveId,
+      eggSleeveId: deck.eggSleeveId,
+      statistics: deckStatistics(main, egg, state.index),
+    };
+  });
+  return state.starters;
+}

@@ -28,6 +28,7 @@ createRoot(document.getElementById('root')!).render(
               <Route element={<AppShell />}>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/decks" element={<DecksPage />} />
+                <Route path="/decks/new" element={<DeckDetailPage />} />
                 <Route path="/decks/:id" element={<DeckDetailPage />} />
                 <Route path="/training" element={<TrainingPage />} />
                 <Route path="/lobby" element={<LobbyPage />} />

@@ -11,6 +11,11 @@ export interface PageBarProps {
   title?: string;
   /** Back target; first-level pages go home. */
   to?: string;
+  /**
+   * Replaces the decoded title in the centre column (e.g. the deck editor's name input); the page
+   * then renders its own (visually hidden) `h1`.
+   */
+  center?: ReactNode;
   /** Page-specific controls, right-aligned. */
   children?: ReactNode;
 }
@@ -26,7 +31,7 @@ export interface PageBarProps {
  * oscillate. The wrapper is click-through; the 12px under the stuck bar is transparent. ADR-021 notes this
  * sticky bar as the one accepted glass overlap.
  */
-export function PageBar({ title, to = '/', children }: PageBarProps) {
+export function PageBar({ title, to = '/', center, children }: PageBarProps) {
   const navigate = useNavigate();
   const sentinel = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -78,7 +83,9 @@ export function PageBar({ title, to = '/', children }: PageBarProps) {
             </GlassButton>
             {/* Three columns, the outer two share the free space equally: the title is centred
                 between back button and actions and truncates when space runs out. */}
-            {title ? (
+            {center !== undefined ? (
+              <div className="flex min-w-0 justify-center">{center}</div>
+            ) : title ? (
               <h1 className="relative min-w-0 text-center text-lg font-semibold">
                 {/* Decodes Digicode → League Spartan on every new title (remount via key). */}
                 <DecodedTitle key={title} text={title} />

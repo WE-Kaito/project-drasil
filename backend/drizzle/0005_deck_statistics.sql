@@ -1,0 +1,1 @@
+ALTER TABLE "decks" ADD COLUMN "statistics" jsonb DEFAULT '{}'::jsonb NOT NULL;

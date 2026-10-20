@@ -36,6 +36,13 @@
       "when": 1792310842315,
       "tag": "0004_decks",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792473512817,
+      "tag": "0005_deck_statistics",
+      "breakpoints": true
     }
   ]
 }

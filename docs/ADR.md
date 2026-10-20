@@ -233,3 +233,17 @@
 - Alternatives considered: keep the masked single frame of ADR-032 (replaced by the deck window's look on human request); two separate windows with a gap (tried, rejected by the human: image and details no longer looked connected).
 - Why: one consistent window language for the deck view while keeping the connected upper/lower look the human liked; a single frame is the only glass layer; a drag frame costs one custom-property write.
 - Date / status: 2026-10-20, accepted
+
+### ADR-034: Deck statistics stored on the deck, computed server-side; /decks is card-free
+
+- Decision: every deck row carries `statistics jsonb` (`DeckStatistics`: main/egg sizes, Digimon/Tamer/Option counts, Digimon per level 3..7, colour counts), computed by the shared `deckStatistics` against the backend's card store on every `POST`/`PUT` (503 while no card set is loaded, so no deck is stored with wrong numbers). The card index used for it is built once per card-store ETag (`backend/src/cards/cardIndex.ts`), which also caches the starter deck DTOs for `GET /api/decks/starters`. Rows from before migration 0005 (`{}`) are computed on read. The deck panel renders only from ids (ready chip) and `statistics`; `/decks` never loads the card list.
+- Alternatives considered: keep resolving in the browser (rejected: `/decks` pulled the multi-MB card list just for counts, slow on weak hardware); compute statistics on every `GET` (rejected: repeats the work per request; the stored value is enough and refreshed with each save); store statistics computed by the client (rejected: untrusted and divergent across client versions).
+- Why: the deck list is the most visited page; it now needs two small JSON requests. Statistics are derived data and only change when the deck or the card list changes.
+- Date / status: 2026-10-20, accepted
+
+### ADR-035: Deck editor state page-local; search index single-pass
+
+- Decision: the deck being edited lives in a module Zustand store (`state/deckEditorStore.ts`) that the editor fills on mount (`startNew(draft)` / `load(deck)`) and resets on unmount; it holds ids only and applies the shared rules (`addCard`, `removeFromDeck`). The search index (`buildSearchIndex`: upper-case name/number/illustrator, one U+0000-joined upper-case blob of the 14 effect fields, trait and digivolve-cost sets, alt flag) is derived from the same cached `/api/cards` array via a second `useQuery` `select`, memoised in a `WeakMap` keyed by that array, so it is built once per fetched list, lazily on the first editor mount, and dropped with the array after a refetch. `filterCards` runs all filters in one loop (plus the old consecutive-duplicate drop); the result list uses one delegated listener set and `content-visibility: auto` per tile.
+- Alternatives considered: build the search index inside `useCards`' `select` (rejected: TanStack memoises `select` per observer, so every page using `useCards` would rebuild it, also outside the editor); chained `Array.filter` per field like the old code (rejected: up to 17 passes over ~5000 cards per keystroke); global persistent editor store (rejected: state from one deck would leak into the next).
+- Why: one index build per session, one pass per filter change, no state leaks between decks.
+- Date / status: 2026-10-20, accepted

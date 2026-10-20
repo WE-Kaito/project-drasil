@@ -1,4 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+  FALLBACK_CARD,
+  STARTER_DECKS,
+  deckStatistics,
+  expandDeck,
+  indexCards,
+  type Card,
+} from '@drasil/shared';
 
 const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
 
@@ -41,20 +49,40 @@ const CARDS = [
   card('ST7-01', 'Digi-Egg', ['Red'], 2),
 ];
 
-/** Logged-in session with a mocked card list; card images are served from the token image. */
-async function loggedIn(page: Page, cardsStatus = 200) {
-  await page.route('**/api/me', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tamer) }),
-  );
-  await page.route('**/api/cards', (route) =>
-    cardsStatus === 200
-      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CARDS) })
-      : route.fulfill({
-          status: cardsStatus,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'cards_unavailable' }),
-        }),
-  );
+/** Starter decks as `GET /api/decks/starters` serves them, statistics from the fixture cards. */
+const INDEX = indexCards(CARDS.map((c) => ({ ...FALLBACK_CARD, ...c }) as Card));
+const STARTERS = STARTER_DECKS.map((deck) => {
+  const main = expandDeck(deck.main);
+  const egg = expandDeck(deck.egg);
+  return {
+    id: deck.id,
+    ownerId: null,
+    name: deck.name,
+    main,
+    egg,
+    coverCardNumber: deck.coverCardNumber,
+    mainSleeveId: deck.mainSleeveId,
+    eggSleeveId: deck.eggSleeveId,
+    statistics: deckStatistics(main, egg, INDEX),
+  };
+});
+
+const json = (body: unknown, status = 200) => ({
+  status,
+  contentType: 'application/json',
+  body: JSON.stringify(body),
+});
+
+/**
+ * Logged-in session with no own decks and the starter decks; card images are served from the token
+ * image. `/decks` must never ask for the card list (asserted below), so `/api/cards` is aborted.
+ */
+async function loggedIn(page: Page) {
+  await page.route('**/api/me', (route) => route.fulfill(json(tamer)));
+  await page.route('**/api/cards', (route) => route.abort());
+  await page.route('**/api/decks', (route) => route.fulfill(json([])));
+  await page.route('**/api/decks/starters', (route) => route.fulfill(json(STARTERS)));
+  await page.route('**/api/decks/quota', (route) => route.fulfill(json({ count: 0, max: 32 })));
   await page.route('https://web-garage.takaotaku.de/**', (route) =>
     route.fulfill({ path: 'public/cards/token.jpg' }),
   );
@@ -66,11 +94,11 @@ async function loggedIn(page: Page, cardsStatus = 200) {
 const toggle = (page: Page) =>
   page.getByRole('navigation', { name: 'Page' }).getByRole('switch', { name: 'Starter decks' });
 
-test('/decks defaults to own decks with the empty state', async ({ page }) => {
+test('/decks defaults to own decks: only the new-deck tile when empty', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/decks');
   await expect(toggle(page)).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByText('No decks yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New deck' })).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
 });
 
@@ -87,7 +115,7 @@ test('toggle switches to ?view=starter with four starter panels, and back', asyn
   }
   await toggle(page).click();
   await expect(page).toHaveURL(/\/decks\?view=own$/);
-  await expect(page.getByText('No decks yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New deck' })).toBeVisible();
 });
 
 test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves and cover', async ({
@@ -135,19 +163,25 @@ test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves an
   await expect(panel.getByText(/missing cards/)).toHaveCount(0);
 });
 
-test('unknown cards: crimson "missing cards" label and Hackmon cover', async ({ page }) => {
+test('unknown cards: counted from the statistics, no missing label, stored cover', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
   await loggedIn(page);
   await page.goto('/decks?view=starter');
   const panel = page.getByRole('article', { name: 'Vortex Warriors' });
-  const label = panel.getByText('54 missing cards');
-  await expect(label).toBeVisible();
-  await expect(label).toHaveCSS('color', 'rgb(220, 20, 60)');
-  await expect(panel.getByRole('img', { name: 'Vortex Warriors cover' })).toHaveAttribute(
-    'src',
-    '/cards/hackmon.webp',
-  );
   // Unresolved cards count as Digimon (fallback card), like the old app.
   await expect(panel.getByTestId('count-digimon')).toHaveText('50');
+  await expect(panel.getByText(/missing cards/)).toHaveCount(0);
+  const cover = STARTER_DECKS.find((d) => d.name === 'Vortex Warriors')!.coverCardNumber;
+  await expect(panel.getByRole('img', { name: 'Vortex Warriors cover' })).toHaveAttribute(
+    'src',
+    `https://web-garage.takaotaku.de/${cover}.webp`,
+  );
+  await page.goto('/decks');
+  await expect(page.getByRole('button', { name: 'New deck' })).toBeVisible();
+  expect(requests.filter((url) => url.includes('/api/cards'))).toEqual([]);
 });
 
 test('the scroll button opens the starter deck view', async ({ page }) => {
@@ -157,16 +191,16 @@ test('the scroll button opens the starter deck view', async ({ page }) => {
   await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
 });
 
-test('503 from /api/cards shows an error with a working retry', async ({ page }) => {
+test('503 from /api/decks/starters shows an error with a working retry', async ({ page }) => {
   let status = 503;
   await loggedIn(page);
-  await page.route('**/api/cards', (route) =>
+  await page.route('**/api/decks/starters', (route) =>
     status === 200
-      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CARDS) })
-      : route.fulfill({ status, contentType: 'application/json', body: '{}' }),
+      ? route.fulfill(json(STARTERS))
+      : route.fulfill(json({ error: 'cards_unavailable' }, status)),
   );
   await page.goto('/decks?view=starter');
-  await expect(page.getByRole('alert')).toHaveText('Card data is unavailable right now.', {
+  await expect(page.getByRole('alert')).toHaveText('Starter decks are unavailable right now.', {
     timeout: 15_000,
   });
   status = 200;
@@ -177,18 +211,14 @@ test('503 from /api/cards shows an error with a working retry', async ({ page })
   ).toHaveText('4');
 });
 
-test('a loader with label shows until the card data has arrived', async ({ page }) => {
+test('a loader with label shows until the decks have arrived', async ({ page }) => {
   await loggedIn(page);
-  await page.route('**/api/cards', async (route) => {
+  await page.route('**/api/decks/starters', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(CARDS),
-    });
+    await route.fulfill(json(STARTERS));
   });
   await page.goto('/decks?view=starter');
-  const loading = page.getByRole('status').filter({ hasText: 'Loading cards…' });
+  const loading = page.getByRole('status').filter({ hasText: 'Loading decks…' });
   await expect(loading).toBeVisible();
   await expect(loading.getByTestId('magic-loader')).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
@@ -206,7 +236,7 @@ async function expectCentredWithoutScroll(page: Page) {
   const bar = (await page.getByRole('navigation', { name: 'Page' }).boundingBox())!;
   const status = (await page
     .getByRole('status')
-    .filter({ hasText: 'Loading cards…' })
+    .filter({ hasText: 'Loading decks…' })
     .boundingBox())!;
   const areaTop = bar.y + bar.height + 16;
   const areaBottom = viewport.height - 16;
@@ -229,9 +259,9 @@ test.describe('mobile 360x740', () => {
 
   test('loading view is centred without scroll', async ({ page }) => {
     await loggedIn(page);
-    await page.route('**/api/cards', () => {}); // never answers
+    await page.route('**/api/decks/starters', () => {}); // never answers
     await page.goto('/decks?view=starter');
-    await expect(page.getByRole('status').filter({ hasText: 'Loading cards…' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Loading decks…' })).toBeVisible();
     await expectCentredWithoutScroll(page);
   });
 

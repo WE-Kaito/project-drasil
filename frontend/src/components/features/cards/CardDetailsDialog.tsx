@@ -11,12 +11,12 @@ import { lookupCard } from './shownCard';
 const close = () => cardSelectionStore.setSelected(null);
 
 /**
- * Below `md` there is no details column: tapping a card selects it and this dialog shows the
+ * Below `md` (or the given media `query`; the deck editor uses it below xl) there is no details column: tapping a card selects it and this dialog shows the
  * selected card with the image/details toggle in its top row; closing clears the selection
  * (divergence #5). Both views share one fixed box, so toggling never resizes the dialog.
  */
-export function CardDetailsDialog() {
-  const narrow = useMediaQuery('(max-width: 767px)');
+export function CardDetailsDialog({ query = '(max-width: 767px)' }: { query?: string }) {
+  const narrow = useMediaQuery(query);
   const { selectedId, detailsView } = useSyncExternalStore(
     cardSelectionStore.subscribe,
     cardSelectionStore.getSnapshot,

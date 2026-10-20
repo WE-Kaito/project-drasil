@@ -103,3 +103,73 @@
 - New: stack cards in the deck view use the button/interactable cursor `neon-select.cur` (`cursor-select` utility, `auto` fallback). Keyword pills in the card details keep `help`.
 - Kind: intentional redesign
 - Approved by human: yes (requested by human)
+
+### #15 Deck editor: new deck redirects to its editor after saving — 2026-10-20
+
+- Old: saving a new deck stayed on the empty deckbuilder (deck cleared) and showed a "Deck saved!" toast.
+- New: after `POST /api/decks` the page replaces `/decks/new` with `/decks/<id>`, the editor of the saved deck. No toast.
+- Kind: intentional redesign
+- Approved by human: yes
+
+### #16 /decks: deck panels render from stored statistics, no card list — 2026-10-20
+
+- Old: `/decks` loaded the whole card list and resolved every deck entry in the browser; unresolved entries showed a crimson "n missing cards" label and the Hackmon cover.
+- New: counts, level chart and colour stripe come from `statistics` stored on the deck (computed server-side on every save, ADR-034) and, for starter decks, from `GET /api/decks/starters`. `/decks` makes no `/api/cards` request. The "missing cards" label and the Hackmon cover are gone: the panel shows the stored cover. Unknown cards still count as Digimon (fallback card) in the statistics. Rows saved before migration 0005 get their statistics computed on read until their next save.
+- Kind: intentional redesign
+- Approved by human: yes
+
+### #17 32 decks per account, enforced by the server — 2026-10-20
+
+- Old: 16 decks, checked only by the client (`SAVE (n/16)` / `16/16 Decks`).
+- New: `MAX_DECKS = 32` in shared; `POST /api/decks` answers 409 `deck_limit` at 32. `GET /api/decks/quota` drives the disabled new-deck tile and Save button (tooltip "32 / 32 decks").
+- Kind: intentional redesign
+- Approved by human: yes
+
+### #18 Card search: 0 values filter — 2026-10-20
+
+- Old: DP, play cost, digivolve cost and level filters were skipped for 0 (`if (dp)` truthiness), so "Cost 0" showed nothing filtered.
+- New: 0 filters like any other value (`filterCards` checks `!== null`).
+- Kind: bug fix
+- Approved by human: yes
+
+### #19 Deck editor draft: only on /decks/new, ids only — 2026-10-20
+
+- Old: the deckbuilder's main/egg lists (whole card objects) and name lived in `localStorage` for every deckbuilder visit, also while editing a saved deck.
+- New: only `/decks/new` keeps a draft, in `localStorage["drasil.deckDraft"]` as `{ name, main, egg, coverCardNumber, mainSleeveId, eggSleeveId }` with unique card numbers; it is cleared after a successful create. Editing a saved deck keeps no draft.
+- Kind: intentional redesign
+- Approved by human: yes
+
+### #20 Deck editor layout: third column, +/− on the stack pill, copy-limit glow — 2026-10-20
+
+- Old: search form and results beside the deck, the save buttons under the deck, the old stack +/− controls, the copy count turned yellow above 4.
+- New: the editor is the deck view plus a third column (from xl `380px · deck · 440px`, all three fill the height; md..xl one column without page scroll: search form, results window, deck window (the two sharing the remaining height evenly), assets row at the bottom; below md the same order with results and deck as one horizontally scrolling row each and the effect text sharing its row with the three colour selects, the page scrolls vertically only if needed; below xl the card details come from the dialog): row 1 cover / main sleeve / egg sleeve buttons with picker dialogs (`GlassDialog`, responsive grid, selected ring, artist tooltip), row 2 the search form in a `GlassWindow` (glass tokens, `GlassInput compact`, `GlassSelect`, `GlassCheckbox`), row 3 the results in a `GlassWindow` without title bar (the count is announced in a screen-reader-only status). Name input and Save / Delete icon buttons sit in the page bar. The stack pill shows − (`#721b39`) · count · + (`#1d6c63`), + disabled when the deck rules refuse a copy. A stack over the copy limit (more than 4 per base number in its list, rule cards and the fallback card exempt) gets a yellow glow around tile and pill in view and edit mode; the yellow count is gone. On the fallback stack + is disabled and − removes one unknown entry.
+- Kind: intentional redesign
+- Approved by human: yes
+
+### #21 Deck save also stores cover and sleeves — 2026-10-20
+
+- Old: `PUT` sent only name and lists; cover and sleeves were set by separate immediate requests from the deck panel's dialogs.
+- New: cover and sleeves are chosen in the editor and saved with the deck (`POST` and `PUT`); omitted on `PUT` they stay unchanged. The deck panel on `/decks` has no pickers any more.
+- Kind: intentional redesign
+- Approved by human: yes
+
+### #22 Deck delete: confirmation dialog, available for every own deck — 2026-10-20
+
+- Old: two clicks on the delete button ("DELETE" → "DELETE PERMANENTLY?"), hidden when it was the account's last deck.
+- New: a `GlassDialog` asks "Delete deck <name>?" with Cancel / Delete; `DELETE /api/decks/:id`, then `/decks`. Shown for every own deck, also the last one.
+- Kind: intentional redesign
+- Approved by human: yes
+
+### #23 Card search: no stale debounce overwrite; CLEAR keeps the alt-arts setting — 2026-10-20
+
+- Old: text fields and DP applied 1400ms after their last change with the filter as it was at that change; a select or checkbox change in between applied at once but did not cancel that timer, so the timer re-applied the older select values and the results no longer matched the visible selects. CLEAR applied the empty filter with alt arts on even when the checkbox stayed off.
+- New: the debounced run always applies the latest complete filter (`createSearchScheduler` in `shared/src/decks/filter.ts`), so the result reflects the last input; CLEAR resets everything but "Alt. Arts", cancels a pending text run and applies the current alt-arts setting.
+- Kind: old bug — fixed with approval
+- Approved by human: yes
+
+### #24 Deck editor: cover follows the deck when its card is removed — 2026-10-20
+
+- Old: the cover stayed whatever it was, even after the cover card's last copy left the deck.
+- New: when a removal takes out the last card showing the cover, the cover becomes the default cover (`reconcileCover` in `shared/src/decks/rules.ts`: last card of the sorted main deck, else last egg, else none); the assets row updates at once. A cover no deck card shows (e.g. an image-only variant) is left alone.
+- Kind: intentional redesign
+- Approved by human: yes (requested by human)

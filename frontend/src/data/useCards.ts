@@ -1,4 +1,10 @@
-import { indexCards, type Card, type CardIndex } from '@drasil/shared';
+import {
+  buildSearchIndex,
+  indexCards,
+  type Card,
+  type CardIndex,
+  type SearchIndex,
+} from '@drasil/shared';
 import { useQuery } from '@tanstack/react-query';
 
 export const cardsQueryKey = ['cards'] as const;
@@ -14,19 +20,41 @@ async function fetchCards(): Promise<Card[]> {
   return cards;
 }
 
+const cardsQuery = {
+  queryKey: cardsQueryKey,
+  queryFn: fetchCards,
+  staleTime: Infinity,
+  gcTime: 24 * 60 * 60 * 1000,
+  retry: 2,
+} as const;
+
 /**
  * Full card list as lookup tables, fetched once per session (`staleTime: Infinity`); the browser
  * revalidates with the ETag. `select` is module-level, so the index is built once per fetch.
  */
 export function useCards() {
-  return useQuery({
-    queryKey: cardsQueryKey,
-    queryFn: fetchCards,
-    select: indexCards,
-    staleTime: Infinity,
-    gcTime: 24 * 60 * 60 * 1000,
-    retry: 2,
-  });
+  return useQuery({ ...cardsQuery, select: indexCards });
+}
+
+// One search index per fetched card array, shared by every observer (TanStack memoizes `select`
+// per observer only); the WeakMap drops it with the array after a refetch.
+const searchIndexes = new WeakMap<Card[], SearchIndex>();
+
+function selectSearchIndex(cards: Card[]): SearchIndex {
+  let index = searchIndexes.get(cards);
+  if (!index) {
+    index = buildSearchIndex(cards);
+    searchIndexes.set(cards, index);
+  }
+  return index;
+}
+
+/**
+ * The deckbuilder search index over the same cached card list (ADR-035): built lazily on the first
+ * editor mount, once per fetched list.
+ */
+export function useSearchIndex() {
+  return useQuery({ ...cardsQuery, select: selectSearchIndex });
 }
 
 export type { CardIndex };

@@ -1,0 +1,649 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Screenshots (outside the repo; override with E2E_SHOTS).
+const SHOTS = process.env.E2E_SHOTS ?? 'test-results/shots';
+
+const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
+
+const card = (
+  id: string,
+  name: string,
+  cardType: string,
+  level: number | null,
+  over: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  uniqueCardNumber: id,
+  cardNumber: id.split('_')[0],
+  name,
+  imgUrl: `https://web-garage.takaotaku.de/${id}.webp`,
+  cardType,
+  color: ['Red'],
+  attribute: null,
+  digivolveConditions: [],
+  specialDigivolve: null,
+  stage: null,
+  digiType: [],
+  dp: null,
+  playCost: 3,
+  level,
+  mainEffect: null,
+  inheritedEffect: null,
+  aceEffect: null,
+  burstDigivolve: null,
+  digiXros: null,
+  dnaDigivolve: null,
+  securityEffect: null,
+  rule: null,
+  linkDP: null,
+  linkEffect: null,
+  linkRequirement: null,
+  assembly: null,
+  dualEffect: null,
+  optionCardColorRequirement: null,
+  optionCardEffect: null,
+  restrictions: null,
+  illustrator: 'Someone',
+  ...over,
+});
+
+const CARDS = [
+  card('BT1-009', 'Agumon', 'Digimon', 3, { dp: 3000 }),
+  card('BT1-009_P1', 'Agumon', 'Digimon', 3, { dp: 3000 }),
+  card('ST7-09', 'Gallantmon', 'Digimon', 6, { color: ['Red', 'Blue'], dp: 12000 }),
+  card('ST1-16', 'Gaia Force', 'Option', null),
+  card('ST7-12', 'Takato Matsuki', 'Tamer', null),
+  card('ST7-01', 'Gigimon', 'Digi-Egg', 2),
+  card('BT11-061', 'Rulemon', 'Digimon', 4, { rule: '[Rule] any number of copies' }),
+  card('BT5-109', 'Bannedmon', 'Digimon', 5, {
+    restrictions: { english: 'Banned', japanese: '', chinese: '', korean: '' },
+  }),
+  card('BT16-011', 'Limitmon', 'Digimon', 5, {
+    restrictions: { english: 'Restricted to 1', japanese: '', chinese: '', korean: '' },
+  }),
+];
+
+const STATS = {
+  main: 0,
+  egg: 0,
+  digimon: 0,
+  tamer: 0,
+  option: 0,
+  lv3: 0,
+  lv4: 0,
+  lv5: 0,
+  lv6: 0,
+  lv7: 0,
+  red: 0,
+  blue: 0,
+  green: 0,
+  yellow: 0,
+  purple: 0,
+  black: 0,
+  white: 0,
+};
+
+interface FakeDeck {
+  id: string;
+  ownerId: string;
+  name: string;
+  main: string[];
+  egg: string[];
+  coverCardNumber: string;
+  mainSleeveId: string;
+  eggSleeveId: string;
+  statistics: typeof STATS;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const deck = (id: string, over: Partial<FakeDeck> = {}): FakeDeck => ({
+  id,
+  ownerId: 'u1',
+  name: `Deck ${id}`,
+  main: ['BT1-009'],
+  egg: [],
+  coverCardNumber: 'BT1-009',
+  mainSleeveId: 'default',
+  eggSleeveId: 'default',
+  statistics: { ...STATS, main: 1, digimon: 1, lv3: 1, red: 1 },
+  createdAt: '2026-10-20T10:00:00.000Z',
+  updatedAt: '2026-10-20T10:00:00.000Z',
+  ...over,
+});
+
+const json = (body: unknown, status = 200) => ({
+  status,
+  contentType: 'application/json',
+  body: JSON.stringify(body),
+});
+
+/** In-memory deck API: what the editor wrote, and the decks it serves back. */
+async function backend(page: Page, { decks = [] as FakeDeck[], quotaFull = false } = {}) {
+  const fake = {
+    decks: [...decks],
+    posts: [] as Record<string, unknown>[],
+    puts: [] as Record<string, unknown>[],
+    cardRequests: 0,
+  };
+  await page.route('**/api/me', (route) => route.fulfill(json(tamer)));
+  await page.route('**/api/cards', (route) => {
+    fake.cardRequests++;
+    return route.fulfill(json(CARDS));
+  });
+  await page.route('**/api/decks', (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      fake.posts.push(body);
+      const created = deck(`d${fake.decks.length + 1}`, {
+        ...(body as Partial<FakeDeck>),
+        coverCardNumber: (body.coverCardNumber as string | undefined) ?? 'BT1-009',
+      });
+      fake.decks.push(created);
+      return route.fulfill(json(created, 201));
+    }
+    return route.fulfill(json(fake.decks));
+  });
+  await page.route('**/api/decks/*', (route) => {
+    const request = route.request();
+    const id = new URL(request.url()).pathname.split('/').pop()!;
+    if (id === 'starters') return route.fulfill(json([]));
+    if (id === 'quota') {
+      return route.fulfill(json({ count: quotaFull ? 32 : fake.decks.length, max: 32 }));
+    }
+    const found = fake.decks.find((d) => d.id === id);
+    if (!found) return route.fulfill(json({ error: 'not_found' }, 404));
+    if (request.method() === 'PUT') {
+      const body = request.postDataJSON() as Partial<FakeDeck>;
+      fake.puts.push(body as Record<string, unknown>);
+      Object.assign(found, body);
+      return route.fulfill(json(found));
+    }
+    if (request.method() === 'DELETE') {
+      fake.decks = fake.decks.filter((d) => d !== found);
+      return route.fulfill({ status: 204, body: '' });
+    }
+    return route.fulfill(json(found));
+  });
+  await page.route('https://web-garage.takaotaku.de/**', (route) =>
+    route.fulfill({ path: 'public/cards/token.jpg' }),
+  );
+  await page.route('**/api/auth/token', (route) => route.fulfill({ status: 401, body: '' }));
+  await page.route('**/matchmake/**', (route) => route.abort());
+  return fake;
+}
+
+const bar = (page: Page) => page.getByRole('navigation', { name: 'Page' });
+const saveButton = (page: Page) => page.getByTestId('save-deck');
+const results = (page: Page) => page.getByTestId('search-results');
+const stack = (page: Page, id: string) =>
+  page.locator(`[data-testid="deck-stack"][data-card="${id}"]`);
+const count = (page: Page, id: string) => stack(page, id).getByTestId('stack-count');
+
+/** Types a name and waits out the 1400ms debounce. */
+async function searchName(page: Page, name: string) {
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+  await expect(results(page)).toBeVisible({ timeout: 5000 });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    // Every test starts without a stored draft (reloads inside a test keep it).
+    if (!sessionStorage.getItem('e2e-started')) {
+      sessionStorage.setItem('e2e-started', '1');
+      localStorage.removeItem('drasil.deckDraft');
+    }
+  });
+});
+
+test('/decks: plus tile after the decks, opens /decks/new; no card list request', async ({
+  page,
+}) => {
+  const fake = await backend(page, { decks: [deck('d1')] });
+  await page.goto('/decks');
+  const section = page.getByRole('region', { name: 'My decks' });
+  await expect(section.getByRole('article')).toHaveCount(1);
+  const tile = section.getByRole('button', { name: 'New deck' });
+  await expect(tile).toBeEnabled();
+  // The tile is the last item of the list.
+  const last = section.locator(':scope > *').last();
+  await expect(last.getByRole('button', { name: 'New deck' }).or(last)).toHaveAttribute(
+    'aria-label',
+    'New deck',
+  );
+  expect(fake.cardRequests).toBe(0);
+  await tile.click();
+  await expect(page).toHaveURL(/\/decks\/new$/);
+  await expect(page.getByRole('textbox', { name: 'Deck name' })).toHaveValue('New Deck');
+});
+
+test('search, add, +/−, copy limit, exemption, save as a new deck', async ({ page }) => {
+  const fake = await backend(page);
+  await page.goto('/decks/new');
+  // Initial state: Gatchmon alone, no cross.
+  await expect(page.getByTestId('search-empty')).toBeVisible();
+  await expect(page.getByTestId('nothing-found')).toHaveCount(0);
+  // A filter that finds nothing: Gatchmon with the cross.
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('zzzz-nonsense');
+  await expect(page.getByTestId('nothing-found')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId('search-empty')).toBeVisible();
+  await expect(saveButton(page)).toBeDisabled();
+  await expect(saveButton(page)).toHaveAttribute(
+    'aria-label',
+    'The main deck needs 1 to 50 cards.',
+  );
+
+  await searchName(page, 'agumon');
+  await expect(results(page).locator('[data-card]')).toHaveCount(2);
+  await expect(page.getByTestId('results-count')).toHaveText('2 results');
+  await expect(page.getByTestId('results-window')).not.toContainText('Results');
+
+  await results(page).getByAltText('Agumon BT1-009', { exact: true }).click();
+  await expect(count(page, 'BT1-009')).toHaveText('1');
+  await expect(saveButton(page)).toBeEnabled();
+
+  const plus = stack(page, 'BT1-009').getByRole('button', { name: 'Add Agumon' });
+  await plus.click();
+  await plus.click();
+  await plus.click();
+  await expect(count(page, 'BT1-009')).toHaveText('4');
+  await expect(plus).toBeDisabled();
+  // A 5th copy is refused from the results too, alt art included (same base number).
+  await results(page).getByAltText('Agumon BT1-009', { exact: true }).click();
+  await results(page).getByAltText('Agumon BT1-009_P1').click();
+  await expect(count(page, 'BT1-009')).toHaveText('4');
+  await expect(stack(page, 'BT1-009_P1')).toHaveCount(0);
+
+  await stack(page, 'BT1-009').getByRole('button', { name: 'Remove Agumon' }).click();
+  await expect(count(page, 'BT1-009')).toHaveText('3');
+  await expect(plus).toBeEnabled();
+
+  // "Rule" card: exempt from the copy limit, no warning glow.
+  await searchName(page, 'rulemon');
+  const rule = results(page).getByAltText('Rulemon BT11-061');
+  for (let i = 0; i < 5; i++) await rule.click();
+  await expect(count(page, 'BT11-061')).toHaveText('5');
+  await expect(stack(page, 'BT11-061')).toHaveAttribute('data-warn', 'false');
+
+  // Option, Tamer, Digi-Egg, Gallantmon.
+  await searchName(page, 'a');
+  await results(page).getByAltText('Gaia Force ST1-16').click();
+  await results(page).getByAltText('Takato Matsuki ST7-12').click();
+  await results(page).getByAltText('Gallantmon ST7-09').click();
+  await searchName(page, 'gigimon');
+  await results(page).getByAltText('Gigimon ST7-01').click();
+  await expect(count(page, 'ST7-01')).toHaveText('1');
+  await expect(page.getByTestId('stat-main')).toHaveText('11 / 50');
+  await expect(page.getByTestId('stat-egg')).toContainText('1 / 5');
+
+  // Cover and sleeves.
+  await page.getByRole('button', { name: 'Choose cover' }).click();
+  const coverDialog = page.getByRole('dialog', { name: 'Cover card' });
+  await coverDialog.getByRole('button', { name: 'Gallantmon ST7-09' }).click();
+  await expect(coverDialog.getByRole('button', { name: 'Gallantmon ST7-09' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await coverDialog.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Choose cover' }).locator('img')).toHaveAttribute(
+    'src',
+    'https://web-garage.takaotaku.de/ST7-09.webp',
+  );
+  await page.getByRole('button', { name: 'Choose sleeve' }).click();
+  const sleeves = page.getByRole('dialog', { name: 'Main deck sleeve' });
+  await sleeves.getByRole('button', { name: 'Guilmon' }).click();
+  await sleeves.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Choose sleeve' }).locator('img')).toHaveAttribute(
+    'src',
+    '/sleeves/main/guilmon.png',
+  );
+  await page.getByRole('button', { name: 'Choose egg sleeve' }).click();
+  const eggSleeves = page.getByRole('dialog', { name: 'Egg deck sleeve' });
+  await eggSleeves.getByRole('button', { name: 'Koromon' }).click();
+  await page.keyboard.press('Escape');
+
+  const name = page.getByRole('textbox', { name: 'Deck name' });
+  await name.fill('My Deck');
+  await expect(name).toHaveAttribute('maxlength', '35');
+
+  await saveButton(page).click();
+  await expect(page).toHaveURL(/\/decks\/d1$/);
+  expect(fake.posts).toEqual([
+    {
+      name: 'My Deck',
+      // old save order: type (Option, Tamer, Digimon), then level, then number
+      main: [
+        'ST1-16',
+        'ST7-12',
+        'BT1-009',
+        'BT1-009',
+        'BT1-009',
+        'BT11-061',
+        'BT11-061',
+        'BT11-061',
+        'BT11-061',
+        'BT11-061',
+        'ST7-09',
+      ],
+      egg: ['ST7-01'],
+      coverCardNumber: 'ST7-09',
+      mainSleeveId: 'guilmon',
+      eggSleeveId: 'koromon',
+    },
+  ]);
+  // Now the editor of the saved deck: name input and the delete button.
+  await expect(page.getByRole('textbox', { name: 'Deck name' })).toHaveValue('My Deck');
+  await expect(bar(page).getByRole('button', { name: 'Delete deck' })).toBeVisible();
+  await expect(count(page, 'BT11-061')).toHaveText('5');
+  // The draft is gone: /decks/new starts empty again.
+  await page.goto('/decks/new');
+  await expect(page.getByRole('textbox', { name: 'Deck name' })).toHaveValue('New Deck');
+  await expect(page.getByTestId('deck-stack')).toHaveCount(0);
+});
+
+test('a loaded deck over the copy limit glows; exempt and fallback stacks do not', async ({
+  page,
+}) => {
+  await backend(page, {
+    decks: [
+      deck('d1', {
+        main: [...Array(5).fill('BT1-009'), ...Array(6).fill('BT11-061'), 'NOPE-1', 'NOPE-2'],
+      }),
+    ],
+  });
+  await page.goto('/decks/d1');
+  await expect(count(page, 'BT1-009')).toHaveText('5');
+  await expect(stack(page, 'BT1-009')).toHaveAttribute('data-warn', 'true');
+  await expect(stack(page, 'BT1-009')).toHaveCSS('box-shadow', /rgba\(255, 207, 0, 0\.6\)/);
+  await expect(count(page, 'BT1-009')).not.toHaveCSS('color', 'rgb(255, 207, 0)');
+  await expect(stack(page, 'BT11-061')).toHaveAttribute('data-warn', 'false');
+  await expect(stack(page, '1110101')).toHaveAttribute('data-warn', 'false');
+  // Fallback stack: + disabled, − removes one unknown entry.
+  await expect(stack(page, '1110101').getByRole('button', { name: /^Add/ })).toBeDisabled();
+  await stack(page, '1110101')
+    .getByRole('button', { name: /^Remove/ })
+    .click();
+  await expect(count(page, '1110101')).toHaveText('1');
+  await stack(page, 'BT1-009').getByRole('button', { name: 'Remove Agumon' }).click();
+  await expect(stack(page, 'BT1-009')).toHaveAttribute('data-warn', 'false');
+});
+
+test('edit mode: PUT with the changes, brief "Saved"', async ({ page }) => {
+  const fake = await backend(page, { decks: [deck('d1')] });
+  await page.goto('/decks/d1');
+  await expect(count(page, 'BT1-009')).toHaveText('1');
+  await stack(page, 'BT1-009').getByRole('button', { name: 'Add Agumon' }).click();
+  await page.getByRole('textbox', { name: 'Deck name' }).fill('Renamed');
+  await saveButton(page).click();
+  await expect(saveButton(page)).toHaveAttribute('aria-label', 'Saved');
+  expect(fake.puts).toEqual([
+    {
+      name: 'Renamed',
+      main: ['BT1-009', 'BT1-009'],
+      egg: [],
+      coverCardNumber: 'BT1-009',
+      mainSleeveId: 'default',
+      eggSleeveId: 'default',
+    },
+  ]);
+  await expect(page).toHaveURL(/\/decks\/d1$/);
+  await expect(saveButton(page)).toHaveAttribute('aria-label', 'Save deck', { timeout: 4000 });
+});
+
+test('removing the last copy of the cover card switches to the default cover', async ({ page }) => {
+  await backend(page, {
+    decks: [
+      deck('d1', { main: ['ST1-16', 'BT1-009', 'BT1-009', 'ST7-09'], coverCardNumber: 'BT1-009' }),
+    ],
+  });
+  await page.goto('/decks/d1');
+  const thumb = page.getByRole('button', { name: 'Choose cover' }).locator('img');
+  await page.getByRole('button', { name: 'Choose cover' }).click();
+  await page
+    .getByRole('dialog', { name: 'Cover card' })
+    .getByRole('button', { name: 'Gaia Force ST1-16' })
+    .click();
+  await page.keyboard.press('Escape');
+  await expect(thumb).toHaveAttribute('src', 'https://web-garage.takaotaku.de/ST1-16.webp');
+  // Removing another card keeps the chosen cover.
+  await stack(page, 'BT1-009').getByRole('button', { name: 'Remove Agumon' }).click();
+  await expect(thumb).toHaveAttribute('src', 'https://web-garage.takaotaku.de/ST1-16.webp');
+  // The cover card's last copy goes: default cover = last card of the sorted main deck.
+  await stack(page, 'ST1-16').getByRole('button', { name: 'Remove Gaia Force' }).click();
+  await expect(thumb).toHaveAttribute('src', 'https://web-garage.takaotaku.de/ST7-09.webp');
+});
+
+test('delete: confirmation dialog, then back to /decks', async ({ page }) => {
+  const fake = await backend(page, { decks: [deck('d1', { name: 'Doomed' })] });
+  await page.goto('/decks/d1');
+  await bar(page).getByRole('button', { name: 'Delete deck' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete deck Doomed?' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(fake.decks).toHaveLength(1);
+
+  await bar(page).getByRole('button', { name: 'Delete deck' }).click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page).toHaveURL(/\/decks$/);
+  expect(fake.decks).toHaveLength(0);
+  await expect(page.getByRole('article')).toHaveCount(0);
+});
+
+test('quota 32 / 32: plus tile and Save are disabled', async ({ page }) => {
+  await backend(page, { quotaFull: true });
+  await page.goto('/decks');
+  await expect(page.getByRole('button', { name: 'New deck' })).toBeDisabled();
+  await page.goto('/decks/new');
+  await searchName(page, 'agumon');
+  await results(page).getByAltText('Agumon BT1-009', { exact: true }).click();
+  await expect(count(page, 'BT1-009')).toHaveText('1');
+  await expect(saveButton(page)).toBeDisabled();
+  await expect(saveButton(page)).toHaveAttribute('aria-label', '32 / 32 decks');
+});
+
+test('the draft survives a reload on /decks/new', async ({ page }) => {
+  await backend(page);
+  await page.goto('/decks/new');
+  await searchName(page, 'gallantmon');
+  await results(page).getByAltText('Gallantmon ST7-09').click();
+  await page.getByRole('textbox', { name: 'Deck name' }).fill('Draft Deck');
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Deck name' })).toHaveValue('Draft Deck');
+  await expect(count(page, 'ST7-09')).toHaveText('1');
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('drasil.deckDraft')!));
+  expect(stored).toEqual({
+    name: 'Draft Deck',
+    main: ['ST7-09'],
+    egg: [],
+    coverCardNumber: null,
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+  });
+});
+
+test('search form: debounce, filters, CLEAR, badges, right click pins details', async ({
+  page,
+}) => {
+  await backend(page);
+  await page.goto('/decks/new');
+  // Selects apply at once.
+  await page.getByRole('combobox', { name: 'Level' }).selectOption('5');
+  await expect(results(page).locator('[data-card]')).toHaveCount(2, { timeout: 500 });
+  await expect(results(page).getByRole('img', { name: 'Banned', exact: true })).toBeVisible();
+  await expect(
+    results(page).getByRole('img', { name: 'Restricted to 1', exact: true }),
+  ).toBeVisible();
+  // A text field waits for the debounce.
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('limit');
+  await page.waitForTimeout(600);
+  await expect(results(page).locator('[data-card]')).toHaveCount(2);
+  await expect(results(page).locator('[data-card]')).toHaveCount(1, { timeout: 3000 });
+  // Right click pins the card in the details column, the context menu is suppressed.
+  await results(page).getByAltText('Limitmon BT16-011').click({ button: 'right' });
+  await page.mouse.move(5, 5);
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Card details' })
+      .getByRole('heading', { name: 'Limitmon' }),
+  ).toBeVisible();
+  // CLEAR with alt arts on: everything unset, the empty state.
+  await page.getByRole('button', { name: 'CLEAR' }).click();
+  await expect(page.getByTestId('search-empty')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('');
+  await expect(page.getByRole('combobox', { name: 'Level' })).toHaveValue('-1');
+  // Alt arts off is a filter of its own (old semantics): every base art of the small fixture
+  // (the real list stays above 2000 results, i.e. the empty state). CLEAR keeps it off.
+  // The native box is visually hidden; the visible label toggles it.
+  await page.getByText('Alt. Arts', { exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Alt. Arts' })).not.toBeChecked();
+  await expect(results(page).locator('[data-card]')).toHaveCount(8);
+  // CLEAR keeps alt arts off and applies it (divergence #23): alt arts stay hidden.
+  await page.getByRole('button', { name: 'CLEAR' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Alt. Arts' })).not.toBeChecked();
+  await expect(results(page).locator('[data-card]')).toHaveCount(8);
+  await expect(results(page).getByAltText('Agumon BT1-009_P1')).toHaveCount(0);
+  // A select change during a pending text debounce is not overwritten when the timer fires.
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('mon');
+  await page.getByRole('combobox', { name: 'Level' }).selectOption('5');
+  await page.waitForTimeout(1800);
+  await expect(results(page).locator('[data-card]')).toHaveCount(2);
+  await expect(results(page).getByAltText('Bannedmon BT5-109')).toBeVisible();
+  await expect(results(page).getByAltText('Limitmon BT16-011')).toBeVisible();
+  await page.getByRole('button', { name: 'CLEAR' }).click();
+  // Alt arts off: only the base art.
+  await page.getByRole('combobox', { name: 'Level' }).selectOption('3');
+  await expect(results(page).locator('[data-card]')).toHaveCount(1);
+  // Colour AND: Red + Blue → Gallantmon only.
+  await page.getByRole('combobox', { name: 'Level' }).selectOption('-1');
+  await page.getByRole('combobox', { name: 'Colour 1' }).selectOption('Red');
+  await page.getByRole('combobox', { name: 'Colour 2' }).selectOption('Blue');
+  await expect(results(page).locator('[data-card]')).toHaveCount(1);
+  await expect(results(page).getByAltText('Gallantmon ST7-09')).toBeVisible();
+});
+
+const WIDE_DECK = deck('d1', {
+  main: ['BT1-009', 'BT1-009_P1', 'ST7-09', 'ST1-16', 'ST7-12', 'BT11-061', 'BT16-011'],
+  egg: ['ST7-01'],
+});
+
+test('tablet 1024×768: search, results, deck (even heights), assets row at the bottom', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await backend(page, { decks: [WIDE_DECK] });
+  await page.goto('/decks/d1');
+  await searchName(page, 'mon');
+  const assets = (await page.getByRole('group', { name: 'Cover and sleeves' }).boundingBox())!;
+  const form = (await page.getByTestId('search-window').boundingBox())!;
+  const deckBox = (await page.getByTestId('deck-window').boundingBox())!;
+  const resultsBox = (await page.getByTestId('results-window').boundingBox())!;
+  // Order: search form, results, deck, assets row at the bottom.
+  expect(form.y + form.height).toBeLessThanOrEqual(resultsBox.y);
+  expect(resultsBox.y + resultsBox.height).toBeLessThanOrEqual(deckBox.y);
+  expect(deckBox.y + deckBox.height).toBeLessThanOrEqual(assets.y);
+  expect(Math.abs(deckBox.height - resultsBox.height)).toBeLessThanOrEqual(2);
+  expect(assets.y + assets.height).toBeLessThanOrEqual(768);
+  const [scrollHeight, innerHeight] = await page.evaluate<[number, number]>(
+    '[document.documentElement.scrollHeight, innerHeight]',
+  );
+  expect(scrollHeight).toBeLessThanOrEqual(innerHeight);
+  // No details column below xl: a tap opens the details dialog.
+  await expect(page.getByRole('complementary', { name: 'Card details' })).toBeHidden();
+  await stack(page, 'ST7-09').getByAltText('Gallantmon ST7-09').first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.mouse.move(5, 5);
+  await page.screenshot({ path: `${SHOTS}/deck-editor-1024x768.png` });
+});
+
+test('mobile 390×844: deck and results are single horizontally scrolling rows', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await backend(page, { decks: [WIDE_DECK] });
+  await page.goto('/decks/d1');
+  await searchName(page, 'mon');
+  await expect(results(page).locator('[data-card]')).toHaveCount(7);
+  // Order: search form, results row, deck row, assets row at the bottom.
+  const tops = await Promise.all(
+    [
+      page.getByTestId('search-window'),
+      page.getByTestId('results-window'),
+      page.getByTestId('deck-window'),
+      page.getByRole('group', { name: 'Cover and sleeves' }),
+    ].map(async (el) => (await el.boundingBox())!),
+  );
+  for (let i = 1; i < tops.length; i++) {
+    expect(tops[i - 1]!.y + tops[i - 1]!.height).toBeLessThanOrEqual(tops[i]!.y);
+  }
+  // Effect text (half width) and the three colour selects share one row.
+  const effect = (await page.getByRole('textbox', { name: 'Effect text' }).boundingBox())!;
+  const colours = (await page.getByTestId('colour-selects').boundingBox())!;
+  expect(Math.abs(effect.y + effect.height / 2 - (colours.y + colours.height / 2))).toBeLessThan(3);
+  expect(colours.x).toBeGreaterThan(effect.x + effect.width);
+  const ace = (await page.getByText('ACE', { exact: true }).boundingBox())!;
+  expect(ace.y).toBeGreaterThan(colours.y + colours.height);
+  for (const box of [page.getByTestId('deck-stacks'), results(page)]) {
+    await expect(box).toHaveCSS('overflow-x', 'auto');
+    expect(await box.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const tops = await box
+      .locator(':scope > [data-card], :scope > [data-testid="deck-stack"]')
+      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(tops.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(tops).size).toBe(1);
+  }
+  const overflow = await page.evaluate<number>(
+    'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `${SHOTS}/deck-editor-390x844.png`, fullPage: true });
+});
+
+test.describe('screenshots', () => {
+  test('desktop editor with results and a stack, cover dialog', async ({ page }) => {
+    await page.setViewportSize({ width: 1760, height: 960 });
+    await backend(page);
+    await page.goto('/decks/new');
+    await searchName(page, 'a');
+    await results(page).getByAltText('Gallantmon ST7-09').click();
+    await results(page).getByAltText('Agumon BT1-009', { exact: true }).click();
+    await results(page).getByAltText('Agumon BT1-009', { exact: true }).click();
+    await page.mouse.move(5, 5);
+    await expect(count(page, 'BT1-009')).toHaveText('2');
+    // Three columns side by side from xl.
+    const deckBox = (await page.getByTestId('deck-window').boundingBox())!;
+    const resultsBox = (await page.getByTestId('results-window').boundingBox())!;
+    expect(resultsBox.x).toBeGreaterThan(deckBox.x + deckBox.width);
+    await page.screenshot({ path: `${SHOTS}/deck-editor-desktop.png` });
+    const row = page.getByRole('group', { name: 'Cover and sleeves' });
+    const buttons = await row.getByRole('button').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return `${Math.round(r.width)}x${Math.round(r.height)}`;
+      }),
+    );
+    expect(new Set(buttons).size).toBe(1);
+    await expect(row.getByText('Cover', { exact: true })).toHaveCSS('writing-mode', 'vertical-rl');
+    await row.screenshot({ path: `${SHOTS}/deck-editor-assets-row.png` });
+    await page.getByRole('button', { name: 'Choose cover' }).click();
+    await expect(page.getByRole('dialog', { name: 'Cover card' })).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/deck-editor-cover-dialog.png` });
+  });
+
+  test('360×740 editor: no horizontal scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await backend(page);
+    await page.goto('/decks/new');
+    await searchName(page, 'agumon');
+    // Below xl the results sit under the deck window; off-screen tiles skip rendering
+    // (`content-visibility: auto`) until scrolled to.
+    await results(page).scrollIntoViewIfNeeded();
+    await results(page).getByAltText('Agumon BT1-009', { exact: true }).click();
+    await expect(count(page, 'BT1-009')).toHaveText('1');
+    const overflow = await page.evaluate<number>(
+      'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `${SHOTS}/deck-editor-360.png`, fullPage: true });
+  });
+});

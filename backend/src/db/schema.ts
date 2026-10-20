@@ -1,4 +1,4 @@
-import type { Card } from '@drasil/shared';
+import type { Card, DeckStatistics } from '@drasil/shared';
 import { boolean, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
@@ -65,6 +65,14 @@ export const decks = pgTable(
     coverCardNumber: text('cover_card_number').notNull(),
     mainSleeveId: text('main_sleeve_id').notNull(),
     eggSleeveId: text('egg_sleeve_id').notNull(),
+    /**
+     * Deck panel statistics (`DeckStatistics`), computed on every write (ADR-034). Rows written
+     * before 0005 hold the `{}` default and are computed on read until their next save.
+     */
+    statistics: jsonb('statistics')
+      .$type<DeckStatistics | Record<string, never>>()
+      .notNull()
+      .default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

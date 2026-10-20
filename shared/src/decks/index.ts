@@ -5,7 +5,9 @@ export type { DeckReadiness } from './readiness';
 export {
   CHART_LEVELS,
   COLOR_HEX,
+  STRIPE_COLORS,
   colorStripe,
+  colorStripeFromCounts,
   colorStripeGradient,
   levelBarHeights,
   levelCounts,
@@ -16,3 +18,7 @@ export { groupStacks, sortDeck } from './sort';
 export type { Stack } from './sort';
 export { sortStacks } from './sortStacks';
 export type { StackSortDir, StackSortKey } from './sortStacks';
+export * from './filter';
+export * from './rules';
+export * from './statistics';
+export * from './draft';
