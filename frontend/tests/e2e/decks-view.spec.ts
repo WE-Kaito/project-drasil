@@ -119,6 +119,8 @@ const OWN_DECK = {
   updatedAt: '2026-10-18T10:00:00.000Z',
 };
 
+const GALLANTMON_DECK = STARTER_DECKS.find((d) => d.id === 'starter-gallantmon')!.name;
+
 const STARTERS = STARTER_DECKS.map((deck) => {
   const main = expandDeck(deck.main);
   const egg = expandDeck(deck.egg);
@@ -449,7 +451,7 @@ test.describe('desktop', () => {
   test('deck panel actions open the deck view; back returns to the list', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/decks?view=starter');
-    await page.getByRole('button', { name: 'Use Gallantmon' }).click();
+    await page.getByRole('button', { name: `Use ${GALLANTMON_DECK}` }).click();
     await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Gallantmon' })).toBeVisible();
     await page.getByRole('button', { name: 'Back' }).click();
@@ -491,15 +493,17 @@ test.describe('page bar title', () => {
       await page.waitForFunction(`document.fonts.check("16px 'Digicode'")`);
       await page.evaluate(`history.pushState({}, '', '/decks/starter-gallantmon');
         dispatchEvent(new PopStateEvent('popstate'))`);
-      const title = page.getByRole('heading', { level: 1, name: 'Gallantmon' });
+      const title = page.getByRole('heading', { level: 1, name: GALLANTMON_DECK });
       await expect(title).toBeVisible();
       await page.waitForTimeout(1500);
       const row = title.locator('[data-decoded-title]');
       // The decode ran: every letter is a decode cell.
-      await expect(row.locator('[data-decode-final]')).toHaveCount(10);
+      await expect(row.locator('[data-decode-final]')).toHaveCount(
+        [...GALLANTMON_DECK].filter((c) => /[A-Za-z]/.test(c)).length,
+      );
       expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-      await expect(title).toHaveText(/Gallantmon/);
+      await expect(title).toContainText(GALLANTMON_DECK);
     });
   }
 

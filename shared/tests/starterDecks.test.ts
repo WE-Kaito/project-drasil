@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { STARTER_DECKS, expandDeck, isEggSleeveId, isSleeveId } from '../src';
 
 describe('STARTER_DECKS', () => {
-  it('has the four old starter decks with unique ids', () => {
-    expect(STARTER_DECKS.map((d) => d.name)).toEqual([
-      'Gallantmon',
-      'Beelzemon',
-      'Dragon Of Courage',
-      'Vortex Warriors',
-    ]);
-    expect(new Set(STARTER_DECKS.map((d) => d.id)).size).toBe(4);
+  it('contains the legacy starter decks and has unique ids', () => {
+    const ids = STARTER_DECKS.map((d) => d.id);
+    for (const legacy of [
+      'starter-gallantmon',
+      'starter-beelzemon',
+      'starter-dragon-of-courage',
+      'starter-vortex-warriors',
+    ]) {
+      expect(ids).toContain(legacy);
+    }
+    expect(new Set(STARTER_DECKS.map((d) => d.id)).size).toBe(STARTER_DECKS.length);
   });
 
   it.each(STARTER_DECKS.map((d) => [d.name, d] as const))(

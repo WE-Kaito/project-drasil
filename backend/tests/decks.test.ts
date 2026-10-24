@@ -216,15 +216,24 @@ describe('GET /api/decks/quota', () => {
 });
 
 describe('GET /api/decks/starters', () => {
-  it('four starter decks with statistics from the card set', async () => {
+  it('every starter deck with statistics from the card set', async () => {
     const res = await app.request('/api/decks/starters', { headers: auth });
     expect(res.status).toBe(200);
     const body = (await res.json()) as StarterDeckDto[];
+    expect(body).toHaveLength(STARTER_DECKS.length);
     expect(body.map((d) => d.id)).toEqual(STARTER_DECKS.map((d) => d.id));
-    const gallantmon = body[0]!;
+    // the four legacy starters keep their ids
+    for (const id of [
+      'starter-gallantmon',
+      'starter-beelzemon',
+      'starter-dragon-of-courage',
+      'starter-vortex-warriors',
+    ])
+      expect(body.map((d) => d.id)).toContain(id);
+    const gallantmon = body.find((d) => d.id === 'starter-gallantmon')!;
     expect(gallantmon).toMatchObject({
       ownerId: null,
-      name: 'Gallantmon',
+      name: STARTER_DECKS.find((d) => d.id === 'starter-gallantmon')!.name,
       coverCardNumber: 'ST7-09',
     });
     expect(gallantmon.main).toHaveLength(50);

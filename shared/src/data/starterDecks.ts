@@ -6,9 +6,23 @@ export interface CardCount {
 
 export type StarterDeckId =
   | 'starter-gallantmon'
+  | 'starter-ulforceveedramon'
+  | 'starter-ultimate-ancient-dragon'
+  | 'starter-parallel-world-tactician'
+  | 'starter-special-entry-deck'
+  | 'starter-jesmon'
+  | 'starter-ragnaloardmon'
   | 'starter-beelzemon'
   | 'starter-dragon-of-courage'
-  | 'starter-vortex-warriors';
+  | 'starter-wolf-of-friendship'
+  | 'starter-double-typhoon'
+  | 'starter-vortex-warriors'
+  | 'starter-fable-waltz'
+  | 'starter-protector-of-light'
+  | 'starter-hero-of-hope'
+  | 'starter-amethyst-mandala'
+  | 'starter-digimon-beatbreak'
+  | 'starter-digimon-data-squad';
 
 /** A premade deck every user can play or copy. Lives in code, not in the database. */
 export interface StarterDeck {
@@ -16,10 +30,7 @@ export interface StarterDeck {
   name: string;
   mainSleeveId: string;
   eggSleeveId: string;
-  /**
-   * Card image code of the cover (`cardImageUrl(coverCardNumber)`). Usually a card number; may be
-   * an image-only variant such as "P-038_P4-J", exactly as the old app stored the cover URL.
-   */
+  /** Card image code of the cover (cardImageUrl(coverCardNumber)). */
   coverCardNumber: string;
   main: readonly CardCount[];
   egg: readonly CardCount[];
@@ -30,13 +41,28 @@ export const expandDeck = (list: readonly CardCount[]): string[] =>
   list.flatMap(({ card, count }) => Array<string>(count).fill(card));
 
 /**
- * The old app's four starter decks (StarterDeckService.java), transcribed verbatim; each list
- * expands to exactly the old card order.
+ * Starter decks ST-7 through ST-24. The list order follows the published card lists.
+ * Bonus packs/promotional cards not part of the playable 50-card main deck are omitted.
+ * For newly added decks mainSleeveId uses "default" until matching sleeve assets/IDs are confirmed.
+ * Card-list sources:
+ * https://digimoncardgame.fandom.com/wiki/ST-8:_Starter_Deck_UlforceVeedramon
+ * https://digimoncardgame.fandom.com/wiki/ST-9:_Starter_Deck_Ultimate_Ancient_Dragon
+ * https://digimoncardgame.fandom.com/wiki/ST-10:_Starter_Deck_Parallel_World_Tactician
+ * https://digimoncardgame.fandom.com/wiki/ST-11:_Starter_Deck_Special_Entry_Deck
+ * https://digimoncardgame.fandom.com/wiki/ST-12:_Starter_Deck_Jesmon
+ * https://digimoncardgame.fandom.com/wiki/ST-13:_Starter_Deck_RagnaLoardmon
+ * https://digimoncardgame.fandom.com/wiki/ST-16:_Starter_Deck_Wolf_of_Friendship
+ * https://world.digimoncard.com/products/deck/st-17/
+ * https://digimoncardgame.fandom.com/wiki/ST-19:_Starter_Deck_Fable_Waltz
+ * https://world.digimoncard.com/products/deck/st20-21/
+ * https://world.digimoncard.com/products/deck/st-22/
+ * https://digimoncardgame.fandom.com/wiki/ST-23:_STARTER_DECK_DIGIMON_BEATBREAK
+ * https://world.digimoncard.com/products/deck/st-24/
  */
 export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-gallantmon',
-    name: 'Gallantmon',
+    name: 'Gallantmon (ST-7)',
     mainSleeveId: 'guilmon',
     eggSleeveId: 'default',
     coverCardNumber: 'ST7-09',
@@ -60,8 +86,158 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
     egg: [{ card: 'ST7-01', count: 4 }],
   },
   {
+    id: 'starter-ulforceveedramon',
+    name: 'UlforceVeedramon (ST-8)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST8-10',
+    main: [
+      { card: 'BT1-028', count: 4 },
+      { card: 'ST8-02', count: 4 },
+      { card: 'ST8-03', count: 4 },
+      { card: 'ST8-04', count: 2 },
+      { card: 'ST8-05', count: 2 },
+      { card: 'ST8-06', count: 4 },
+      { card: 'BT1-037', count: 4 },
+      { card: 'BT1-038', count: 2 },
+      { card: 'ST8-07', count: 4 },
+      { card: 'ST8-08', count: 4 },
+      { card: 'ST8-09', count: 4 },
+      { card: 'ST8-10', count: 2 },
+      { card: 'ST2-13', count: 2 },
+      { card: 'ST8-11', count: 4 },
+      { card: 'ST8-12', count: 4 },
+    ],
+    egg: [{ card: 'ST8-01', count: 4 }],
+  },
+  {
+    id: 'starter-ultimate-ancient-dragon',
+    name: 'Ultimate Ancient Dragon (ST-9)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST9-06',
+    main: [
+      { card: 'ST9-02', count: 2 },
+      { card: 'ST9-03', count: 4 },
+      { card: 'ST9-04', count: 4 },
+      { card: 'ST9-05', count: 2 },
+      { card: 'ST9-06', count: 2 },
+      { card: 'ST9-07', count: 4 },
+      { card: 'ST9-08', count: 4 },
+      { card: 'ST9-09', count: 4 },
+      { card: 'ST9-10', count: 2 },
+      { card: 'ST9-11', count: 4 },
+      { card: 'ST9-12', count: 4 },
+      { card: 'ST9-13', count: 4 },
+      { card: 'ST9-14', count: 2 },
+      { card: 'ST9-15', count: 4 },
+      { card: 'BT1-110', count: 4 },
+    ],
+    egg: [{ card: 'ST9-01', count: 4 }],
+  },
+  {
+    id: 'starter-parallel-world-tactician',
+    name: 'Parallel World Tactician (ST-10)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST10-06',
+    main: [
+      { card: 'ST10-02', count: 4 },
+      { card: 'ST10-03', count: 4 },
+      { card: 'ST10-04', count: 2 },
+      { card: 'ST10-05', count: 4 },
+      { card: 'ST10-06', count: 2 },
+      { card: 'ST10-07', count: 4 },
+      { card: 'ST10-08', count: 2 },
+      { card: 'ST10-09', count: 4 },
+      { card: 'ST10-10', count: 4 },
+      { card: 'ST10-11', count: 2 },
+      { card: 'ST10-12', count: 4 },
+      { card: 'ST10-13', count: 4 },
+      { card: 'ST10-14', count: 2 },
+      { card: 'ST10-15', count: 4 },
+      { card: 'BT2-108', count: 4 },
+    ],
+    egg: [{ card: 'ST10-01', count: 4 }],
+  },
+  {
+    id: 'starter-special-entry-deck',
+    name: 'Special Entry Deck (ST-11)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'BT1-025',
+    main: [
+      { card: 'BT2-010', count: 2 },
+      { card: 'BT2-011', count: 4 },
+      { card: 'BT3-009', count: 4 },
+      { card: 'ST1-03', count: 4 },
+      { card: 'BT4-010', count: 4 },
+      { card: 'BT5-012', count: 4 },
+      { card: 'ST1-07', count: 2 },
+      { card: 'BT1-023', count: 2 },
+      { card: 'BT2-016', count: 4 },
+      { card: 'BT4-015', count: 4 },
+      { card: 'BT1-025', count: 2 },
+      { card: 'BT2-018', count: 4 },
+      { card: 'BT1-085', count: 4 },
+      { card: 'BT4-099', count: 4 },
+      { card: 'ST1-16', count: 2 },
+    ],
+    egg: [{ card: 'BT2-001', count: 4 }],
+  },
+  {
+    id: 'starter-jesmon',
+    name: 'Jesmon (ST-12)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST12-10',
+    main: [
+      { card: 'ST12-02', count: 4 },
+      { card: 'ST12-03', count: 4 },
+      { card: 'ST12-04', count: 4 },
+      { card: 'ST12-05', count: 4 },
+      { card: 'ST12-06', count: 4 },
+      { card: 'ST12-07', count: 4 },
+      { card: 'ST12-08', count: 4 },
+      { card: 'ST12-09', count: 2 },
+      { card: 'ST12-10', count: 2 },
+      { card: 'ST12-11', count: 2 },
+      { card: 'ST12-12', count: 4 },
+      { card: 'ST12-13', count: 4 },
+      { card: 'ST12-14', count: 4 },
+      { card: 'ST12-15', count: 2 },
+      { card: 'ST12-16', count: 2 },
+    ],
+    egg: [{ card: 'ST12-01', count: 4 }],
+  },
+  {
+    id: 'starter-ragnaloardmon',
+    name: 'RagnaLoardmon (ST-13)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST13-06',
+    main: [
+      { card: 'ST13-02', count: 4 },
+      { card: 'ST13-03', count: 4 },
+      { card: 'ST13-04', count: 2 },
+      { card: 'ST13-05', count: 2 },
+      { card: 'ST13-06', count: 2 },
+      { card: 'ST13-07', count: 4 },
+      { card: 'ST13-08', count: 4 },
+      { card: 'ST13-09', count: 4 },
+      { card: 'ST13-10', count: 4 },
+      { card: 'ST13-11', count: 4 },
+      { card: 'ST13-12', count: 2 },
+      { card: 'ST13-13', count: 4 },
+      { card: 'ST13-14', count: 4 },
+      { card: 'ST13-15', count: 2 },
+      { card: 'ST13-16', count: 4 },
+    ],
+    egg: [{ card: 'ST13-01', count: 4 }],
+  },
+  {
     id: 'starter-beelzemon',
-    name: 'Beelzemon',
+    name: 'Beelzemon (ST-14)',
     mainSleeveId: 'impmon',
     eggSleeveId: 'default',
     coverCardNumber: 'ST14-10',
@@ -86,7 +262,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   },
   {
     id: 'starter-dragon-of-courage',
-    name: 'Dragon Of Courage',
+    name: 'Dragon Of Courage (ST-15)',
     mainSleeveId: 'agumon',
     eggSleeveId: 'default',
     coverCardNumber: 'ST15-12',
@@ -112,8 +288,59 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
     egg: [{ card: 'ST15-01', count: 4 }],
   },
   {
+    id: 'starter-wolf-of-friendship',
+    name: 'Wolf of Friendship (ST-16)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST16-12',
+    main: [
+      { card: 'ST16-02', count: 4 },
+      { card: 'ST16-03', count: 2 },
+      { card: 'ST16-04', count: 4 },
+      { card: 'ST16-05', count: 4 },
+      { card: 'ST16-06', count: 4 },
+      { card: 'ST16-07', count: 4 },
+      { card: 'ST16-08', count: 2 },
+      { card: 'ST16-09', count: 4 },
+      { card: 'ST16-10', count: 4 },
+      { card: 'ST16-11', count: 2 },
+      { card: 'ST16-12', count: 2 },
+      { card: 'ST16-13', count: 4 },
+      { card: 'ST16-14', count: 4 },
+      { card: 'ST16-15', count: 2 },
+      { card: 'ST16-16', count: 4 },
+    ],
+    egg: [{ card: 'ST16-01', count: 4 }],
+  },
+  {
+    id: 'starter-double-typhoon',
+    name: 'Double Typhoon (ST-17)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST17-08',
+    main: [
+      { card: 'ST17-02', count: 2 },
+      { card: 'ST17-03', count: 2 },
+      { card: 'ST17-04', count: 4 },
+      { card: 'ST17-05', count: 4 },
+      { card: 'ST17-06', count: 2 },
+      { card: 'ST17-07', count: 4 },
+      { card: 'ST17-08', count: 2 },
+      { card: 'ST17-09', count: 4 },
+      { card: 'ST17-10', count: 4 },
+      { card: 'ST17-11', count: 2 },
+      { card: 'ST17-12', count: 4 },
+      { card: 'EX4-032', count: 4 },
+      { card: 'EX4-033', count: 4 },
+      { card: 'EX4-057', count: 4 },
+      { card: 'BT8-091', count: 2 },
+      { card: 'EX2-061', count: 2 },
+    ],
+    egg: [{ card: 'ST17-01', count: 4 }],
+  },
+  {
     id: 'starter-vortex-warriors',
-    name: 'Vortex Warriors',
+    name: 'Vortex Warriors (ST-18)',
     mainSleeveId: 'pteromon',
     eggSleeveId: 'default',
     coverCardNumber: 'P-038_P4-J',
@@ -135,5 +362,155 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
       { card: 'ST18-02', count: 4 },
     ],
     egg: [{ card: 'ST18-01', count: 4 }],
+  },
+  {
+    id: 'starter-fable-waltz',
+    name: 'Fable Waltz (ST-19)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST19-12',
+    main: [
+      { card: 'ST19-02', count: 4 },
+      { card: 'ST19-03', count: 2 },
+      { card: 'ST19-04', count: 4 },
+      { card: 'ST19-05', count: 4 },
+      { card: 'ST19-06', count: 4 },
+      { card: 'ST19-07', count: 4 },
+      { card: 'ST19-08', count: 2 },
+      { card: 'ST19-09', count: 4 },
+      { card: 'ST19-10', count: 4 },
+      { card: 'ST19-11', count: 2 },
+      { card: 'ST19-12', count: 2 },
+      { card: 'ST19-13', count: 4 },
+      { card: 'ST19-14', count: 4 },
+      { card: 'ST19-15', count: 4 },
+      { card: 'P-037', count: 2 },
+    ],
+    egg: [{ card: 'ST19-01', count: 4 }],
+  },
+  {
+    id: 'starter-protector-of-light',
+    name: 'Protector of Light (ST-20)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST20-11',
+    main: [
+      { card: 'ST20-02', count: 4 },
+      { card: 'ST20-03', count: 4 },
+      { card: 'ST20-04', count: 4 },
+      { card: 'ST20-05', count: 4 },
+      { card: 'ST20-06', count: 2 },
+      { card: 'ST20-07', count: 4 },
+      { card: 'ST20-08', count: 4 },
+      { card: 'ST20-09', count: 4 },
+      { card: 'ST20-10', count: 4 },
+      { card: 'ST20-11', count: 2 },
+      { card: 'ST20-12', count: 4 },
+      { card: 'ST20-13', count: 2 },
+      { card: 'ST20-14', count: 4 },
+      { card: 'ST20-15', count: 4 },
+    ],
+    egg: [{ card: 'ST20-01', count: 4 }],
+  },
+  {
+    id: 'starter-hero-of-hope',
+    name: 'Hero of Hope (ST-21)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST21-11',
+    main: [
+      { card: 'ST21-02', count: 4 },
+      { card: 'ST21-03', count: 4 },
+      { card: 'ST21-04', count: 4 },
+      { card: 'ST21-05', count: 4 },
+      { card: 'ST21-06', count: 2 },
+      { card: 'ST21-07', count: 4 },
+      { card: 'ST21-08', count: 4 },
+      { card: 'ST21-09', count: 4 },
+      { card: 'ST21-10', count: 4 },
+      { card: 'ST21-11', count: 2 },
+      { card: 'ST21-12', count: 4 },
+      { card: 'ST21-13', count: 2 },
+      { card: 'ST21-14', count: 4 },
+      { card: 'ST21-15', count: 4 },
+    ],
+    egg: [{ card: 'ST21-01', count: 4 }],
+  },
+  {
+    id: 'starter-amethyst-mandala',
+    name: 'Amethyst Mandala (ST-22)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST22-05',
+    main: [
+      { card: 'ST22-02', count: 2 },
+      { card: 'ST22-03', count: 4 },
+      { card: 'ST22-04', count: 4 },
+      { card: 'ST22-05', count: 2 },
+      { card: 'ST22-06', count: 2 },
+      { card: 'ST22-07', count: 2 },
+      { card: 'ST22-08', count: 2 },
+      { card: 'ST22-09', count: 2 },
+      { card: 'ST22-10', count: 2 },
+      { card: 'ST22-11', count: 2 },
+      { card: 'BT17-031', count: 4 },
+      { card: 'EX2-019', count: 2 },
+      { card: 'BT19-034', count: 4 },
+      { card: 'BT17-035', count: 4 },
+      { card: 'BT19-037', count: 2 },
+      { card: 'EX8-037', count: 2 },
+      { card: 'BT19-083', count: 4 },
+      { card: 'LM-029', count: 2 },
+      { card: 'P-105', count: 2 },
+    ],
+    egg: [{ card: 'ST22-01', count: 4 }],
+  },
+  {
+    id: 'starter-digimon-beatbreak',
+    name: 'Digimon Beatbreak (ST-23)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST23-09',
+    main: [
+      { card: 'ST23-02', count: 4 },
+      { card: 'ST23-03', count: 4 },
+      { card: 'ST23-04', count: 4 },
+      { card: 'ST23-05', count: 2 },
+      { card: 'ST23-06', count: 2 },
+      { card: 'ST23-07', count: 4 },
+      { card: 'ST23-08', count: 4 },
+      { card: 'ST23-09', count: 2 },
+      { card: 'ST23-10', count: 4 },
+      { card: 'ST23-11', count: 4 },
+      { card: 'ST23-12', count: 4 },
+      { card: 'ST23-13', count: 4 },
+      { card: 'ST23-14', count: 4 },
+      { card: 'ST23-15', count: 4 },
+    ],
+    egg: [{ card: 'ST23-01', count: 4 }],
+  },
+  {
+    id: 'starter-digimon-data-squad',
+    name: 'Digimon Data Squad (ST-24)',
+    mainSleeveId: 'default',
+    eggSleeveId: 'default',
+    coverCardNumber: 'ST24-07',
+    main: [
+      { card: 'ST24-02', count: 4 },
+      { card: 'ST24-03', count: 4 },
+      { card: 'ST24-04', count: 2 },
+      { card: 'ST24-05', count: 4 },
+      { card: 'ST24-06', count: 4 },
+      { card: 'ST24-07', count: 2 },
+      { card: 'ST24-08', count: 4 },
+      { card: 'ST24-09', count: 4 },
+      { card: 'ST24-10', count: 4 },
+      { card: 'ST24-11', count: 2 },
+      { card: 'ST24-12', count: 4 },
+      { card: 'ST24-13', count: 4 },
+      { card: 'ST24-14', count: 4 },
+      { card: 'ST24-15', count: 4 },
+    ],
+    egg: [{ card: 'ST24-01', count: 4 }],
   },
 ];

@@ -8,6 +8,10 @@ import {
   type Card,
 } from '@drasil/shared';
 
+const starterName = (id: string) => STARTER_DECKS.find((d) => d.id === id)!.name;
+const GALLANTMON = starterName('starter-gallantmon');
+const VORTEX = starterName('starter-vortex-warriors');
+
 const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
 
 /** Minimal card fixture; fields the deck panel does not read are left out. */
@@ -27,8 +31,8 @@ const card = (
 });
 
 /**
- * Every card of "Gallantmon" (so it resolves completely); the other three starter decks
- * resolve to the fallback card and show "missing cards".
+ * Every card of the "Gallantmon" starter (so it resolves completely); the other starter decks
+ * resolve to the fallback card.
  */
 const CARDS = [
   card('ST1-16', 'Option', ['Red'], null),
@@ -102,16 +106,16 @@ test('/decks defaults to own decks: only the new-deck tile when empty', async ({
   await expect(page.getByRole('article')).toHaveCount(0);
 });
 
-test('toggle switches to ?view=starter with four starter panels, and back', async ({ page }) => {
+test('toggle switches to ?view=starter with every starter panel, and back', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/decks');
   await toggle(page).click();
   await expect(page).toHaveURL(/\/decks\?view=starter$/);
   await expect(toggle(page)).toHaveAttribute('aria-checked', 'true');
   const panels = page.getByRole('article');
-  await expect(panels).toHaveCount(4);
-  for (const name of ['Gallantmon', 'Beelzemon', 'Dragon Of Courage', 'Vortex Warriors']) {
-    await expect(page.getByRole('article', { name })).toBeVisible();
+  await expect(panels).toHaveCount(STARTER_DECKS.length);
+  for (const { name } of STARTER_DECKS) {
+    await expect(page.getByRole('article', { name, exact: true })).toBeVisible();
   }
   await toggle(page).click();
   await expect(page).toHaveURL(/\/decks\?view=own$/);
@@ -123,7 +127,7 @@ test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves an
 }) => {
   await loggedIn(page);
   await page.goto('/decks?view=starter');
-  const panel = page.getByRole('article', { name: 'Gallantmon' });
+  const panel = page.getByRole('article', { name: GALLANTMON, exact: true });
   await expect(panel.getByTestId('count-digimon')).toHaveText('40');
   await expect(panel.getByTestId('count-tamer')).toHaveText('4');
   await expect(panel.getByTestId('count-option')).toHaveText('6');
@@ -155,7 +159,7 @@ test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves an
     'src',
     '/sleeves/egg/default.jpg',
   );
-  await expect(panel.getByRole('img', { name: 'Gallantmon cover' })).toHaveAttribute(
+  await expect(panel.getByRole('img', { name: `${GALLANTMON} cover` })).toHaveAttribute(
     'src',
     'https://web-garage.takaotaku.de/ST7-09.webp',
   );
@@ -170,12 +174,12 @@ test('unknown cards: counted from the statistics, no missing label, stored cover
   page.on('request', (request) => requests.push(request.url()));
   await loggedIn(page);
   await page.goto('/decks?view=starter');
-  const panel = page.getByRole('article', { name: 'Vortex Warriors' });
+  const panel = page.getByRole('article', { name: VORTEX, exact: true });
   // Unresolved cards count as Digimon (fallback card), like the old app.
   await expect(panel.getByTestId('count-digimon')).toHaveText('50');
   await expect(panel.getByText(/missing cards/)).toHaveCount(0);
-  const cover = STARTER_DECKS.find((d) => d.name === 'Vortex Warriors')!.coverCardNumber;
-  await expect(panel.getByRole('img', { name: 'Vortex Warriors cover' })).toHaveAttribute(
+  const cover = STARTER_DECKS.find((d) => d.id === 'starter-vortex-warriors')!.coverCardNumber;
+  await expect(panel.getByRole('img', { name: `${VORTEX} cover` })).toHaveAttribute(
     'src',
     `https://web-garage.takaotaku.de/${cover}.webp`,
   );
@@ -187,7 +191,7 @@ test('unknown cards: counted from the statistics, no missing label, stored cover
 test('the scroll button opens the starter deck view', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/decks?view=starter');
-  await page.getByRole('button', { name: 'Use Gallantmon' }).click();
+  await page.getByRole('button', { name: `Use ${GALLANTMON}` }).click();
   await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
 });
 
@@ -207,7 +211,7 @@ test('503 from /api/decks/starters shows an error with a working retry', async (
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(
-    page.getByRole('article', { name: 'Gallantmon' }).getByTestId('count-tamer'),
+    page.getByRole('article', { name: GALLANTMON, exact: true }).getByTestId('count-tamer'),
   ).toHaveText('4');
 });
 
@@ -223,7 +227,7 @@ test('a loader with label shows until the decks have arrived', async ({ page }) 
   await expect(loading.getByTestId('magic-loader')).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
   await expectCentredWithoutScroll(page);
-  await expect(page.getByRole('article')).toHaveCount(4);
+  await expect(page.getByRole('article')).toHaveCount(STARTER_DECKS.length);
   await expect(loading).toHaveCount(0);
 });
 
@@ -268,7 +272,7 @@ test.describe('mobile 360x740', () => {
   test('/decks?view=starter has no horizontal scroll', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/decks?view=starter');
-    await expect(page.getByRole('article')).toHaveCount(4);
+    await expect(page.getByRole('article')).toHaveCount(STARTER_DECKS.length);
     // back + title + toggle in one 44px row; labels hidden, icons stay
     const bar = page.getByRole('navigation', { name: 'Page' });
     const back = await bar.getByRole('button', { name: 'Back' }).boundingBox();
@@ -295,7 +299,7 @@ for (const viewport of [
     test('morphs from pill to full-bleed bar on scroll and back', async ({ page }) => {
       await loggedIn(page);
       await page.goto('/decks?view=starter');
-      await expect(page.getByRole('article')).toHaveCount(4);
+      await expect(page.getByRole('article')).toHaveCount(STARTER_DECKS.length);
       const nav = page.getByRole('navigation', { name: 'Page' });
       const pill = nav.locator(':scope > div');
       const geometry = () =>
@@ -338,7 +342,7 @@ for (const viewport of [
     }) => {
       await loggedIn(page);
       await page.goto('/decks?view=starter');
-      await expect(page.getByRole('article')).toHaveCount(4);
+      await expect(page.getByRole('article')).toHaveCount(STARTER_DECKS.length);
       const nav = page.getByRole('navigation', { name: 'Page' });
       // The sentinel sits directly above the bar, i.e. at the header's bottom edge.
       const start = Math.round((await nav.boundingBox())!.y) - 20;

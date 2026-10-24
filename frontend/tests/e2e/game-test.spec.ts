@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { APPMON, SHOTS, loggedIn, startGame, type DevGame } from './gameFixtures';
+import { APPMON, GALLANTMON_DECK, SHOTS, loggedIn, startGame, type DevGame } from './gameFixtures';
 
 const handCards = (page: Page) => page.getByTestId('hand').locator(':scope > [data-uid]');
 const stacks = (page: Page) => page.getByTestId('battle-row').locator(':scope > [data-stack-id]');
@@ -1377,18 +1377,18 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     await expect(trigger).toBeFocused();
     await expect(trigger.getByTestId('chevron-down')).toHaveCount(1);
 
-    // keyboard: open, arrow down to the next deck (Gallantmon), Enter → the game restarts with it
+    // keyboard: open, arrow down to the next deck (the first starter, Gallantmon), Enter → the game restarts with it
     await trigger.press('Enter');
     await expect(list).toBeVisible();
     // focus moves onto the selected option first (async), then the arrows walk the list
     await expect(list.getByRole('option', { name: 'Fixture Deck' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(list.getByRole('option', { name: 'Gallantmon' })).toBeFocused();
+    await expect(list.getByRole('option', { name: GALLANTMON_DECK })).toBeFocused();
     await page.keyboard.press('Enter');
     const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
     await expect(page.getByRole('dialog', { name: 'Start a new game?' })).toHaveCount(0);
-    await expect(trigger).toHaveText('Gallantmon');
-    await expect.poll(async () => (await session(page)).deckName).toBe('Gallantmon');
+    await expect(trigger).toHaveText(GALLANTMON_DECK);
+    await expect.poll(async () => (await session(page)).deckName).toBe(GALLANTMON_DECK);
     // the new game asks for the mulligan (modal: the header waits for the decision)
     await expect(keep).toBeVisible();
     await keep.getByRole('button', { name: 'Keep' }).click();
@@ -1420,8 +1420,8 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     );
     await page.goto('/test');
     const trigger = page.getByRole('combobox', { name: 'Deck' });
-    await expect(trigger).toHaveText('Gallantmon');
-    await expect.poll(async () => (await session(page)).deckName).toBe('Gallantmon');
+    await expect(trigger).toHaveText(GALLANTMON_DECK);
+    await expect.poll(async () => (await session(page)).deckName).toBe(GALLANTMON_DECK);
     await page
       .getByRole('dialog', { name: 'Keep this hand?' })
       .getByRole('button', { name: 'Keep' })

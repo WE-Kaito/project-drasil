@@ -88,6 +88,10 @@ export const FIXTURE_DECK = {
   updatedAt: '2026-10-20T10:00:00.000Z',
 };
 
+/** Starter deck names come from the shared data (they carry set codes, e.g. "Gallantmon (ST-7)"). */
+export const starterName = (id: string) => STARTER_DECKS.find((d) => d.id === id)!.name;
+export const GALLANTMON_DECK = starterName('starter-gallantmon');
+
 const STARTERS = STARTER_DECKS.map((deck) => {
   const main = expandDeck(deck.main);
   const egg = expandDeck(deck.egg);
@@ -135,7 +139,7 @@ export interface DevGame {
 
 /**
  * /test → the default deck (first own deck: "Fixture Deck") starts by itself; the "Gallantmon"
- * starter is picked in the page bar (restarts at once) → mulligan NO.
+ * starter (`starter-gallantmon`) is picked in the page bar (restarts at once) → mulligan NO.
  */
 export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter') {
   await page.goto('/test');
@@ -151,8 +155,8 @@ export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter')
       .getByRole('button', { name: 'Keep' })
       .click();
     await page.getByRole('combobox', { name: 'Deck' }).click();
-    await page.getByRole('option', { name: 'Gallantmon' }).click();
-    await expect.poll(async () => (await session()).deckName).toBe('Gallantmon');
+    await page.getByRole('option', { name: GALLANTMON_DECK }).click();
+    await expect.poll(async () => (await session()).deckName).toBe(GALLANTMON_DECK);
   }
   await page
     .getByRole('dialog', { name: 'Keep this hand?' })
