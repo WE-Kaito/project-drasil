@@ -33,7 +33,7 @@ export function Board() {
   const playing = useGameSession((s) => s.status === 'playing');
   return (
     <BoardDialogHost value={host}>
-      <div className="flex w-full flex-1 gap-3 md:min-h-0">
+      <div className="flex w-full flex-1 gap-3 md:min-h-0 compact:min-h-0">
         <CardDetailsPanel
           cardsEnabled={playing}
           className="hidden h-full min-h-0 w-[min(22rem,24vw)] shrink-0 overflow-hidden xl:block"
@@ -50,12 +50,12 @@ export function Board() {
                 setHost(el);
               }}
               data-testid="game-board"
-              className="game-board relative flex min-w-0 flex-1 flex-col gap-1.5 md:min-h-0"
+              className="game-board relative flex min-w-0 flex-1 flex-col gap-1.5 md:min-h-0 compact:min-h-0 compact:gap-1"
             >
               <PlayerHalf mirrored />
               <div
                 data-testid="board-controls"
-                className="flex shrink-0 flex-wrap items-center gap-2 md:h-10 md:flex-nowrap"
+                className="flex shrink-0 flex-wrap items-center gap-2 md:h-10 md:flex-nowrap compact:h-[30px] compact:flex-nowrap compact:gap-1"
               >
                 <PhaseIndicator />
                 <MemoryBar />

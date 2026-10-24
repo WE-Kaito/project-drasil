@@ -1,9 +1,10 @@
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
+import { useCompact } from '../../../state/compact';
 import { DecodedTitle } from '../../molecules/DecodedTitle';
 
 export interface PageBarProps {
@@ -54,6 +55,43 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
     return () => observer.disconnect();
   }, [pinned]);
 
+  // Compact landscape (ADR-041): a pinned bar hides above the viewport behind a small handle; a
+  // tap or a swipe down on the handle shows it, a tap elsewhere or a swipe up hides it again.
+  const collapsible = useCompact() && pinned;
+  const [revealed, setRevealed] = useState(false);
+  const swipeStart = useRef<number | null>(null);
+  const swiped = useRef(false);
+  useEffect(() => {
+    if (!collapsible || !revealed) return;
+    const onDown = (event: globalThis.PointerEvent) => {
+      const target = event.target as Element | null;
+      // Inside the bar or one of its popovers (deck dropdown) counts as "inside".
+      if (target?.closest('nav[aria-label="Page"], [data-floating-ui-portal]')) return;
+      setRevealed(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [collapsible, revealed]);
+  const swipe = {
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      swipeStart.current = event.clientY;
+      swiped.current = false;
+      // Keep receiving the moves when the finger leaves the 16 px handle / the hidden bar.
+      if (event.target instanceof Element) event.target.setPointerCapture(event.pointerId);
+    },
+    onPointerMove: (event: PointerEvent<HTMLElement>) => {
+      if (!collapsible || swipeStart.current === null) return;
+      const dy = event.clientY - swipeStart.current;
+      if (Math.abs(dy) < 20) return;
+      setRevealed(dy > 0);
+      swiped.current = true;
+      swipeStart.current = null;
+    },
+    onPointerUp: () => {
+      swipeStart.current = null;
+    },
+  };
+
   const morph = 'duration-300 ease-out motion-reduce:transition-none';
   return (
     <>
@@ -63,8 +101,30 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
         aria-label="Page"
         data-scrolled={pinned || scrolled}
         data-pinned={pinned}
-        className="group pointer-events-none sticky top-0 z-20 h-14 data-[pinned=true]:h-[calc(3.5rem+env(safe-area-inset-top))]"
+        data-compact={collapsible || undefined}
+        data-revealed={collapsible ? revealed : undefined}
+        {...(collapsible ? swipe : {})}
+        className={[
+          'group pointer-events-none sticky top-0 z-20 h-14 data-[pinned=true]:h-[calc(3.5rem+env(safe-area-inset-top))]',
+          // compact: out of the flow, above the viewport until revealed
+          'data-[compact=true]:fixed data-[compact=true]:inset-x-0 data-[compact=true]:z-40 data-[compact=true]:-translate-y-full data-[compact=true]:transition-transform data-[compact=true]:duration-200 data-[revealed=true]:translate-y-0',
+        ].join(' ')}
       >
+        {collapsible && (
+          <button
+            type="button"
+            aria-label={revealed ? 'Hide page bar' : 'Show page bar'}
+            aria-expanded={revealed}
+            data-testid="page-bar-handle"
+            onClick={() => {
+              if (!swiped.current) setRevealed(!revealed);
+              swiped.current = false;
+            }}
+            className="pointer-events-auto absolute top-full left-1/2 grid h-4 w-14 -translate-x-1/2 touch-none place-items-center rounded-b-lg border border-t-0 border-[color:var(--glass-border)] bg-[#0b1220]/70 bg-[image:var(--glass-gradient)]"
+          >
+            <span aria-hidden className="h-1 w-6 rounded-full bg-white/60" />
+          </button>
+        )}
         <GlassPanel
           glare={false}
           className={[

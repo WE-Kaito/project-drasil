@@ -1690,3 +1690,148 @@ test.describe('reveal carousel', () => {
       .screenshot({ path: `${SHOTS}/reveal-arrows-1366.png` });
   });
 });
+
+test.describe('compact landscape 667×375', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await loggedIn(page);
+    await startGame(page, 'own');
+  });
+
+  const sheet = (page: Page) => page.getByTestId('peek-sheet');
+
+  test('layout: no scroll, hidden header with handle, opponent half in perspective, battle, reveal column, peek sheet', async ({
+    page,
+  }) => {
+    await expectNoPageScroll(page);
+    expect(
+      await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth'),
+    ).toBeLessThanOrEqual(0);
+    // header hidden above the viewport, the handle at the top edge
+    const nav = page.getByRole('navigation', { name: 'Page' });
+    const handle = page.getByTestId('page-bar-handle');
+    expect((await nav.boundingBox())!.y).toBeLessThanOrEqual(-50);
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+    expect((await handle.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    // the opponent half: the full mirrored half, tilted back (rotateX) like the far side of a table
+    const opp = page.locator('[data-half="opponent"]');
+    const matrix = await opp.evaluate(
+      (el) =>
+        (
+          globalThis as unknown as { getComputedStyle: (e: unknown) => { transform: string } }
+        ).getComputedStyle(el).transform,
+    );
+    expect(matrix).toMatch(/^matrix3d\(/);
+    // a pure rotation about X: m11 = 1, m22 = cos θ = m33, m23 = sin θ
+    const m = matrix.slice(9, -1).split(',').map(Number);
+    expect(m[0]).toBeCloseTo(1, 3);
+    expect(m[5]).toBeLessThan(0.9);
+    expect(m[5]).toBeCloseTo(m[10]!, 3);
+    expect(m[6]).toBeGreaterThan(0.4);
+    const strip = (await opp.boundingBox())!;
+    expect(strip.height).toBeLessThanOrEqual(170);
+    expect(strip.y).toBeGreaterThanOrEqual(0);
+    for (const name of ['deck', 'hand', 'security', 'egg', 'trash', 'reveal', 'breeding', 'battle'])
+      await expect(page.locator(`[data-opp-cell="${name}"]`)).toBeVisible();
+    // the own half stays flat
+    await expect(page.locator('[data-half="player"]')).toHaveCSS('transform', 'none');
+    const controls = (await page.getByTestId('board-controls').boundingBox())!;
+    expect(controls.height).toBeLessThanOrEqual(32);
+    const battle = (await page.locator('[data-cell="battle"]').boundingBox())!;
+    expect(battle.height).toBeGreaterThanOrEqual(100);
+    expect(battle.y + battle.height).toBeLessThanOrEqual(375);
+    // reveal column right of the battle area, trash below it
+    const reveal = (await page.locator('[data-cell="reveal"]').boundingBox())!;
+    const trash = (await page.locator('[data-cell="trash"]').boundingBox())!;
+    expect(reveal.x).toBeGreaterThanOrEqual(battle.x + battle.width);
+    expect(trash.y).toBeGreaterThanOrEqual(reveal.y + reveal.height);
+    // peek sheet: the top ~45 px of the bottom row are visible (the top half of the cards)
+    await expect(sheet(page)).toHaveAttribute('data-open', 'false');
+    const s = (await sheet(page).boundingBox())!;
+    const visible = 375 - s.y;
+    expect(visible).toBeGreaterThanOrEqual(40);
+    expect(visible).toBeLessThanOrEqual(50);
+    console.log(
+      `[compact] tilt ${Math.round((Math.acos(m[5]!) * 180) / Math.PI)}deg opponent ${strip.height.toFixed(1)} controls ${controls.height} own ${(await page.locator('[data-half="player"]').boundingBox())!.height} battle ${battle.height} peek ${visible}`,
+    );
+    await page.screenshot({ path: `${SHOTS}/compact-667x375-collapsed.png` });
+  });
+
+  test('header: tap and swipe reveal it, a tap elsewhere and a swipe up hide it', async ({
+    page,
+  }) => {
+    const nav = page.getByRole('navigation', { name: 'Page' });
+    const handle = page.getByTestId('page-bar-handle');
+    await handle.click();
+    await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(async () => (await nav.boundingBox())!.y).toBe(0);
+    await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `${SHOTS}/compact-667x375-header.png` });
+    // tap elsewhere hides it
+    const battle = (await page.locator('[data-cell="battle"]').boundingBox())!;
+    await page.mouse.click(battle.x + 40, battle.y + battle.height - 20);
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+    // swipe down on the handle reveals, swipe up on the bar hides
+    const h = (await handle.boundingBox())!;
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(h.x + h.width / 2, h.y + 40, { steps: 4 });
+    await page.mouse.up();
+    await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    await page.mouse.move(300, 30);
+    await page.mouse.down();
+    await page.mouse.move(300, 4, { steps: 4 });
+    await page.mouse.up();
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('peek sheet: tap expands over the battle area, a tap outside collapses', async ({
+    page,
+  }) => {
+    const before = (await sheet(page).boundingBox())!;
+    const sec = (await page.locator('[data-cell="security"]').boundingBox())!;
+    await page.mouse.click(sec.x + 4, before.y + 6); // the sheet's edge, not a card
+    await expect(sheet(page)).toHaveAttribute('data-open', 'true');
+    await expect.poll(async () => (await sheet(page).boundingBox())!.y).toBeLessThan(before.y - 40);
+    const open = (await sheet(page).boundingBox())!;
+    expect(open.y + open.height).toBeLessThanOrEqual(375 + 1);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `${SHOTS}/compact-667x375-sheet.png` });
+    const battle = (await page.locator('[data-cell="battle"]').boundingBox())!;
+    await page.mouse.click(battle.x + battle.width / 2, battle.y + 30);
+    await expect(sheet(page)).toHaveAttribute('data-open', 'false');
+  });
+
+  test('drops stay reachable: hand → battle (sheet expands while dragging), battle → trash, draw, security reveal', async ({
+    page,
+  }) => {
+    const handCard = handCards(page).first();
+    const a = (await handCard.boundingBox())!;
+    const battle = (await page.getByTestId('battle-area').boundingBox())!;
+    // the peeking card: grab its visible top part
+    await page.mouse.move(a.x + a.width / 2, Math.min(a.y + 15, 370));
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 + 10, a.y + 5, { steps: 4 });
+    await expect(sheet(page)).toHaveAttribute('data-open', 'true');
+    await page.mouse.move(battle.x + battle.width / 2, battle.y + 60, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    await expect(stacks(page)).toHaveCount(1);
+    await expect(sheet(page)).toHaveAttribute('data-open', 'false');
+    await expect(handCards(page)).toHaveCount(4);
+    // battle → trash
+    await drag(page, stacks(page).first().locator('[data-uid]').first(), page.getByTestId('trash'));
+    await expect(page.getByTestId('trash-count')).toHaveText('1');
+    // deck draw from the peeking deck pile
+    const deck = (await page.getByTestId('deck').boundingBox())!;
+    await page.mouse.click(deck.x + deck.width / 2, Math.min(deck.y + 15, 370));
+    await expect(handCards(page)).toHaveCount(5);
+    // security reveal from the peeking security row (the sheet opens on the first tap)
+    const top = page.locator('[data-security-top] [data-uid]');
+    await top.click({ position: { x: 20, y: 10 } });
+    await expect(page.getByTestId('reveal').locator('[data-uid]')).toHaveCount(1, {
+      timeout: 4000,
+    });
+  });
+});

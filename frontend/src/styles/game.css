@@ -244,3 +244,16 @@
       0 0 14px rgba(30, 144, 255, 0.6);
   }
 }
+
+/*
+ * Compact landscape (ADR-041): the opponent half seen as the far side of a table. `--opp-tilt`
+ * is the smallest angle whose projection fits the budget at 667×375; `--opp-projected` is the
+ * height the wrapper reserves (the projected height of the tilted half).
+ */
+@media (max-height: 449px) {
+  .game-board {
+    --opp-perspective: 900px;
+    --opp-tilt: 51deg;
+    --opp-projected: 167px;
+  }
+}

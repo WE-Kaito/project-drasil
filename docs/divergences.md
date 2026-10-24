@@ -413,3 +413,10 @@
 - New (human): no icon, no toggle. Every drag starts as a single-card drag; while the pointer stays over the source stack's box for 1 s the drag picks up the slice `cards[0..index]` (the dragged card and every card under it, the whole stack with its linked cards when the top card is dragged), the overlay and ghosts switch to the slice and it stays a stack drag until drop / cancel. Moving away earlier keeps the card drag. A ring on the source stack fills during the hold. Works the same with mouse, pen and touch. Drop semantics unchanged (`moveCard` / `moveStack`).
 - Kind: intentional redesign (human)
 - Approved by human: yes
+
+### #58 Compact landscape mode for small phones — 2026-10-24
+
+- Old: the board zoomed with the window; there was no layout for short landscape screens (a phone in landscape scrolled or squeezed everything).
+- New (human): below 450 px viewport height a compact arrangement (ADR-041): hidden page bar with a handle, the full opponent half tilted back in 3D perspective like the far side of a table (`rotateX(51deg)`, 167 px projected), a 30 px control row, the flat own half with reveal + trash on the right and the bottom row as a peek sheet that expands on tap / swipe / drag. No page scroll at 667×375; the own cards stay 61×85. Portrait phones and desktop unchanged (flat).
+- Kind: intentional redesign (human)
+- Approved by human: yes

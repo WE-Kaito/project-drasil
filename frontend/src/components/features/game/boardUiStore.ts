@@ -20,6 +20,8 @@ export interface BoardUi {
    * `source` picks the timing and the security glow (`securityTopToReveal` → security).
    */
   revealing: { uid: string; source: RevealSource } | null;
+  /** Compact landscape (ADR-041): the bottom-row peek sheet is expanded. */
+  sheetOpen: boolean;
 }
 
 export const useBoardUi = create<BoardUi>()(() => ({
@@ -30,6 +32,7 @@ export const useBoardUi = create<BoardUi>()(() => ({
   modifierUid: null,
   logOpen: false,
   revealing: null,
+  sheetOpen: false,
 }));
 
 export const boardUi = {
@@ -43,5 +46,6 @@ export const boardUi = {
       modifierUid: null,
       logOpen: false,
       revealing: null,
+      sheetOpen: false,
     }),
 };
