@@ -3,6 +3,7 @@ import {
   faArrowDown,
   faArrowUp,
   faBolt,
+  faCircleDot,
   faCrosshairs,
   faDumbbell,
   faEraser,
@@ -25,7 +26,16 @@ import { boardUi, useBoardUi } from '../boardUiStore';
 import { cardMove, pileTarget } from '../dnd/dropModel';
 
 export type MenuKind =
-  'hand' | 'field' | 'linked' | 'deck' | 'security' | 'securityCard' | 'trash' | 'reveal';
+  | 'hand'
+  | 'field'
+  | 'linked'
+  | 'deck'
+  | 'security'
+  | 'securityCard'
+  | 'trash'
+  | 'reveal'
+  /** Empty space of the own battle area (stacks keep their `field` menu). */
+  | 'battle';
 
 export interface MenuTarget {
   kind: MenuKind;
@@ -122,6 +132,17 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
   const catalog = card && s.ctx ? resolveGameCard(s.ctx, card.cardId) : undefined;
 
   switch (target.kind) {
+    case 'battle':
+      // Replaces the legacy TokenButton (human 2026-10-24): opens the board-scoped token picker.
+      return [
+        {
+          id: 'place-token',
+          label: 'Place Token',
+          icon: icon(faCircleDot),
+          disabled: s.bootStage !== 3,
+          onSelect: () => boardUi.set({ tokenOpen: true }),
+        },
+      ];
     case 'deck':
       return [
         {

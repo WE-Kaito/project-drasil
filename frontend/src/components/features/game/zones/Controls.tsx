@@ -1,5 +1,5 @@
 import { anySuspended, memoryOf } from '@drasil/shared';
-import { faPlus, faScroll } from '@fortawesome/free-solid-svg-icons';
+import { faScroll } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useGameStore } from '../../../../state/gameStore';
 import { GlassButton } from '../../../atoms/GlassButton';
@@ -158,22 +158,6 @@ export function UnsuspendAllButton() {
       }}
     >
       UNSUSPEND ALL
-    </GlassButton>
-  );
-}
-
-/** Legacy TokenButton: opens the token dialog. */
-export function TokenButton() {
-  const started = useGameStore((s) => s.bootStage === 3);
-  return (
-    <GlassButton
-      blur={false}
-      size="sm"
-      disabled={!started}
-      icon={<FontAwesomeIcon icon={faPlus} />}
-      onClick={() => boardUi.set({ tokenOpen: true })}
-    >
-      Token
     </GlassButton>
   );
 }

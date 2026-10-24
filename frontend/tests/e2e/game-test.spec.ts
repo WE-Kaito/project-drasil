@@ -392,8 +392,16 @@ test.describe('desktop', () => {
     await page.getByRole('menuitem', { name: 'Reveal Top Deck Card' }).click();
     await expect(page.getByTestId('reveal').locator('[data-uid]')).toHaveCount(1);
 
-    // token dialog → token stack
-    await page.getByRole('button', { name: 'Token' }).click();
+    // token: no control-row button; right-click on empty battle-area space → Place Token → picker
+    await expect(
+      page.getByTestId('board-controls').getByRole('button', { name: 'Token' }),
+    ).toHaveCount(0);
+    const area = (await page.getByTestId('battle-area').boundingBox())!;
+    await page.mouse.click(area.x + 12, area.y + 12, { button: 'right' });
+    await page
+      .getByRole('menu', { name: 'Battle area' })
+      .getByRole('menuitem', { name: 'Place Token' })
+      .click();
     await page.getByRole('dialog').getByRole('button').filter({ hasText: 'Amon' }).first().click();
     await expect(stacks(page)).toHaveCount(2);
 
@@ -1515,7 +1523,9 @@ test.describe('mulligan dialog', () => {
         .evaluate((el) => (el as unknown as { inert: boolean }).inert),
     ).toBe(false);
     // another board dialog (token picker) is scoped the same way and closes with Escape
-    await page.getByRole('button', { name: 'Token' }).click();
+    const area = (await page.getByTestId('battle-area').boundingBox())!;
+    await page.mouse.click(area.x + 12, area.y + 12, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Place Token' }).click();
     const token = page.getByRole('dialog', { name: 'Choose a token to place' });
     await expect(token).toBeVisible();
     expect(await token.evaluate((el) => !!el.closest('[data-testid="game-board"]'))).toBe(true);
@@ -1547,4 +1557,43 @@ test.describe('mulligan dialog', () => {
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/mulligan-390.png` });
   });
+});
+
+test('battle area menu: Place Token only on own empty battle space, stacks keep their menu', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await loggedIn(page);
+  await startGame(page, 'own');
+  const s = await dev(page);
+  await send(page, {
+    type: 'moveCard',
+    seat: 0,
+    uid: s.hand[0]!.uid,
+    to: { kind: 'newStack' },
+    faceUp: true,
+  });
+  await expect(stacks(page)).toHaveCount(1);
+  // a stack card keeps the field menu (no Place Token there)
+  await stacks(page).first().locator('[data-uid]').first().click({ button: 'right' });
+  await expect(page.getByRole('menu', { name: 'Field card' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Place Token' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // the opponent's battle area has no menu
+  const opp = (await page.getByTestId('opp-battle').boundingBox())!;
+  await page.mouse.click(opp.x + opp.width / 2, opp.y + opp.height / 2, { button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  // empty own battle space → Place Token → picker (icon circle-dot) → a token stack appears
+  const area = (await page.getByTestId('battle-area').boundingBox())!;
+  await page.mouse.click(area.x + 12, area.y + 12, { button: 'right' });
+  const item = page
+    .getByRole('menu', { name: 'Battle area' })
+    .getByRole('menuitem', { name: 'Place Token' });
+  await expect(item.locator('svg[data-icon="circle-dot"]')).toHaveCount(1);
+  await item.click();
+  const picker = page.getByRole('dialog', { name: 'Choose a token to place' });
+  await expect(picker).toBeVisible();
+  await picker.getByRole('button').filter({ hasText: 'Amon' }).first().click();
+  await expect(picker).toHaveCount(0);
+  await expect(stacks(page)).toHaveCount(2);
 });

@@ -22,6 +22,7 @@ export function BattleArea() {
         role="region"
         aria-label="Battle area"
         data-testid="battle-area"
+        data-menu="battle"
         className="drop-hint battle-scroll flex h-full min-h-0 snap-x flex-col-reverse overflow-auto overscroll-contain rounded-lg"
       >
         <div

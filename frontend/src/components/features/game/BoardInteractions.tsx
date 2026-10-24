@@ -20,6 +20,7 @@ const MENU_LABEL: Record<MenuKind, string> = {
   securityCard: 'Security card',
   trash: 'Trash',
   reveal: 'Revealed card',
+  battle: 'Battle area',
 };
 
 function resolveMenu(el: Element): MenuTarget | null {

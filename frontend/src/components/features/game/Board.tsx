@@ -9,13 +9,7 @@ import { MulliganDialog } from './MulliganDialog';
 import { BoardDnd } from './dnd/BoardDnd';
 import { BoardDialogs } from './menus/BoardDialogs';
 import { PlayerHalf } from './PlayerHalf';
-import {
-  LogButton,
-  MemoryBar,
-  PhaseIndicator,
-  TokenButton,
-  UnsuspendAllButton,
-} from './zones/Controls';
+import { LogButton, MemoryBar, PhaseIndicator, UnsuspendAllButton } from './zones/Controls';
 import { useGameSession } from './useGameRelay';
 import { RevealFlight } from './zones/RevealFlight';
 
@@ -67,7 +61,6 @@ export function Board() {
                 <MemoryBar />
                 <UnsuspendAllButton />
                 <div className="ml-auto flex items-center gap-2">
-                  <TokenButton />
                   <LogButton />
                 </div>
               </div>
