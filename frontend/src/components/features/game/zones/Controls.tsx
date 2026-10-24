@@ -16,49 +16,49 @@ function digitClass(v: number): string {
   return '[transform:translate(5%,5%)_skewX(7.8deg)]';
 }
 
+/** Hexagon with its points left and right, so the row reads as a chain (human 2026-10-24). */
+const HEX = '[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]';
+
 /**
- * Legacy MemoryBar: 21 round buttons 10 … 1, 0, 1 … 10 (the right half is the opponent's side,
- * i.e. negative values). Values between 0 and the current memory light up in the side's colour
- * (blue mine, pink the opponent's, violet 0); the current value is `aria-pressed`.
+ * Legacy MemoryBar: 21 buttons 10 … 1, 0, 1 … 10 (the right half is the opponent's side, i.e.
+ * negative values). Values between 0 and the current memory light up in the side's colour (blue
+ * mine, pink the opponent's, violet 0); the current value is `aria-pressed`.
  *
- * Styles per legacy (Emotion → Tailwind): per state the colours go into `--mem-*` variables,
- * the shared rules read them. Sizes: the legacy bar was 3.75 % / 5.25 % of its width per button
- * and digits `cardWidth / 2.675` (× 1.3 big); here the diameter `--mem-d` follows the card size
- * (0.26 × card width, so the big buttons and their glow fit the 40 px control row) and shrinks with the bar's
- * container width on phones (floor 14 px); the bar scrolls horizontally if even that is too wide.
+ * Legacy colours, borders, glows and hover per state (Emotion → Tailwind, `--mem-*` variables on
+ * the wrapper, inherited by the button). Shape (human 2026-10-24): uniform hexagons, 1 px apart,
+ * as tall as the 40 px control row minus 2 px, no big / small buttons; all digits one size, scaled
+ * to the button, 2 px below the size that would fill it (human). `clip-path` cuts borders, box shadows and the focus outline, so:
+ * - border: the clipped button is filled with the border colour; a clipped `::before`, inset by
+ *   the border width, carries the dark face and the inset glow (radial gradient towards the edge);
+ * - outer glow, hover brightness / contrast and the focus ring: `filter: drop-shadow` on the
+ *   unclipped wrapper `span` (a filter on the clipped element would be clipped with it).
+ * Widths compress with the bar's container width (floor 14 px), so 390 px still is one row.
  */
 export function MemoryBar() {
   const memory = useGameStore((s) => memoryOf(s.game, s.seat));
   const seat = useGameStore((s) => s.seat);
   const { sendAction } = useGameRelay();
   return (
-    <div className="@container flex min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-md:order-last max-md:basis-full max-md:py-1 md:flex-1 md:self-stretch">
+    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-md:order-last max-md:basis-full md:flex-1 md:self-stretch">
       <div
         role="group"
         aria-label="Memory"
-        className="mx-auto flex w-full max-w-[calc(var(--mem-d)*26.67)] shrink-0 flex-nowrap items-center justify-between gap-px [--mem-d:max(14px,min(calc(var(--card-w)*0.26),calc((100cqw-24px)/22.2)))] [--mem-f:calc(var(--mem-d)*0.8)]"
+        className="mx-auto flex shrink-0 flex-nowrap items-center justify-center gap-px [--mem-h:38px] [--mem-w:max(14px,min(calc(var(--mem-h)*1.155),calc((100cqw-20px)/21)))] [--mem-f:calc(min(calc(var(--mem-h)*0.74),calc(var(--mem-w)*0.8))-2px)]"
       >
         {MEMORY_VALUES.map((v) => {
           const side = v > 0 ? 'mine' : v === 0 ? 'zero' : 'theirs';
           const lit = v > 0 ? v <= memory : v === 0 ? memory === 0 : v >= memory;
-          const big = v === 0 || Math.abs(v) === 10;
           return (
-            <button
+            <span
               key={v}
-              type="button"
-              aria-label={`Memory ${v}`}
-              aria-pressed={v === memory}
               data-side={side}
               data-lit={lit}
-              data-big={big}
-              onClick={() => sendAction({ type: 'setMemory', seat, value: v })}
               className={[
-                'flex size-(--mem-d) shrink-0 cursor-pointer items-center justify-center rounded-full border border-(--mem-b) bg-black/65 p-0 font-alarm text-(length:--mem-f) leading-none font-bold text-(--mem-c) transition-all duration-200 select-none aria-pressed:bg-black/75',
-                'data-[big=true]:size-[calc(var(--mem-d)*1.4)] data-[big=true]:text-[length:calc(var(--mem-f)*1.3)]',
-                'shadow-[inset_1px_2px_5px_1px_var(--mem-bs)] [filter:drop-shadow(0_0_2px_var(--mem-ds))]',
-                'hover:shadow-[inset_0_0_7px_3px_var(--mem-bs)] hover:[filter:brightness(1.2)_contrast(1.2)_drop-shadow(0_0_2px_var(--mem-ds))] data-[lit=true]:border-2 data-[lit=true]:hover:border',
-                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300',
-                '[--mem-c:rgb(189,189,189)] data-[side=mine]:[text-shadow:0_0_1px_#0c0c0c]',
+                'group/mem block shrink-0 transition-[filter] duration-200',
+                '[--mem-bw:1px] data-[lit=true]:[--mem-bw:2px] data-[lit=true]:hover:[--mem-bw:1px]',
+                '[filter:drop-shadow(0_0_2px_var(--mem-ds))] hover:[filter:brightness(1.2)_contrast(1.2)_drop-shadow(0_0_2px_var(--mem-ds))]',
+                'has-focus-visible:[filter:drop-shadow(0_0_1px_white)_drop-shadow(0_0_3px_rgb(125,211,252))]',
+                '[--mem-c:rgb(189,189,189)]',
                 'data-[side=mine]:[--mem-b:rgba(29,159,221,0.4)] data-[side=mine]:[--mem-ds:rgba(29,159,221,0.15)] data-[side=mine]:[--mem-bs:rgba(29,159,221,0.5)]',
                 'data-[lit=true]:data-[side=mine]:[--mem-c:rgb(0,160,255)] data-[lit=true]:data-[side=mine]:[--mem-b:rgba(29,159,221,0.9)] data-[lit=true]:data-[side=mine]:[--mem-ds:rgba(29,159,221,0.6)] data-[lit=true]:data-[side=mine]:[--mem-bs:rgba(29,159,221,1)]',
                 'data-[side=zero]:[--mem-b:rgba(191,159,255,0.3)] data-[side=zero]:[--mem-ds:rgba(95,54,138,0.6)] data-[side=zero]:[--mem-bs:rgba(255,255,255,0.25)]',
@@ -67,8 +67,25 @@ export function MemoryBar() {
                 'data-[lit=true]:data-[side=theirs]:[--mem-c:rgb(255,94,112)] data-[lit=true]:data-[side=theirs]:[--mem-b:rgba(255,81,118,0.8)] data-[lit=true]:data-[side=theirs]:[--mem-ds:rgba(255,81,118,0.6)] data-[lit=true]:data-[side=theirs]:[--mem-bs:rgba(255,81,118,0.8)]',
               ].join(' ')}
             >
-              <span className={digitClass(v)}>{Math.abs(v)}</span>
-            </button>
+              <button
+                type="button"
+                aria-label={`Memory ${v}`}
+                aria-pressed={v === memory}
+                data-side={side}
+                data-lit={lit}
+                onClick={() => sendAction({ type: 'setMemory', seat, value: v })}
+                className={[
+                  HEX,
+                  'relative isolate flex h-(--mem-h) w-(--mem-w) cursor-pointer items-center justify-center bg-(--mem-b) p-0 font-alarm text-(length:--mem-f) leading-none font-bold text-(--mem-c) outline-none select-none',
+                  "before:absolute before:inset-(--mem-bw) before:-z-10 before:content-[''] before:[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]",
+                  'before:bg-[radial-gradient(ellipse_at_40%_35%,rgba(0,0,0,0.65)_45%,var(--mem-bs)_135%)] aria-pressed:before:bg-[radial-gradient(ellipse_at_40%_35%,rgba(0,0,0,0.75)_45%,var(--mem-bs)_135%)]',
+                  'group-hover/mem:before:bg-[radial-gradient(ellipse_at_50%_50%,rgba(0,0,0,0.65)_30%,var(--mem-bs)_110%)]',
+                  'data-[side=mine]:[text-shadow:0_0_1px_#0c0c0c]',
+                ].join(' ')}
+              >
+                <span className={digitClass(v)}>{Math.abs(v)}</span>
+              </button>
+            </span>
           );
         })}
       </div>

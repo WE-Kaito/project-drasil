@@ -1049,9 +1049,27 @@ async function expectMemoryBar(page: Page, shot: string) {
   const boxes = await buttons.evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();
-      return { cy: r.top + r.height / 2, x: r.left, w: r.width };
+      return { cy: r.top + r.height / 2, x: r.left, w: r.width, h: r.height };
     }),
   );
+  // uniform hexagons (no big / small buttons), 1 px apart, as tall as the control row minus 2 px
+  for (const b of boxes) {
+    expect(Math.abs(b.w - boxes[0]!.w)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(b.h - boxes[0]!.h)).toBeLessThanOrEqual(0.5);
+  }
+  expect(boxes[0]!.h).toBeGreaterThanOrEqual(36);
+  for (let i = 1; i < boxes.length; i++) {
+    const gap = boxes[i]!.x - (boxes[i - 1]!.x + boxes[i - 1]!.w);
+    expect(Math.abs(gap - 1)).toBeLessThanOrEqual(1);
+  }
+  await expect(buttons.first()).toHaveCSS('clip-path', /^polygon\(/);
+  const sizes = await page.evaluate<string[]>(
+    `[...document.querySelectorAll('[aria-label="Memory"] button')].map((el) => getComputedStyle(el).fontSize)`,
+  );
+  expect(new Set(sizes).size).toBe(1);
+  // 2 px below the size that fills the button: min(0.74 × height, 0.8 × width) − 2 px
+  const fill = Math.min(boxes[0]!.h * 0.74, boxes[0]!.w * 0.8);
+  expect(Math.abs(parseFloat(sizes[0]!) - (fill - 2))).toBeLessThanOrEqual(0.5);
   // one row: every centre on the same line, strictly left → right
   for (const b of boxes) expect(Math.abs(b.cy - boxes[0]!.cy)).toBeLessThanOrEqual(1);
   for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x);
