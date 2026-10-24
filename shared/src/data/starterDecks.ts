@@ -62,7 +62,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
     id: 'starter-gallantmon',
     name: 'Gallantmon (ST-7)',
     mainSleeveId: 'guilmon',
-    eggSleeveId: 'default',
+    eggSleeveId: 'gigimon',
     coverCardNumber: 'ST7-09',
     main: [
       { card: 'ST1-16', count: 4 },
@@ -86,7 +86,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-ulforceveedramon',
     name: 'UlforceVeedramon (ST-8)',
-    mainSleeveId: 'default',
+    mainSleeveId: 'veemon',
     eggSleeveId: 'default',
     coverCardNumber: 'ST8-10',
     main: [
@@ -111,7 +111,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-ultimate-ancient-dragon',
     name: 'Ultimate Ancient Dragon (ST-9)',
-    mainSleeveId: 'default',
+    mainSleeveId: 'veemon',
     eggSleeveId: 'default',
     coverCardNumber: 'ST9-06',
     main: [
@@ -136,7 +136,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-parallel-world-tactician',
     name: 'Parallel World Tactician (ST-10)',
-    mainSleeveId: 'default',
+    mainSleeveId: 'default-purple',
     eggSleeveId: 'default',
     coverCardNumber: 'ST10-06',
     main: [
@@ -161,7 +161,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-jesmon',
     name: 'Jesmon (ST-12)',
-    mainSleeveId: 'default',
+    mainSleeveId: 'default-red',
     eggSleeveId: 'default',
     coverCardNumber: 'ST12-10',
     main: [
@@ -186,7 +186,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-ragnaloardmon',
     name: 'RagnaLoardmon (ST-13)',
-    mainSleeveId: 'default',
+    mainSleeveId: 'default-black',
     eggSleeveId: 'default',
     coverCardNumber: 'ST13-06',
     main: [
@@ -212,7 +212,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
     id: 'starter-beelzemon',
     name: 'Beelzemon (ST-14)',
     mainSleeveId: 'impmon',
-    eggSleeveId: 'default',
+    eggSleeveId: 'yaamon',
     coverCardNumber: 'ST14-10',
     main: [
       { card: 'EX2-071', count: 4 },
@@ -237,7 +237,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
     id: 'starter-dragon-of-courage',
     name: 'Dragon Of Courage (ST-15)',
     mainSleeveId: 'agumon',
-    eggSleeveId: 'default',
+    eggSleeveId: 'koromon',
     coverCardNumber: 'ST15-12',
     main: [
       { card: 'ST15-02_P1', count: 1 },
@@ -263,8 +263,8 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-wolf-of-friendship',
     name: 'Wolf of Friendship (ST-16)',
-    mainSleeveId: 'default',
-    eggSleeveId: 'default',
+    mainSleeveId: 'gabumon',
+    eggSleeveId: 'tsunomon',
     coverCardNumber: 'ST16-12',
     main: [
       { card: 'ST16-02', count: 4 },
@@ -288,7 +288,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-double-typhoon',
     name: 'Double Typhoon (ST-17)',
-    mainSleeveId: 'default',
+    mainSleeveId: 'terriermon',
     eggSleeveId: 'default',
     coverCardNumber: 'ST17-11',
     main: [
@@ -339,9 +339,9 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-fable-waltz',
     name: 'Fable Waltz (ST-19)',
-    mainSleeveId: 'default',
+    mainSleeveId: 'shoemon',
     eggSleeveId: 'default',
-    coverCardNumber: 'ST19-12',
+    coverCardNumber: 'P-037_P4',
     main: [
       { card: 'ST19-02', count: 4 },
       { card: 'ST19-03', count: 2 },
@@ -357,16 +357,16 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
       { card: 'ST19-13', count: 4 },
       { card: 'ST19-14', count: 4 },
       { card: 'ST19-15', count: 4 },
-      { card: 'P-037', count: 2 },
+      { card: 'P-037_P4', count: 2 },
     ],
     egg: [{ card: 'ST19-01', count: 4 }],
   },
   {
     id: 'starter-protector-of-light',
     name: 'Protector of Light (ST-20)',
-    mainSleeveId: 'default',
-    eggSleeveId: 'default',
-    coverCardNumber: 'ST20-11',
+    mainSleeveId: 'agumon',
+    eggSleeveId: 'koromon',
+    coverCardNumber: 'ST20-10_P1',
     main: [
       { card: 'ST20-02', count: 4 },
       { card: 'ST20-03', count: 4 },
@@ -376,7 +376,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
       { card: 'ST20-07', count: 4 },
       { card: 'ST20-08', count: 4 },
       { card: 'ST20-09', count: 4 },
-      { card: 'ST20-10', count: 4 },
+      { card: 'ST20-10_P1', count: 4 },
       { card: 'ST20-11', count: 2 },
       { card: 'ST20-12', count: 4 },
       { card: 'ST20-13', count: 2 },
@@ -388,9 +388,9 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-hero-of-hope',
     name: 'Hero of Hope (ST-21)',
-    mainSleeveId: 'default',
-    eggSleeveId: 'default',
-    coverCardNumber: 'ST21-11',
+    mainSleeveId: 'gabumon',
+    eggSleeveId: 'tsunomon',
+    coverCardNumber: 'ST21-10_P1',
     main: [
       { card: 'ST21-02', count: 4 },
       { card: 'ST21-03', count: 4 },
@@ -400,7 +400,7 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
       { card: 'ST21-07', count: 4 },
       { card: 'ST21-08', count: 4 },
       { card: 'ST21-09', count: 4 },
-      { card: 'ST21-10', count: 4 },
+      { card: 'ST21-10_P1', count: 4 },
       { card: 'ST21-11', count: 2 },
       { card: 'ST21-12', count: 4 },
       { card: 'ST21-13', count: 2 },
@@ -412,11 +412,11 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-amethyst-mandala',
     name: 'Amethyst Mandala (ST-22)',
-    mainSleeveId: 'default',
-    eggSleeveId: 'default',
-    coverCardNumber: 'ST22-05',
+    mainSleeveId: 'renamon',
+    eggSleeveId: 'viximon',
+    coverCardNumber: 'ST22-02_P1',
     main: [
-      { card: 'ST22-02', count: 2 },
+      { card: 'ST22-02_P1', count: 2 },
       { card: 'ST22-03', count: 4 },
       { card: 'ST22-04', count: 4 },
       { card: 'ST22-05', count: 2 },
@@ -441,15 +441,15 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-digimon-beatbreak',
     name: 'Digimon Beatbreak (ST-23)',
-    mainSleeveId: 'default',
+    mainSleeveId: 'pristimon-2',
     eggSleeveId: 'default',
-    coverCardNumber: 'ST23-09',
+    coverCardNumber: 'ST23-06_P2',
     main: [
       { card: 'ST23-02', count: 4 },
       { card: 'ST23-03', count: 4 },
       { card: 'ST23-04', count: 4 },
       { card: 'ST23-05', count: 2 },
-      { card: 'ST23-06', count: 2 },
+      { card: 'ST23-06_P2', count: 2 },
       { card: 'ST23-07', count: 4 },
       { card: 'ST23-08', count: 4 },
       { card: 'ST23-09', count: 2 },
@@ -465,8 +465,8 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
   {
     id: 'starter-digimon-data-squad',
     name: 'Digimon Data Squad (ST-24)',
-    mainSleeveId: 'default',
-    eggSleeveId: 'default',
+    mainSleeveId: 'shinegreymon',
+    eggSleeveId: 'wanyamon',
     coverCardNumber: 'ST24-07',
     main: [
       { card: 'ST24-02', count: 4 },
