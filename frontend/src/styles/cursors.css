@@ -10,8 +10,9 @@
     cursor: url('/cursors/Arrow_Down.cur'), auto;
   }
 
+  /* dnd-kit gives draggables `role="button"`: board cards keep their grab cursor (`cursor-hand`). */
   button,
-  [role='button'],
+  [role='button']:not([aria-roledescription='draggable']),
   a,
   summary {
     cursor: url('/cursors/neon-select.cur'), auto !important;
@@ -28,6 +29,13 @@
   dialog {
     cursor: url('/cursors/Arrow_Down.cur'), auto !important;
   }
+
+  /* Board drag in progress (`BoardDnd` sets `data-dragging` on <html>): grabbing everywhere. Same
+     layer and higher specificity than the `!important` rules above, so it wins over them. */
+  html[data-dragging='true'],
+  html[data-dragging='true'] * {
+    cursor: url('/cursors/grabbing.cur'), grabbing !important;
+  }
 }
 
 /* Neon select cursor for clickable non-buttons (deck stack cards, divergence #14). */
@@ -37,9 +45,9 @@
 
 /* Old `.custom-hand-cursor` → `cursor-hand`, `.custom-grab-cursor` → `cursor-grab-custom` (board drag). */
 @utility cursor-hand {
-  cursor: url('/cursors/sticker-grab.cur'), auto;
+  cursor: url('/cursors/grab.cur'), auto;
 }
 
 @utility cursor-grab-custom {
-  cursor: url('/cursors/sticker-grabbing.cur'), auto;
+  cursor: url('/cursors/grabbing.cur'), auto;
 }

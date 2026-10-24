@@ -1,0 +1,101 @@
+/**
+ * The board's business boundary to the game connection. Components call this hook (or the
+ * functions it returns); only this module touches the relay. In test mode the relay is the local
+ * single-player `LocalRelay`; multiplayer will swap in the Colyseus adapter behind the same calls.
+ */
+import { resolveCard, type CardIndex, type ReducerContext } from '@drasil/shared';
+import { create } from 'zustand';
+import { LocalRelay } from '../../../colyseus/localRelay';
+import type { ClientAction } from '../../../colyseus/relayTypes';
+import { useGameStore } from '../../../state/gameStore';
+import { boardUi } from './boardUiStore';
+import { describeAction } from './log/describeAction';
+
+export interface SessionDeck {
+  name: string;
+  main: readonly string[];
+  egg: readonly string[];
+  mainSleeveId: string;
+  eggSleeveId: string;
+}
+
+interface SessionState {
+  status: 'idle' | 'playing';
+  deckName: string;
+  mainSleeveId: string;
+  eggSleeveId: string;
+}
+
+/** Session metadata outside `GameState` (deck name, sleeves). */
+export const useGameSession = create<SessionState>()(() => ({
+  status: 'idle',
+  deckName: '',
+  mainSleeveId: 'default',
+  eggSleeveId: 'default',
+}));
+
+const relay = new LocalRelay();
+let unsubscribe: (() => void) | null = null;
+
+function startGame(deck: SessionDeck, index: CardIndex) {
+  endGame();
+  const catalog = (id: string) => resolveCard(index, id);
+  const ctx: ReducerContext = { catalog };
+  useGameStore.getState().init({ seat: 0, ctx, describe: describeAction });
+  const apply = useGameStore.getState().applyServerAction;
+  unsubscribe = relay.onAction((action) => {
+    const before = useGameStore.getState().reveal;
+    apply(action);
+    const after = useGameStore.getState().reveal;
+    // Reveal flight: a card that just entered the own reveal area flips big in the centre first.
+    if (after !== before && after.length > before.length) {
+      const known = new Set(before.map((c) => c.uid));
+      const added = after.find((c) => !known.has(c.uid));
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const source = action.type === 'securityTopToReveal' ? 'security' : 'deck';
+      if (added && !reduced) boardUi.set({ revealing: { uid: added.uid, source } });
+    }
+  });
+  useGameSession.setState({
+    status: 'playing',
+    deckName: deck.name,
+    mainSleeveId: deck.mainSleeveId,
+    eggSleeveId: deck.eggSleeveId,
+  });
+  relay.start({ seat: 0, deck: deck.main, egg: deck.egg, catalog });
+}
+
+function endGame() {
+  relay.stop();
+  unsubscribe?.();
+  unsubscribe = null;
+  useGameStore.getState().reset();
+  boardUi.set({ revealing: null });
+  useGameSession.setState({ status: 'idle', deckName: '' });
+}
+
+function sendAction(action: ClientAction) {
+  relay.sendAction(action);
+}
+
+function decideMulligan(wanted: boolean) {
+  if (!wanted) useGameStore.getState().appendLog('[FIELD_UPDATE]≔【MULLIGAN】❌');
+  relay.decideMulligan(wanted);
+}
+
+const api = { startGame, endGame, sendAction, decideMulligan } as const;
+export type GameRelayApi = typeof api;
+
+/** Stable functions; the hook exists so components never import the relay. */
+export function useGameRelay(): GameRelayApi {
+  return api;
+}
+
+// Dev/e2e only: scripted setups (perf fixture, deterministic hands). Stripped from production.
+if (import.meta.env.DEV) {
+  (globalThis as Record<string, unknown>).__drasilGame = {
+    relay,
+    sendAction,
+    getState: () => useGameStore.getState(),
+  };
+}

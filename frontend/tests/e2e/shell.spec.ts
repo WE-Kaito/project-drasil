@@ -51,7 +51,7 @@ test('back button: absent on home, in the page bar on /lobby, goes to /', async 
 
 for (const [label, path] of [
   ['Decks', '/decks'],
-  ['Training', '/training'],
+  ['Test', '/test'],
   ['Lobby', '/lobby'],
 ] as const) {
   test(`home tile ${label} navigates to ${path}`, async ({ page }) => {
@@ -63,10 +63,11 @@ for (const [label, path] of [
 }
 
 // /decks is covered by decks.spec.ts.
-test('/training is a placeholder', async ({ page }) => {
+test('/training redirects to the test board', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/training');
-  await expect(page.getByRole('heading', { name: 'Training' })).toBeVisible();
+  await expect(page).toHaveURL(/\/test$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Test' })).toBeVisible();
 });
 
 test('/lobby renders icon, count and status without a backend', async ({ page }) => {

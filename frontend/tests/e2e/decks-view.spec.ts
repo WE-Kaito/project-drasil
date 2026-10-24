@@ -462,7 +462,7 @@ test.describe('desktop', () => {
 });
 
 test.describe('page bar title', () => {
-  for (const path of ['/profile', '/lobby', '/training', '/decks', '/decks/starter-gallantmon']) {
+  for (const path of ['/profile', '/lobby', '/test', '/decks', '/decks/starter-gallantmon']) {
     test(`centred on ${path}`, async ({ page }) => {
       await loggedIn(page);
       await page.goto(path);

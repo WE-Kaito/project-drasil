@@ -4,8 +4,8 @@ const CURSORS = [
   'Arrow_Down.cur',
   'neon-select.cur',
   'blueglass-text.cur',
-  'sticker-grab.cur',
-  'sticker-grabbing.cur',
+  'grab.cur',
+  'grabbing.cur',
 ];
 
 test('legacy custom cursors: body arrow, neon select on buttons', async ({ page }) => {

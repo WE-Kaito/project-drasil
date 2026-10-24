@@ -18,6 +18,11 @@ export interface PageBarProps {
   center?: ReactNode;
   /** Page-specific controls, right-aligned. */
   children?: ReactNode;
+  /**
+   * Pinned in place of the app header (game shell): always the full-bleed header look at the very
+   * top, 56px high, no pill state and no morph.
+   */
+  pinned?: boolean;
 }
 
 /**
@@ -31,14 +36,14 @@ export interface PageBarProps {
  * oscillate. The wrapper is click-through; the 12px under the stuck bar is transparent. ADR-021 notes this
  * sticky bar as the one accepted glass overlap.
  */
-export function PageBar({ title, to = '/', center, children }: PageBarProps) {
+export function PageBar({ title, to = '/', center, children, pinned = false }: PageBarProps) {
   const navigate = useNavigate();
   const sentinel = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
     const el = sentinel.current;
-    if (!el) return;
+    if (!el || pinned) return;
     // -1px top margin: the sentinel counts as gone only once it is fully above the viewport, so
     // sub-pixel scroll positions cannot toggle it back and forth.
     const observer = new IntersectionObserver(([entry]) => setScrolled(!entry!.isIntersecting), {
@@ -46,7 +51,7 @@ export function PageBar({ title, to = '/', center, children }: PageBarProps) {
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [pinned]);
 
   const morph = 'duration-300 ease-out motion-reduce:transition-none';
   return (
@@ -55,8 +60,9 @@ export function PageBar({ title, to = '/', center, children }: PageBarProps) {
       <div ref={sentinel} aria-hidden className="-mb-px h-px" />
       <nav
         aria-label="Page"
-        data-scrolled={scrolled}
-        className="group pointer-events-none sticky top-0 z-20 h-14"
+        data-scrolled={pinned || scrolled}
+        data-pinned={pinned}
+        className="group pointer-events-none sticky top-0 z-20 h-14 data-[pinned=true]:h-[calc(3.5rem+env(safe-area-inset-top))]"
       >
         <GlassPanel
           glare={false}
@@ -67,6 +73,8 @@ export function PageBar({ title, to = '/', center, children }: PageBarProps) {
             'group-data-[scrolled=true]:w-full group-data-[scrolled=true]:max-w-full group-data-[scrolled=true]:translate-y-0 group-data-[scrolled=true]:rounded-none',
             'group-data-[scrolled=true]:border-0 group-data-[scrolled=true]:border-b group-data-[scrolled=true]:border-[color:var(--glass-border)] group-data-[scrolled=true]:dark:border-[color:var(--glass-border)]',
             'group-data-[scrolled=true]:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)] group-data-[scrolled=true]:dark:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)]',
+            // pinned (game shell): the app header's place and height, no morph
+            pinned && 'h-full pt-[env(safe-area-inset-top)] transition-none',
           ].join(' ')}
         >
           <div

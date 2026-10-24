@@ -1,0 +1,133 @@
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { showCardBackOnError } from '../../../../data/sleeves';
+import { cardRegistry } from '../../../../state/cardRegistry';
+import { boardUi, useBoardUi, type RevealSource } from '../boardUiStore';
+import { localCard, useCardFace, type CardFace } from '../cardFace';
+import { SecurityAnimation } from './SecurityAnimation';
+
+/**
+ * Timings per source: the flip in the centre (CSS, `game.css`), the pause on the front side, then
+ * the flight into the reveal cell. Deck reveals are 0.3 s quicker than the original 1 s flip; a
+ * security reveal keeps the 1 s flip and lingers 0.5 s with the security animation around it.
+ */
+export const REVEAL_TIMING: Record<RevealSource, { flip: number; linger: number }> = {
+  deck: { flip: 700, linger: 0 },
+  security: { flip: 1000, linger: 500 },
+};
+export const REVEAL_FLIGHT_MS = 450;
+
+function finish(uid: string) {
+  if (useBoardUi.getState().revealing?.uid === uid) boardUi.set({ revealing: null });
+}
+
+function Flight({ uid, source, face }: { uid: string; source: RevealSource; face: CardFace }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const timing = REVEAL_TIMING[source];
+
+  // Centre on the board (both halves), not the viewport: the card details column is ignored.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const board = document.querySelector('[data-testid="game-board"]');
+    if (!el || !board) return;
+    const r = board.getBoundingClientRect();
+    el.style.left = `${r.left + r.width / 2}px`;
+    el.style.top = `${r.top + r.height / 2}px`;
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    const inner = el?.querySelector('.reveal-flip');
+    if (!el || !inner) return;
+    let flight: Animation | null = null;
+    let linger: ReturnType<typeof setTimeout> | null = null;
+    // Safety net: a hidden tab may never fire animation events.
+    const fallback = setTimeout(
+      () => finish(uid),
+      timing.flip + timing.linger + REVEAL_FLIGHT_MS + 800,
+    );
+
+    const fly = () => {
+      // FLIP: measure the real card in the reveal cell (registered, kept invisible meanwhile).
+      const target = cardRegistry.get(uid);
+      if (!target) return finish(uid);
+      const from = el.getBoundingClientRect();
+      const to = target.getBoundingClientRect();
+      const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+      const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+      const scale = to.width / from.width;
+      flight = el.animate(
+        [{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})` }],
+        { duration: REVEAL_FLIGHT_MS, easing: 'ease-in-out', fill: 'forwards' },
+      );
+      flight.onfinish = () => finish(uid);
+      // The security animation stays in the centre: it fades while the card flies off.
+      el.querySelector('[data-testid="security-animation"]')?.animate(
+        [{ opacity: 1 }, { opacity: 0 }],
+        {
+          duration: 200,
+          fill: 'forwards',
+        },
+      );
+    };
+    const flipped = () => {
+      if (timing.linger > 0) linger = setTimeout(fly, timing.linger);
+      else fly();
+    };
+    inner.addEventListener('animationend', flipped, { once: true });
+    return () => {
+      clearTimeout(fallback);
+      if (linger) clearTimeout(linger);
+      inner.removeEventListener('animationend', flipped);
+      flight?.cancel();
+    };
+  }, [uid, timing]);
+
+  return (
+    <div
+      ref={ref}
+      data-testid="reveal-flight"
+      data-source={source}
+      aria-hidden
+      className="pointer-events-none fixed top-1/2 left-1/2 z-[60] aspect-[5/7] w-[min(42vw,280px)] -translate-1/2 [perspective:1200px]"
+    >
+      {source === 'security' && <SecurityAnimation />}
+      <div
+        style={{ '--reveal-flip-ms': `${timing.flip}ms` } as CSSProperties}
+        className="reveal-flip relative size-full [transform-style:preserve-3d]"
+      >
+        <img
+          src={face.back}
+          alt=""
+          className="absolute inset-0 size-full rounded-[12px] object-cover [backface-visibility:hidden] [transform:rotateY(180deg)]"
+        />
+        <img
+          src={face.src}
+          alt={face.name}
+          onError={showCardBackOnError}
+          className="absolute inset-0 size-full rounded-[12px] object-cover drop-shadow-[0_0_12px_rgba(0,0,0,0.7)] [backface-visibility:hidden]"
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Reveal flight overlay (one element, portal): a card that just entered the reveal area appears
+ * big in the centre of the board with a flip (face down → face up), lingers for a security
+ * reveal (with the security animation around it), then flies into its slot in the reveal cell
+ * (~450 ms) and unmounts; the real card shows from then on. Driven by `boardUi.revealing`, which
+ * the relay hook sets from the action stream (never under reduced motion).
+ */
+export function RevealFlight() {
+  const uid = useBoardUi((s) => s.revealing?.uid ?? null);
+  const source = useBoardUi((s) => s.revealing?.source ?? 'deck');
+  const face = useCardFace();
+  if (!uid) return null;
+  const found = localCard(uid);
+  if (!found) return null;
+  return createPortal(
+    <Flight key={uid} uid={uid} source={source} face={face(found.card)} />,
+    document.body,
+  );
+}

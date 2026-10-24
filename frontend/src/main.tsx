@@ -11,7 +11,8 @@ import { HomePage } from './components/features/home/HomePage';
 import { LobbyPage } from './components/features/lobby/LobbyPage';
 import { ProfilePage } from './components/features/profile/ProfilePage';
 import { AppShell } from './components/features/shell/AppShell';
-import { TrainingPage } from './components/features/training/TrainingPage';
+import { SessionLayout } from './components/features/session/SessionLayout';
+import { TestPage } from './components/features/game/TestPage';
 import './index.css';
 
 const queryClient = new QueryClient();
@@ -25,14 +26,21 @@ createRoot(document.getElementById('root')!).render(
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route element={<RequireAuth />}>
-              <Route element={<AppShell />}>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/decks" element={<DecksPage />} />
-                <Route path="/decks/new" element={<DeckDetailPage />} />
-                <Route path="/decks/:id" element={<DeckDetailPage />} />
-                <Route path="/training" element={<TrainingPage />} />
-                <Route path="/lobby" element={<LobbyPage />} />
-                <Route path="/profile" element={<ProfilePage />} />
+              <Route element={<SessionLayout />}>
+                <Route element={<AppShell />}>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/decks" element={<DecksPage />} />
+                  <Route path="/decks/new" element={<DeckDetailPage />} />
+                  <Route path="/decks/:id" element={<DeckDetailPage />} />
+                  <Route path="/lobby" element={<LobbyPage />} />
+                  <Route path="/profile" element={<ProfilePage />} />
+                  {/* The old placeholder route; the test board replaced it. */}
+                  <Route path="/training" element={<Navigate to="/test" replace />} />
+                </Route>
+                {/* Board pages: no app header, the pinned page bar takes its place. */}
+                <Route element={<AppShell variant="game" />}>
+                  <Route path="/test" element={<TestPage />} />
+                </Route>
               </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

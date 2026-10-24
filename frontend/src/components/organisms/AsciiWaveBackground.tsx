@@ -191,9 +191,17 @@ export function AsciiWaveBackground() {
       !document.hidden &&
       !hoverStore.getSnapshot().dragging;
 
+    /** Exposed for the perf gate: `data-paused` mirrors whether the loop may run. */
+    function markPaused() {
+      canvas!.dataset.paused = String(!animating());
+    }
+
     function frame(now: number) {
       rafId = 0;
-      if (!animating()) return;
+      if (!animating()) {
+        markPaused();
+        return;
+      }
       rafId = requestAnimationFrame(frame);
       if (now - lastFrame < FRAME_MS - 1) return;
       lastFrame = now;
@@ -202,6 +210,7 @@ export function AsciiWaveBackground() {
 
     /** Starts the loop when allowed, or draws the single static frame under reduced motion. */
     function kick() {
+      markPaused();
       if (!ready || disposed) return;
       if (reducedMotion.matches) {
         cancelAnimationFrame(rafId);
@@ -230,6 +239,7 @@ export function AsciiWaveBackground() {
         ready = true;
         resize();
         kick();
+        markPaused();
       })
       .catch(() => undefined);
 
@@ -254,6 +264,7 @@ export function AsciiWaveBackground() {
       ref={canvasRef}
       aria-hidden
       data-testid="ascii-wave"
+      data-paused="true"
       className="pointer-events-none fixed inset-0 z-0 size-full"
     />
   );

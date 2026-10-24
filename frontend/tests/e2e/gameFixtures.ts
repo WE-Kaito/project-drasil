@@ -1,0 +1,145 @@
+import {
+  FALLBACK_CARD,
+  STARTER_DECKS,
+  deckStatistics,
+  expandDeck,
+  indexCards,
+  type Card,
+} from '@drasil/shared';
+import type { Page } from '@playwright/test';
+
+/** Screenshot folder (outside the repo by default; override with E2E_SHOTS). */
+export const SHOTS = process.env.E2E_SHOTS ?? 'test-results/shots';
+
+const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
+
+const card = (
+  id: string,
+  cardType: string,
+  level: number | null,
+  over: Partial<Card> = {},
+): Card => ({
+  ...FALLBACK_CARD,
+  uniqueCardNumber: id,
+  cardNumber: id,
+  name: `Card ${id}`,
+  imgUrl: `https://web-garage.takaotaku.de/${id}.webp`,
+  cardType,
+  color: ['Red'],
+  level,
+  dp: null,
+  stage: null,
+  mainEffect: null,
+  digivolveConditions: [],
+  restrictions: null,
+  ...over,
+});
+
+export const APPMON = 'BT16-030';
+
+export const CARDS: Card[] = [
+  card('ST1-16', 'Option', null),
+  card('ST7-11', 'Option', null),
+  card('ST7-12', 'Tamer', null, { name: 'Takato Matsuki' }),
+  card('BT1-009', 'Digimon', 3, { name: 'Guilmon', dp: 3000, stage: 'Rookie' }),
+  card('ST7-02', 'Digimon', 3, { dp: 2000 }),
+  card('ST7-03', 'Digimon', 3, { dp: 3000 }),
+  card('ST7-04', 'Digimon', 4, { dp: 5000 }),
+  card('BT1-019', 'Digimon', 4, { dp: 4000 }),
+  card('ST7-05', 'Digimon', 4, { dp: 5000 }),
+  card('ST7-06', 'Digimon', 5, { dp: 7000 }),
+  card('BT1-020', 'Digimon', 5, { dp: 7000 }),
+  card('ST7-07', 'Digimon', 5, { dp: 7000 }),
+  card('ST7-08', 'Digimon', 6, { dp: 11000 }),
+  card('ST7-09', 'Digimon', 6, {
+    name: 'Gallantmon',
+    dp: 12000,
+    aceEffect: 'Overflow ＜-4＞',
+    // Long texts: the details pane must scroll inside its box, never grow the column.
+    mainEffect: Array.from(
+      { length: 12 },
+      (_, i) =>
+        `[When Digivolving] ＜Blocker＞ Delete 1 of your opponent's Digimon with ${i + 3}000 DP or less.`,
+    ).join('\n'),
+    inheritedEffect: '[Your Turn] This Digimon gets +1000 DP.\n＜Security Attack +1＞',
+    securityEffect: '[Security] Play this card without paying the cost.',
+  }),
+  card('ST7-10', 'Digimon', 6, { dp: 12000 }),
+  card('ST7-01', 'Digi-Egg', 2, { name: 'Gigimon' }),
+  card(APPMON, 'Digimon', 3, { name: 'Dokamon', stage: 'Stnd./Appmon', dp: 3000, linkDP: 1000 }),
+];
+
+const index = indexCards(CARDS);
+
+/** Own complete deck: 40 Guilmon + 10 appmon, 5 eggs. */
+const FIXTURE_MAIN = [...Array<string>(40).fill('BT1-009'), ...Array<string>(10).fill(APPMON)];
+const FIXTURE_EGG = Array<string>(5).fill('ST7-01');
+export const FIXTURE_DECK = {
+  id: 'd1',
+  ownerId: 'u1',
+  name: 'Fixture Deck',
+  main: FIXTURE_MAIN,
+  egg: FIXTURE_EGG,
+  coverCardNumber: 'BT1-009',
+  mainSleeveId: 'default',
+  eggSleeveId: 'default',
+  statistics: deckStatistics(FIXTURE_MAIN, FIXTURE_EGG, index),
+  createdAt: '2026-10-20T10:00:00.000Z',
+  updatedAt: '2026-10-20T10:00:00.000Z',
+};
+
+const STARTERS = STARTER_DECKS.map((deck) => {
+  const main = expandDeck(deck.main);
+  const egg = expandDeck(deck.egg);
+  return { ...deck, ownerId: null, main, egg, statistics: deckStatistics(main, egg, index) };
+});
+
+const json = (body: unknown, status = 200) => ({
+  status,
+  contentType: 'application/json',
+  body: JSON.stringify(body),
+});
+
+export async function loggedIn(page: Page) {
+  await page.route('**/api/me', (route) => route.fulfill(json(tamer)));
+  await page.route('**/api/cards', (route) => route.fulfill(json(CARDS)));
+  await page.route('**/api/decks', (route) => route.fulfill(json([FIXTURE_DECK])));
+  await page.route('**/api/decks/*', (route) => {
+    const url = route.request().url();
+    if (url.endsWith('/api/decks/starters')) return route.fulfill(json(STARTERS));
+    if (url.endsWith('/api/decks/quota')) return route.fulfill(json({ count: 1, max: 32 }));
+    return route.fulfill(json({ error: 'not_found' }, 404));
+  });
+  await page.route('https://web-garage.takaotaku.de/**', (route) =>
+    route.fulfill({ path: 'public/cards/token.jpg' }),
+  );
+  await page.route('**/api/auth/token', (route) => route.fulfill({ status: 401, body: '' }));
+  await page.route('**/matchmake/**', (route) => route.abort());
+}
+
+/** Dev hook of `useGameRelay` (DEV builds only). */
+export interface DevGame {
+  sendAction: (action: Record<string, unknown>) => void;
+  getState: () => {
+    seat: 0 | 1;
+    hand: { uid: string; cardId: string; faceUp: boolean }[];
+    deck: { uid: string; cardId: string }[];
+    security: { uid: string; cardId: string }[];
+    battleArea: { id: string; cards: { uid: string }[]; suspended: boolean }[];
+    phase: string;
+    memory: number;
+    indicators: unknown[];
+  };
+}
+
+/** /test → starter or own deck → mulligan NO. */
+export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter') {
+  await page.goto('/test');
+  if (deck === 'starter') {
+    await page.getByRole('switch').click();
+    await page.getByRole('button', { name: 'Play Gallantmon' }).click();
+  } else {
+    await page.getByRole('button', { name: 'Play Fixture Deck' }).click();
+  }
+  await page.getByRole('group', { name: 'Mulligan' }).getByRole('button', { name: 'NO' }).click();
+}

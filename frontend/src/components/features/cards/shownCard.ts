@@ -1,10 +1,19 @@
-import { FALLBACK_CARD, FALLBACK_CARD_NUMBER, type Card, type CardIndex } from '@drasil/shared';
+import {
+  FALLBACK_CARD,
+  FALLBACK_CARD_NUMBER,
+  findToken,
+  type Card,
+  type CardIndex,
+} from '@drasil/shared';
 
-/** Card by unique number for the details view; the fallback card is not in the card list. */
+/**
+ * Card by unique number for the details view; the fallback card and the board tokens are not in
+ * the card list.
+ */
 export function lookupCard(index: CardIndex | undefined, id: string | null): Card | null {
   if (id === null) return null;
   if (id === FALLBACK_CARD_NUMBER) return FALLBACK_CARD;
-  return index?.byId.get(id) ?? null;
+  return index?.byId.get(id) ?? findToken(id) ?? null;
 }
 
 /**

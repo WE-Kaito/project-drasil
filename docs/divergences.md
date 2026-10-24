@@ -180,3 +180,236 @@
 - New: a dodgerblue `faUpDown` button in the page bar opens an Import / Export `GlassDialog` (segmented PD / TTS / Text control of native radios, `GlassTextarea`, Export `faUpload`, Import `faDownload`). Formats, parsing, validation and the 3.5s "Copied" / "Imported" / "INVALID!" (crimson) states are the old ones (`shared/src/decks/importExport.ts`). On a deck the user cannot edit (starter decks) the dialog offers Export and, new, "Add to my collection" (`faFolderPlus`): `POST /api/decks` with the deck's name, lists, cover and sleeves, disabled at 32 / 32 decks, then the copy opens in the editor. Save icon aquamarine, Delete icon lightcoral.
 - Kind: intentional redesign (copy-to-collection is new)
 - Approved by human: yes
+
+### #26 Game: same-zone moves are a plain reorder — 2026-10-20
+
+- Old: a card dropped into its own zone was re-appended (`moveCard`), or the zone was cleared and refilled 10ms later with the card in front (`moveCardToStack`), and hand → hand set the card face down on the server; the server also untilted it.
+- New: the card is removed and inserted at the requested position (`top` / `bottom` / hand `index`); facing, modifiers and the stack's suspension stay unless the action passes `faceUp`. A lone battle-area card dropped on a new position moves its stack (same id, same suspension).
+- Kind: intentional redesign (timing hacks removed)
+- Approved by human: yes
+
+### #27 Game: Petrification token has its own id — 2026-10-20
+
+- Old: `petrificationToken.uniqueCardNumber` was "AthoRenePor-TOKEN", the same as Atho, Rene & Por; tokens were looked up by name, so it never mattered.
+- New: card instances reference the catalog by id, so Petrification is "Petrification-TOKEN"; every other token keeps its legacy id.
+- Kind: old bug — fixed because the id is now the key
+- Approved by human: yes
+
+### #28 Game: unknown token id is rejected — 2026-10-20
+
+- Old: `findTokenByName` fell back to `generalToken` ("Token", Hackmon image) for an unknown name.
+- New: `createToken` with an id outside the catalog is rejected (`unknown-token`); `generalToken` is not in the catalog (the blank token "_BLANK" keeps the id "TOKEN").
+- Kind: robustness
+- Approved by human: yes
+
+### #29 Game: modifiers are not reset when a card enters security (server rule) — 2026-10-20
+
+- Old: the client reset modifiers on hand / deck / eggDeck / trash / security; the server reset only on hand / deck / eggDeck / trash and broadcast its state, so after the next sync the server's result was what both players saw.
+- New: the reducer follows the server (no reset on security, none on reveal).
+- Kind: client/server mismatch — reproduced server-side
+- Approved by human: yes
+
+### #30 Game: draw / hatch / reveal on an empty pile are no-ops — 2026-10-20
+
+- Old: clicking an empty deck or egg deck read `[0].id` of an empty array and threw.
+- New: the action is rejected (`empty-deck`, `empty-egg-deck`, `empty-security`) and nothing happens.
+- Kind: old bug — fixed with approval
+- Approved by human: yes
+
+### #31 Game: security shuffle is a real action — 2026-10-20
+
+- Old: `shuffleSecurity` shuffled only the local store with `crypto.getRandomValues`; it was never sent, so the opponent and the server kept the old order.
+- New: `shuffle { zone: 'security', order }` with the permutation resolved server-side, like deck and egg deck.
+- Kind: old bug — fixed with approval
+- Approved by human: yes
+
+### #32 Game: card facing follows the server rule order — 2026-10-20
+
+- Old: client: from eggDeck / to reveal / to trash → up, then to hand / "myDeck" (never matched, the zone is "myDeckField") → down, then from hand → up. Server: to anything containing "Hand" or "Deck" (also EggDeck) → down first, then from EggDeck / to Reveal / to Trash / from Hand → up. The server state was broadcast after every move.
+- New: the server order: eggDeck → hand stays face down, a card entering the egg deck is face down, hand → security is face up unless the action passes `faceUp` (the security buttons do).
+- Kind: client/server mismatch — reproduced server-side
+- Approved by human: yes
+
+### #33 Game: modifier inheritance only when stacking onto a stack — 2026-10-20
+
+- Old: the server applied the stacking rule to every non-empty destination of `moveCard`, also piles: a card appended to security or reveal inherited the last card's +DP / +sec. attacks / keywords and reset it.
+- New: inheritance happens only on a stack top (battle area, breeding). In hand / deck / eggDeck / trash it never mattered (both cards are reset there).
+- Kind: old quirk — not reproduced (piles are not stacks)
+- Approved by human: yes
+
+### #34 Game: "deck top → security" from the context menu works — 2026-10-20
+
+- Old: the context menu sent `/moveCardToStack:<opponentName>:Top:…`, one field too many; the server parsed "Top" as the card id, rejected the command and resynced, so the move was undone. The deck utility button sent the correct message.
+- New: one `deckTopToSecurity` action (face down, security top) for both entry points.
+- Kind: old bug — fixed
+- Approved by human: yes
+
+### #35 Game: reveal is blocked while the opponent reveals, from every entry point — 2026-10-20
+
+- Old: only the deck utility reveal button was disabled while `opponentReveal` was not empty; the deck context menu revealed anyway.
+- New: `revealFromDeck` is rejected (`opponent-revealing`) in both cases.
+- Kind: unification
+- Approved by human: yes
+
+### #36 Game: no tamer row — one stacking rule for every stack — 2026-10-20
+
+- Old: tamer slots `Digi17..21` stored their stack top-first; a card stacked onto a suspended tamer did not take the suspension (the slot ended up unsuspended); stack drags between tamer and Digimon slots reversed the order; training went to the end (`Bottom`) there.
+- New: tamers are ordinary battle-area stacks (bottom → top), the suspension stays on the stack for every stack, no reversing.
+- Kind: consequence of the approved `battleArea` (ADR-036)
+- Approved by human: yes
+
+### #37 Game: a moved stack arrives unsuspended; linked cards stay behind — 2026-10-20
+
+- Old: `moveCardStack` moved the cards one by one; each card landing on a non-empty slot took the slot top's tilt, so a whole suspended stack (two or more cards) arrived unsuspended, a single suspended card kept its tilt. Link cards lived in `LinkN` and stayed when `DigiN` was emptied.
+- New: reproduced: `moveStack` replays the per-card moves (whole multi-card stack → unsuspended, lone card → keeps it, a partial slice leaves the suspended top behind) and linked cards stay on the old stack, which remains (no cards, linked only) until its linked cards leave.
+- Kind: old quirk — reproduced
+- Approved by human: yes
+- Resolution 2026-10-21: old bug — fixed with approval: a whole moved stack keeps `suspended` (also a multi-card stack) and its linked cards move with it (onto the destination stack, or into the pile); a partial slice still leaves the top and the linked cards behind.
+
+### #38 Game board (/test): approved layout and interaction deviations — 2026-10-20
+
+- Old: react-dnd + dnd-kit mix, board auto-resize / zoom, fixed `Digi1..21` slots incl. a tamer row, `Link1..16` fields, suspended cards with an infinite pulse, two players, sounds on every action, hand cards overlapped beyond 7.
+- New: dnd-kit only; fixed card sizes per breakpoint (deck-view table 61…100 px), no zoom; one battle area with auto-arranged stacks in a row that scrolls horizontally (snap); appmon / link cards attached sideways to a stack; suspended = 30° rotation + brightness .75 of the whole stack, no pulse; single player (seat 0, seat 1 empty); hand in one horizontally scrolling row; stack fan by a simple formula (18 % of the card height per card, tighter from 6 / 10 / 16 cards) instead of `getMultiplier`; SICK / TAUNT / IMMUNE and effect / target highlights as static or short CSS effects instead of APNG / Lottie loops; sounds deferred (`TODO(sounds)` at the call sites).
+- Kind: intentional redesign (orchestrator brief)
+- Approved by human: yes
+
+### #39 Game (/test): solo opponent passes the turn straight back — 2026-10-20
+
+- Old: no single-player board; passing the turn handed it to the other player.
+- New: in test mode seat 1 is an empty player. When seat 0 passes, the local relay runs seat 1's phases (UNSUSPEND → DRAW → BREEDING → MAIN, 250 ms apart) and passes back; if seat 1 still had memory ≥ 0 it first sets 3 memory on seat 0's side (rule: a voluntary pass leaves 3). Without this the test game stalls on seat 1's turn.
+- Kind: new behaviour, test-mode only (multiplayer has a real seat 1); accepted by the orchestrator 2026-10-20
+- Approved by human: yes
+
+### #40 Game log: "Flip" names the face before the flip — 2026-10-20
+
+- Old: `handleFlipCard` logged `➟ Face Up` / `➟ Face Down` from the card captured at render time, i.e. the face before the flip ("➟ Face Up" when the card was turned face down).
+- New: reproduced (`describeAction` reads the face in the state before the action).
+- Kind: old quirk — reproduced
+- Approved by human: yes
+- Resolution 2026-10-21: fixed with approval — the line now names the new face.
+
+### #41 Board badges: no auto-detected keywords / security attacks, no tamers with DP — 2026-10-20
+
+- Old: `Card.tsx` added keywords and ＜Security Attack ±n＞ detected in the main effect and in face-up inherited effects (`extractStandaloneEffectKeywords`, `extractStandaloneSecurityAttackModifier`), and showed DP / modifiers for tamers listed in `numbersWithModifiers` (all in `legacy/frontend/src/utils/`).
+- New: badges come from the card's modifiers only; DP and modifiers only for Digimon card types. The legacy utils were not part of the provided slice; port them when the human provides `utils/functions.ts` and the keyword extraction file.
+- Kind: not yet ported
+- Approved by human: yes
+- Resolution 2026-10-21: resolved — `legacy/frontend/src/utils/effectKeywords.ts` and the lists of `utils/functions.ts` are ported to `shared/src/effects/fieldKeywords.ts` (`detectEffectKeywords`, `detectSecurityAttacks`, `TAMERS_WITH_DP`, `hasModifierMenu`) and used by the badges.
+
+### #42 Field menu: modifier entries for Digimon card types only — 2026-10-20
+
+- Old: "Set Modifiers" / "Clear Modifiers" for `cardTypesWithModifiers` and `numbersWithModifiers` (lists in legacy utils, not provided).
+- New: for every card whose `cardType` contains "Digimon" (tokens included). "Mark as Stun" stays tamer-only as before.
+- Kind: approximation pending the legacy lists
+- Approved by human: yes
+- Resolution 2026-10-21: the menu now uses the legacy lists (`Digimon`, `Digimon/Option`, tamers with DP).
+
+### #43 Hand menu: no stream mode, no effect-targeting cursor — 2026-10-20
+
+- Old: "Activate Stream Mode" hid the own hand; "Activate Effect" on a hand card flipped it face up, selected it and started the effect-targeting cursor (`EffectTargetCursor`, placement into the tamer / option area).
+- New: "Activate Effect" on a hand card sets the effect highlight and logs "✨ EFFECT ✨" like on the field; stream mode and the targeting cursor are not ported (multiplayer features; the cursor depends on the tamer row that no longer exists).
+- Kind: not yet ported / consequence of #38
+- Approved by human: yes
+
+### #44 "Target Card" also draws an effect arrow from the active effect card — 2026-10-20
+
+- Old: "Target Card" only pulsed the target (3.5 s); arrows existed for attacks only.
+- New: target highlight as before; if an effect highlight is active on another card (its "Activate Effect" ran in the last 2.6 s), an effect indicator from that card to the target is added and cleared by the relay after 3.5 s.
+- Kind: new behaviour (proves the indicator layer in test mode, per brief)
+- Approved by human: yes
+
+### #45 Security pile: no hover preview; opened / closed log lines are local — 2026-10-20
+
+- Old: hovering the own security stack showed every security card in a tooltip; "Opened Security" / "Closed Security" were chat messages both players saw.
+- New: the stack opens through its menu ("Open Security Stack", a dialog; closing shuffles as before). The two log lines are written locally only (no action carries them); in multiplayer the opponent sees only the shuffle line.
+- Kind: simplification
+- Approved by human: yes
+
+### #46 Trash / security / stack dialogs: menus instead of dragging out — 2026-10-20
+
+- Old: cards in the opened trash, security and stack dialogs could be dragged to any zone.
+- New: the dialogs are modal; a card's menu moves it (to hand / battle area / deck top / bottom / trash, effect, target, flip). The trash top card on the board stays draggable.
+- Kind: simplification
+- Approved by human: yes
+
+### #47 Stack card tap: selection waits 250 ms for a double tap — 2026-10-20
+
+- Old: click selected immediately; `onDoubleClick` tilted (desktop only).
+- New: on a stack card a single click / tap selects after 250 ms; a second click or tap inside that window toggles the suspension instead (also on touch, where `dblclick` is unreliable). Cards outside stacks select immediately.
+- Kind: unification (touch support); timing accepted by the orchestrator 2026-10-20
+- Approved by human: yes
+
+### #48 Memory bar digits in AwsumSans — 2026-10-20 (resolved 2026-10-23)
+
+- Old: the memory buttons used the "alarm clock" font.
+- New: AwsumSans (the font is not in the repo); colours, borders and glow per legacy.
+- Kind: missing asset
+- Approved by human: yes
+- Resolved 2026-10-23: the human provided `alarm clock.ttf`; the memory bar uses it again (`font-alarm`), no divergence left.
+
+### #49 Security stack: Lottie JSON instead of the legacy APNG, count as a static badge — 2026-10-21
+
+- Old: `PlayerSecurityStack.tsx` showed the looping APNG `assets/lotties/my-security-apng.png` over the stack area and a large clickable number (click = reveal the top security card); no cards were drawn.
+- New (human revision 2): the security cards are drawn as a tightly fanned face-down stack; the legacy animation runs from its Lottie source `assets/lotties/mySecurity.json` (copied verbatim, lottie_light, one instance, paused while the tab is hidden or a card is dragged) over the top card; the count is a small static badge; a click on the top card reveals it; the context menu is unchanged. The legacy component itself never rendered the JSON, only the APNG of (apparently) the same animation.
+- Revised (revision 4, 2026-10-21): the APNG copied verbatim replaced the Lottie JSON (ADR-039), still over the top face-down security card.
+- Revised 2026-10-23 (human): the pile shows no animation any more; the APNG plays around the big card of a security reveal (`securityTopToReveal`), centred behind the flipping card and scaled so its shield frames it, and fades when the card flies off. A security reveal lingers 0.5 s on the front side before the flight (flip 1000 ms + 500 ms + flight 450 ms); deck reveals are 0.3 s quicker than before (flip 700 ms + flight 450 ms). The overlay is centred on the board (both halves), not the viewport.
+- Kind: intentional redesign (human) + asset source swap
+- Approved by human: yes
+- Resolution 2026-10-21: the human chose the legacy APNG — `my-security-apng.png` is copied verbatim to `frontend/public/animations/` and shown as an `<img>` over the top face-down security card; lottie-web and the JSON are removed (ADR-039).
+
+### #50 Reveal: centred flip and flight, carousel — 2026-10-21
+
+- Old: revealed cards appeared in the reveal area with react-awesome-reveal's `Flip`, side by side.
+- New (human revision 2): a revealed card first flips (1 s, CSS `rotateY`) big in the screen centre, then flies into the reveal cell (≈ 450 ms, FLIP with WAAPI); the cell is a snap carousel with prev / next once more than one card is revealed. No flight under reduced motion.
+- Kind: intentional redesign (human)
+- Approved by human: yes
+
+### #51 Board: "under the stack" zone and colour badges inside the card — 2026-10-21
+
+- Old: the stack bottom drop zone and the "treated as" colour row sat outside the card (colours 20 px above it).
+- New: with fixed-size cells (revision 2) both live inside the stack box: the lowest 22 % of a stack is the "under" zone, the colours sit at the top centre of the top card, keyword chips at its right edge.
+- Kind: consequence of the fixed cells
+- Approved by human: yes
+
+### #52 Security: container of sideways cards; pile menu Shuffle / Look at stack — 2026-10-21
+
+- Old: security was a number + animation; its menu had Open Security Stack (dialog, closing reshuffled), Trash Top / Bot, Take Top / Bot and Shuffle; a drop showed Face Up / Face Down × Top / Bot buttons.
+- New (human revision 3): the security cell is a container like the battle area: its cards lie face down and sideways (90°), loosely one under the next, tightening when the cell is full; the top card is the lowest one and carries the animation (#49). Pile menu: Shuffle and Look at stack (this client shows the cards face up, eye icon; local flag only, `TODO(multiplayer): notify opponent`; no reshuffle when looking stops). Single cards are dragged or use their own menu (reveal, hand, battle area, trash, security top / bottom, deck top / bottom, flip). A drop lands face down on top (lower half) or bottom (upper half); the four drop buttons are gone. Click on the top card still reveals it.
+- Kind: intentional redesign (human)
+- Approved by human: yes
+- Revision 5 (2026-10-21): the security field is no drop zone; like a stack the pile is the top zone and its under zone lies to the right of the pile (bottom). An empty security is one pile zone at the left.
+
+### #53 Revision 4: only the top card tilts; breeding scales a tilted card to fit — 2026-10-21
+
+- Old: only the top card of a slot tilted (30°); the slot had room around it.
+- New (human revision 4): the stack flag `suspended` turns only the top card (30°, brightness .7), the cards under it stay upright, linked cards are unaffected. The battle area's padding is the tilt clearance (`--tilt-x` / `--tilt-y`). The breeding column is one card wide (revision 3), so a tilted breeding top card is also scaled to 0.66 to stay inside its cell.
+- Kind: consequence of the fixed one-card breeding column (scale only)
+- Approved by human: no — rejected 2026-10-21 (revision 5) and removed: the breeding cell is `overflow: visible`, a tilted card keeps its full size and may paint over the neighbouring cells.
+
+### #54 Reveal cards shrink to the reveal cell; height step for short screens — 2026-10-21
+
+- Old: reveal cards were shown at twice the card width; the board zoomed with the window.
+- New: from 1000 px width and below 800 px height the board uses the 90×126 size (human revision); the reveal cell may then be shorter than a card, and the revealed card is scaled to the cell height (container query) instead of scrolling the page.
+- Kind: consequence of the no-scroll rule
+- Approved by human: no (the reveal scaling)
+
+### #55 Board: mirrored opponent half (read-only dummy) and card sizes by viewport height — 2026-10-21
+
+- Old: two players on one board, the opponent's side mirrored; the board zoomed to the window.
+- New (human revision 5): the opponent half (seat 1) sits above the control row, mirrored vertically and horizontally, built from the same `PlayerHalf` component; in test mode it shows empty zones with counts, no interactions yet. Card sizes step down by viewport height so both halves fit without page scroll; with the game shell (no app header, 2026-10-21): 100×140 from 952 px height, 90×126 from 885, 80×112 from 818, 70×98 from 751, else 61×85 (1920×1080 → 100×140, 1600×900 → 90×126, 1366×768 → 70×98; 390×844 → 61×85 by width, no page scroll).
+- Kind: intentional redesign (human)
+- Approved by human: yes
+
+### #56 Piles one card high: count badges, "under" zone inside the pile — 2026-10-21
+
+- Old: deck and egg deck had a bottom strip below the pile (▽ count ▽) that was also the deck-bottom drop zone; trash showed its count below the card.
+- New: with the bottom row exactly one card high (revisions 3 + 5) the counts are small badges on the piles and the deck / egg-deck "bottom" drop zone is the lowest 22 % of the pile, like the under zone of a stack.
+- Kind: consequence of the one-card-high bottom row
+- Approved by human: no
+
+### #57 Stack drag: hold over the source stack instead of the stack icon / drag toggle — 2026-10-23
+
+- Old: a stack drag icon on every stack card above the bottom one dragged `cards[0..index]`, and the DragToggleButton switched the board into a stack-drag mode in which dragging such a card took the slice below it along.
+- New (human): no icon, no toggle. Every drag starts as a single-card drag; while the pointer stays over the source stack's box for 1 s the drag picks up the slice `cards[0..index]` (the dragged card and every card under it, the whole stack with its linked cards when the top card is dragged), the overlay and ghosts switch to the slice and it stays a stack drag until drop / cancel. Moving away earlier keeps the card drag. A ring on the source stack fills during the hold. Works the same with mouse, pen and touch. Drop semantics unchanged (`moveCard` / `moveStack`).
+- Kind: intentional redesign (human)
+- Approved by human: yes

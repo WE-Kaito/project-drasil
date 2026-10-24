@@ -3,6 +3,7 @@
 @import './styles/cardDetails.css';
 @import './styles/cursors.css';
 @import './styles/decode.css';
+@import './styles/game.css';
 
 /* The app is always dark: Lightswind `dark:` variants follow the `.dark` class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -13,6 +14,7 @@
   --font-cousine: 'Cousine', sans-serif;
   --font-awsum: 'AwsumSans', sans-serif;
   --font-sakana: 'Sakana', sans-serif;
+  --font-alarm: 'Alarm Clock', sans-serif;
 }
 
 @layer base {

@@ -1,0 +1,1241 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { APPMON, SHOTS, loggedIn, startGame, type DevGame } from './gameFixtures';
+
+const handCards = (page: Page) => page.getByTestId('hand').locator(':scope > [data-uid]');
+const stacks = (page: Page) => page.getByTestId('battle-row').locator(':scope > [data-stack-id]');
+
+/** Mouse drag with small steps (dnd-kit needs > 6 px of movement to activate). */
+async function drag(page: Page, from: Locator, to: Locator, target?: { x: number; y: number }) {
+  await from.scrollIntoViewIfNeeded();
+  const a = (await from.boundingBox())!;
+  const b = (await to.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 10, a.y + a.height / 2 + 10, { steps: 4 });
+  const x = target ? b.x + target.x : b.x + b.width / 2;
+  const y = target ? b.y + target.y : b.y + b.height / 2;
+  await page.mouse.move(x, y, { steps: 12 });
+  await page.mouse.up();
+  // dnd-kit stops click propagation for 50 ms after a drop (document capture listener).
+  await page.waitForTimeout(80);
+}
+
+/** Hold time of a stack pick-up (`STACK_PICKUP_MS` = 1 s) plus margin. */
+const PICKUP_WAIT = 1800;
+
+/**
+ * Card drag that stays over its own stack for the pick-up time first (the stack comes along), then
+ * moves to `to`. `during` runs after the pick-up, while the drag is still in progress.
+ */
+async function holdDrag(page: Page, from: Locator, to: Locator, during?: () => Promise<void>) {
+  await from.scrollIntoViewIfNeeded();
+  const a = (await from.boundingBox())!;
+  const x = a.x + a.width / 2;
+  // Near the bottom edge: a lower stack card is covered by the cards above it except there.
+  const y = a.y + a.height - 12;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 8, y - 8, { steps: 4 });
+  await page.waitForTimeout(PICKUP_WAIT);
+  await during?.();
+  const b = (await to.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+const right = (b: Box) => b.x + b.width;
+const bottom = (b: Box) => b.y + b.height;
+
+/**
+ * The human's sketch, revision 5, own half: left column avatar / breeding, right column reveal /
+ * trash / deck tools, the battle area between them, and the bottom row (one card high)
+ * egg deck | security | hand | deck.
+ */
+async function expectSketchLayout(page: Page) {
+  const cell = async (name: string) => (await page.locator(`[data-cell="${name}"]`).boundingBox())!;
+  const names = [
+    'avatar',
+    'breeding',
+    'egg',
+    'battle',
+    'reveal',
+    'trash',
+    'deck-tools',
+    'deck',
+    'security',
+    'hand',
+  ];
+  const [avatar, breeding, egg, battle, reveal, trash, tools, deck, security, hand] =
+    await Promise.all(names.map(cell));
+  const card = (await handCards(page).first().locator('img').boundingBox())!;
+  // upper part: left column, battle area, right column
+  expect(bottom(avatar)).toBeLessThanOrEqual(breeding.y + 1);
+  expect(bottom(reveal)).toBeLessThanOrEqual(trash.y + 1);
+  expect(bottom(trash)).toBeLessThanOrEqual(tools.y + 1);
+  expect(right(breeding)).toBeLessThanOrEqual(battle.x + 1);
+  expect(right(battle)).toBeLessThanOrEqual(reveal.x + 1);
+  expect(Math.abs(battle.y - avatar.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(bottom(battle) - bottom(breeding))).toBeLessThanOrEqual(1);
+  expect(Math.abs(bottom(battle) - bottom(tools))).toBeLessThanOrEqual(1);
+  // bottom row: egg | security | hand | deck, one card high, below everything above
+  for (const b of [egg, security, hand, deck]) {
+    expect(b.y).toBeGreaterThanOrEqual(bottom(battle));
+    expect(b.height).toBeGreaterThanOrEqual(card.height);
+    expect(b.height - card.height).toBeLessThanOrEqual(16);
+  }
+  expect(right(egg)).toBeLessThanOrEqual(security.x + 1);
+  expect(right(security)).toBeLessThanOrEqual(hand.x + 1);
+  expect(right(hand)).toBeLessThanOrEqual(deck.x + 1);
+  expect(hand.width).toBeGreaterThan(security.width * 2);
+  expect(Math.abs(egg.x - avatar.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(right(deck) - right(reveal))).toBeLessThanOrEqual(1);
+  // side columns one card wide
+  for (const b of [avatar, breeding, egg, reveal, trash, deck]) {
+    expect(b.width).toBeGreaterThanOrEqual(card.width);
+    expect(b.width - card.width).toBeLessThanOrEqual(14);
+  }
+  expect(breeding.height).toBeGreaterThan(avatar.height);
+  for (const [id, c] of [
+    ['egg-deck', egg],
+    ['deck', deck],
+    ['trash', trash],
+  ] as const) {
+    const b = (await page.getByTestId(id).boundingBox())!;
+    expect(b.y).toBeGreaterThanOrEqual(c.y - 1);
+    expect(bottom(b)).toBeLessThanOrEqual(bottom(c) + 1);
+  }
+  // control row between the halves; no horizontal page scroll
+  const opponent = (await page.locator('[data-half="opponent"]').boundingBox())!;
+  const player = (await page.locator('[data-half="player"]').boundingBox())!;
+  const memory = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
+  expect(memory.y).toBeGreaterThanOrEqual(bottom(opponent));
+  expect(bottom(memory)).toBeLessThanOrEqual(player.y + 1);
+  const overflow = await page.evaluate<number>(
+    'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+  );
+  expect(overflow).toBe(0);
+}
+
+/** The opponent half: mirrored both ways (its bottom row on top, its left column on the right). */
+async function expectMirroredLayout(page: Page) {
+  const cell = async (name: string) =>
+    (await page.locator(`[data-opp-cell="${name}"]`).boundingBox())!;
+  const names = [
+    'avatar',
+    'breeding',
+    'egg',
+    'battle',
+    'reveal',
+    'trash',
+    'deck',
+    'security',
+    'hand',
+  ];
+  const [avatar, breeding, egg, battle, reveal, trash, deck, security, hand] = await Promise.all(
+    names.map(cell),
+  );
+  // top row, left → right: deck | hand | security | egg
+  expect(right(deck)).toBeLessThanOrEqual(hand.x + 1);
+  expect(right(hand)).toBeLessThanOrEqual(security.x + 1);
+  expect(right(security)).toBeLessThanOrEqual(egg.x + 1);
+  for (const b of [deck, hand, security, egg]) expect(bottom(b)).toBeLessThanOrEqual(battle.y + 1);
+  // their left column on the right (breeding, then the avatar towards the centre)
+  expect(right(battle)).toBeLessThanOrEqual(breeding.x + 1);
+  expect(bottom(breeding)).toBeLessThanOrEqual(avatar.y + 1);
+  // their right column on the left (trash, then reveal towards the centre)
+  expect(right(trash)).toBeLessThanOrEqual(battle.x + 1);
+  expect(bottom(trash)).toBeLessThanOrEqual(reveal.y + 1);
+  // the same size as the own half
+  const mine = (await page.locator('[data-half="player"]').boundingBox())!;
+  const theirs = (await page.locator('[data-half="opponent"]').boundingBox())!;
+  expect(Math.abs(mine.height - theirs.height)).toBeLessThanOrEqual(1);
+  expect(theirs.y).toBeLessThan(mine.y);
+}
+
+/** From md the board fills the viewport under the control row: no vertical page scroll. */
+async function expectNoPageScroll(page: Page) {
+  const extra = await page.evaluate<number>('document.documentElement.scrollHeight - innerHeight');
+  expect(extra).toBeLessThanOrEqual(0);
+}
+
+const dev = (page: Page) =>
+  page.evaluate(() => {
+    const g = (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame;
+    return g.getState();
+  });
+
+async function send(page: Page, action: Record<string, unknown>) {
+  await page.evaluate((a) => {
+    (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame.sendAction(a);
+  }, action);
+}
+
+/**
+ * Fills the hand up to `n` cards from the deck, then checks the hand never scrolls: every card
+ * inside the cell, the cards left → right, the last card fully visible (nothing on top of it).
+ */
+async function expectHandFits(page: Page, n: number) {
+  const s = await dev(page);
+  for (const c of s.deck.slice(0, n - s.hand.length))
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: c.uid,
+      to: { kind: 'pile', zone: 'hand', position: 'top' },
+    });
+  await expect(handCards(page)).toHaveCount(n);
+  const hand = page.getByTestId('hand');
+  expect(await hand.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const cell = (await hand.boundingBox())!;
+  const imgs = await hand.locator(':scope > [data-uid] img').evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    }),
+  );
+  expect(imgs).toHaveLength(n);
+  for (const r of imgs) {
+    expect(r.left).toBeGreaterThanOrEqual(cell.x - 0.5);
+    expect(r.right).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
+  }
+  for (let i = 1; i < n; i++) expect(imgs[i]!.left).toBeGreaterThan(imgs[i - 1]!.left);
+  // the last card is the topmost element at its corners: fully visible
+  const last = imgs.at(-1)!;
+  const uid = await handCards(page).last().getAttribute('data-uid');
+  for (const [x, y] of [
+    [last.left + 2, last.top + 2],
+    [last.right - 2, last.top + 2],
+    [last.left + 2, last.bottom - 2],
+    [last.right - 2, last.bottom - 2],
+  ])
+    expect(
+      await page.evaluate<string | null>(
+        `document.elementFromPoint(${x}, ${y})?.closest('[data-uid]')?.getAttribute('data-uid') ?? null`,
+      ),
+    ).toBe(uid);
+}
+
+test.describe('desktop', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await loggedIn(page);
+  });
+
+  test('start, draw, hatch, play cards, stack, suspend, phases, memory', async ({ page }) => {
+    await startGame(page);
+    await expect(handCards(page)).toHaveCount(5);
+    await expect(page.getByTestId('deck-count')).toHaveText('40');
+    await expect(page.getByTestId('security-count')).toHaveText('5');
+    await expect(page.getByTestId('phase')).toContainText('BREEDING');
+
+    await page.getByTestId('deck').click();
+    await expect(handCards(page)).toHaveCount(6);
+    await expect(page.getByTestId('deck-count')).toHaveText('39');
+
+    await page.getByTestId('egg-deck').click();
+    await expect(page.getByTestId('breeding-area').getByTestId('board-stack')).toHaveCount(1);
+    // hatch in BREEDING on my turn → automatic next phase
+    await expect(page.getByTestId('phase')).toContainText('MAIN');
+
+    // Put a Guilmon and a Gallantmon into the hand deterministically, then play by drag.
+    const s = await dev(page);
+    // The shuffle is random: look in hand, deck and security.
+    const pool = [...s.hand, ...s.deck, ...s.security];
+    const guilmon = pool.find((c) => c.cardId === 'BT1-009')!;
+    const gallant = pool.find((c) => c.cardId === 'ST7-09')!;
+    for (const c of [guilmon, gallant])
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: c.uid,
+        to: { kind: 'pile', zone: 'hand', position: 'top' },
+      });
+
+    await drag(page, page.locator(`[data-uid="${guilmon.uid}"]`), page.getByTestId('battle-area'));
+    await expect(stacks(page)).toHaveCount(1);
+    await expect(stacks(page).first().locator('[data-face-up="true"]')).toHaveCount(1);
+    await expect(stacks(page).first().getByTestId('badge-dp')).toHaveText('3000');
+
+    // modifiers on the Guilmon, then digivolve: the new top inherits +DP
+    await send(page, {
+      type: 'setModifiers',
+      seat: 0,
+      uid: guilmon.uid,
+      modifiers: { plusDp: 1000, plusSecurityAttacks: 1, keywords: ['Blocker'], colors: ['Red'] },
+    });
+    await expect(stacks(page).first().getByTestId('badge-dp')).toHaveText('4000');
+    await drag(page, page.locator(`[data-uid="${gallant.uid}"]`), stacks(page).first());
+    await expect(stacks(page)).toHaveCount(1);
+    await expect(stacks(page).first()).toHaveAttribute('data-count', '2');
+    await expect(stacks(page).first().getByTestId('badge-dp')).toHaveText('13000');
+    await expect(stacks(page).first().getByTestId('badge-secatk')).toHaveText('+1');
+    await expect(stacks(page).first().getByTestId('badge-keyword')).toHaveText('Blocker');
+
+    // appmon to the right edge → linked, rendered rotated
+    const appmon = (await dev(page)).deck.find((c) => c.cardId === APPMON);
+    expect(appmon).toBeUndefined(); // starter deck has none; covered in the fixture-deck test
+
+    // double click → suspended
+    await stacks(page).first().locator(`[data-uid="${gallant.uid}"]`).dblclick();
+    await expect(stacks(page).first()).toHaveAttribute('data-suspended', 'true');
+    await page.screenshot({ path: `${SHOTS}/game-desktop-mid.png` });
+
+    // pass turn blocked while memory ≥ 0
+    await expect(page.getByTestId('phase')).toHaveAttribute('data-blocked', 'true');
+    await page.getByTestId('phase').click();
+    await expect(page.getByTestId('phase')).toContainText('MAIN');
+    await page.getByRole('button', { name: 'Memory -2' }).click();
+    await expect(page.getByRole('button', { name: 'Memory -2' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByTestId('phase').click();
+    // solo opponent passes back with 3 memory; my UNSUSPEND waits because a stack is suspended
+    await expect(page.getByTestId('phase')).toContainText('UNSUSPEND', { timeout: 5000 });
+    await expect(page.getByTestId('phase')).toContainText('YOUR TURN');
+    await expect(page.getByRole('button', { name: 'Memory 3' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const unsuspend = page.getByRole('button', { name: 'UNSUSPEND ALL' });
+    await expect(unsuspend).toBeVisible();
+    await unsuspend.click();
+    await expect(stacks(page).first()).toHaveAttribute('data-suspended', 'false');
+    await expect(page.getByTestId('phase')).toContainText('DRAW');
+    await page.getByTestId('deck').click();
+    await expect(page.getByTestId('phase')).toContainText('BREEDING'); // 920 ms automation
+
+    // log lines
+    await page.getByRole('button', { name: 'Log', exact: true }).click();
+    await expect(page.getByTestId('log')).toContainText('【Draw Card】');
+    await expect(page.getByTestId('log')).toContainText('【MEMORY】 0 ➟ -2');
+    await expect(page.getByTestId('log')).toContainText('Hand ➟ Battle Area');
+  });
+
+  test('fixture deck: appmon links sideways, under-stack, token, menus, indicator', async ({
+    page,
+  }) => {
+    await startGame(page, 'own');
+    const s = await dev(page);
+    const guilmon =
+      s.hand.find((c) => c.cardId === 'BT1-009') ?? s.deck.find((c) => c.cardId === 'BT1-009')!;
+    const appmon =
+      s.deck.find((c) => c.cardId === APPMON) ?? s.hand.find((c) => c.cardId === APPMON)!;
+    const second = [...s.hand, ...s.deck].find(
+      (c) => c.cardId === 'BT1-009' && c.uid !== guilmon.uid,
+    )!;
+    for (const c of [guilmon, appmon, second])
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: c.uid,
+        to: { kind: 'pile', zone: 'hand', position: 'top' },
+      });
+    await send(page, { type: 'moveCard', seat: 0, uid: guilmon.uid, to: { kind: 'newStack' } });
+    await expect(stacks(page)).toHaveCount(1);
+
+    const link = stacks(page).first().getByTestId('drop-link');
+    // a non-appmon on the link edge is refused (stays in hand)
+    const other = second;
+    await drag(page, page.locator(`[data-uid="${other.uid}"]`), link);
+    await expect(page.getByTestId('hand').locator(`[data-uid="${other.uid}"]`)).toHaveCount(1);
+    await expect(stacks(page).first().getByTestId('linked-card')).toHaveCount(0);
+
+    // under the stack → new bottom card
+    await drag(
+      page,
+      page.locator(`[data-uid="${other.uid}"]`),
+      stacks(page).first().getByTestId('drop-under'),
+    );
+    await expect(stacks(page).first()).toHaveAttribute('data-count', '2');
+    const order = await stacks(page)
+      .first()
+      .locator(':scope > [data-uid]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-uid')));
+    expect(order).toEqual([other.uid, guilmon.uid]);
+
+    // holding the top card over its stack picks up the whole stack (slice 0..1)
+    const top = stacks(page).first().locator(`:scope > [data-uid="${guilmon.uid}"]`);
+    await holdDrag(page, top, page.getByTestId('trash'));
+    await expect(stacks(page)).toHaveCount(0);
+    await expect(page.getByTestId('trash-count')).toHaveText('2');
+    await page.getByTestId('trash').click();
+    await expect(page.getByTestId('trash-list').locator('li')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+
+    // play the Guilmon back from the trash for the link checks
+    await send(page, { type: 'moveCard', seat: 0, uid: guilmon.uid, to: { kind: 'newStack' } });
+    await expect(stacks(page)).toHaveCount(1);
+
+    // appmon on the right edge → linked
+    await drag(page, page.locator(`[data-uid="${appmon.uid}"]`), link);
+    await expect(stacks(page).first().getByTestId('linked-card')).toHaveCount(1);
+    await expect(stacks(page).first()).toHaveAttribute('data-linked', 'true');
+    // linkDP counts into the top card's DP
+    await expect(stacks(page).first().getByTestId('badge-dp')).toHaveText('4000');
+    const rotated = await stacks(page)
+      .first()
+      .getByTestId('linked-card')
+      .locator('[data-uid]')
+      .evaluate(
+        (el) =>
+          (
+            globalThis as unknown as { getComputedStyle: (e: unknown) => { rotate: string } }
+          ).getComputedStyle(el).rotate,
+      );
+    expect(rotated).toBe('-90deg');
+
+    // context menu on the deck → reveal top
+    await page.getByTestId('deck').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Reveal Top Deck Card' }).click();
+    await expect(page.getByTestId('reveal').locator('[data-uid]')).toHaveCount(1);
+
+    // token dialog → token stack
+    await page.getByRole('button', { name: 'Token' }).click();
+    await page.getByRole('dialog').getByRole('button').filter({ hasText: 'Amon' }).first().click();
+    await expect(stacks(page)).toHaveCount(2);
+
+    // activate effect on the Guilmon, then target the token → effect arrow
+    const guilmonCard = page.locator(`[data-testid="battle-area"] [data-uid="${guilmon.uid}"]`);
+    await guilmonCard.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Activate Effect' }).click();
+    await expect(stacks(page).first()).toHaveAttribute('data-highlight', 'effect');
+    await stacks(page).nth(1).locator('[data-uid]').first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Target Card' }).click();
+    const path = page.getByTestId('indicator-path');
+    await expect(path).toHaveCount(1);
+    await expect(path).toHaveAttribute('d', /^M[\d.]+,[\d.]+ C/);
+    await page.screenshot({ path: `${SHOTS}/game-desktop-indicator.png` });
+    // the relay clears the arrow after 3.5 s
+    await expect(path).toHaveCount(0, { timeout: 5000 });
+  });
+});
+
+test.describe('mobile 390×844', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test.beforeEach(async ({ page }) => {
+    await loggedIn(page);
+    await startGame(page);
+    await expect(handCards(page)).toHaveCount(5);
+  });
+
+  test('layout follows the sketch at 390 px (both halves, no page scroll)', async ({ page }) => {
+    await expectSketchLayout(page);
+    await expectMirroredLayout(page);
+    await expectNoPageScroll(page);
+  });
+
+  test('15 hand cards overlap inside the cell, no scrolling', async ({ page }) => {
+    await expectHandFits(page, 15);
+    const pageOverflow = await page.evaluate<number>(
+      'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+    );
+    expect(pageOverflow).toBe(0);
+    await page.screenshot({ path: `${SHOTS}/game-mobile.png`, fullPage: true });
+  });
+
+  test('long-press opens the hand card menu', async ({ page }) => {
+    const card = handCards(page).first();
+    const b = (await card.boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const point = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await page.waitForTimeout(700);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const menu = page.getByRole('menu', { name: 'Hand card' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Show Card' })).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/game-mobile-menu.png` });
+    await menu.getByRole('menuitem', { name: 'Show Card' }).click();
+    await expect(handCards(page).first().getByTestId('shown-eye')).toBeVisible();
+  });
+
+  test('tap opens the card details dialog', async ({ page }) => {
+    await handCards(page).first().tap();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('img').first()).toBeVisible();
+  });
+});
+
+test('desktop 1920 screenshot of a running game', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await loggedIn(page);
+  await startGame(page, 'own');
+  const s = await dev(page);
+  const guilmons = s.deck.filter((c) => c.cardId === 'BT1-009').slice(0, 6);
+  const appmon = s.deck.find((c) => c.cardId === APPMON)!;
+  for (const c of guilmons.slice(0, 4))
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: c.uid,
+      to: { kind: 'newStack' },
+      faceUp: true,
+    });
+  const first = (await dev(page)).battleArea[0]!.id;
+  for (const c of guilmons.slice(4))
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: c.uid,
+      to: { kind: 'stack', stackId: first, position: 'top' },
+      faceUp: true,
+    });
+  await send(page, {
+    type: 'setModifiers',
+    seat: 0,
+    uid: guilmons[5]!.uid,
+    modifiers: {
+      plusDp: 2000,
+      plusSecurityAttacks: 1,
+      keywords: ['Blocker', 'SICK'],
+      colors: ['Red', 'Blue'],
+    },
+  });
+  await send(page, { type: 'attachLinked', seat: 0, uid: appmon.uid, stackId: first });
+  await send(page, {
+    type: 'toggleSuspend',
+    seat: 0,
+    stackId: (await dev(page)).battleArea[2]!.id,
+  });
+  await send(page, { type: 'hatch', seat: 0 });
+  await send(page, { type: 'revealFromDeck', seat: 0, position: 'top' });
+  await send(page, { type: 'setMemory', seat: 0, value: 4 });
+  await send(page, { type: 'toggleSuspend', seat: 0, stackId: first });
+  await send(page, { type: 'deckTopToSecurity', seat: 0 });
+  await expect(page.getByTestId('security-count')).toHaveText('6');
+  await expect(stacks(page)).toHaveCount(4);
+  await expectSketchLayout(page);
+  await expectMirroredLayout(page);
+  await expectNoPageScroll(page);
+  await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 4000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/game-desktop-1920.png` });
+});
+
+test.describe('revision 2', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await loggedIn(page);
+  });
+
+  test('game shell: no app header, the page bar is pinned full-bleed at the top; presence still connects', async ({
+    page,
+  }) => {
+    const token = page.waitForRequest('**/api/auth/token');
+    await startGame(page);
+    await token; // the presence connector mounted (it asks for a session token)
+    await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Edit profile' })).toHaveCount(0);
+    const bar = page.getByRole('navigation', { name: 'Page' });
+    await expect(bar).toHaveAttribute('data-scrolled', 'true');
+    await expect(bar).toHaveAttribute('data-pinned', 'true');
+    expect(await bar.boundingBox()).toEqual({ x: 0, y: 0, width: 1920, height: 56 });
+    await expect(bar.getByRole('heading', { level: 1, name: 'Test' })).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'New game' })).toBeVisible();
+    await bar.getByRole('button', { name: 'Back' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible(); // default shell again
+  });
+
+  test('cursors: grab on draggable cards, grabbing on the whole page during a drag', async ({
+    page,
+  }) => {
+    await startGame(page, 'own');
+    // String expressions: the e2e tsconfig has no DOM lib.
+    const bodyCursor = () => page.evaluate<string>('getComputedStyle(document.body).cursor');
+    const source = handCards(page).first();
+    await expect(source).toHaveCSS('cursor', /\/cursors\/grab\.cur/);
+    expect(await bodyCursor()).not.toContain('grabbing.cur');
+    const box = (await source.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 40, box.y - 60, { steps: 6 });
+    await expect(page.getByTestId('drag-preview')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-dragging', 'true');
+    expect(await bodyCursor()).toContain('/cursors/grabbing.cur');
+    await expect(page.getByTestId('drag-preview')).toHaveCSS('cursor', /\/cursors\/grabbing\.cur/);
+    const area = (await page.getByTestId('battle-area').boundingBox())!;
+    await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await expect(page.locator('html')).not.toHaveAttribute('data-dragging');
+    expect(await bodyCursor()).not.toContain('grabbing.cur');
+    // a non-draggable board control keeps its own cursor
+    await expect(page.getByTestId('trash')).not.toHaveCSS('cursor', /grab/);
+  });
+
+  test('stack pick-up: an immediate drag moves one card, a held lower card takes its slice', async ({
+    page,
+  }) => {
+    await startGame(page, 'own');
+    const s = await dev(page);
+    const cards = s.deck.slice(0, 4);
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: cards[0]!.uid,
+      to: { kind: 'newStack' },
+      faceUp: true,
+    });
+    const stackId = (await dev(page)).battleArea[0]!.id;
+    for (const x of cards.slice(1))
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: x.uid,
+        to: { kind: 'stack', stackId, position: 'top' },
+        faceUp: true,
+      });
+    const stackEl = page.locator(`[data-stack-id="${stackId}"]`);
+    await expect(stackEl).toHaveAttribute('data-count', '4');
+    const card = (i: number) => stackEl.locator(`:scope > [data-uid="${cards[i]!.uid}"]`);
+
+    // top card dragged away at once: only that card moves
+    await drag(page, card(3), page.getByTestId('trash'));
+    await expect(page.getByTestId('trash-count')).toHaveText('1');
+    await expect(stackEl).toHaveAttribute('data-count', '3');
+
+    // the second card (index 1) held over the stack: slice 0..1 goes, card 2 stays
+    const preview = page.getByTestId('drag-preview');
+    await holdDrag(page, card(1), page.getByTestId('trash'), async () => {
+      await expect(preview.locator('img')).toHaveCount(2);
+      await expect(stackEl.locator(':scope > [data-ghost="true"]')).toHaveCount(2);
+    });
+    await expect(page.getByTestId('trash-count')).toHaveText('3');
+    await expect(stacks(page)).toHaveCount(1);
+    await expect(stacks(page).first().locator(':scope > [data-uid]')).toHaveCount(1);
+    await expect(stacks(page).first().locator(`[data-uid="${cards[2]!.uid}"]`)).toHaveCount(1);
+    await expect(page.locator('[data-ghost], [data-picking]')).toHaveCount(0);
+  });
+
+  test('drag preview: exact card size; a stack drag previews the whole slice and leaves ghosts', async ({
+    page,
+  }) => {
+    await startGame(page, 'own');
+    // card drag: the overlay card has the source card's size
+    const source = handCards(page).first();
+    const srcImg = (await source.locator('img').boundingBox())!;
+    await page.mouse.move(srcImg.x + srcImg.width / 2, srcImg.y + srcImg.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(srcImg.x + srcImg.width / 2 + 40, srcImg.y - 60, { steps: 6 });
+    const preview = page.getByTestId('drag-preview');
+    const pImg = (await preview.locator('img').boundingBox())!;
+    expect(Math.abs(pImg.width - srcImg.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(pImg.height - srcImg.height)).toBeLessThanOrEqual(1);
+    await expect(source).toHaveAttribute('data-ghost', 'true');
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(preview).toHaveCount(0);
+    await expect(page.locator('[data-ghost]')).toHaveCount(0);
+
+    // stack drag via the handle on the top card: slice 0..2 = the whole 3-card stack
+    const s = await dev(page);
+    const [a, b, c] = s.deck;
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: a!.uid,
+      to: { kind: 'newStack' },
+      faceUp: true,
+    });
+    const stackId = (await dev(page)).battleArea[0]!.id;
+    for (const x of [b!, c!])
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: x.uid,
+        to: { kind: 'stack', stackId, position: 'top' },
+        faceUp: true,
+      });
+    const stackEl = page.locator(`[data-stack-id="${stackId}"]`);
+    await expect(stackEl).toHaveAttribute('data-count', '3');
+    // a held top-card drag: one card at first, the whole 3-card stack after the pick-up time
+    const top = stackEl.locator(`:scope > [data-uid="${c!.uid}"]`);
+    const h = (await top.boundingBox())!;
+    await page.mouse.move(h.x + h.width / 2, h.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(h.x + h.width / 2 + 8, h.y + 28, { steps: 4 });
+    await expect(preview.locator('img')).toHaveCount(1);
+    await expect(stackEl).toHaveAttribute('data-picking', 'true');
+    await expect(preview.locator('img')).toHaveCount(3, { timeout: 3000 });
+    await expect(stackEl).not.toHaveAttribute('data-picking');
+    const stackImg = (await page.locator(`img[data-card-uid="${c!.uid}"]`).boundingBox())!;
+    const pFirst = (await preview.locator('img').first().boundingBox())!;
+    expect(Math.abs(pFirst.width - stackImg.width)).toBeLessThanOrEqual(1);
+    await expect(stackEl).toHaveAttribute('data-dragging', 'true');
+    await expect(stackEl.locator(':scope > [data-ghost="true"]')).toHaveCount(3);
+    // drop on the trash: the whole stack moves, every ghost / dragging mark is gone
+    const trash = (await page.getByTestId('trash').boundingBox())!;
+    await page.mouse.move(trash.x + trash.width / 2, trash.y + trash.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await expect(page.getByTestId('trash-count')).toHaveText('3');
+    await expect(preview).toHaveCount(0);
+    await expect(page.locator('[data-ghost]')).toHaveCount(0);
+    await expect(page.locator('[data-stack-id][data-dragging]')).toHaveCount(0);
+  });
+
+  test('battle area: stacks start from the centre, overflow scrolls from the left', async ({
+    page,
+  }) => {
+    await startGame(page, 'own');
+    const s = await dev(page);
+    for (const c of s.deck.slice(0, 2))
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: c.uid,
+        to: { kind: 'newStack' },
+        faceUp: true,
+      });
+    await expect(stacks(page)).toHaveCount(2);
+    const area = page.getByTestId('battle-area');
+    const cell = (await area.boundingBox())!;
+    const [a, b] = [
+      (await stacks(page).nth(0).boundingBox())!,
+      (await stacks(page).nth(1).boundingBox())!,
+    ];
+    const groupCentre = (a.x + right(b)) / 2;
+    expect(Math.abs(groupCentre - (cell.x + cell.width / 2))).toBeLessThanOrEqual(2);
+    // both halves centre: the rows are at least as wide as their cell and centre their stacks
+    expect(
+      await page.evaluate<string[]>(
+        `['[data-testid="battle-row"]', '[data-testid="opp-battle-row"]'].map((s) => getComputedStyle(document.querySelector(s)).justifyContent)`,
+      ),
+    ).toEqual(['center', 'center']);
+
+    for (const c of s.deck.slice(2, 20))
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: c.uid,
+        to: { kind: 'newStack' },
+        faceUp: true,
+      });
+    await expect(stacks(page)).toHaveCount(20);
+    const scroll = await area.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+    expect(scroll[0]).toBeGreaterThan(scroll[1]!);
+    // left-aligned: scrolled fully left, the first stack is entirely visible (snap may align it)
+    await area.evaluate((el) => el.scrollTo({ left: 0 }));
+    const first = (await stacks(page).first().boundingBox())!;
+    expect(first.x).toBeGreaterThanOrEqual(cell.x);
+    expect(first.x - cell.x).toBeLessThan(40);
+    await area.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+    const last = (await stacks(page).last().boundingBox())!;
+    expect(right(last)).toBeLessThanOrEqual(right(cell));
+  });
+
+  test('insert between two centred stacks from the pointer', async ({ page }) => {
+    await startGame(page, 'own');
+    const s = await dev(page);
+    for (const c of s.deck.slice(0, 2))
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: c.uid,
+        to: { kind: 'newStack' },
+        faceUp: true,
+      });
+    const ids = (await dev(page)).battleArea.map((x) => x.id);
+    const [a, b] = [
+      (await stacks(page).nth(0).boundingBox())!,
+      (await stacks(page).nth(1).boundingBox())!,
+    ];
+    const area = page.getByTestId('battle-area');
+    const cell = (await area.boundingBox())!;
+    const uid = await handCards(page).first().getAttribute('data-uid');
+    await drag(page, handCards(page).first(), area, {
+      x: (right(a) + b.x) / 2 - cell.x,
+      y: cell.height - 20,
+    });
+    await expect(stacks(page)).toHaveCount(3);
+    const order = (await dev(page)).battleArea.map((x) => x.cards[0]!.uid);
+    expect(order[1]).toBe(uid);
+    expect((await dev(page)).battleArea.map((x) => x.id).filter((id) => ids.includes(id))).toEqual(
+      ids,
+    );
+  });
+
+  test('cells keep their size when cards are added', async ({ page }) => {
+    await startGame(page, 'own');
+    const cells = () =>
+      page.evaluate<Record<string, string>>(
+        `Object.fromEntries([...document.querySelectorAll('[data-cell]')].map((el) => { const r = el.getBoundingClientRect(); return [el.dataset.cell, [r.x, r.y, r.width, r.height].map((n) => n.toFixed(1)).join(',')]; }))`,
+      );
+    const before = await cells();
+    expect(Object.keys(before)).toHaveLength(10);
+    const s = await dev(page);
+    for (const c of s.deck.slice(0, 20))
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: c.uid,
+        to: { kind: 'newStack' },
+        faceUp: true,
+      });
+    for (const c of s.deck.slice(20, 30))
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: c.uid,
+        to: { kind: 'pile', zone: 'hand', position: 'top' },
+      });
+    for (let i = 0; i < 5; i++) await send(page, { type: 'hatch', seat: 0 });
+    await expect(stacks(page)).toHaveCount(20);
+    await expect(handCards(page)).toHaveCount(15);
+    await expect(page.getByTestId('breeding-area').getByTestId('board-stack')).toHaveAttribute(
+      'data-count',
+      '5',
+    );
+    expect(await cells()).toEqual(before);
+    await expectNoPageScroll(page);
+  });
+
+  test('security container: upright face-down row, no APNG on the pile, pile menu, drops', async ({
+    page,
+  }) => {
+    await startGame(page);
+    const security = page.getByTestId('security');
+    const slots = security.getByTestId('security-slot');
+    await expect(slots).toHaveCount(5);
+    await expect(security.locator('img[data-face-up="true"]')).toHaveCount(0);
+    const rotate = (l: ReturnType<Page['locator']>) =>
+      l.evaluate(
+        (el) =>
+          (
+            globalThis as unknown as { getComputedStyle: (e: unknown) => { rotate: string } }
+          ).getComputedStyle(el).rotate,
+      );
+    expect(await rotate(slots.first().locator('[data-uid]'))).toBe('none');
+    // left-aligned row: the top card is the leftmost slot, every lower card further right
+    const xs = await slots.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x));
+    // every lower card peeks out (loose offset while there is room)
+    const widths = await slots.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().width),
+    );
+    const cardW = (await handCards(page).first().locator('img').boundingBox())!.width;
+    for (const w of widths.slice(0, -1)) expect(w).toBeGreaterThan(cardW * 0.4);
+    const top = (await security.locator('[data-security-top]').boundingBox())!;
+    expect(Math.min(...xs)).toBe(top.x);
+    // the security animation only plays around a revealed security card, never on the pile
+    await expect(page.getByTestId('security-animation')).toHaveCount(0);
+    await expect(page.getByTestId('security-count')).toHaveText('5');
+
+    // pile menu (right-click beside the pile): only Shuffle and Look at stack
+    const box = (await security.boundingBox())!;
+    const beside = { x: box.x + box.width - 30, y: box.y + 12 };
+    await page.mouse.click(beside.x, beside.y, { button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Security stack' });
+    await expect(menu.getByRole('menuitem')).toHaveText(['Shuffle', 'Look at stack']);
+    await menu.getByRole('menuitem', { name: 'Look at stack' }).click();
+    await expect(page.getByTestId('security-peek')).toBeVisible();
+    await expect(security.locator('img[data-face-up="true"]')).toHaveCount(5);
+    await page.mouse.click(beside.x, beside.y, { button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Stop looking' }).click();
+    await expect(page.getByTestId('security-peek')).toHaveCount(0);
+
+    // the field itself is not a drop zone: only the pile and its under zone to the right
+    await expect(page.locator('[data-testid="security"][data-drop]')).toHaveCount(0);
+    const n = await handCards(page).count();
+    const under = security.getByTestId('security-under');
+    const underBox = (await under.boundingBox())!;
+    const pileBox = (await security.getByTestId('security-pile').boundingBox())!;
+    expect(underBox.x).toBeGreaterThanOrEqual(right(pileBox) - 1);
+    // the cell's top padding: inside the security field, outside the pile and the under zone
+    await drag(page, handCards(page).first(), security, { x: box.width / 2, y: 3 });
+    await expect(page.getByTestId('security-count')).toHaveText('5'); // empty field: nothing
+    await expect(handCards(page)).toHaveCount(n);
+
+    // drop ONTO the pile → new top card (leftmost), face down
+    const a = await handCards(page).first().getAttribute('data-uid');
+    await drag(page, handCards(page).first(), security.getByTestId('security-pile'));
+    await expect(page.getByTestId('security-count')).toHaveText('6');
+    await expect(security.locator(`[data-security-top] img[data-card-uid="${a}"]`)).toHaveAttribute(
+      'data-face-up',
+      'false',
+    );
+    // drop on the under zone (right of the pile) → bottom of the security stack (rightmost)
+    const b = await handCards(page).first().getAttribute('data-uid');
+    await drag(page, handCards(page).first(), under);
+    await expect(page.getByTestId('security-count')).toHaveText('7');
+    const order = await slots.evaluateAll((els) =>
+      els.map((el) => el.querySelector('[data-uid]')?.getAttribute('data-uid')),
+    );
+    expect(order[0]).toBe(b); // DOM starts with the bottom card
+    expect(order.at(-1)).toBe(a);
+    await page.screenshot({ path: `${SHOTS}/game-security-row.png` });
+
+    // click on the top card reveals it
+    await security.locator('[data-security-top] [data-uid]').click();
+    await expect(page.getByTestId('security-count')).toHaveText('6');
+    await expect(page.getByTestId('reveal').locator(`[data-uid="${a}"]`)).toHaveCount(1);
+  });
+
+  test('card details column never moves: long text hover, select, unhover', async ({ page }) => {
+    await startGame(page);
+    // Gallantmon carries a long effect text (fixtures); put it first in the hand.
+    await page.evaluate(() => {
+      const g = (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame;
+      const s = g.getState();
+      const c = [...s.deck, ...s.security, ...s.hand].find((x) => x.cardId === 'ST7-09')!;
+      g.sendAction({
+        type: 'moveCard',
+        seat: 0,
+        uid: c.uid,
+        to: { kind: 'pile', zone: 'hand', position: 'bottom' },
+      });
+    });
+    const boxes = () =>
+      page.evaluate<string>(
+        `['aside[aria-label="Card details"]', '[data-testid="details-image-box"]', '[data-testid="details-text-box"]', '[data-testid="game-board"]', '[data-cell="hand"]', '[data-cell="battle"]']
+          .map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round).join(','); })
+          .join('|') + '|' + document.documentElement.scrollHeight`,
+      );
+    const empty = await boxes();
+    const card = page.getByTestId('hand').locator('[data-card-id="ST7-09"]').first();
+    const b = (await card.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(page.getByTestId('details-text-box')).toContainText('Delete 1 of your opponent');
+    for (const t of [0, 100, 300]) {
+      await page.waitForTimeout(t);
+      expect(await boxes()).toBe(empty);
+    }
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(150);
+    expect(await boxes()).toBe(empty);
+    await expectNoPageScroll(page);
+  });
+
+  for (const [w, h, cw, ch] of [
+    [1920, 1080, 100, 140],
+    [1600, 900, 90, 126],
+    [1366, 768, 70, 98],
+  ] as const)
+    test(`${w}×${h}: both halves fit with ${cw}×${ch} cards, no page scroll`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await startGame(page);
+      const card = (await handCards(page).first().locator('img').boundingBox())!;
+      expect([card.width, card.height]).toEqual([cw, ch]);
+      await expectSketchLayout(page);
+      await expectMirroredLayout(page);
+      await expectNoPageScroll(page);
+    });
+
+  test('only the top card tilts; inside the battle cell; breeding overflows visibly at full size', async ({
+    page,
+  }) => {
+    await startGame(page, 'own');
+    const s = await dev(page);
+    const [a, b, c] = s.deck;
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: a!.uid,
+      to: { kind: 'newStack', index: 0 },
+      faceUp: true,
+    });
+    const stackId = (await dev(page)).battleArea[0]!.id;
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: b!.uid,
+      to: { kind: 'stack', stackId, position: 'top' },
+      faceUp: true,
+    });
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: c!.uid,
+      to: { kind: 'newStack' },
+      faceUp: true,
+    });
+    await send(page, { type: 'toggleSuspend', seat: 0, stackId });
+    await send(page, {
+      type: 'toggleSuspend',
+      seat: 0,
+      stackId: (await dev(page)).battleArea[1]!.id,
+    });
+    await send(page, { type: 'hatch', seat: 0 });
+    const breedingId = await page
+      .getByTestId('breeding-area')
+      .getByTestId('board-stack')
+      .getAttribute('data-stack-id');
+    await send(page, { type: 'toggleSuspend', seat: 0, stackId: breedingId });
+    const rot = (uid: string) =>
+      page
+        .locator(`[data-uid="${uid}"]`)
+        .first()
+        .evaluate(
+          (el) =>
+            (
+              globalThis as unknown as { getComputedStyle: (e: unknown) => { rotate: string } }
+            ).getComputedStyle(el).rotate,
+        );
+    await expect.poll(() => rot(b!.uid)).toBe('30deg');
+    expect(await rot(a!.uid)).toBe('none'); // the card under it stays upright
+    await page.waitForTimeout(300); // transition
+    const inside = async (uid: string, cellName: string) => {
+      const img = (await page.locator(`img[data-card-uid="${uid}"]`).boundingBox())!;
+      const cell = (await page.locator(`[data-cell="${cellName}"]`).boundingBox())!;
+      expect(img.x).toBeGreaterThanOrEqual(cell.x);
+      expect(img.y).toBeGreaterThanOrEqual(cell.y);
+      expect(img.x + img.width).toBeLessThanOrEqual(cell.x + cell.width);
+      expect(img.y + img.height).toBeLessThanOrEqual(cell.y + cell.height);
+    };
+    await inside(b!.uid, 'battle');
+    await inside(c!.uid, 'battle'); // a tilted single card: grows downwards too
+    // Breeding never clips or shrinks (revision 5): overflow visible, the tilted card at full size.
+    const eggCard = page.getByTestId('breeding-area').locator('[data-uid]').first();
+    const style = (prop: 'rotate' | 'scale') =>
+      eggCard.evaluate(
+        (el, p) =>
+          (
+            globalThis as unknown as {
+              getComputedStyle: (e: unknown) => Record<string, string>;
+            }
+          ).getComputedStyle(el)[p]!,
+        prop,
+      );
+    await expect.poll(() => style('rotate')).toBe('30deg');
+    expect(await style('scale')).toBe('none');
+    const overflow = await page.evaluate<string[]>(
+      `[document.querySelector('[data-cell="breeding"]'), document.querySelector('[data-testid="breeding-area"]'), document.querySelector('[data-testid="breeding-area"]').parentElement].map((el) => getComputedStyle(el).overflow)`,
+    );
+    expect(overflow).toEqual(['visible', 'visible', 'visible']);
+  });
+
+  test('reveal: big centred flip, flight into the reveal cell, carousel for two', async ({
+    page,
+  }) => {
+    await startGame(page);
+    // the card details column is visible: the board's centre is not the viewport's
+    await expect(page.getByTestId('game-board')).toBeVisible();
+    const board = (await page.getByTestId('game-board').boundingBox())!;
+    const boardCx = board.x + board.width / 2;
+    expect(Math.abs(boardCx - 960)).toBeGreaterThan(20);
+    await page.getByRole('button', { name: 'Reveal top card' }).click();
+    const flight = page.getByTestId('reveal-flight');
+    await expect(flight).toBeVisible();
+    await expect(flight).toHaveAttribute('data-source', 'deck');
+    await expect(flight.getByTestId('security-animation')).toHaveCount(0);
+    const b = (await flight.boundingBox())!;
+    expect(Math.abs(b.x + b.width / 2 - boardCx)).toBeLessThanOrEqual(2);
+    expect(Math.abs(b.y + b.height / 2 - (board.y + board.height / 2))).toBeLessThanOrEqual(2);
+    const revealed = page.getByTestId('reveal').locator('[data-uid]');
+    await expect(revealed).toHaveClass(/invisible/);
+    await page.waitForTimeout(850); // flip done (700 ms), mid-flight
+    await page.screenshot({ path: `${SHOTS}/game-desktop-1920-reveal-flight.png` });
+    await expect(flight).toHaveCount(0, { timeout: 3000 });
+    await expect(revealed).not.toHaveClass(/invisible/);
+    await expect(revealed).toBeVisible();
+
+    await page.getByRole('button', { name: 'Reveal top card' }).click();
+    await expect(flight).toHaveCount(0, { timeout: 3000 });
+    await expect(page.getByRole('button', { name: 'Next revealed card' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Previous revealed card' })).toBeVisible();
+    await expect(page.getByTestId('reveal-count')).toHaveText('2');
+  });
+});
+
+/** 21 memory buttons on one row inside the control row, legacy "Alarm Clock" digits loaded. */
+async function expectMemoryBar(page: Page, shot: string) {
+  const bar = page.getByRole('group', { name: 'Memory' });
+  const buttons = bar.getByRole('button');
+  await expect(buttons).toHaveCount(21);
+  const boxes = await buttons.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { cy: r.top + r.height / 2, x: r.left, w: r.width };
+    }),
+  );
+  // one row: every centre on the same line, strictly left → right
+  for (const b of boxes) expect(Math.abs(b.cy - boxes[0]!.cy)).toBeLessThanOrEqual(1);
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x);
+  // fits without scrolling the bar: the last button ends inside the viewport
+  const last = boxes.at(-1)!;
+  expect(last.x + last.w).toBeLessThanOrEqual(page.viewportSize()!.width);
+  const digit = page.getByRole('button', { name: 'Memory 5', exact: true }).locator('span');
+  await expect(digit).toHaveCSS('font-family', /^"?Alarm Clock"?/);
+  await expect
+    .poll(() => page.evaluate<boolean>(`document.fonts.check('16px "Alarm Clock"', '0123456789')`))
+    .toBe(true);
+  await page.getByRole('button', { name: 'Memory 3', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Memory 3', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.waitForTimeout(250);
+  await page.getByTestId('board-controls').screenshot({ path: `${SHOTS}/${shot}` });
+}
+
+test.describe('memory bar', () => {
+  test('1920: one row of 21, Alarm Clock digits', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await loggedIn(page);
+    await startGame(page, 'own');
+    await expectMemoryBar(page, 'memory-bar-1920.png');
+    await expectNoPageScroll(page);
+  });
+
+  test('390: one row of 21, Alarm Clock digits', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loggedIn(page);
+    await startGame(page, 'own');
+    await expectMemoryBar(page, 'memory-bar-390.png');
+    await expectNoPageScroll(page);
+  });
+});
+
+test('1920: 15 hand cards overlap inside the cell, no scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await loggedIn(page);
+  await startGame(page, 'own');
+  await expectHandFits(page, 15);
+  await expectNoPageScroll(page);
+  await page.getByTestId('hand').screenshot({ path: `${SHOTS}/hand-15-1920.png` });
+});
+
+/** Mount → unmount time (ms) of the reveal overlay for one reveal started by `trigger`. */
+async function revealDuration(page: Page, trigger: () => Promise<void>): Promise<number> {
+  await page.evaluate(`(() => {
+    const t = (window.__revealTimes = {});
+    const obs = new MutationObserver(() => {
+      const el = document.querySelector('[data-testid="reveal-flight"]');
+      if (el && t.mount === undefined) t.mount = performance.now();
+      if (!el && t.mount !== undefined && t.unmount === undefined) {
+        t.unmount = performance.now();
+        obs.disconnect();
+      }
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+  })()`);
+  await trigger();
+  await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 5000 });
+  return page.evaluate<number>('window.__revealTimes.unmount - window.__revealTimes.mount');
+}
+
+test('security reveal: animation around the big card, 0.5 s longer than a deck reveal', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await loggedIn(page);
+  await startGame(page);
+  const flight = page.getByTestId('reveal-flight');
+  const deck = await revealDuration(page, () =>
+    page.getByRole('button', { name: 'Reveal top card' }).click(),
+  );
+  const security = await revealDuration(page, async () => {
+    await page.getByTestId('security').locator('[data-security-top] [data-uid]').click();
+    await expect(flight).toHaveAttribute('data-source', 'security');
+    const apng = flight.getByTestId('security-animation');
+    await expect(apng).toHaveAttribute('src', '/animations/my-security-apng.png');
+    // around the card: centred on it and larger
+    const a = (await apng.boundingBox())!;
+    const c = (await flight.boundingBox())!;
+    expect(Math.abs(a.x + a.width / 2 - (c.x + c.width / 2))).toBeLessThanOrEqual(2);
+    expect(a.width).toBeGreaterThan(c.width);
+    await page.waitForTimeout(1100); // flipped, lingering
+    await page.screenshot({ path: `${SHOTS}/game-desktop-1920-security-reveal.png` });
+  });
+  console.log(`[reveal] deck ${deck.toFixed(0)} ms, security ${security.toFixed(0)} ms`);
+  expect(security - deck).toBeGreaterThanOrEqual(500);
+  await expect(page.getByTestId('reveal-count')).toHaveText('2');
+  await expect(page.getByTestId('security-animation')).toHaveCount(0);
+});
+
+test('battle stacks: constant fan offset (3 vs 9 cards); breeding tightens so 9 cards fit', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await loggedIn(page);
+  await startGame(page, 'own');
+  const s = await dev(page);
+  const build = async (cards: { uid: string }[]) => {
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: cards[0]!.uid,
+      to: { kind: 'newStack' },
+      faceUp: true,
+    });
+    const id = (await dev(page)).battleArea.at(-1)!.id;
+    for (const c of cards.slice(1))
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: c.uid,
+        to: { kind: 'stack', stackId: id, position: 'top' },
+        faceUp: true,
+      });
+    return id;
+  };
+  const cellBefore = (await page.getByTestId('battle-area').boundingBox())!;
+  const small = await build(s.deck.slice(0, 3));
+  const big = await build(s.deck.slice(3, 12));
+  const offsets = async (id: string) => {
+    const el = page.locator(`[data-stack-id="${id}"]`);
+    await expect(el.locator(':scope > [data-uid]')).toHaveCount(id === small ? 3 : 9);
+    const tops = await el
+      .locator(':scope > [data-uid] img')
+      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+    return tops.slice(1).map((t, i) => tops[i]! - t);
+  };
+  const a = await offsets(small);
+  const b = await offsets(big);
+  for (const d of [...a, ...b]) expect(Math.abs(d - a[0]!)).toBeLessThanOrEqual(0.5);
+  expect(a[0]).toBeGreaterThan(0);
+  // the battle cell scrolls for the tall fan instead of clipping it; its box does not change
+  const area = page.getByTestId('battle-area');
+  expect(Math.abs((await area.boundingBox())!.height - cellBefore.height)).toBeLessThanOrEqual(1);
+  expect(await area.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  // stacks stay anchored at the bottom: the bottom cards of both stacks line up
+  const bottoms = await page
+    .locator('[data-stack-id] > [data-uid]:first-child img')
+    .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().bottom)));
+  expect(new Set(bottoms).size).toBe(1);
+  // top card and its badges reachable after scrolling up, nothing clipped
+  const topCard = page.locator(`[data-stack-id="${big}"] > [data-uid]`).last();
+  // column-reverse: the scroll origin is the bottom, scrolling up = negative scrollTop
+  await area.evaluate((el) => el.scrollTo({ top: -el.scrollHeight }));
+  const view = (await area.boundingBox())!;
+  const dp = page.locator(`[data-stack-id="${big}"]`).getByTestId('badge-dp');
+  for (const el of [topCard.locator('img'), dp]) {
+    const r = (await el.boundingBox())!;
+    expect(r.y).toBeGreaterThanOrEqual(view.y - 0.5);
+    expect(r.y + r.height).toBeLessThanOrEqual(view.y + view.height + 0.5);
+  }
+  await page.getByTestId('battle-area').screenshot({ path: `${SHOTS}/battle-fan-3-vs-9.png` });
+
+  // breeding tightens instead: 9 cards fit inside the cell, the offset shrinks below the battle's
+  for (const c of s.deck.slice(12, 21))
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: c.uid,
+      to: { kind: 'breeding' },
+      faceUp: true,
+    });
+  const breeding = page.getByTestId('breeding-area');
+  const bStack = breeding.getByTestId('board-stack');
+  await expect(bStack.locator(':scope > [data-uid]')).toHaveCount(9);
+  const cell = (await breeding.boundingBox())!;
+  const imgs = await bStack.locator(':scope > [data-uid] img').evaluateAll((els) =>
+    els.map((e) => ({
+      top: e.getBoundingClientRect().top,
+      bottom: e.getBoundingClientRect().bottom,
+    })),
+  );
+  for (const r of imgs) {
+    expect(r.top).toBeGreaterThanOrEqual(cell.y - 0.5);
+    expect(r.bottom).toBeLessThanOrEqual(cell.y + cell.height + 0.5);
+  }
+  const step = imgs[0]!.top - imgs[1]!.top;
+  expect(step).toBeGreaterThan(0);
+  expect(step).toBeLessThan(a[0]!);
+  expect(await breeding.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  await breeding.screenshot({ path: `${SHOTS}/breeding-fit-9.png` });
+});

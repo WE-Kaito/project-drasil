@@ -1,0 +1,222 @@
+/**
+ * The board as per-zone Zustand slices. Exactly one write path: `applyServerAction` runs the shared
+ * reducer on the held `GameState` and writes only the slices whose reference changed (the reducer
+ * shares structure), so an action re-renders only the zone it touched. Components select one slice
+ * (or one stack / one stack's info) and never the whole `game`.
+ */
+import {
+  applyAction,
+  createInitialState,
+  resolveGameCard,
+  type BoardStack,
+  type GameState,
+  type PlayerState,
+  type ReducerContext,
+  type Seat,
+  type ServerAction,
+  type Snapshot,
+} from '@drasil/shared';
+import { create } from 'zustand';
+import { topCardInfo, type TopCardInfo } from './topCardInfo';
+
+export interface LogEntry {
+  /** Running number, unique per game (React key). */
+  id: number;
+  /** `seq` of the action the line describes (0 for client-only lines such as the mulligan "no"). */
+  seq: number;
+  seat: Seat;
+  /** Legacy chat line, e.g. `[FIELD_UPDATE]≔【Agumon】﹕Hand ➟ Battle Area`. */
+  text: string;
+}
+
+/** Pure log describer, injected by the feature layer (`features/game/log`). */
+export type DescribeAction = (
+  action: ServerAction,
+  prev: GameState,
+  next: GameState,
+  ctx: ReducerContext,
+) => string | null;
+
+type PlayerSlices = Pick<
+  PlayerState,
+  'hand' | 'deck' | 'eggDeck' | 'security' | 'trash' | 'reveal' | 'breedingArea' | 'battleArea'
+>;
+
+type GaugeSlices = Pick<
+  GameState,
+  | 'memory'
+  | 'phase'
+  | 'turn'
+  | 'bootStage'
+  | 'startingPlayer'
+  | 'attackPhase'
+  | 'indicators'
+  | 'highlights'
+>;
+
+export interface GameSlices extends PlayerSlices, GaugeSlices {
+  seq: number;
+  /** The local seat; every player slice above is this seat's. */
+  seat: Seat;
+  log: LogEntry[];
+  /** Precomputed top-card badges per stack id (battle area + breeding), recomputed on content change. */
+  stackInfo: Readonly<Record<string, TopCardInfo | null>>;
+}
+
+export interface GameStore extends GameSlices {
+  /** Full state for the write path and non-React readers. Never select it in a component. */
+  game: GameState;
+  ctx: ReducerContext | null;
+  describe: DescribeAction | null;
+  /** Resets the board for a new game at `snapshot` (seq 0, initial state for a fresh game). */
+  init(options: {
+    seat: Seat;
+    ctx: ReducerContext;
+    describe?: DescribeAction;
+    snapshot?: Snapshot;
+  }): void;
+  /** Applies one sequenced action; duplicates and stale actions (seq ≤ current) are ignored. */
+  applyServerAction(action: ServerAction): void;
+  /** Replaces the board with a snapshot (join / reconnect / resync). The log is kept. */
+  loadSnapshot(snapshot: Snapshot): void;
+  /** Client-only log line (e.g. "mulligan: no", which sends no action). */
+  appendLog(text: string, seat?: Seat): void;
+  reset(): void;
+}
+
+const PLAYER_KEYS = [
+  'hand',
+  'deck',
+  'eggDeck',
+  'security',
+  'trash',
+  'reveal',
+  'breedingArea',
+  'battleArea',
+] as const satisfies readonly (keyof PlayerSlices)[];
+
+const GAUGE_KEYS = [
+  'memory',
+  'phase',
+  'turn',
+  'bootStage',
+  'startingPlayer',
+  'attackPhase',
+  'indicators',
+  'highlights',
+] as const satisfies readonly (keyof GaugeSlices)[];
+
+function computeStackInfo(
+  p: PlayerState,
+  ctx: ReducerContext | null,
+): Record<string, TopCardInfo | null> {
+  const out: Record<string, TopCardInfo | null> = {};
+  if (!ctx) return out;
+  const catalog = (id: string) => resolveGameCard(ctx, id);
+  for (const s of p.battleArea) out[s.id] = topCardInfo(s, 'battleArea', catalog);
+  if (p.breedingArea) out[p.breedingArea.id] = topCardInfo(p.breedingArea, 'breedingArea', catalog);
+  return out;
+}
+
+/** All slices of `state` for `seat` (initial load). */
+function allSlices(state: GameState, seat: Seat, ctx: ReducerContext | null) {
+  const p = state.players[seat];
+  const out: Partial<GameSlices> = { stackInfo: computeStackInfo(p, ctx) };
+  for (const k of PLAYER_KEYS) (out as Record<string, unknown>)[k] = p[k];
+  for (const k of GAUGE_KEYS) (out as Record<string, unknown>)[k] = state[k];
+  return out;
+}
+
+/** Only the slices whose reference changed between `prev` and `next`. */
+export function changedSlices(
+  prev: GameState,
+  next: GameState,
+  seat: Seat,
+  ctx: ReducerContext | null,
+): Partial<GameSlices> {
+  const out: Partial<GameSlices> = {};
+  const a = prev.players[seat];
+  const b = next.players[seat];
+  if (a !== b) {
+    for (const k of PLAYER_KEYS) {
+      if (a[k] !== b[k]) (out as Record<string, unknown>)[k] = b[k];
+    }
+    if (a.battleArea !== b.battleArea || a.breedingArea !== b.breedingArea)
+      out.stackInfo = computeStackInfo(b, ctx);
+  }
+  for (const k of GAUGE_KEYS) {
+    if (prev[k] !== next[k]) (out as Record<string, unknown>)[k] = next[k];
+  }
+  return out;
+}
+
+let logId = 0;
+
+const initial = (): GameSlices & Pick<GameStore, 'game' | 'ctx' | 'describe'> => {
+  const game = createInitialState();
+  return {
+    game,
+    ctx: null,
+    describe: null,
+    seq: 0,
+    seat: 0,
+    log: [],
+    ...(allSlices(game, 0, null) as Omit<GameSlices, 'seq' | 'seat' | 'log'>),
+  };
+};
+
+export const useGameStore = create<GameStore>()((set, get) => ({
+  ...initial(),
+
+  init({ seat, ctx, describe, snapshot }) {
+    const game = snapshot?.state ?? createInitialState();
+    set({
+      ...initial(),
+      game,
+      ctx,
+      describe: describe ?? null,
+      seat,
+      seq: snapshot?.seq ?? 0,
+      ...allSlices(game, seat, ctx),
+    });
+  },
+
+  applyServerAction(action) {
+    const { game, ctx, seq, seat, describe, log } = get();
+    if (!ctx || action.seq <= seq) return;
+    const { state: next, rejected } = applyAction(game, action, ctx);
+    if (rejected) {
+      // The relay already validated it; a rejection here means the client drifted. Keep the seq.
+      console.debug('[game] client rejected server action', action.type, rejected);
+      set({ seq: action.seq });
+      return;
+    }
+    const patch: Partial<GameStore> = changedSlices(game, next, seat, ctx);
+    patch.seq = action.seq;
+    patch.game = next;
+    const text = describe?.(action, game, next, ctx);
+    if (text) patch.log = [...log, { id: ++logId, seq: action.seq, seat: action.seat, text }];
+    set(patch);
+  },
+
+  loadSnapshot(snapshot) {
+    const { seat, ctx } = get();
+    set({ game: snapshot.state, seq: snapshot.seq, ...allSlices(snapshot.state, seat, ctx) });
+  },
+
+  appendLog(text, seat) {
+    const { log, seat: mine } = get();
+    set({ log: [...log, { id: ++logId, seq: 0, seat: seat ?? mine, text }] });
+  },
+
+  reset() {
+    set(initial());
+  },
+}));
+
+/** Non-React read of one stack (battle area or breeding) of the local seat. */
+export function findLocalStack(stackId: string): BoardStack | null {
+  const s = useGameStore.getState();
+  if (s.breedingArea?.id === stackId) return s.breedingArea;
+  return s.battleArea.find((x) => x.id === stackId) ?? null;
+}

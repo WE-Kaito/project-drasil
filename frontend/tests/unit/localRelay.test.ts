@@ -1,0 +1,125 @@
+import type { ServerAction } from '@drasil/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  EFFECT_HIGHLIGHT_CLEAR_MS,
+  INDICATOR_CLEAR_MS,
+  LocalRelay,
+  shuffledOrder,
+} from '../../src/colyseus/localRelay';
+import { CATALOG, setupAction } from './helpers';
+
+const catalog = (id: string) => CATALOG.get(id);
+
+function started() {
+  const relay = new LocalRelay();
+  const log: ServerAction[] = [];
+  relay.onAction((a) => log.push(a));
+  const { deck, egg } = setupAction();
+  relay.start({ seat: 0, deck, egg, catalog });
+  return { relay, log };
+}
+
+describe('LocalRelay', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('shuffledOrder is a permutation', () => {
+    const o = shuffledOrder(50);
+    expect([...o].sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, i) => i));
+  });
+
+  it('boots: setup → starting player → hand → mulligan prompt, sequenced from 1', () => {
+    const { relay, log } = started();
+    expect(log.map((a) => a.type)).toEqual([
+      'setup',
+      'setStartingPlayer',
+      'dealStartingHand',
+      'setBootStage',
+    ]);
+    expect(log.map((a) => a.seq)).toEqual([1, 2, 3, 4]);
+    const s = relay.getSnapshot().state;
+    expect(s.bootStage).toBe(2);
+    expect(s.players[0].hand).toHaveLength(5);
+    const uids = (log[0] as Extract<ServerAction, { type: 'setup' }>).uids;
+    expect(new Set(uids).size).toBe(22);
+  });
+
+  it('mulligan NO deals security and starts; YES reshuffles first', () => {
+    const a = started();
+    a.relay.decideMulligan(false);
+    expect(a.log.slice(4).map((x) => x.type)).toEqual(['dealSecurity', 'setBootStage']);
+    expect(a.relay.getSnapshot().state).toMatchObject({ bootStage: 3, phase: 'BREEDING', turn: 0 });
+    const b = started();
+    b.relay.decideMulligan(true);
+    expect(b.log.slice(4).map((x) => x.type)).toEqual(['mulligan', 'dealSecurity', 'setBootStage']);
+    expect(b.relay.getSnapshot().state.players[0].security).toHaveLength(5);
+  });
+
+  it('resolves randomness and ids into client actions; drops rejected and foreign-seat actions', () => {
+    const { relay, log } = started();
+    relay.decideMulligan(false);
+    relay.sendAction({ type: 'shuffle', seat: 0, zone: 'deck' });
+    const shuffle = log.at(-1) as Extract<ServerAction, { type: 'shuffle' }>;
+    expect(shuffle.order).toHaveLength(10);
+    relay.sendAction({ type: 'createToken', seat: 0, tokenId: 'BT14-018-Amon-TOKEN' });
+    expect((log.at(-1) as Extract<ServerAction, { type: 'createToken' }>).uid).toMatch(
+      /[0-9a-f-]{36}/,
+    );
+    const n = log.length;
+    relay.sendAction({ type: 'toggleSuspend', seat: 0, stackId: 'nope' });
+    relay.sendAction({ type: 'draw', seat: 1 });
+    expect(log).toHaveLength(n);
+  });
+
+  it('draw in DRAW → nextPhase after 920 ms', () => {
+    const { relay, log } = started();
+    relay.decideMulligan(false);
+    relay.sendAction({ type: 'nextPhase', seat: 0 }); // BREEDING → MAIN
+    relay.sendAction({ type: 'setMemory', seat: 0, value: -1 });
+    relay.sendAction({ type: 'nextPhase', seat: 0 }); // pass → solo opponent
+    vi.advanceTimersByTime(5000);
+    const s = relay.getSnapshot().state;
+    expect(s).toMatchObject({ turn: 0, phase: 'DRAW', memory: 3 });
+    relay.sendAction({ type: 'draw', seat: 0 });
+    vi.advanceTimersByTime(900);
+    expect(relay.getSnapshot().state.phase).toBe('DRAW');
+    vi.advanceTimersByTime(30);
+    expect(relay.getSnapshot().state.phase).toBe('BREEDING');
+    expect(log.at(-1)).toMatchObject({ type: 'nextPhase', seat: 0 });
+  });
+
+  it('clears indicators after 3.5 s and effect highlights after 2.6 s', () => {
+    const { relay } = started();
+    relay.decideMulligan(false);
+    const [a, b] = relay.getSnapshot().state.players[0].hand;
+    relay.sendAction({
+      type: 'addIndicator',
+      seat: 0,
+      fromCardId: a!.uid,
+      toCardId: b!.uid,
+      kind: 'effect',
+    });
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' });
+    vi.advanceTimersByTime(EFFECT_HIGHLIGHT_CLEAR_MS);
+    expect(relay.getSnapshot().state.highlights).toHaveLength(0);
+    expect(relay.getSnapshot().state.indicators).toHaveLength(1);
+    vi.advanceTimersByTime(INDICATOR_CLEAR_MS - EFFECT_HIGHLIGHT_CLEAR_MS);
+    expect(relay.getSnapshot().state.indicators).toHaveLength(0);
+  });
+
+  it('stop cancels pending timers', () => {
+    const { relay } = started();
+    relay.decideMulligan(false);
+    const [a, b] = relay.getSnapshot().state.players[0].hand;
+    relay.sendAction({
+      type: 'addIndicator',
+      seat: 0,
+      fromCardId: a!.uid,
+      toCardId: b!.uid,
+      kind: 'effect',
+    });
+    relay.stop();
+    vi.advanceTimersByTime(10_000);
+    expect(relay.getSnapshot().state.indicators).toHaveLength(1);
+  });
+});

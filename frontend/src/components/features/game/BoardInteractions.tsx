@@ -1,0 +1,133 @@
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { useContextMenu } from '../../../hooks/useContextMenu';
+import { cardSelectionStore } from '../../../state/cardSelectionStore';
+import { useGameStore } from '../../../state/gameStore';
+import { hoverStore } from '../../../state/hoverStore';
+import { GlassMenu } from '../../atoms/GlassMenu';
+import { localCard } from './cardFace';
+import { menuEntries, type MenuKind, type MenuTarget } from './menus/menuEntries';
+import { useGameRelay } from './useGameRelay';
+
+/** Legacy double-click window; a single tap on a stack card waits this long before selecting. */
+export const DOUBLE_TAP_MS = 250;
+
+const MENU_LABEL: Record<MenuKind, string> = {
+  hand: 'Hand card',
+  field: 'Field card',
+  linked: 'Linked card',
+  deck: 'Deck',
+  security: 'Security stack',
+  securityCard: 'Security card',
+  trash: 'Trash',
+  reveal: 'Revealed card',
+};
+
+function resolveMenu(el: Element): MenuTarget | null {
+  const host = el.closest<HTMLElement>('[data-menu]');
+  if (!host) return null;
+  const kind = host.dataset.menu as MenuKind;
+  return {
+    kind,
+    uid: host.dataset.uid,
+    stackId: host.closest<HTMLElement>('[data-stack-id]')?.dataset.stackId,
+  };
+}
+
+/** Selectable for the details view: the owner sees hand cards; elsewhere only face-up cards. */
+function select(host: HTMLElement) {
+  if (host.dataset.visible !== 'true') return;
+  cardSelectionStore.setSelected(host.dataset.cardId ?? null);
+}
+
+/**
+ * Delegated board interactions on one wrapper (no per-card handlers): click selects a card for
+ * the details view, a double click / double tap on a stack toggles its suspension (legacy tilt),
+ * right-click / long-press opens the zone's context menu. Hovered board cards feed the details
+ * panel through a `hoverStore` → `cardSelectionStore` bridge outside React.
+ */
+export function BoardInteractions({ children }: { children: ReactNode }) {
+  const { sendAction } = useGameRelay();
+  const { menu, close, handlers } = useContextMenu(resolveMenu);
+  const tap = useRef<{
+    stackId: string;
+    at: number;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+
+  useEffect(() => {
+    let last: string | null = null;
+    const unsubscribe = hoverStore.subscribe(() => {
+      const { hoveredId } = hoverStore.getSnapshot();
+      if (hoveredId === last) return;
+      last = hoveredId;
+      const found = hoveredId ? localCard(hoveredId) : null;
+      const visible = found && (found.card.faceUp || found.zone === 'hand');
+      cardSelectionStore.setHovered(visible ? found.card.cardId : null);
+    });
+    return () => {
+      unsubscribe();
+      if (tap.current) clearTimeout(tap.current.timer);
+      cardSelectionStore.setHovered(null);
+    };
+  }, []);
+
+  const onClick = (event: MouseEvent<HTMLDivElement>) => {
+    // `display: contents` wrapper: test DOM containment against the board children (portals excluded).
+    if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+    const host = event.target.closest<HTMLElement>('[data-uid][data-menu]');
+    if (!host) return;
+    const kind = host.dataset.menu;
+    // Rev. 2/3: a click on the top security card reveals it.
+    if (kind === 'securityCard' && host.closest('[data-security-top]')) {
+      // TODO(sounds): playSecurityRevealSfx
+      sendAction({ type: 'securityTopToReveal', seat: useGameStore.getState().seat });
+      return;
+    }
+    const stackId = host.closest<HTMLElement>('[data-stack-id]')?.dataset.stackId;
+    if (kind === 'field' && stackId) {
+      const pending = tap.current;
+      const now = performance.now();
+      // The browser's click count (`detail`) covers mouse double clicks even when the main thread
+      // was busy; the timestamp covers double taps.
+      const repeat =
+        event.detail === 2 ||
+        (pending !== null && pending.stackId === stackId && now - pending.at < DOUBLE_TAP_MS);
+      if (repeat) {
+        if (pending) clearTimeout(pending.timer);
+        tap.current = null;
+        // TODO(sounds): playSuspendSfx / playUnsuspendSfx
+        sendAction({ type: 'toggleSuspend', seat: useGameStore.getState().seat, stackId });
+        return;
+      }
+      if (pending) clearTimeout(pending.timer);
+      tap.current = {
+        stackId,
+        at: now,
+        timer: setTimeout(() => {
+          tap.current = null;
+          select(host);
+        }, DOUBLE_TAP_MS),
+      };
+      return;
+    }
+    select(host);
+  };
+
+  const appendLog = (text: string) => useGameStore.getState().appendLog(text);
+
+  return (
+    <div {...handlers} onClick={onClick} className="contents">
+      {children}
+      {menu && (
+        <GlassMenu
+          open
+          x={menu.x}
+          y={menu.y}
+          label={MENU_LABEL[menu.target.kind]}
+          onClose={close}
+          entries={menuEntries(menu.target, sendAction, appendLog)}
+        />
+      )}
+    </div>
+  );
+}

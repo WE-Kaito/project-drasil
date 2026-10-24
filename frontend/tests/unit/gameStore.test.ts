@@ -1,0 +1,125 @@
+import { createInitialState } from '@drasil/shared';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { changedSlices, useGameStore } from '../../src/state/gameStore';
+import { describeAction } from '../../src/components/features/game/log/describeAction';
+import { ctx, play, seq, setupAction } from './helpers';
+
+const store = () => useGameStore.getState();
+
+function boot() {
+  store().init({ seat: 0, ctx, describe: describeAction });
+  const actions = [
+    setupAction(),
+    { type: 'dealStartingHand', seat: 0 } as const,
+    { type: 'dealSecurity', seat: 0 } as const,
+    { type: 'setBootStage', seat: 0, stage: 3 } as const,
+  ];
+  actions.forEach((a, i) => store().applyServerAction(seq(a, i + 1)));
+}
+
+describe('gameStore per-zone slices', () => {
+  beforeEach(boot);
+
+  it('boots into hand / deck / security slices', () => {
+    expect(store().hand).toHaveLength(5);
+    expect(store().security).toHaveLength(5);
+    expect(store().deck).toHaveLength(10);
+    expect(store().seq).toBe(4);
+  });
+
+  it('a draw replaces only hand and deck; every other slice keeps its reference', () => {
+    const before = { ...store() };
+    store().applyServerAction(seq({ type: 'draw', seat: 0 }, 5));
+    const after = store();
+    expect(after.hand).not.toBe(before.hand);
+    expect(after.deck).not.toBe(before.deck);
+    for (const k of [
+      'trash',
+      'security',
+      'eggDeck',
+      'reveal',
+      'battleArea',
+      'breedingArea',
+      'indicators',
+      'highlights',
+      'stackInfo',
+      'memory',
+      'phase',
+    ] as const)
+      expect(after[k], k).toBe(before[k]);
+  });
+
+  it('a battle-area change keeps untouched stacks and their info objects', () => {
+    const [a, b] = store().hand;
+    store().applyServerAction(
+      seq({ type: 'moveCard', seat: 0, uid: a!.uid, to: { kind: 'newStack' } }, 5),
+    );
+    store().applyServerAction(
+      seq({ type: 'moveCard', seat: 0, uid: b!.uid, to: { kind: 'newStack' } }, 6),
+    );
+    const first = store().battleArea[0]!;
+    const info = store().stackInfo[first.id];
+    expect(info?.dp).toBe(3000);
+    store().applyServerAction(
+      seq({ type: 'toggleSuspend', seat: 0, stackId: store().battleArea[1]!.id }, 7),
+    );
+    expect(store().battleArea[0]).toBe(first);
+    expect(store().stackInfo[first.id]).toBe(info);
+    expect(store().battleArea[1]!.suspended).toBe(true);
+  });
+
+  it('an indicator touches only the indicators slice', () => {
+    const before = { ...store() };
+    const [x, y] = store().hand;
+    store().applyServerAction(
+      seq(
+        {
+          type: 'addIndicator',
+          seat: 0,
+          id: 'i1',
+          fromCardId: x!.uid,
+          toCardId: y!.uid,
+          kind: 'effect',
+        },
+        5,
+      ),
+    );
+    expect(store().indicators).toHaveLength(1);
+    expect(store().hand).toBe(before.hand);
+    expect(store().battleArea).toBe(before.battleArea);
+    expect(store().stackInfo).toBe(before.stackInfo);
+  });
+
+  it('ignores stale or duplicate sequence numbers', () => {
+    const hand = store().hand;
+    store().applyServerAction(seq({ type: 'draw', seat: 0 }, 4));
+    expect(store().hand).toBe(hand);
+  });
+
+  it('keeps the seq but not the state when the client reducer rejects', () => {
+    const before = store().game;
+    store().applyServerAction(seq({ type: 'toggleSuspend', seat: 0, stackId: 'nope' }, 5));
+    expect(store().game).toBe(before);
+    expect(store().seq).toBe(5);
+  });
+
+  it('appends a log line per described action', () => {
+    store().applyServerAction(seq({ type: 'draw', seat: 0 }, 5));
+    expect(store().log.at(-1)?.text).toBe('[FIELD_UPDATE]≔【Draw Card】');
+    store().appendLog('[FIELD_UPDATE]≔【MULLIGAN】❌');
+    expect(store().log.at(-1)).toMatchObject({ seq: 0, seat: 0 });
+  });
+});
+
+describe('changedSlices', () => {
+  it('is empty for an unchanged state', () => {
+    const s = play([setupAction()]);
+    expect(changedSlices(s, s, 0, ctx)).toEqual({});
+  });
+
+  it('reports the gauge that changed', () => {
+    const s = play([setupAction()], createInitialState());
+    const n = play([{ type: 'setMemory', seat: 0, value: 3 }], s);
+    expect(changedSlices(s, n, 0, ctx)).toEqual({ memory: 3 });
+  });
+});

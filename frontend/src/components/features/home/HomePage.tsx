@@ -10,7 +10,7 @@ import { GlassPanel } from '../../atoms/GlassPanel';
 
 const tiles: { to: string; label: string; icon: IconDefinition }[] = [
   { to: '/decks', label: 'Decks', icon: faBookAtlas },
-  { to: '/training', label: 'Training', icon: faDumbbell },
+  { to: '/test', label: 'Test', icon: faDumbbell },
   { to: '/lobby', label: 'Lobby', icon: faUsers },
 ];
 

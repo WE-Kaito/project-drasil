@@ -1,0 +1,148 @@
+import type { CSSProperties } from 'react';
+import { cn } from '@/lib/utils';
+import { LINKABLE_STAGES, type BoardStack, type CardInstance } from '@drasil/shared';
+import { useGameStore } from '../../../../state/gameStore';
+import { catalogCard } from '../cardFace';
+import { DropZone } from '../dnd/DropZone';
+import type { DragSource } from '../dnd/dropModel';
+import { BoardCard } from './BoardCard';
+import { TopBadges } from './TopBadges';
+
+type Zone = 'battleArea' | 'breedingArea';
+
+/** Linkable = appmon stages; drives the drop hint of the right-edge zone. */
+export function isLinkableSource(source: DragSource): boolean {
+  if (source.kind !== 'card') return false;
+  const stage = catalogCard(source.uid)?.stage ?? null;
+  return stage !== null && LINKABLE_STAGES.includes(stage);
+}
+
+function StackCard({
+  card,
+  stack,
+  zone,
+  tilted,
+  children,
+}: {
+  card: CardInstance;
+  /** Top card of a suspended stack. */
+  tilted: boolean;
+  stack: BoardStack;
+  zone: Zone;
+  children?: React.ReactNode;
+}) {
+  // Always a card drag; holding it over its own stack picks up the slice (BoardDnd).
+  const source: DragSource = { kind: 'card', uid: card.uid, zone, stackId: stack.id };
+  return (
+    <BoardCard
+      card={card}
+      source={source}
+      menu="field"
+      stackId={stack.id}
+      className={cn(
+        'stack-card transition-[rotate,scale,filter] duration-200 motion-reduce:transition-none',
+        // Legacy: only the top card tilts (30°, brightness .7), never shrinks (#53 rejected): in
+        // the breeding area it may paint over the neighbouring cells.
+        tilted && 'rotate-[30deg] brightness-70',
+      )}
+    >
+      {children}
+    </BoardCard>
+  );
+}
+
+/** Highlight kind on any card of the stack (legacy effect / target pulse, now a short CSS animation). */
+function highlightOf(stack: BoardStack | null, highlights: { cardId: string; kind: string }[]) {
+  if (!stack || highlights.length === 0) return null;
+  const has = (uid: string) =>
+    stack.cards.some((c) => c.uid === uid) || stack.linked.some((c) => c.uid === uid);
+  return highlights.findLast((h) => has(h.cardId))?.kind ?? null;
+}
+
+/**
+ * One stack (battle area or breeding): cards bottom → top fanned upwards (flex column-reverse with
+ * negative margins; the top card paints last) at a constant offset in the battle area (the cell
+ * scrolls for tall fans) and a fitting one in breeding (`game.css`), linked cards rotated −90° half under the right edge,
+ * badges on the top card, suspension as a 30° turn + brightness .7 of the top card only (legacy). Its three
+ * drop zones (onto / under = the lowest 22 % of the stack, inside the cell / link) are separate small components so a drag re-renders only them.
+ */
+export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
+  const stack = useGameStore((s) =>
+    zone === 'breedingArea'
+      ? s.breedingArea?.id === stackId
+        ? s.breedingArea
+        : null
+      : (s.battleArea.find((x) => x.id === stackId) ?? null),
+  );
+  const info = useGameStore((s) => s.stackInfo[stackId] ?? null);
+  const highlight = useGameStore((s) => highlightOf(stack, s.highlights));
+  if (!stack) return null;
+  const n = stack.cards.length;
+  return (
+    <div
+      data-stack-id={stack.id}
+      data-testid="board-stack"
+      data-count={n}
+      data-suspended={stack.suspended}
+      data-highlight={highlight ?? undefined}
+      data-linked={stack.linked.length > 0}
+      // `--n`: card count, for the breeding fit (`game.css`).
+      style={{ '--n': Math.max(n, 1) } as CSSProperties}
+      className="board-stack relative isolate flex shrink-0 snap-start flex-col-reverse items-start data-[linked=true]:pr-[calc(var(--card-h)*0.55)]"
+    >
+      {n === 0 && (
+        <div
+          aria-label="Empty stack"
+          className="h-(--card-h) w-(--card-w) rounded-[5px] border border-dashed border-sky-200/30"
+        />
+      )}
+      {stack.cards.map((card, i) => (
+        <StackCard
+          key={card.uid}
+          card={card}
+          stack={stack}
+          zone={zone}
+          tilted={stack.suspended && i === n - 1}
+        >
+          {i === n - 1 && info && <TopBadges info={info} />}
+        </StackCard>
+      ))}
+      {stack.linked.length > 0 && (
+        <div className="absolute bottom-[8%] left-[calc(var(--card-w)*0.45)] -z-10 flex flex-col-reverse">
+          {stack.linked.map((card) => (
+            <div
+              key={card.uid}
+              data-testid="linked-card"
+              className="linked-slot relative h-(--card-w) w-(--card-h)"
+            >
+              <BoardCard
+                card={card}
+                source={{ kind: 'card', uid: card.uid, zone, stackId: stack.id, linked: true }}
+                menu="linked"
+                stackId={stack.id}
+                className="absolute top-1/2 left-1/2 -translate-1/2 -rotate-90"
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      <DropZone
+        target={{ kind: 'stack', stackId: stack.id, position: 'top' }}
+        className="drop-hint pointer-events-none absolute inset-0 z-40 rounded-md"
+      />
+      <DropZone
+        target={{ kind: 'stack', stackId: stack.id, position: 'bottom' }}
+        data-testid="drop-under"
+        className="drop-hint pointer-events-none absolute inset-x-0 bottom-0 z-40 h-[calc(var(--card-h)*0.22)] rounded-md"
+      />
+      {zone === 'battleArea' && (
+        <DropZone
+          target={{ kind: 'link', stackId: stack.id }}
+          accepts={isLinkableSource}
+          data-testid="drop-link"
+          className="drop-hint pointer-events-none absolute inset-y-[10%] right-0 z-40 w-[calc(var(--card-w)*0.35)] translate-x-1/2 rounded-md"
+        />
+      )}
+    </div>
+  );
+}

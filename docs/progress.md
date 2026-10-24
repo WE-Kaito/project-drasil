@@ -5,8 +5,8 @@
 - [x] F1
 - [x] F2 — monorepo skeleton
 - [x] F3 — frontend base (Tailwind v4, React Compiler, Lightswind glass atoms, tokens, Font Awesome)
-- [ ] F4
-- [ ] F5 — process + /health + PresenceRoom done, GameRoom pending F4
+- [x] F4 — game reducer: `applyAction` + automations + token catalog in `shared/`, 291 reducer tests (2026-10-20); divergences #27, #28, #32–#36 approved, #37 fixed with approval (2026-10-21)
+- [ ] F5 — process + /health + PresenceRoom done, GameRoom pending (F4 reducer ready)
 - [x] F6 — Neon + Drizzle: schema and migration `0000_auth_tables` committed (regenerated for Arctic) and applied to Neon by the human (2026-10-17)
 - [x] F7 — Arctic + own sessions (Discord, scope `identify`), `/api/auth/*`, `/api/me`, login/logout UI. Migration `0000_auth_tables` (`users`, `sessions`) applied
 - [ ] F8
@@ -26,6 +26,9 @@
 - [x] /decks/:id: resizable image/details split column in the desktop card details (5px glass frame, split persisted in localStorage) (2026-10-19)
 - [x] deck editor: `/decks/new` + own decks editable (card search, +/− stacks, copy-limit glow, cover/sleeve pickers, save/delete, 32-deck quota, draft on /decks/new), `/decks` card-free via stored statistics and `/api/decks/starters` (2026-10-20) — migration `0005_deck_statistics` generated, NOT applied yet (orchestrator); divergences #15–#24 approved
 
+- [x] board core: single-player test board `/test` (local relay, per-zone game store, dnd-kit board, context menus, dialogs, log, indicator layer) (2026-10-20; layout revised to the human's 3-row sketch 2026-10-21) — divergences #38–#52 decided, #53 rejected, #55 approved, #54 / #56 await approval (2026-10-21); mirrored opponent half as a read-only dummy; no multiplayer yet
+
 ## Perf gates
 
 - [ ] Perf gate (D7): idle shell with wave + glass — NOT measured yet, human to measure in DevTools 6× CPU, desktop + mobile viewport
+- Perf gate (D7), board hover / indicator part — automated (`frontend/tests/e2e/game-perf.spec.ts`, Playwright Chromium, Vite dev build, 1920×1080, CDP CPU throttling 6×, 2026-10-20): 50 battle-area stacks, pointer swept across every stack after one warm-up hover → isolated runs: 0 long tasks in 4 of 4 (budget 50 ms); inside the full suite it now runs as its own Playwright project after all other specs (parallel workers had pushed single tasks to 50–58 ms): 0 long tasks; `GameCard` render delta 0 during the sweep and 0 after adding an indicator; dragging sets the wave canvas `data-paused="true"`. One cold run without the warm-up showed a single 70 ms task (first mount of the card details panel on a cold dev server). Drag fps and idle CPU still to be measured by the human in DevTools.
