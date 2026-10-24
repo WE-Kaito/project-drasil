@@ -10,3 +10,14 @@ export {
 } from './keywords';
 export { tokenizeEffect } from './tokenize';
 export type { EffectToken, TimingVariant } from './tokenize';
+export {
+  CARD_TYPES_WITH_MODIFIERS,
+  TAMERS_WITH_DP,
+  detectEffectKeywords,
+  detectSecurityAttacks,
+  extractStandaloneEffectKeywords,
+  extractStandaloneSecurityAttackModifier,
+  hasModifierMenu,
+  isTamerWithDp,
+  supportsAutoDetectedEffectKeywords,
+} from './fieldKeywords';

@@ -1,0 +1,91 @@
+/**
+ * Game actions (handbook G1). Every action names the acting `seat`; the reducer only touches that seat's
+ * zones (opponent-zone interactions are indicators / highlights). Randomness (shuffle orders) and ids
+ * (card uids) are resolved server-side and arrive as action fields.
+ */
+import type { AttackPhase, BootStage, Indicator, Modifiers, PileZone, Seat } from './state';
+
+/** Where a moved card (or stack slice) goes. */
+export type MoveTarget =
+  | {
+      kind: 'pile';
+      zone: PileZone;
+      /**
+       * deck / eggDeck / security: top = `[0]`, bottom = last. trash: top = last (append), bottom = `[0]`.
+       * hand / reveal: top = end (append, legacy default), bottom = start.
+       */
+      position: 'top' | 'bottom';
+      /** hand / reveal only: insert at this index instead (clamped). Used for hand reordering. */
+      index?: number;
+    }
+  | {
+      kind: 'stack';
+      stackId: string;
+      /** top = onto the stack (modifier inheritance, suspension stays); bottom = under it (no inheritance). */
+      position: 'top' | 'bottom';
+    }
+  /** A new battle-area stack at `index` (clamped), or at the end. */
+  | { kind: 'newStack'; index?: number }
+  /** The breeding area: onto the breeding stack if there is one (legacy: no occupancy check), else a new one. */
+  | { kind: 'breeding' };
+
+interface Base<T extends string> {
+  type: T;
+  seat: Seat;
+}
+
+export type Action =
+  // ---- setup (test mode now, multiplayer later) ----
+  | (Base<'setup'> & {
+      /** Main deck card ids (catalog `uniqueCardNumber`), deck list order. */
+      deck: string[];
+      egg: string[];
+      /** One server-created uid per card: deck cards first, then egg cards. */
+      uids: string[];
+      /** Permutation of deck indices: new deck[k] = built deck[deckOrder[k]]. */
+      deckOrder: number[];
+      eggOrder: number[];
+    })
+  | Base<'dealStartingHand'>
+  /** Hand + deck (in that order) are permuted by `order`, then 5 are dealt again. */
+  | (Base<'mulligan'> & { order: number[] })
+  | Base<'dealSecurity'>
+  | (Base<'setBootStage'> & { stage: BootStage })
+  | (Base<'setStartingPlayer'> & { startingPlayer: Seat })
+  // ---- piles ----
+  | (Base<'draw'> & { count?: number })
+  | Base<'hatch'>
+  | (Base<'shuffle'> & { zone: 'deck' | 'security' | 'eggDeck'; order: number[] })
+  | (Base<'revealFromDeck'> & { position: 'top' | 'bottom' })
+  | Base<'deckTopToTrash'>
+  | Base<'deckTopToSecurity'>
+  | Base<'securityTopToReveal'>
+  // ---- cards and stacks ----
+  | (Base<'moveCard'> & { uid: string; to: MoveTarget; faceUp?: boolean })
+  /** Moves `cards[0..sliceIndex]` of the stack (the card at `sliceIndex` and everything under it, legacy `stackSliceIndex`). */
+  | (Base<'moveStack'> & { stackId: string; sliceIndex: number; to: MoveTarget; faceUp?: boolean })
+  | (Base<'attachLinked'> & { uid: string; stackId: string })
+  | (Base<'detachLinked'> & { uid: string; to: MoveTarget; faceUp?: boolean })
+  | (Base<'toggleSuspend'> & { stackId: string })
+  | Base<'unsuspendAll'>
+  | (Base<'flip'> & { uid: string })
+  | (Base<'setModifiers'> & { uid: string; modifiers: Modifiers })
+  | (Base<'clearModifiers'> & { uid: string })
+  | (Base<'createToken'> & { tokenId: string; uid: string })
+  | (Base<'training'> & { stackId: string })
+  // ---- shared gauges ----
+  /** Memory from the acting seat's perspective (legacy: each client sent its own value), −10..10. */
+  | (Base<'setMemory'> & { value: number })
+  | Base<'nextPhase'>
+  | (Base<'setAttackPhase'> & { step: AttackPhase['step'] | null })
+  // ---- indicators and highlights ----
+  | (Base<'addIndicator'> & Indicator)
+  | (Base<'clearIndicator'> & { id: string })
+  | Base<'clearIndicators'>
+  | (Base<'addHighlight'> & { cardId: string; kind: 'effect' | 'target' })
+  | (Base<'clearHighlight'> & { cardId: string });
+
+export type ActionType = Action['type'];
+
+/** An action as broadcast by the room after authority checks and sequencing. */
+export type ServerAction = Action & { seq: number };

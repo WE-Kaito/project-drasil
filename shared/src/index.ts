@@ -34,3 +34,24 @@ export type {
   StarterDeckDto,
 } from './types/deck';
 export * from './effects/index';
+export * from './reducers/index';
+export * from './automations/index';
+export { TOKENS, TOKEN_IMAGE_DIR, findToken } from './data/tokens';
+export type { Action, ActionType, MoveTarget, ServerAction } from './types/actions';
+export type {
+  AttackPhase,
+  BootStage,
+  CardInstance,
+  CardLocation,
+  GameState,
+  Highlight,
+  Indicator,
+  Modifiers,
+  Phase,
+  PileZone,
+  PlayerState,
+  Seat,
+  Snapshot,
+  // `Stack` is taken by the deck view's stack type (decks/sortStacks).
+  Stack as BoardStack,
+} from './types/state';
