@@ -4,6 +4,7 @@ import { showCardBackOnError } from '../../../../data/sleeves';
 import { cardSelectionStore } from '../../../../state/cardSelectionStore';
 import { GameCard } from '../../../atoms/GameCard';
 import { GlassDialog } from '../../../atoms/GlassDialog';
+import { useBoardDialogHost } from '../boardDialogHost';
 import { GlassMenu, type GlassMenuEntry } from '../../../atoms/GlassMenu';
 import { useCardFace } from '../cardFace';
 
@@ -33,6 +34,7 @@ export function CardListDialog({
 }: CardListDialogProps) {
   const face = useCardFace();
   const titleId = useId();
+  const host = useBoardDialogHost();
   const [menu, setMenu] = useState<{
     card: CardInstance;
     x: number;
@@ -51,6 +53,7 @@ export function CardListDialog({
   };
   return (
     <GlassDialog
+      container={host}
       open={open}
       onClose={() => {
         setMenu(null);

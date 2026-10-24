@@ -1,6 +1,7 @@
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { GlassButton } from './GlassButton';
 import { GlassPanel } from './GlassPanel';
@@ -18,14 +19,34 @@ export interface GlassDialogProps {
   header?: ReactNode;
   /** Maximum width: `md` 28rem (default) or `lg` 56rem for picker grids. */
   size?: 'md' | 'lg';
+  /**
+   * `false` for a required decision: no close button, Escape and backdrop clicks do nothing
+   * (`onClose` is never called; the owner closes it by setting `open` to false). Default `true`.
+   */
+  dismissible?: boolean;
+  /**
+   * Scope the dialog to this element instead of the viewport (the game board): it renders as an
+   * absolute overlay inside the element (which must be positioned), dims and blocks only that box
+   * and makes the element's other children `inert`; everything outside stays usable. `null`
+   * while the element is not mounted yet (nothing renders). Omit for app dialogs.
+   */
+  container?: HTMLElement | null;
   children: ReactNode;
 }
 
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Overlays open in a container; its other children are inert while at least one is open. */
+const openOverlays = new WeakMap<HTMLElement, number>();
+
 /**
- * Modal on the native `<dialog>` (`showModal`: top layer, focus trap, Escape, inert page). The
- * backdrop only dims (`bg-black/50`, no blur), so the panel is the single glass layer over the
- * page. Top row: optional `header` left, close button right; the content below scrolls inside the
- * panel.
+ * Modal dialog. Viewport scope (default): the native `<dialog>` (`showModal`: top layer, focus
+ * trap, Escape, inert page). Container scope (`container`): an `aria-modal` overlay inside that
+ * element — backdrop, pointer blocking, `inert` and the focus trap end at its box (in-game
+ * dialogs: header and card-details column stay usable). The backdrop only dims (`bg-black/50`,
+ * no blur), so the panel is the single glass layer. Top row: optional `header` left, close button
+ * right; the content below scrolls inside the panel.
  */
 export function GlassDialog({
   open,
@@ -35,35 +56,55 @@ export function GlassDialog({
   className,
   header,
   size = 'md',
+  dismissible = true,
+  container,
   children,
 }: GlassDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const scoped = container !== undefined;
 
+  // Viewport scope: drive the native dialog.
   useEffect(() => {
     const dialog = ref.current;
-    if (!dialog) return;
+    if (scoped || !dialog) return;
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open, scoped]);
 
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby={labelledBy}
-      // The native `close` event is queued: after a quick close → reopen it arrives while the dialog
-      // is open again and must not close the new one.
-      onClose={(event) => !event.currentTarget.open && onClose()}
-      // A click on the dialog element itself (not its content) is a click on the backdrop.
-      onClick={(event) => event.target === event.currentTarget && onClose()}
-      className={cn(
-        'm-auto max-h-[90dvh] w-[calc(100%-2rem)] overflow-visible bg-transparent p-0 text-inherit backdrop:bg-black/50',
-        size === 'lg' ? 'max-w-4xl' : 'max-w-md',
-      )}
-    >
-      <GlassPanel glare={false} tone={tone} className={cn('rounded-2xl', className)}>
-        <div className="flex max-h-[calc(90dvh-2px)] flex-col">
-          {/* Close first in the DOM so `showModal` focuses it; reversed row puts it on the right. */}
-          <div className="flex h-12 shrink-0 flex-row-reverse items-center justify-between gap-2 pr-2 pl-1">
+  // Container scope: inert siblings, initial focus, focus return.
+  useEffect(() => {
+    const overlay = overlayRef.current;
+    if (!scoped || !open || !container || !overlay) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const count = (openOverlays.get(container) ?? 0) + 1;
+    openOverlays.set(container, count);
+    for (const child of container.children) {
+      if (child instanceof HTMLElement && !child.hasAttribute('data-dialog-overlay')) {
+        child.inert = true;
+      }
+    }
+    overlay.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    return () => {
+      const left = (openOverlays.get(container) ?? 1) - 1;
+      openOverlays.set(container, left);
+      if (left === 0) {
+        for (const child of container.children) {
+          if (child instanceof HTMLElement && !child.hasAttribute('data-dialog-overlay')) {
+            child.inert = false;
+          }
+        }
+      }
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [scoped, open, container]);
+
+  const panel = (
+    <GlassPanel glare={false} tone={tone} className={cn('rounded-2xl', className)}>
+      <div className={cn('flex flex-col', scoped ? 'max-h-full' : 'max-h-[calc(90dvh-2px)]')}>
+        {/* Close first in the DOM so it gets the initial focus; reversed row puts it on the right. */}
+        <div className="flex h-12 shrink-0 flex-row-reverse items-center justify-between gap-2 pr-2 pl-1">
+          {dismissible && (
             <GlassButton
               blur={false}
               size="icon"
@@ -73,11 +114,88 @@ export function GlassDialog({
             >
               <FontAwesomeIcon icon={faXmark} />
             </GlassButton>
-            <div className="min-w-0">{header}</div>
-          </div>
-          <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3">{children}</div>
+          )}
+          {/* `mr-auto`: stays left also without the close button (non-dismissible). */}
+          <div className="mr-auto min-w-0">{header}</div>
         </div>
-      </GlassPanel>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3">{children}</div>
+      </div>
+    </GlassPanel>
+  );
+
+  if (scoped) {
+    if (!open || !container) return null;
+    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        if (dismissible) onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      // Focus trap inside the overlay.
+      const items = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      if (items.length === 0) return;
+      const first = items[0]!;
+      const last = items.at(-1)!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    return createPortal(
+      <div
+        ref={overlayRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        data-dialog-overlay=""
+        data-testid="board-dialog-backdrop"
+        onKeyDown={onKeyDown}
+        // A press on the overlay itself (not the panel) is a press on the backdrop.
+        onPointerDown={(event) => dismissible && event.target === event.currentTarget && onClose()}
+        className="absolute inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/50 p-2 text-inherit"
+      >
+        <div
+          className={cn(
+            'flex max-h-full w-[calc(100%-1rem)] flex-col',
+            size === 'lg' ? 'max-w-4xl' : 'max-w-md',
+          )}
+        >
+          {panel}
+        </div>
+      </div>,
+      container,
+    );
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={labelledBy}
+      // The native `close` event is queued: after a quick close → reopen it arrives while the dialog
+      // is open again and must not close the new one.
+      onClose={(event) => {
+        const dialog = event.currentTarget;
+        if (dialog.open) return;
+        // A required decision: the browser may still force-close (repeated Escape); reopen it.
+        if (!dismissible) {
+          if (open) dialog.showModal();
+          return;
+        }
+        onClose();
+      }}
+      onCancel={(event) => !dismissible && event.preventDefault()}
+      // A click on the dialog element itself (not its content) is a click on the backdrop.
+      onClick={(event) => dismissible && event.target === event.currentTarget && onClose()}
+      className={cn(
+        'm-auto max-h-[90dvh] w-[calc(100%-2rem)] overflow-visible bg-transparent p-0 text-inherit backdrop:bg-black/50',
+        size === 'lg' ? 'max-w-4xl' : 'max-w-md',
+      )}
+    >
+      {panel}
     </dialog>
   );
 }

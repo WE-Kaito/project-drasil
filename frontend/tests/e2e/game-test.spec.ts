@@ -1281,14 +1281,17 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     await expect(trigger).toHaveText('Fixture Deck');
     await expect(trigger.getByTestId('chevron-down')).toHaveCount(1);
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByRole('group', { name: 'Mulligan' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Keep this hand?' })).toBeVisible();
     expect(await session(page)).toMatchObject({ status: 'playing', deckName: 'Fixture Deck' });
     // the cards were requested by the deck choice, i.e. after both deck lists had arrived
     const cardsAt = events.indexOf('cards-request');
     expect(events.indexOf('decks')).toBeGreaterThanOrEqual(0);
     expect(cardsAt).toBeGreaterThan(events.indexOf('decks'));
     expect(cardsAt).toBeGreaterThan(events.indexOf('starters'));
-    await page.getByRole('group', { name: 'Mulligan' }).getByRole('button', { name: 'NO' }).click();
+    await page
+      .getByRole('dialog', { name: 'Keep this hand?' })
+      .getByRole('button', { name: 'Keep' })
+      .click();
     await expect(handCards(page)).toHaveCount(5);
 
     // layout: back + title at the left edge, the dropdown centred, "New game" at the right edge
@@ -1337,17 +1340,23 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     await page.keyboard.press('ArrowDown');
     await expect(list.getByRole('option', { name: 'Gallantmon' })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
+    await expect(page.getByRole('dialog', { name: 'Start a new game?' })).toHaveCount(0);
     await expect(trigger).toHaveText('Gallantmon');
     await expect.poll(async () => (await session(page)).deckName).toBe('Gallantmon');
-    await expect(page.getByRole('group', { name: 'Mulligan' })).toBeVisible();
+    // the new game asks for the mulligan (modal: the header waits for the decision)
+    await expect(keep).toBeVisible();
+    await keep.getByRole('button', { name: 'Keep' }).click();
+    await expect(keep).toHaveCount(0);
     // … mouse: back to the own deck, again a direct restart
     await trigger.click();
     await list.getByRole('option', { name: 'Fixture Deck' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Start a new game?' })).toHaveCount(0);
     await expect(trigger).toHaveText('Fixture Deck');
     await expect.poll(async () => (await session(page)).deckName).toBe('Fixture Deck');
-    await expect(page.getByRole('group', { name: 'Mulligan' })).toBeVisible();
+    await expect(keep).toBeVisible();
+    await keep.getByRole('button', { name: 'Keep' }).click();
+    await expect(keep).toHaveCount(0);
     // outside click closes without choosing
     await trigger.click();
     await expect(list).toBeVisible();
@@ -1355,9 +1364,8 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     await expect(list).toBeHidden();
     await expect(trigger).toHaveText('Fixture Deck');
     // "New game" restarts with the current selection
-    await page.getByRole('group', { name: 'Mulligan' }).getByRole('button', { name: 'NO' }).click();
     await page.getByRole('button', { name: 'New game' }).click();
-    await expect(page.getByRole('group', { name: 'Mulligan' })).toBeVisible();
+    await expect(keep).toBeVisible();
   });
 
   test('no own decks: the first starter is the default and starts', async ({ page }) => {
@@ -1369,6 +1377,10 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     const trigger = page.getByRole('combobox', { name: 'Deck' });
     await expect(trigger).toHaveText('Gallantmon');
     await expect.poll(async () => (await session(page)).deckName).toBe('Gallantmon');
+    await page
+      .getByRole('dialog', { name: 'Keep this hand?' })
+      .getByRole('button', { name: 'Keep' })
+      .click();
     await trigger.click();
     await expect(page.getByRole('listbox').getByRole('group')).toHaveCount(1);
   });
@@ -1382,6 +1394,10 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     const bar = page.getByRole('navigation', { name: 'Page' });
     const trigger = page.getByRole('combobox', { name: 'Deck' });
     await expect.poll(async () => (await session(page)).status).toBe('playing');
+    await page
+      .getByRole('dialog', { name: 'Keep this hand?' })
+      .getByRole('button', { name: 'Keep' })
+      .click();
     await expect(trigger).toBeEnabled();
     const b = (await bar.boundingBox())!;
     for (const el of [trigger, page.getByRole('button', { name: 'New game' })]) {
@@ -1407,5 +1423,128 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
       path: `${SHOTS}/test-dropdown-open-390.png`,
       clip: { x: 0, y: 0, width: 390, height: 460 },
     });
+  });
+});
+
+test.describe('mulligan dialog', () => {
+  const keepDialog = (page: Page) => page.getByRole('dialog', { name: 'Keep this hand?' });
+
+  async function openGame(page: Page, viewport: { width: number; height: number }) {
+    await page.setViewportSize(viewport);
+    await loggedIn(page);
+    await page.goto('/test');
+    await expect(keepDialog(page)).toBeVisible();
+    const imgs = keepDialog(page).getByTestId('mulligan-hand').locator('img');
+    await expect(imgs).toHaveCount(5);
+    for (const img of await imgs.all()) await expect(img).toHaveAttribute('data-face-up', 'true');
+    return imgs;
+  }
+
+  test('required decision with the dealt hand face up; Keep keeps those 5 cards', async ({
+    page,
+  }) => {
+    const imgs = await openGame(page, { width: 1920, height: 1080 });
+    const dealt = (await dev(page)).hand.map((c) => c.uid);
+    expect(dealt).toHaveLength(5);
+    // the board's hand stays hidden while the dialog shows it
+    await expect(page.getByTestId('hand')).toHaveAttribute('data-mulligan', 'true');
+    await expect(page.getByTestId('hand').locator('img:visible')).toHaveCount(0);
+    // no close button; Escape (twice) and a backdrop click do not close it
+    await expect(keepDialog(page).getByRole('button', { name: 'Close' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.mouse.click(5, 300);
+    await expect(keepDialog(page)).toBeVisible();
+    // the cards have the board's card size
+    const w = (await imgs.first().boundingBox())!.width;
+    expect(Math.abs(w - 100)).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/mulligan-1920.png` });
+    await keepDialog(page).getByRole('button', { name: 'Keep' }).click();
+    await expect(keepDialog(page)).toHaveCount(0);
+    expect((await dev(page)).hand.map((c) => c.uid)).toEqual(dealt);
+    await expect(page.getByTestId('hand').locator('img:visible')).toHaveCount(5);
+    await expect(handCards(page)).toHaveCount(5);
+  });
+
+  test('scoped to the board: header and details column stay usable, the board beneath does not', async ({
+    page,
+  }) => {
+    const imgs = await openGame(page, { width: 1920, height: 1080 });
+    // the backdrop covers exactly the board container
+    const backdrop = (await page.getByTestId('board-dialog-backdrop').boundingBox())!;
+    const board = (await page.getByTestId('game-board').boundingBox())!;
+    for (const k of ['x', 'y', 'width', 'height'] as const)
+      expect(Math.abs(backdrop[k] - board[k])).toBeLessThanOrEqual(1);
+    await expect(keepDialog(page)).toHaveAttribute('aria-modal', 'true');
+    // the board beneath is inert and covered: the pointer hits the overlay, not the hand card
+    expect(
+      await page
+        .getByTestId('board-controls')
+        .evaluate((el) => (el as unknown as { inert: boolean }).inert),
+    ).toBe(true);
+    const handCard = (await handCards(page).first().boundingBox())!;
+    expect(
+      await page.evaluate<boolean>(
+        `!!document.elementFromPoint(${handCard.x + handCard.width / 2}, ${handCard.y + handCard.height / 2})?.closest('[data-dialog-overlay]')`,
+      ),
+    ).toBe(true);
+    // hovering a dialog card fills the card details column (outside the overlay)
+    const name = await imgs.first().getAttribute('alt');
+    await imgs.first().hover();
+    const details = page.getByRole('complementary', { name: 'Card details' });
+    await expect(details.getByRole('img', { name: name! })).toBeVisible();
+    await details.click({ position: { x: 20, y: 20 } }); // not covered: Playwright would refuse
+    // a click selects the card: the details stay after the pointer leaves
+    await imgs.nth(1).click();
+    await page.mouse.move(5, 1070);
+    await expect(
+      details.getByRole('img', { name: (await imgs.nth(1).getAttribute('alt'))! }),
+    ).toBeVisible();
+    // the card row has 8 px padding
+    await expect(keepDialog(page).getByTestId('mulligan-hand')).toHaveCSS('padding', '8px');
+    await page.screenshot({ path: `${SHOTS}/mulligan-scoped-1920.png` });
+    // the pinned header stays clickable: "New game" restarts (a new mulligan asks again)
+    await page.getByRole('button', { name: 'New game' }).click();
+    await expect(keepDialog(page)).toBeVisible();
+    await keepDialog(page).getByRole('button', { name: 'Keep' }).click();
+    await expect(keepDialog(page)).toHaveCount(0);
+    expect(
+      await page
+        .getByTestId('board-controls')
+        .evaluate((el) => (el as unknown as { inert: boolean }).inert),
+    ).toBe(false);
+    // another board dialog (token picker) is scoped the same way and closes with Escape
+    await page.getByRole('button', { name: 'Token' }).click();
+    const token = page.getByRole('dialog', { name: 'Choose a token to place' });
+    await expect(token).toBeVisible();
+    expect(await token.evaluate((el) => !!el.closest('[data-testid="game-board"]'))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(token).toHaveCount(0);
+  });
+
+  test('Mulligan reshuffles and deals a new hand of 5; asked only once', async ({ page }) => {
+    await openGame(page, { width: 1920, height: 1080 });
+    await keepDialog(page).getByRole('button', { name: 'Mulligan' }).click();
+    await expect(keepDialog(page)).toHaveCount(0);
+    await expect(handCards(page)).toHaveCount(5);
+    expect((await dev(page)).hand).toHaveLength(5);
+    await page.waitForTimeout(300);
+    await expect(keepDialog(page)).toHaveCount(0);
+  });
+
+  test('390: the dialog fits, the five cards inside it', async ({ page }) => {
+    const imgs = await openGame(page, { width: 390, height: 844 });
+    const box = (await keepDialog(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    const row = (await keepDialog(page).getByTestId('mulligan-hand').boundingBox())!;
+    for (const img of await imgs.all()) {
+      const r = (await img.boundingBox())!;
+      expect(r.x).toBeGreaterThanOrEqual(row.x - 0.5);
+      expect(r.x + r.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
+    }
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/mulligan-390.png` });
   });
 });

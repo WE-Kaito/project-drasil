@@ -145,9 +145,17 @@ export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter')
     );
   await expect.poll(async () => (await session()).deckName).toBe('Fixture Deck');
   if (deck === 'starter') {
+    // the default game's mulligan is modal: decide it first, then switch decks
+    await page
+      .getByRole('dialog', { name: 'Keep this hand?' })
+      .getByRole('button', { name: 'Keep' })
+      .click();
     await page.getByRole('combobox', { name: 'Deck' }).click();
     await page.getByRole('option', { name: 'Gallantmon' }).click();
     await expect.poll(async () => (await session()).deckName).toBe('Gallantmon');
   }
-  await page.getByRole('group', { name: 'Mulligan' }).getByRole('button', { name: 'NO' }).click();
+  await page
+    .getByRole('dialog', { name: 'Keep this hand?' })
+    .getByRole('button', { name: 'Keep' })
+    .click();
 }

@@ -19,6 +19,8 @@ export const HAND_SLOT = 'w-[calc(var(--card-w)+6px)] min-w-0 shrink';
  */
 export function Hand() {
   const hand = useGameStore((s) => s.hand);
+  // While the mulligan dialog shows the dealt hand, the board's hand stays hidden (zone-level CSS).
+  const mulligan = useGameStore((s) => s.bootStage === 2);
   return (
     <GlassTile tone="neutral" className="h-full min-w-0">
       <DropZone
@@ -26,7 +28,8 @@ export function Hand() {
         role="region"
         aria-label="Hand"
         data-testid="hand"
-        className="drop-hint flex h-full min-h-0 flex-nowrap items-end overflow-hidden rounded-lg p-1.5"
+        data-mulligan={mulligan}
+        className="drop-hint flex h-full min-h-0 flex-nowrap items-end overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible"
       >
         {hand.map((card, i) => (
           <BoardCard

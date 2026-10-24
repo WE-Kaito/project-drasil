@@ -1,5 +1,5 @@
 import { anySuspended, memoryOf } from '@drasil/shared';
-import { faPlus, faScroll, faShuffle } from '@fortawesome/free-solid-svg-icons';
+import { faPlus, faScroll } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useGameStore } from '../../../../state/gameStore';
 import { GlassButton } from '../../../atoms/GlassButton';
@@ -190,33 +190,5 @@ export function LogButton() {
     >
       <FontAwesomeIcon icon={faScroll} />
     </GlassButton>
-  );
-}
-
-/** Legacy Mulligan prompt (boot stage MULLIGAN): YES reshuffles and redeals, NO keeps the hand. */
-export function MulliganPrompt() {
-  const visible = useGameStore((s) => s.bootStage === 2);
-  const { decideMulligan } = useGameRelay();
-  if (!visible) return null;
-  return (
-    <div role="group" aria-label="Mulligan" className="flex items-center gap-2">
-      <span className="text-sm font-semibold text-[rgb(250,219,77)] [text-shadow:2px_2px_1px_#131313]">
-        MULLIGAN?
-      </span>
-      <button
-        type="button"
-        onClick={() => decideMulligan(true)}
-        className="flex h-8 cursor-pointer items-center gap-1 rounded-[3px] border border-[rgba(75,75,75,0.6)] bg-[rgb(10,129,81)] px-3 text-sm hover:bg-[rgb(8,147,105)] active:bg-[rgb(1,180,85)]"
-      >
-        YES <FontAwesomeIcon icon={faShuffle} className="text-xs" />
-      </button>
-      <button
-        type="button"
-        onClick={() => decideMulligan(false)}
-        className="h-8 cursor-pointer rounded-[3px] border border-[rgba(75,75,75,0.6)] bg-[#9f2747] px-3 text-sm hover:bg-[#ce345d] active:bg-[#d71649]"
-      >
-        NO
-      </button>
-    </div>
   );
 }

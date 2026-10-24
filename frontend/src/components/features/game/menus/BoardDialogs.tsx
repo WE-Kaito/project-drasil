@@ -7,6 +7,7 @@ import { useGameStore } from '../../../../state/gameStore';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { GlassCheckbox } from '../../../atoms/GlassCheckbox';
 import { GlassDialog } from '../../../atoms/GlassDialog';
+import { useBoardDialogHost } from '../boardDialogHost';
 import { boardUi, useBoardUi } from '../boardUiStore';
 import { localCard } from '../cardFace';
 import { formatLogLine } from '../log/describeAction';
@@ -97,8 +98,10 @@ function TokenDialog() {
   const seat = useGameStore((s) => s.seat);
   const { sendAction } = useGameRelay();
   const titleId = useId();
+  const host = useBoardDialogHost();
   return (
     <GlassDialog
+      container={host}
       open={open}
       onClose={() => boardUi.set({ tokenOpen: false })}
       labelledBy={titleId}
@@ -310,9 +313,11 @@ function ModifierForm({ uid, initial }: { uid: string; initial: Modifiers }) {
 function ModifierDialog() {
   const uid = useBoardUi((s) => s.modifierUid);
   const titleId = useId();
+  const host = useBoardDialogHost();
   const found = uid ? localCard(uid) : null;
   return (
     <GlassDialog
+      container={host}
       open={found !== null}
       onClose={() => boardUi.set({ modifierUid: null })}
       labelledBy={titleId}
@@ -349,8 +354,10 @@ export function LogList() {
 function LogDialog() {
   const open = useBoardUi((s) => s.logOpen);
   const titleId = useId();
+  const host = useBoardDialogHost();
   return (
     <GlassDialog
+      container={host}
       open={open}
       onClose={() => boardUi.set({ logOpen: false })}
       labelledBy={titleId}
