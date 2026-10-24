@@ -49,9 +49,9 @@ const right = (b: Box) => b.x + b.width;
 const bottom = (b: Box) => b.y + b.height;
 
 /**
- * The human's sketch, revision 5, own half: left column avatar / breeding, right column reveal /
- * trash / deck tools, the battle area between them, and the bottom row (one card high)
- * egg deck | security | hand | deck.
+ * The human's sketch, revision 5 (+ 2026-10-24), own half: left column avatar / breeding, right
+ * column reveal / trash, the battle area between them, and the bottom row (one card high)
+ * egg deck | security | hand | deck tools (vertical) | deck.
  */
 async function expectSketchLayout(page: Page) {
   const cell = async (name: string) => (await page.locator(`[data-cell="${name}"]`).boundingBox())!;
@@ -73,12 +73,41 @@ async function expectSketchLayout(page: Page) {
   // upper part: left column, battle area, right column
   expect(bottom(avatar)).toBeLessThanOrEqual(breeding.y + 1);
   expect(bottom(reveal)).toBeLessThanOrEqual(trash.y + 1);
-  expect(bottom(trash)).toBeLessThanOrEqual(tools.y + 1);
   expect(right(breeding)).toBeLessThanOrEqual(battle.x + 1);
   expect(right(battle)).toBeLessThanOrEqual(reveal.x + 1);
   expect(Math.abs(battle.y - avatar.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(bottom(battle) - bottom(breeding))).toBeLessThanOrEqual(1);
-  expect(Math.abs(bottom(battle) - bottom(tools))).toBeLessThanOrEqual(1);
+  expect(Math.abs(bottom(battle) - bottom(trash))).toBeLessThanOrEqual(1);
+  // deck tools: a narrow column in the bottom row between hand and deck, buttons stacked
+  expect(right(hand)).toBeLessThanOrEqual(tools.x + 1);
+  expect(right(tools)).toBeLessThanOrEqual(deck.x + 1);
+  expect(tools.y).toBeGreaterThanOrEqual(bottom(battle));
+  expect(tools.width).toBeLessThanOrEqual(30);
+  const buttons = await page
+    .getByRole('group', { name: 'Deck tools' })
+    .getByRole('button')
+    .evaluateAll((els) =>
+      els.map((e) => e.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y })),
+    );
+  expect(buttons).toHaveLength(3);
+  for (let i = 1; i < 3; i++) {
+    expect(Math.abs(buttons[i]!.x - buttons[0]!.x)).toBeLessThanOrEqual(1);
+    expect(buttons[i]!.y).toBeGreaterThan(buttons[i - 1]!.y);
+  }
+  for (const b of await page.getByRole('group', { name: 'Deck tools' }).getByRole('button').all()) {
+    const r = (await b.boundingBox())!;
+    expect(r.y).toBeGreaterThanOrEqual(tools.y - 0.5);
+    expect(r.y + r.height).toBeLessThanOrEqual(bottom(tools) + 0.5);
+  }
+  // the avatar has no tile: no border, no glass background; the own sprite is mirrored
+  const avatarStyle = await page.locator('[data-cell="avatar"]').evaluate((el) => {
+    const cs = (
+      globalThis as unknown as { getComputedStyle: (e: unknown) => Record<string, string> }
+    ).getComputedStyle(el);
+    return [cs.borderTopWidth, cs.backgroundImage, cs.paddingTop];
+  });
+  expect(avatarStyle).toEqual(['0px', 'none', '0px']);
+  await expect(page.getByTestId('player-badge').locator('img')).toHaveCSS('scale', '-1 1');
   // bottom row: egg | security | hand | deck, one card high, below everything above
   for (const b of [egg, security, hand, deck]) {
     expect(b.y).toBeGreaterThanOrEqual(bottom(battle));
@@ -144,6 +173,10 @@ async function expectMirroredLayout(page: Page) {
   // their left column on the right (breeding, then the avatar towards the centre)
   expect(right(battle)).toBeLessThanOrEqual(breeding.x + 1);
   expect(bottom(breeding)).toBeLessThanOrEqual(avatar.y + 1);
+  // their deck tools column (empty) between their deck and hand
+  const tools = (await page.locator('[data-opp-cell="deck-tools"]').boundingBox())!;
+  expect(right(deck)).toBeLessThanOrEqual(tools.x + 1);
+  expect(right(tools)).toBeLessThanOrEqual(hand.x + 1);
   // their right column on the left (trash, then reveal towards the centre)
   expect(right(trash)).toBeLessThanOrEqual(battle.x + 1);
   expect(bottom(trash)).toBeLessThanOrEqual(reveal.y + 1);
@@ -918,10 +951,11 @@ test.describe('revision 2', () => {
     await expectNoPageScroll(page);
   });
 
-  for (const [w, h, cw, ch] of [
-    [1920, 1080, 100, 140],
-    [1600, 900, 90, 126],
-    [1366, 768, 70, 98],
+  // reveal: the cell height (px) before the deck tools moved into the bottom row (2026-10-24)
+  for (const [w, h, cw, ch, revealBefore] of [
+    [1920, 1080, 100, 140, 128],
+    [1600, 900, 90, 126, 66],
+    [1366, 768, 70, 98, 56],
   ] as const)
     test(`${w}×${h}: both halves fit with ${cw}×${ch} cards, no page scroll`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
@@ -931,6 +965,9 @@ test.describe('revision 2', () => {
       await expectSketchLayout(page);
       await expectMirroredLayout(page);
       await expectNoPageScroll(page);
+      // the right column above the deck is reveal + trash only: the reveal cell grew
+      const reveal = (await page.locator('[data-cell="reveal"]').boundingBox())!;
+      expect(reveal.height).toBeGreaterThanOrEqual(revealBefore + 25);
     });
 
   test('only the top card tilts; inside the battle cell; breeding overflows visibly at full size', async ({
@@ -1596,4 +1633,60 @@ test('battle area menu: Place Token only on own empty battle space, stacks keep 
   await picker.getByRole('button').filter({ hasText: 'Amon' }).first().click();
   await expect(picker).toHaveCount(0);
   await expect(stacks(page)).toHaveCount(2);
+});
+
+test.describe('reveal carousel', () => {
+  test('flat full-height side strips beside the card; a drag from reveal shows the usual card size', async ({
+    page,
+  }) => {
+    // 1366×768: the reveal cell is shorter than a card, so the carousel scales its card down
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await loggedIn(page);
+    await startGame(page, 'own');
+    for (let i = 0; i < 2; i++) {
+      await send(page, { type: 'revealFromDeck', seat: 0, position: 'top' });
+      await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 4000 });
+    }
+    await expect(page.getByTestId('reveal-count')).toHaveText('2');
+    const cell = (await page.locator('[data-cell="reveal"]').boundingBox())!;
+    const revealCard = page.getByTestId('reveal').locator('[data-uid] img').last();
+    await revealCard.scrollIntoViewIfNeeded();
+    const card = (await revealCard.boundingBox())!;
+    const prev = (await page.getByTestId('reveal-prev').boundingBox())!;
+    const next = (await page.getByTestId('reveal-next').boundingBox())!;
+    // left / right of the card inside the cell, vertically centred
+    expect(prev.x).toBeGreaterThanOrEqual(cell.x - 0.5);
+    expect(prev.x + prev.width / 2).toBeLessThan(card.x + card.width / 2);
+    expect(prev.x + prev.width).toBeLessThanOrEqual(card.x + 8);
+    expect(next.x + next.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
+    expect(next.x).toBeGreaterThanOrEqual(card.x + card.width - 8);
+    // full-height strips at the cell edges, chevron vertically centred
+    for (const b of [prev, next]) {
+      expect(Math.abs(b.height - cell.height)).toBeLessThanOrEqual(2);
+      expect(Math.abs(b.y - cell.y)).toBeLessThanOrEqual(2);
+    }
+    const midY = cell.y + cell.height / 2;
+    const chevron = (await page.getByTestId('reveal-prev').locator('svg').boundingBox())!;
+    expect(Math.abs(chevron.y + chevron.height / 2 - midY)).toBeLessThanOrEqual(2);
+    // flat: no glass chrome (no border, no background image)
+    await expect(page.getByTestId('reveal-prev')).toHaveCSS('background-image', 'none');
+    await expect(page.getByTestId('reveal-prev')).toHaveCSS('border-top-width', '0px');
+
+    // drag the (scaled) revealed card: the overlay has the hand card's size
+    const hand = (await handCards(page).first().locator('img').boundingBox())!;
+    expect(card.height).toBeLessThan(hand.height - 5);
+    await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(card.x + card.width / 2 - 60, card.y + card.height / 2 - 40, {
+      steps: 6,
+    });
+    const overlay = (await page.getByTestId('drag-preview').locator('img').boundingBox())!;
+    expect(Math.abs(overlay.width - hand.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(overlay.height - hand.height)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await page
+      .locator('[data-cell="reveal"]')
+      .screenshot({ path: `${SHOTS}/reveal-arrows-1366.png` });
+  });
 });

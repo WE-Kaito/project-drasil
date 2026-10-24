@@ -87,8 +87,8 @@ const toolClass =
   'size-[22px] text-[10px] max-sm:min-h-[22px] max-sm:min-w-[22px] sm:size-6 sm:text-xs md:size-7';
 
 /**
- * Legacy DeckUtilButtons as a small horizontal group between trash and deck: reveal the top card,
- * top card → trash, top card → security.
+ * Legacy DeckUtilButtons as a narrow vertical column between hand and deck (human 2026-10-24):
+ * reveal the top card, top card → trash, top card → security.
  */
 export function DeckTools() {
   const count = useGameStore((s) => s.deck.length);
@@ -100,7 +100,11 @@ export function DeckTools() {
   const { sendAction } = useGameRelay();
   const off = !started || count === 0;
   return (
-    <div role="group" aria-label="Deck tools" className="flex items-center justify-center gap-0.5">
+    <div
+      role="group"
+      aria-label="Deck tools"
+      className="flex flex-col items-center justify-center gap-0.5"
+    >
       <GlassButton
         blur={false}
         size="icon"
@@ -349,29 +353,34 @@ export function RevealArea() {
         </div>
       )}
       {reveal.length > 1 && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0.5 flex items-center justify-between px-0.5">
-          <GlassButton
-            blur={false}
-            size="icon"
+        <>
+          {/* Flat full-height side strips (human 2026-10-24) in the leftover space beside the card;
+              `-0.5` reaches the cell edges (the tile pads the zone by 2 px). */}
+          <button
+            type="button"
             aria-label="Previous revealed card"
-            className="pointer-events-auto size-6 text-[10px] max-sm:min-h-6 max-sm:min-w-6"
+            data-testid="reveal-prev"
+            className="absolute -top-0.5 -bottom-0.5 -left-0.5 rounded-l-md z-10 grid w-3.5 place-items-center text-[11px] text-white/55 drop-shadow-[0_0_2px_black] transition-colors hover:bg-white/10 hover:text-white"
             onClick={() => step(-1)}
           >
             <FontAwesomeIcon icon={faChevronLeft} />
-          </GlassButton>
-          <span data-testid="reveal-count" className="rounded bg-black/60 px-1 text-[10px]">
-            {reveal.length}
-          </span>
-          <GlassButton
-            blur={false}
-            size="icon"
+          </button>
+          <button
+            type="button"
             aria-label="Next revealed card"
-            className="pointer-events-auto size-6 text-[10px] max-sm:min-h-6 max-sm:min-w-6"
+            data-testid="reveal-next"
+            className="absolute -top-0.5 -right-0.5 -bottom-0.5 rounded-r-md z-10 grid w-3.5 place-items-center text-[11px] text-white/55 drop-shadow-[0_0_2px_black] transition-colors hover:bg-white/10 hover:text-white"
             onClick={() => step(1)}
           >
             <FontAwesomeIcon icon={faChevronRight} />
-          </GlassButton>
-        </div>
+          </button>
+          <span
+            data-testid="reveal-count"
+            className="pointer-events-none absolute bottom-0.5 left-1/2 z-10 -translate-x-1/2 rounded bg-black/60 px-1 text-[10px]"
+          >
+            {reveal.length}
+          </span>
+        </>
       )}
     </DropZone>
   );

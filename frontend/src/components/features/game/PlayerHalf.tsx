@@ -59,12 +59,14 @@ const pileCell =
   'grid h-[calc(var(--card-h)+0.875rem)] min-h-0 shrink-0 place-items-center overflow-hidden p-0.5';
 
 /**
- * One board half after the human's sketch (13 columns: side | 3 | 8 | side). Rows: the upper part
- * (left column avatar / breeding, the battle area over the 11 middle columns, right column reveal /
- * trash / deck tools) and the bottom row exactly one card high: egg deck | security | hand | deck.
- * `mirrored` renders the other seat's half both ways mirrored (its bottom row on top, its left
- * column on the right) with read-only zones. Cells are sized by the grid only; the upper row's
- * minimum is the right column (½ card reveal + trash + tools), from md it is an fr row.
+ * One board half after the human's sketch (columns: side | 3fr | 8fr | tools | side). Rows: the
+ * upper part (left column avatar / breeding, the battle area over the middle columns, right
+ * column reveal / trash) and the bottom row exactly one card high: egg deck | security | hand |
+ * deck tools | deck. The deck tools are a narrow vertical column between hand and deck (human
+ * 2026-10-24), so the reveal cell takes the right column's free height. `mirrored` renders the
+ * other seat's half both ways mirrored (its bottom row on top, its left column on the right) with
+ * read-only zones (an empty tools column keeps both halves symmetric). Cells are sized by the grid
+ * only; the upper row's minimum is the right column, from md it is an fr row.
  */
 export function PlayerHalf({ mirrored = false }: { mirrored?: boolean }) {
   const z = mirrored ? THEIRS : MINE;
@@ -74,10 +76,10 @@ export function PlayerHalf({ mirrored = false }: { mirrored?: boolean }) {
     <div
       data-half={mirrored ? 'opponent' : 'player'}
       className={cn(
-        'relative grid min-w-0 gap-1.5 md:min-h-0 md:flex-1',
+        'relative grid min-w-0 gap-1.5 md:min-h-0 md:flex-1 [--tools-w:22px] sm:[--tools-w:24px] md:[--tools-w:28px]',
         mirrored
-          ? "grid-cols-[calc(var(--card-w)+0.75rem)_minmax(0,8fr)_minmax(0,3fr)_calc(var(--card-w)+0.75rem)] grid-rows-[calc(var(--card-h)+0.875rem)_calc(var(--card-h)*1.6_+_3.625rem)] [grid-template-areas:'deck_hand_security_egg''right_battle_battle_left'] md:grid-rows-[calc(var(--card-h)+0.875rem)_minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)]"
-          : "grid-cols-[calc(var(--card-w)+0.75rem)_minmax(0,3fr)_minmax(0,8fr)_calc(var(--card-w)+0.75rem)] grid-rows-[calc(var(--card-h)*1.6_+_3.625rem)_calc(var(--card-h)+0.875rem)] [grid-template-areas:'left_battle_battle_right''egg_security_hand_deck'] md:grid-rows-[minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)_calc(var(--card-h)+0.875rem)]",
+          ? "grid-cols-[calc(var(--card-w)+0.75rem)_var(--tools-w)_minmax(0,8fr)_minmax(0,3fr)_calc(var(--card-w)+0.75rem)] grid-rows-[calc(var(--card-h)+0.875rem)_calc(var(--card-h)*1.6_+_3.625rem)] [grid-template-areas:'deck_tools_hand_security_egg''right_battle_battle_battle_left'] md:grid-rows-[calc(var(--card-h)+0.875rem)_minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)]"
+          : "grid-cols-[calc(var(--card-w)+0.75rem)_minmax(0,3fr)_minmax(0,8fr)_var(--tools-w)_calc(var(--card-w)+0.75rem)] grid-rows-[calc(var(--card-h)*1.6_+_3.625rem)_calc(var(--card-h)+0.875rem)] [grid-template-areas:'left_battle_battle_battle_right''egg_security_hand_tools_deck'] md:grid-rows-[minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)_calc(var(--card-h)+0.875rem)]",
       )}
     >
       <div
@@ -86,13 +88,13 @@ export function PlayerHalf({ mirrored = false }: { mirrored?: boolean }) {
           mirrored ? 'flex-col-reverse' : 'flex-col',
         )}
       >
-        <GlassTile
-          tone="neutral"
+        {/* No tile (human 2026-10-24): just the sprite (and the name) in a fixed-height box. */}
+        <div
           {...cell('avatar')}
           className="h-[calc(var(--card-h)*0.3+0.5rem)] min-h-0 shrink-0 overflow-hidden"
         >
           <z.Avatar />
-        </GlassTile>
+        </div>
         {/* Breeding never clips (revision 5): a tilted card may paint over the neighbours. */}
         <div {...cell('breeding')} className="relative z-10 min-h-0 flex-1 overflow-visible">
           <z.Breeding />
@@ -117,9 +119,12 @@ export function PlayerHalf({ mirrored = false }: { mirrored?: boolean }) {
         <GlassTile tone="neutral" {...cell('trash')} className={pileCell}>
           <z.Trash />
         </GlassTile>
-        <div {...cell('deck-tools')} className="h-6 shrink-0">
-          {z.Tools && <z.Tools />}
-        </div>
+      </div>
+      <div
+        {...cell('deck-tools')}
+        className="flex min-h-0 min-w-0 items-center justify-center [grid-area:tools]"
+      >
+        {z.Tools && <z.Tools />}
       </div>
       <GlassTile tone="neutral" {...cell('egg')} className={cn(pileCell, '[grid-area:egg]')}>
         <z.Egg />
