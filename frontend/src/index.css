@@ -23,12 +23,12 @@
   }
 
   /*
-   * Aurora image, back-most layer: image → ASCII wave canvas (z-0) → app (z-10). A fixed
+   * Menu background image, back-most layer: image → ASCII wave canvas (z-0) → app (z-10). A fixed
    * pseudo-element instead of `background-attachment: fixed`, which iOS ignores. The body colour
    * stays as the fallback while the image loads.
    */
   body::before {
-    @apply pointer-events-none fixed inset-0 -z-10 bg-[url('/backgrounds/aurora-bg.jpg')] bg-cover bg-center bg-no-repeat;
+    @apply pointer-events-none fixed inset-0 -z-10 bg-[url('/backgrounds/digital-bg.jpg')] bg-cover bg-center bg-no-repeat;
     content: '';
   }
 }
