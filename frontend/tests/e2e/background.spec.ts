@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { SHOTS, loggedIn } from './gameFixtures';
 
 test('ascii wave canvas is a fixed, click-through layer and Digicode loads', async ({ page }) => {
   await page.route('**/api/me', (route) =>
@@ -34,4 +35,19 @@ test('ascii wave canvas is a fixed, click-through layer and Digicode loads', asy
     return c.width / c.clientWidth;
   });
   expect(ratio).toBeLessThanOrEqual(0.51);
+});
+
+test('ascii wave blends into the background (own layer, non-normal blend mode)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await loggedIn(page);
+  await page.goto('/');
+  const canvas = page.getByTestId('ascii-wave');
+  await expect(canvas).toHaveAttribute('data-paused', 'false');
+  await page.waitForTimeout(1500); // a few frames of the wave
+  await page.screenshot({ path: `${SHOTS}/wave-home-1920.png` });
+  await expect(canvas).not.toHaveCSS('mix-blend-mode', 'normal');
+  await expect(canvas).toHaveCSS('mix-blend-mode', 'screen');
+  await expect(canvas).toHaveCSS('will-change', 'transform');
 });

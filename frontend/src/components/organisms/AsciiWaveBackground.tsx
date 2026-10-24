@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { hoverStore } from '../../state/hoverStore';
 
 /** Derived from the font's cmap, 2026-10-17, 52 glyphs (A–Z, a–z; space and controls excluded). */
@@ -6,6 +6,19 @@ const DIGICODE_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const FONT_FAMILY = 'Digicode';
 
 // ---- tunables (edit live via HMR) ----
+/**
+ * How the glyph layer is composited over the background image (CSS `mix-blend-mode`) and how
+ * strong it is. `screen` brightens additively and keeps the image's hue, so the glyph field reads
+ * as a luminous layer the background still shines through (human 2026-10-24; compared at 1920:
+ * overlay ≤ 1.0 too faint, screen ≥ 0.5 as strong as the old flat paint).
+ */
+const BLEND_MODE: CSSProperties['mixBlendMode'] = 'screen';
+const MAX_ALPHA = 0.4;
+// Alternatives: soft-light is subtler, plus-lighter a touch brighter at the same look.
+// const BLEND_MODE: CSSProperties['mixBlendMode'] = 'soft-light'; const MAX_ALPHA = 1;
+// const BLEND_MODE: CSSProperties['mixBlendMode'] = 'plus-lighter'; const MAX_ALPHA = 0.25;
+/** Glyph base colour before the pastel shimmer (RGB): a pale tint of the background's blue. */
+const BASE_COLOR = [120, 50, 250] as const;
 /** Minimum time between drawn frames: 30 fps cap. */
 const FRAME_MS = 1000 / 30;
 /** Duration of one fade-out/fade-in cycle of a single cell. */
@@ -18,20 +31,17 @@ const GLYPH_SWAP_THRESHOLD = 0.03;
 const FLOW_SPEED = 0.0035;
 /** Speed of the global breathing of the column heights (per ms). */
 const BREATH_SPEED = 0.002;
-/** Alpha at the wave crest for a fully visible cell. */
-const MAX_ALPHA = 0.3;
-/** Maximum pastel tint weight mixed into ghostwhite. */
-const MAX_TINT = 0.35;
+/** Maximum pastel tint weight mixed into the base colour. */
+const MAX_TINT = 0.3;
 
 /** Cell size in CSS pixels. */
 const CELL_W = 14;
 const CELL_H = 16;
 /**
- * Glyph colours: ghostwhite with a faint pastel shimmer towards baby pink (first rows) and baby
- * blue (last rows), tint weight at most 0.35. One atlas row per tint level; a slow sine field
- * picks the row per cell. Alpha (wave) peaks at MAX_ALPHA on the crest.
+ * Glyph colours: the base colour with a faint pastel shimmer towards baby pink (first rows) and baby
+ * blue (last rows), tint weight at most MAX_TINT. One atlas row per tint level; a slow sine field
+ * picks the row per cell. Alpha (wave) peaks at MAX_ALPHA on the crest for a fully visible cell.
  */
-const GHOSTWHITE = [248, 248, 255] as const;
 const BABY_BLUE = [191, 227, 255] as const;
 const BABY_PINK = [255, 214, 231] as const;
 const TINT_LEVELS = [-1, -0.5, 0, 0.5, 1]; // negative = pink, positive = blue
@@ -39,7 +49,7 @@ const TINT_LEVELS = [-1, -0.5, 0, 0.5, 1]; // negative = pink, positive = blue
 function tintColor(level: number) {
   const target = level < 0 ? BABY_PINK : BABY_BLUE;
   const k = Math.abs(level) * MAX_TINT;
-  const [r, g, b] = GHOSTWHITE.map((c, i) => Math.round(c + (target[i]! - c) * k));
+  const [r, g, b] = BASE_COLOR.map((c, i) => Math.round(c + (target[i]! - c) * k));
   return `rgb(${r} ${g} ${b})`;
 }
 const RESIZE_DEBOUNCE_MS = 150;
@@ -62,6 +72,9 @@ function mulberry32(seed: number) {
  * glyph, the wave drives only its alpha, and each cell twinkles smoothly (fades out and back in),
  * swapping its glyph only while invisible. 30 fps cap, ≤ 0.5× DPR, paused when the tab is hidden
  * or while dragging, one static frame under reduced motion. No React state; one rAF loop.
+ * Blended (`BLEND_MODE`) over the fixed background image; `will-change: transform` keeps the canvas on
+ * its own compositor layer, so the blend happens in compositing and a frame repaints only the
+ * canvas, not the page.
  */
 export function AsciiWaveBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -265,7 +278,8 @@ export function AsciiWaveBackground() {
       aria-hidden
       data-testid="ascii-wave"
       data-paused="true"
-      className="pointer-events-none fixed inset-0 z-0 size-full"
+      style={{ mixBlendMode: BLEND_MODE }}
+      className="pointer-events-none fixed inset-0 z-0 size-full will-change-transform"
     />
   );
 }
