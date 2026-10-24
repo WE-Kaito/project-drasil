@@ -1,7 +1,7 @@
 import {
   faBookAtlas,
-  faDumbbell,
   faUsers,
+  faVial,
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -10,7 +10,7 @@ import { GlassPanel } from '../../atoms/GlassPanel';
 
 const tiles: { to: string; label: string; icon: IconDefinition }[] = [
   { to: '/decks', label: 'Decks', icon: faBookAtlas },
-  { to: '/test', label: 'Test', icon: faDumbbell },
+  { to: '/test', label: 'Test', icon: faVial },
   { to: '/lobby', label: 'Lobby', icon: faUsers },
 ];
 

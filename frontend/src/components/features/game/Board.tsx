@@ -15,6 +15,7 @@ import {
   TokenButton,
   UnsuspendAllButton,
 } from './zones/Controls';
+import { useGameSession } from './useGameRelay';
 import { RevealFlight } from './zones/RevealFlight';
 
 /** Feeds only the indicator list into the overlay (zero card renders when an arrow is added). */
@@ -31,9 +32,14 @@ function Indicators({ boardRef }: { boardRef: React.RefObject<HTMLDivElement | n
  */
 export function Board() {
   const boardRef = useRef<HTMLDivElement>(null);
+  // Before a deck is picked the board is empty and card data must not be requested yet.
+  const playing = useGameSession((s) => s.status === 'playing');
   return (
     <div className="flex w-full flex-1 gap-3 md:min-h-0">
-      <CardDetailsPanel className="hidden h-full min-h-0 w-[min(22rem,24vw)] shrink-0 overflow-hidden xl:block" />
+      <CardDetailsPanel
+        cardsEnabled={playing}
+        className="hidden h-full min-h-0 w-[min(22rem,24vw)] shrink-0 overflow-hidden xl:block"
+      />
       <BoardDnd>
         <BoardInteractions>
           {/*
@@ -66,7 +72,7 @@ export function Board() {
       </BoardDnd>
       <BoardDialogs />
       <RevealFlight />
-      <CardDetailsDialog query="(max-width: 1279px)" />
+      <CardDetailsDialog query="(max-width: 1279px)" cardsEnabled={playing} />
     </div>
   );
 }

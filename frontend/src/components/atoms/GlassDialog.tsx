@@ -50,7 +50,9 @@ export function GlassDialog({
     <dialog
       ref={ref}
       aria-labelledby={labelledBy}
-      onClose={onClose}
+      // The native `close` event is queued: after a quick close → reopen it arrives while the dialog
+      // is open again and must not close the new one.
+      onClose={(event) => !event.currentTarget.open && onClose()}
       // A click on the dialog element itself (not its content) is a click on the backdrop.
       onClick={(event) => event.target === event.currentTarget && onClose()}
       className={cn(

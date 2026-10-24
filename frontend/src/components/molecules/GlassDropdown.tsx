@@ -1,0 +1,230 @@
+import {
+  FloatingFocusManager,
+  FloatingPortal,
+  autoUpdate,
+  flip,
+  offset,
+  shift,
+  size,
+  useClick,
+  useDismiss,
+  useFloating,
+  useInteractions,
+  useListNavigation,
+  useRole,
+  useTypeahead,
+} from '@floating-ui/react';
+import { faCheck, faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { useId, useRef, useState } from 'react';
+import { cn } from '@/lib/utils';
+import { GlassPanel } from '../atoms/GlassPanel';
+
+export interface GlassDropdownOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface GlassDropdownGroup {
+  label: string;
+  options: readonly GlassDropdownOption[];
+}
+
+export interface GlassDropdownProps {
+  groups: readonly GlassDropdownGroup[];
+  value: string;
+  onChange: (value: string) => void;
+  /** Accessible name of the trigger (combobox). */
+  label: string;
+  /** Trigger text while no option matches `value`. */
+  placeholder?: string;
+  disabled?: boolean;
+  /** Styles the trigger pill (e.g. its width). */
+  className?: string;
+}
+
+/**
+ * Standalone glass dropdown (forms keep the native `GlassSelect`): a glass pill trigger in the
+ * `GlassInput` look with the current label and a chevron (down / up while open), and a glass
+ * popover listbox with headed groups, positioned with Floating UI in a portal (flip / shift / at
+ * least the trigger's width). Arrow keys move over the enabled options, Enter / Space choose,
+ * typing jumps to a matching label, Escape and outside clicks close; focus returns to the
+ * trigger. The trigger has no backdrop blur of its own (it sits on glass), the popover is the
+ * glass layer over the page. Dumb: data in, `onChange` out.
+ */
+export function GlassDropdown({
+  groups,
+  value,
+  onChange,
+  label,
+  placeholder = '',
+  disabled = false,
+  className,
+}: GlassDropdownProps) {
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const listRef = useRef<(HTMLElement | null)[]>([]);
+  const baseId = useId();
+
+  const flat = groups.flatMap((g) => g.options);
+  /** Option labels by index for type-ahead, filled by the option refs. */
+  const labelsRef = useRef<(string | null)[]>([]);
+  const selectedIndex = flat.findIndex((o) => o.value === value);
+  const current = selectedIndex >= 0 ? flat[selectedIndex]!.label : placeholder;
+
+  const { refs, floatingStyles, context } = useFloating({
+    open,
+    onOpenChange: setOpen,
+    placement: 'bottom',
+    strategy: 'fixed',
+    whileElementsMounted: autoUpdate,
+    middleware: [
+      offset(6),
+      flip({ padding: 8 }),
+      shift({ padding: 8 }),
+      size({
+        padding: 8,
+        apply({ rects, availableHeight, elements }) {
+          elements.floating.style.minWidth = `${rects.reference.width}px`;
+          elements.floating.style.maxHeight = `${Math.min(availableHeight, 384)}px`;
+        },
+      }),
+    ],
+  });
+
+  const choose = (index: number) => {
+    const option = flat[index];
+    if (!option || option.disabled) return;
+    setOpen(false);
+    if (option.value !== value) onChange(option.value);
+  };
+
+  const { getReferenceProps, getFloatingProps, getItemProps } = useInteractions([
+    useClick(context, { enabled: !disabled }),
+    useDismiss(context),
+    useRole(context, { role: 'listbox' }),
+    useListNavigation(context, {
+      listRef,
+      activeIndex,
+      selectedIndex: selectedIndex >= 0 ? selectedIndex : null,
+      onNavigate: setActiveIndex,
+      loop: true,
+      disabledIndices: flat.flatMap((o, i) => (o.disabled ? [i] : [])),
+    }),
+    useTypeahead(context, {
+      listRef: labelsRef,
+      activeIndex,
+      selectedIndex: selectedIndex >= 0 ? selectedIndex : null,
+      onMatch: (index) => (open ? setActiveIndex(index) : choose(index)),
+    }),
+  ]);
+
+  let index = -1;
+  return (
+    <>
+      <button
+        type="button"
+        ref={refs.setReference}
+        aria-label={label}
+        disabled={disabled}
+        data-open={open}
+        className={cn(
+          'relative flex h-9 min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-full px-4 text-left text-sm font-medium text-[ghostwhite]',
+          'border border-[color:var(--glass-border)] bg-[image:var(--glass-gradient)] shadow-[0_8px_20px_-8px_rgba(15,23,42,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.55)]',
+          'outline-none hover:bg-[image:var(--glass-gradient-hover)] focus-visible:ring-2 focus-visible:ring-sky-300 disabled:cursor-not-allowed disabled:opacity-60',
+          className,
+        )}
+        {...getReferenceProps()}
+      >
+        {/* GlassInput's top glare */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-px right-1.5 left-1.5 h-1/2 rounded-[100px_100px_45%_45%] bg-[linear-gradient(180deg,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0.15)_40%,rgba(255,255,255,0)_100%)]"
+        />
+        <span className="relative min-w-0 truncate">{current}</span>
+        <FontAwesomeIcon
+          icon={open ? faChevronUp : faChevronDown}
+          data-testid={open ? 'chevron-up' : 'chevron-down'}
+          className="relative shrink-0 text-xs text-sky-200/90"
+        />
+      </button>
+      {open && (
+        <FloatingPortal>
+          <FloatingFocusManager context={context} modal={false}>
+            <div
+              ref={refs.setFloating}
+              style={floatingStyles}
+              className="z-50 flex outline-none"
+              {...getFloatingProps()}
+            >
+              <GlassPanel
+                glare={false}
+                className="min-h-0 w-full overflow-y-auto overscroll-contain rounded-xl p-1 text-[ghostwhite]"
+              >
+                {groups.map((group, g) => {
+                  const headingId = `${baseId}-g${g}`;
+                  return (
+                    <div key={group.label} role="group" aria-labelledby={headingId}>
+                      <div
+                        id={headingId}
+                        role="presentation"
+                        className={cn(
+                          'px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-sky-200/80 uppercase select-none',
+                          g > 0 && 'mt-1 border-t border-[rgba(65,135,211,0.45)]',
+                        )}
+                      >
+                        {group.label}
+                      </div>
+                      {group.options.map((option) => {
+                        index++;
+                        const i = index;
+                        const selected = option.value === value;
+                        return (
+                          <div
+                            key={option.value}
+                            role="option"
+                            aria-selected={selected}
+                            aria-disabled={option.disabled || undefined}
+                            data-active={activeIndex === i}
+                            tabIndex={activeIndex === i ? 0 : -1}
+                            ref={(el) => {
+                              listRef.current[i] = el;
+                              labelsRef.current[i] = option.label;
+                            }}
+                            className={cn(
+                              'flex min-h-9 cursor-pointer items-center justify-between gap-4 rounded-md px-3 py-1.5 text-sm outline-none select-none max-sm:min-h-11',
+                              'hover:bg-white/10 data-[active=true]:bg-white/12 aria-selected:font-semibold',
+                              'aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent',
+                            )}
+                            {...getItemProps({
+                              onClick: () => choose(i),
+                              onKeyDown: (event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                  event.preventDefault();
+                                  choose(i);
+                                }
+                              },
+                            })}
+                          >
+                            <span className="min-w-0 truncate">{option.label}</span>
+                            {selected && (
+                              <FontAwesomeIcon
+                                icon={faCheck}
+                                className="shrink-0 text-xs text-sky-200/90"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </GlassPanel>
+            </div>
+          </FloatingFocusManager>
+        </FloatingPortal>
+      )}
+    </>
+  );
+}

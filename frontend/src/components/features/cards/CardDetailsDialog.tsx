@@ -15,13 +15,20 @@ const close = () => cardSelectionStore.setSelected(null);
  * selected card with the image/details toggle in its top row; closing clears the selection
  * (divergence #5). Both views share one fixed box, so toggling never resizes the dialog.
  */
-export function CardDetailsDialog({ query = '(max-width: 767px)' }: { query?: string }) {
+export function CardDetailsDialog({
+  query = '(max-width: 767px)',
+  cardsEnabled = true,
+}: {
+  query?: string;
+  /** False until card data may be fetched (the training board before a deck is picked). */
+  cardsEnabled?: boolean;
+}) {
   const narrow = useMediaQuery(query);
   const { selectedId, detailsView } = useSyncExternalStore(
     cardSelectionStore.subscribe,
     cardSelectionStore.getSnapshot,
   );
-  const { data: index } = useCards();
+  const { data: index } = useCards({ enabled: cardsEnabled });
   const card = narrow ? lookupCard(index, selectedId) : null;
   const nameId = useId();
 

@@ -13,7 +13,8 @@ export interface PageBarProps {
   to?: string;
   /**
    * Replaces the decoded title in the centre column (e.g. the deck editor's name input); the page
-   * then renders its own (visually hidden) `h1`.
+   * then renders its own (visually hidden) `h1`. Pinned bars keep the title at the left edge and
+   * put `center` in the middle (the training board's deck select).
    */
   center?: ReactNode;
   /** Page-specific controls, right-aligned. */
@@ -78,22 +79,34 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
           ].join(' ')}
         >
           <div
-            className={`mx-auto grid h-full w-full max-w-screen-md grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 px-3 transition-[padding] group-data-[scrolled=true]:px-4 ${morph}`}
+            className={[
+              `mx-auto grid h-full w-full grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 px-3 transition-[padding] group-data-[scrolled=true]:px-4 ${morph}`,
+              // Pinned (game shell, human 2026-10-24): full width — back + title at the left edge,
+              // `center` in the middle, the actions at the right edge.
+              pinned ? 'max-w-none' : 'max-w-screen-md',
+            ].join(' ')}
           >
-            <GlassButton
-              blur={false}
-              size="icon"
-              aria-label="Back"
-              className="size-9 shrink-0 justify-self-start max-sm:min-h-9 max-sm:min-w-9"
-              onClick={() => void navigate(to)}
-            >
-              <FontAwesomeIcon icon={faArrowLeft} />
-            </GlassButton>
-            {/* Three columns, the outer two share the free space equally: the title is centred
-                between back button and actions and truncates when space runs out. */}
+            <div className="flex min-w-0 items-center gap-3 justify-self-start">
+              <GlassButton
+                blur={false}
+                size="icon"
+                aria-label="Back"
+                className="size-9 shrink-0 max-sm:min-h-9 max-sm:min-w-9"
+                onClick={() => void navigate(to)}
+              >
+                <FontAwesomeIcon icon={faArrowLeft} />
+              </GlassButton>
+              {pinned && title && (
+                <h1 className="relative min-w-0 truncate text-lg font-semibold">
+                  <DecodedTitle key={title} text={title} />
+                </h1>
+              )}
+            </div>
+            {/* Three columns, the outer two share the free space equally: the title (or `center`)
+                is centred between back button and actions and truncates when space runs out. */}
             {center !== undefined ? (
               <div className="flex min-w-0 justify-center">{center}</div>
-            ) : title ? (
+            ) : title && !pinned ? (
               <h1 className="relative min-w-0 text-center text-lg font-semibold">
                 {/* Decodes Digicode → League Spartan on every new title (remount via key). */}
                 <DecodedTitle key={title} text={title} />

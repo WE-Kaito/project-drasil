@@ -14,12 +14,19 @@ import { SplitColumn } from './SplitColumn';
  * card back appears only when a card image fails to load. The only subscriber of the selection
  * store on desktop.
  */
-export function CardDetailsPanel({ className }: { className?: string }) {
+export function CardDetailsPanel({
+  className,
+  cardsEnabled = true,
+}: {
+  className?: string;
+  /** False until card data may be fetched (the training board before a deck is picked). */
+  cardsEnabled?: boolean;
+}) {
   const { hoveredId, selectedId } = useSyncExternalStore(
     cardSelectionStore.subscribe,
     cardSelectionStore.getSnapshot,
   );
-  const { data: index } = useCards();
+  const { data: index } = useCards({ enabled: cardsEnabled });
   const hover = lookupCard(index, hoveredId);
   const selected = lookupCard(index, selectedId);
   const card = shownCard(hover, selected);

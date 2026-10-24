@@ -5,7 +5,7 @@ import {
   type CardIndex,
   type SearchIndex,
 } from '@drasil/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 
 export const cardsQueryKey = ['cards'] as const;
 
@@ -32,8 +32,16 @@ const cardsQuery = {
  * Full card list as lookup tables, fetched once per session (`staleTime: Infinity`); the browser
  * revalidates with the ETag. `select` is module-level, so the index is built once per fetch.
  */
-export function useCards() {
-  return useQuery({ ...cardsQuery, select: indexCards });
+export function useCards({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ ...cardsQuery, select: indexCards, enabled });
+}
+
+/**
+ * Imperative load for a click handler (the training board fetches cards only once a deck is
+ * picked): the cached list if there is one, otherwise one fetch through the same query.
+ */
+export async function loadCardIndex(queryClient: QueryClient): Promise<CardIndex> {
+  return indexCards(await queryClient.ensureQueryData(cardsQuery));
 }
 
 // One search index per fetched card array, shared by every observer (TanStack memoizes `select`

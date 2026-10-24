@@ -97,5 +97,6 @@ if (import.meta.env.DEV) {
     relay,
     sendAction,
     getState: () => useGameStore.getState(),
+    getSession: () => useGameSession.getState(),
   };
 }

@@ -62,6 +62,13 @@ for (const [label, path] of [
   });
 }
 
+test('home tile Test shows the vial icon', async ({ page }) => {
+  await loggedIn(page);
+  await page.goto('/');
+  const tile = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Test' });
+  await expect(tile.locator('svg[data-icon="vial"]')).toHaveCount(1);
+});
+
 // /decks is covered by decks.spec.ts.
 test('/training redirects to the test board', async ({ page }) => {
   await loggedIn(page);

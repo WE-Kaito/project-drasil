@@ -6,7 +6,7 @@ import {
   indexCards,
   type Card,
 } from '@drasil/shared';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 /** Screenshot folder (outside the repo by default; override with E2E_SHOTS). */
 export const SHOTS = process.env.E2E_SHOTS ?? 'test-results/shots';
@@ -120,6 +120,7 @@ export async function loggedIn(page: Page) {
 /** Dev hook of `useGameRelay` (DEV builds only). */
 export interface DevGame {
   sendAction: (action: Record<string, unknown>) => void;
+  getSession: () => { status: 'idle' | 'playing'; deckName: string };
   getState: () => {
     seat: 0 | 1;
     hand: { uid: string; cardId: string; faceUp: boolean }[];
@@ -132,14 +133,21 @@ export interface DevGame {
   };
 }
 
-/** /test → starter or own deck → mulligan NO. */
+/**
+ * /test → the default deck (first own deck: "Fixture Deck") starts by itself; the "Gallantmon"
+ * starter is picked in the page bar (restarts at once) → mulligan NO.
+ */
 export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter') {
   await page.goto('/test');
+  const session = () =>
+    page.evaluate(() =>
+      (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame.getSession(),
+    );
+  await expect.poll(async () => (await session()).deckName).toBe('Fixture Deck');
   if (deck === 'starter') {
-    await page.getByRole('switch').click();
-    await page.getByRole('button', { name: 'Play Gallantmon' }).click();
-  } else {
-    await page.getByRole('button', { name: 'Play Fixture Deck' }).click();
+    await page.getByRole('combobox', { name: 'Deck' }).click();
+    await page.getByRole('option', { name: 'Gallantmon' }).click();
+    await expect.poll(async () => (await session()).deckName).toBe('Gallantmon');
   }
   await page.getByRole('group', { name: 'Mulligan' }).getByRole('button', { name: 'NO' }).click();
 }

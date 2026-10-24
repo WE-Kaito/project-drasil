@@ -1257,3 +1257,155 @@ test('battle stacks: constant fan offset (3 vs 9 cards); breeding tightens so 9 
   expect(await breeding.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
   await breeding.screenshot({ path: `${SHOTS}/breeding-fit-9.png` });
 });
+
+const session = (page: Page) =>
+  page.evaluate(() =>
+    (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame.getSession(),
+  );
+
+test.describe('/test entry: deck dropdown in the page bar', () => {
+  test('the default own deck starts by itself, cards only after the deck lists; switching restarts', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await loggedIn(page);
+    const events: string[] = [];
+    page.on('request', (r) => r.url().endsWith('/api/cards') && events.push('cards-request'));
+    page.on('response', (r) => {
+      if (r.url().endsWith('/api/decks')) events.push('decks');
+      if (r.url().endsWith('/api/decks/starters')) events.push('starters');
+    });
+    await page.goto('/test');
+    const trigger = page.getByRole('combobox', { name: 'Deck' });
+    // the default (first own deck) is shown and running; closed: chevron down
+    await expect(trigger).toHaveText('Fixture Deck');
+    await expect(trigger.getByTestId('chevron-down')).toHaveCount(1);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('group', { name: 'Mulligan' })).toBeVisible();
+    expect(await session(page)).toMatchObject({ status: 'playing', deckName: 'Fixture Deck' });
+    // the cards were requested by the deck choice, i.e. after both deck lists had arrived
+    const cardsAt = events.indexOf('cards-request');
+    expect(events.indexOf('decks')).toBeGreaterThanOrEqual(0);
+    expect(cardsAt).toBeGreaterThan(events.indexOf('decks'));
+    expect(cardsAt).toBeGreaterThan(events.indexOf('starters'));
+    await page.getByRole('group', { name: 'Mulligan' }).getByRole('button', { name: 'NO' }).click();
+    await expect(handCards(page)).toHaveCount(5);
+
+    // layout: back + title at the left edge, the dropdown centred, "New game" at the right edge
+    const nav = page.getByRole('navigation', { name: 'Page' });
+    const bar = (await nav.boundingBox())!;
+    const back = (await page.getByRole('button', { name: 'Back' }).boundingBox())!;
+    const title = (await page.getByRole('heading', { level: 1, name: 'Test' }).boundingBox())!;
+    const sel = (await trigger.boundingBox())!;
+    const newGame = (await page.getByRole('button', { name: 'New game' }).boundingBox())!;
+    expect(back.x - bar.x).toBeLessThanOrEqual(20);
+    expect(title.x).toBeGreaterThan(back.x + back.width);
+    expect(title.x - (back.x + back.width)).toBeLessThanOrEqual(16);
+    expect(Math.abs(sel.x + sel.width / 2 - (bar.x + bar.width / 2))).toBeLessThanOrEqual(2);
+    expect(bar.x + bar.width - (newGame.x + newGame.width)).toBeLessThanOrEqual(20);
+    await page.waitForTimeout(1500); // title decode effect finished
+    await nav.screenshot({ path: `${SHOTS}/test-header-1920.png` });
+
+    // open: chevron up, a listbox with both group headings, disabled entries stay unselectable
+    await trigger.click();
+    const list = page.getByRole('listbox');
+    await expect(list).toBeVisible();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(trigger.getByTestId('chevron-up')).toHaveCount(1);
+    await expect(list.getByRole('group')).toHaveCount(2);
+    await expect(list.getByRole('group', { name: 'My decks' })).toBeVisible();
+    await expect(list.getByRole('group', { name: 'Starter decks' })).toBeVisible();
+    await expect(list.getByRole('option', { name: 'Fixture Deck' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.screenshot({
+      path: `${SHOTS}/test-dropdown-open-1920.png`,
+      clip: { x: 0, y: 0, width: 1920, height: 420 },
+    });
+    // Escape closes and returns focus to the trigger
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(trigger.getByTestId('chevron-down')).toHaveCount(1);
+
+    // keyboard: open, arrow down to the next deck (Gallantmon), Enter → the game restarts with it
+    await trigger.press('Enter');
+    await expect(list).toBeVisible();
+    // focus moves onto the selected option first (async), then the arrows walk the list
+    await expect(list.getByRole('option', { name: 'Fixture Deck' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(list.getByRole('option', { name: 'Gallantmon' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(trigger).toHaveText('Gallantmon');
+    await expect.poll(async () => (await session(page)).deckName).toBe('Gallantmon');
+    await expect(page.getByRole('group', { name: 'Mulligan' })).toBeVisible();
+    // … mouse: back to the own deck, again a direct restart
+    await trigger.click();
+    await list.getByRole('option', { name: 'Fixture Deck' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(trigger).toHaveText('Fixture Deck');
+    await expect.poll(async () => (await session(page)).deckName).toBe('Fixture Deck');
+    await expect(page.getByRole('group', { name: 'Mulligan' })).toBeVisible();
+    // outside click closes without choosing
+    await trigger.click();
+    await expect(list).toBeVisible();
+    await page.mouse.click(960, 700);
+    await expect(list).toBeHidden();
+    await expect(trigger).toHaveText('Fixture Deck');
+    // "New game" restarts with the current selection
+    await page.getByRole('group', { name: 'Mulligan' }).getByRole('button', { name: 'NO' }).click();
+    await page.getByRole('button', { name: 'New game' }).click();
+    await expect(page.getByRole('group', { name: 'Mulligan' })).toBeVisible();
+  });
+
+  test('no own decks: the first starter is the default and starts', async ({ page }) => {
+    await loggedIn(page);
+    await page.route('**/api/decks', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+    );
+    await page.goto('/test');
+    const trigger = page.getByRole('combobox', { name: 'Deck' });
+    await expect(trigger).toHaveText('Gallantmon');
+    await expect.poll(async () => (await session(page)).deckName).toBe('Gallantmon');
+    await trigger.click();
+    await expect(page.getByRole('listbox').getByRole('group')).toHaveCount(1);
+  });
+
+  test('390: the page bar fits (back + title left, dropdown centre, New game right)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loggedIn(page);
+    await page.goto('/test');
+    const bar = page.getByRole('navigation', { name: 'Page' });
+    const trigger = page.getByRole('combobox', { name: 'Deck' });
+    await expect.poll(async () => (await session(page)).status).toBe('playing');
+    await expect(trigger).toBeEnabled();
+    const b = (await bar.boundingBox())!;
+    for (const el of [trigger, page.getByRole('button', { name: 'New game' })]) {
+      const r = (await el.boundingBox())!;
+      expect(r.x).toBeGreaterThanOrEqual(b.x);
+      expect(r.x + r.width).toBeLessThanOrEqual(b.x + b.width);
+      expect(r.y + r.height).toBeLessThanOrEqual(b.y + b.height);
+    }
+    // the title stays readable: it ends before the dropdown starts
+    const title = (await bar.getByRole('heading', { level: 1 }).boundingBox())!;
+    expect(title.x + title.width).toBeLessThanOrEqual((await trigger.boundingBox())!.x);
+    await expectNoPageScroll(page);
+    await page.waitForTimeout(1500); // title decode effect finished
+    await bar.screenshot({ path: `${SHOTS}/test-header-390.png` });
+    // open: the popover stays on screen
+    await trigger.click();
+    const list = page.getByRole('listbox');
+    await expect(list).toBeVisible();
+    const l = (await list.boundingBox())!;
+    expect(l.x).toBeGreaterThanOrEqual(0);
+    expect(l.x + l.width).toBeLessThanOrEqual(390);
+    await page.screenshot({
+      path: `${SHOTS}/test-dropdown-open-390.png`,
+      clip: { x: 0, y: 0, width: 390, height: 460 },
+    });
+  });
+});
