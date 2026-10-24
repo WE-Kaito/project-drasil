@@ -9,7 +9,6 @@ export type StarterDeckId =
   | 'starter-ulforceveedramon'
   | 'starter-ultimate-ancient-dragon'
   | 'starter-parallel-world-tactician'
-  | 'starter-special-entry-deck'
   | 'starter-jesmon'
   | 'starter-ragnaloardmon'
   | 'starter-beelzemon'
@@ -48,7 +47,6 @@ export const expandDeck = (list: readonly CardCount[]): string[] =>
  * https://digimoncardgame.fandom.com/wiki/ST-8:_Starter_Deck_UlforceVeedramon
  * https://digimoncardgame.fandom.com/wiki/ST-9:_Starter_Deck_Ultimate_Ancient_Dragon
  * https://digimoncardgame.fandom.com/wiki/ST-10:_Starter_Deck_Parallel_World_Tactician
- * https://digimoncardgame.fandom.com/wiki/ST-11:_Starter_Deck_Special_Entry_Deck
  * https://digimoncardgame.fandom.com/wiki/ST-12:_Starter_Deck_Jesmon
  * https://digimoncardgame.fandom.com/wiki/ST-13:_Starter_Deck_RagnaLoardmon
  * https://digimoncardgame.fandom.com/wiki/ST-16:_Starter_Deck_Wolf_of_Friendship
@@ -159,31 +157,6 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
       { card: 'BT2-108', count: 4 },
     ],
     egg: [{ card: 'ST10-01', count: 4 }],
-  },
-  {
-    id: 'starter-special-entry-deck',
-    name: 'Special Entry Deck (ST-11)',
-    mainSleeveId: 'default',
-    eggSleeveId: 'default',
-    coverCardNumber: 'BT1-025',
-    main: [
-      { card: 'BT2-010', count: 2 },
-      { card: 'BT2-011', count: 4 },
-      { card: 'BT3-009', count: 4 },
-      { card: 'ST1-03', count: 4 },
-      { card: 'BT4-010', count: 4 },
-      { card: 'BT5-012', count: 4 },
-      { card: 'ST1-07', count: 2 },
-      { card: 'BT1-023', count: 2 },
-      { card: 'BT2-016', count: 4 },
-      { card: 'BT4-015', count: 4 },
-      { card: 'BT1-025', count: 2 },
-      { card: 'BT2-018', count: 4 },
-      { card: 'BT1-085', count: 4 },
-      { card: 'BT4-099', count: 4 },
-      { card: 'ST1-16', count: 2 },
-    ],
-    egg: [{ card: 'BT2-001', count: 4 }],
   },
   {
     id: 'starter-jesmon',
@@ -317,22 +290,22 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
     name: 'Double Typhoon (ST-17)',
     mainSleeveId: 'default',
     eggSleeveId: 'default',
-    coverCardNumber: 'ST17-08',
+    coverCardNumber: 'ST17-11',
     main: [
-      { card: 'ST17-02', count: 2 },
-      { card: 'ST17-03', count: 2 },
-      { card: 'ST17-04', count: 4 },
+      { card: 'EX4-057_P1', count: 4 },
+      { card: 'ST17-10_P0', count: 4 },
+      { card: 'ST17-02_P1', count: 2 },
+      { card: 'ST17-03_P1', count: 2 },
+      { card: 'ST17-04_P1', count: 4 },
+      { card: 'ST17-07_P1', count: 4 },
+      { card: 'ST17-09_P1', count: 4 },
+      { card: 'ST17-08_P1', count: 2 },
       { card: 'ST17-05', count: 4 },
       { card: 'ST17-06', count: 2 },
-      { card: 'ST17-07', count: 4 },
-      { card: 'ST17-08', count: 2 },
-      { card: 'ST17-09', count: 4 },
-      { card: 'ST17-10', count: 4 },
       { card: 'ST17-11', count: 2 },
       { card: 'ST17-12', count: 4 },
       { card: 'EX4-032', count: 4 },
       { card: 'EX4-033', count: 4 },
-      { card: 'EX4-057', count: 4 },
       { card: 'BT8-091', count: 2 },
       { card: 'EX2-061', count: 2 },
     ],
