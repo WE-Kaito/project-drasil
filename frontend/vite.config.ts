@@ -16,6 +16,20 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { '/api': { target: 'http://localhost:3000', changeOrigin: false } },
+    // One origin for the browser (LAN dev from a phone: `npm run dev:frontend:lan`): REST, the
+    // Colyseus matchmaking (HTTP) and the room WebSocket all go through Vite to the backend.
+    proxy: {
+      '/api': { target: 'http://localhost:3000', changeOrigin: false },
+      '/matchmake': { target: 'http://localhost:3000', changeOrigin: false },
+      // Colyseus 0.18 room sockets: `ws://<host>/<processId>/<roomId>?…` (SDK `buildEndpoint`).
+      // Two dot-free segments; only WebSocket upgrades are proxied — plain HTTP requests (SPA
+      // routes like /decks/d1) bypass to Vite, and the HMR socket (`/?token=…`) never matches.
+      '^/[\\w-]+/[\\w-]+(\\?.*)?$': {
+        target: 'http://localhost:3000',
+        ws: true,
+        changeOrigin: false,
+        bypass: (req) => (req.headers.upgrade?.toLowerCase() === 'websocket' ? undefined : req.url),
+      },
+    },
   },
 });

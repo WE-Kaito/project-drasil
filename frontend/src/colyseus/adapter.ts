@@ -6,7 +6,14 @@ import { Client, type Room } from '@colyseus/sdk';
 import { PRESENCE_MESSAGE, PRESENCE_ROOM, type PresenceMessage } from '@drasil/shared';
 import { usePresenceStore } from '../state/presenceStore';
 
-const client = new Client(import.meta.env.VITE_WS_URL);
+/**
+ * Empty `VITE_WS_URL` (LAN dev, `.env.lan`): the page's own origin — the Vite dev server proxies
+ * matchmaking and room sockets to the backend, so the phone needs only one origin.
+ */
+const wsUrl =
+  import.meta.env.VITE_WS_URL ||
+  `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+const client = new Client(wsUrl);
 
 const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 15_000;
