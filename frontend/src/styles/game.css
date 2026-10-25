@@ -246,14 +246,16 @@
 }
 
 /*
- * Compact landscape (ADR-041): the opponent half seen as the far side of a table. `--opp-tilt`
- * is the smallest angle whose projection fits the budget at 667×375; `--opp-projected` is the
- * height the wrapper reserves (the projected height of the tilted half).
+ * Compact landscape (ADR-041): the board as one 3D table seen from the own seat. The opponent half
+ * and the own field are tilted back by the same angle about their bottom edges (`perspective-origin`
+ * on that edge), so both recede upward. `useTableTilt` (tableTilt.ts) solves `--table-tilt` and
+ * `--opp-projected` from the free height and sets them on the board; these are the first-frame
+ * values for 667×375.
  */
-@media (max-height: 449px) {
+@media (max-height: 549px) {
   .game-board {
-    --opp-perspective: 900px;
-    --opp-tilt: 51deg;
-    --opp-projected: 167px;
+    --table-perspective: 900px;
+    --table-tilt: 47deg;
+    --opp-projected: 166px;
   }
 }

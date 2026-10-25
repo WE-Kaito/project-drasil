@@ -20,7 +20,6 @@ import {
 } from 'react';
 import { findLocalStack, useGameStore } from '../../../../state/gameStore';
 import { hoverStore } from '../../../../state/hoverStore';
-import { boardUi, useBoardUi } from '../boardUiStore';
 import { isLinkableSource } from '../zones/StackView';
 import { useGameRelay } from '../useGameRelay';
 import { buildPreview, DragPreview, markGhosts, type DragPreviewData } from './dragPreview';
@@ -147,8 +146,6 @@ export function BoardDnd({ children }: { children: ReactNode }) {
   const payload = useRef<DragSource | null>(null);
   const hold = useRef<Hold | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** The compact peek sheet was expanded by this drag (collapses again on drop / cancel). */
-  const sheetByDrag = useRef(false);
 
   const stopHoldTimer = () => {
     if (holdTimer.current !== null) clearTimeout(holdTimer.current);
@@ -191,8 +188,6 @@ export function BoardDnd({ children }: { children: ReactNode }) {
   );
 
   const endDrag = () => {
-    if (sheetByDrag.current) boardUi.set({ sheetOpen: false });
-    sheetByDrag.current = false;
     stopHoldTimer();
     hold.current = null;
     payload.current = null;
@@ -210,15 +205,6 @@ export function BoardDnd({ children }: { children: ReactNode }) {
     const source = active.data.current as DragSource | undefined;
     if (!source) return;
     payload.current = source;
-    // Compact landscape: a drag out of the peeking bottom row expands the sheet while it runs.
-    if (
-      source.kind === 'card' &&
-      (source.zone === 'hand' || source.zone === 'security') &&
-      !useBoardUi.getState().sheetOpen
-    ) {
-      boardUi.set({ sheetOpen: true });
-      sheetByDrag.current = true;
-    }
     setPreview(buildPreview(source));
     clearGhosts.current = markGhosts(source);
     const pickup = pickupSource(source);

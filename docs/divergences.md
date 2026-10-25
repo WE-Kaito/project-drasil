@@ -418,5 +418,6 @@
 
 - Old: the board zoomed with the window; there was no layout for short landscape screens (a phone in landscape scrolled or squeezed everything).
 - New (human): below 450 px viewport height a compact arrangement (ADR-041): hidden page bar with a handle, the full opponent half tilted back in 3D perspective like the far side of a table (`rotateX(51deg)`, 167 px projected), a 30 px control row, the flat own half with reveal + trash on the right and the bottom row as a peek sheet that expands on tap / swipe / drag. No page scroll at 667×375; the own cards stay 61×85. Portrait phones and desktop unchanged (flat).
+- Revised 2026-10-25 (human): the break is 550 px (`max-height: 549px`). The own field (left column, battle, reveal + trash) is tilted too: both fields tilt back about their bottom edges by one shared angle, one 3D table seen from the own seat; the angle is solved at runtime so both fill the free height (`useTableTilt`; ≈ 47° at 667×375, ≈ 16° at 1024×520, flatter toward 550 px). The own bottom row stays flat and is permanently clipped to a 45 px peek (the top half of the cards); it never expands or moves (no tap / swipe / drag-out expansion).
 - Kind: intentional redesign (human)
 - Approved by human: yes

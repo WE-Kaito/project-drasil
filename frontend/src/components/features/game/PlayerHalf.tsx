@@ -1,9 +1,6 @@
-import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { useCompact } from '../../../state/compact';
-import { hoverStore } from '../../../state/hoverStore';
 import { GlassTile } from '../../atoms/GlassTile';
-import { boardUi, useBoardUi } from './boardUiStore';
 import { BattleArea, BreedingArea } from './zones/BattleArea';
 import { Hand } from './zones/Hand';
 import {
@@ -62,65 +59,51 @@ const pileCell =
   'grid h-[calc(var(--card-h)+0.875rem)] min-h-0 shrink-0 place-items-center overflow-hidden p-0.5';
 
 /**
- * The own bottom row (egg | security | hand | tools | deck). Normally `display: contents`, so its
- * cells sit in the half's grid. Compact landscape (ADR-041): a bottom sheet of one card height
- * that only peeks out (top half of the cards); a tap on it or a swipe up expands it over the
- * battle area, a tap outside or a swipe down collapses it; a card drag out of it expands it while
- * the drag runs (`BoardDnd`).
+ * The bottom row's wrapper: `display: contents` normally, so its cells sit in the half's grid.
+ * Compact landscape (ADR-041): the own row (one card high, flat) only peeks out under the tilted
+ * field — a 45 px window (the top half of the cards) that never moves or expands. The window is
+ * `overflow: clip`, not `hidden`: no scroll container, so focus or a drag can never scroll the
+ * row up into view.
  */
-function PeekSheet({ children }: { children: ReactNode }) {
-  const compact = useCompact();
-  const open = useBoardUi((s) => s.sheetOpen) && compact;
-  const ref = useRef<HTMLDivElement>(null);
-  const start = useRef<number | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (!target || ref.current?.contains(target)) return;
-      // Menus, dialogs and the page bar handle their own taps.
-      if (target.closest('[data-floating-ui-portal], [data-dialog-overlay], dialog, nav')) return;
-      boardUi.set({ sheetOpen: false });
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    return () => document.removeEventListener('pointerdown', onDown, true);
-  }, [open]);
+function BottomRow({ mirrored, children }: { mirrored: boolean; children: ReactNode }) {
+  if (mirrored) return <div className="contents">{children}</div>;
   return (
     <div
-      ref={ref}
-      data-testid="peek-sheet"
-      data-open={open}
-      role={compact ? 'region' : undefined}
-      aria-label={compact ? 'Bottom row' : undefined}
-      onClick={() => compact && !open && boardUi.set({ sheetOpen: true })}
-      onPointerDown={(event) => {
-        start.current = event.clientY;
-      }}
-      onPointerMove={(event) => {
-        if (!compact || start.current === null || hoverStore.getSnapshot().dragging) return;
-        const dy = event.clientY - start.current;
-        if (Math.abs(dy) < 20) return;
-        boardUi.set({ sheetOpen: dy < 0 });
-        start.current = null;
-      }}
-      onPointerUp={() => {
-        start.current = null;
-      }}
-      className={cn(
-        'contents',
-        'compact:relative compact:z-30 compact:flex compact:h-[calc(var(--card-h)+0.875rem)] compact:min-w-0 compact:gap-1 compact:self-start compact:transition-transform compact:duration-200 compact:[grid-area:sheet]',
-        // Expanded: up by the hidden part (sheet height − the 45 px peek).
-        'compact:data-[open=true]:-translate-y-[calc(var(--card-h)+0.875rem-45px)]',
-      )}
+      data-testid="bottom-row"
+      className="contents compact:block compact:h-[45px] compact:min-w-0 compact:shrink-0 compact:overflow-clip"
     >
-      {children}
+      <div className="contents compact:flex compact:h-[calc(var(--card-h)+0.875rem)] compact:gap-1">
+        {children}
+      </div>
     </div>
   );
 }
 
-/** The bottom row's wrapper: the own half's peek sheet, plain `contents` on the opponent half. */
-function BottomRow({ mirrored, children }: { mirrored: boolean; children: ReactNode }) {
-  return mirrored ? <div className="contents">{children}</div> : <PeekSheet>{children}</PeekSheet>;
+/** The upper part's wrapper: the tilted `OwnField` on the own half, nothing on the opponent's. */
+function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode }) {
+  return mirrored ? children : <OwnField>{children}</OwnField>;
+}
+
+/**
+ * The own upper part (left column, battle, right column). `display: contents` normally. Compact
+ * landscape (ADR-041): the near side of the same 3D table — tilted by `--table-tilt` around its
+ * bottom edge (the perspective origin) like the opponent half, so its top edge recedes toward the
+ * control row. Its own grid at the natural upper-row height; the wrapper takes the free height.
+ */
+function OwnField({ children }: { children: ReactNode }) {
+  return (
+    <div
+      data-testid="own-perspective"
+      className="contents compact:relative compact:block compact:min-h-0 compact:flex-1 compact:[perspective:var(--table-perspective)] compact:[perspective-origin:50%_100%]"
+    >
+      <div
+        data-testid="own-field"
+        className="contents compact:absolute compact:inset-x-0 compact:bottom-0 compact:grid compact:h-[calc(var(--card-h)*1.6+3.625rem)] compact:grid-cols-[calc(var(--card-w)+0.75rem)_minmax(0,1fr)_calc(var(--card-w)+0.75rem)] compact:gap-1 compact:[grid-template-areas:'left_battle_right'] compact:origin-bottom compact:[transform:rotateX(var(--table-tilt))] compact:[backface-visibility:hidden] compact:will-change-transform compact:after:pointer-events-none compact:after:absolute compact:after:inset-0 compact:after:rounded-lg compact:after:bg-linear-to-b compact:after:from-black/30 compact:after:to-transparent compact:after:to-40%"
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -143,55 +126,55 @@ export function PlayerHalf({ mirrored = false }: { mirrored?: boolean }) {
       className={cn(
         'relative grid min-w-0 gap-1.5 md:min-h-0 md:flex-1 [--tools-w:22px] sm:[--tools-w:24px] md:[--tools-w:28px]',
         mirrored &&
-          'compact:absolute compact:inset-x-0 compact:bottom-0 compact:origin-bottom compact:[transform:rotateX(var(--opp-tilt))] compact:[backface-visibility:hidden] compact:will-change-transform compact:after:pointer-events-none compact:after:absolute compact:after:inset-0 compact:after:rounded-lg compact:after:bg-linear-to-b compact:after:from-black/30 compact:after:to-transparent compact:after:to-40%',
+          'compact:absolute compact:inset-x-0 compact:bottom-0 compact:origin-bottom compact:[transform:rotateX(var(--table-tilt))] compact:[backface-visibility:hidden] compact:will-change-transform compact:after:pointer-events-none compact:after:absolute compact:after:inset-0 compact:after:rounded-lg compact:after:bg-linear-to-b compact:after:from-black/30 compact:after:to-transparent compact:after:to-40%',
         mirrored
           ? // Phones (< md): no deck tools column (human 2026-10-24, the deck menu has the actions).
             "grid-cols-[calc(var(--card-w)+0.75rem)_minmax(0,8fr)_minmax(0,3fr)_calc(var(--card-w)+0.75rem)] grid-rows-[calc(var(--card-h)+0.875rem)_calc(var(--card-h)*1.6_+_3.625rem)] [grid-template-areas:'deck_hand_security_egg''right_battle_battle_left'] md:grid-cols-[calc(var(--card-w)+0.75rem)_var(--tools-w)_minmax(0,8fr)_minmax(0,3fr)_calc(var(--card-w)+0.75rem)] md:grid-rows-[calc(var(--card-h)+0.875rem)_minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)] md:[grid-template-areas:'deck_tools_hand_security_egg''right_battle_battle_battle_left']"
           : "grid-cols-[calc(var(--card-w)+0.75rem)_minmax(0,3fr)_minmax(0,8fr)_calc(var(--card-w)+0.75rem)] grid-rows-[calc(var(--card-h)*1.6_+_3.625rem)_calc(var(--card-h)+0.875rem)] [grid-template-areas:'left_battle_battle_right''egg_security_hand_deck'] md:grid-cols-[calc(var(--card-w)+0.75rem)_minmax(0,3fr)_minmax(0,8fr)_var(--tools-w)_calc(var(--card-w)+0.75rem)] md:grid-rows-[minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)_calc(var(--card-h)+0.875rem)] md:[grid-template-areas:'left_battle_battle_battle_right''egg_security_hand_tools_deck']",
-        // Compact landscape (ADR-041): narrow left column, battle, reveal + trash column on the
-        // right over both rows; the bottom row is a peek sheet (45 px visible) under left + battle.
-        !mirrored &&
-          "compact:min-h-0 compact:flex-1 compact:grid-cols-[calc(var(--card-w)+0.75rem)_minmax(0,1fr)_calc(var(--card-w)+0.75rem)] compact:grid-rows-[minmax(0,1fr)_45px] compact:gap-1 compact:overflow-hidden compact:[grid-template-areas:'left_battle_right''sheet_sheet_right']",
+        // Compact landscape (ADR-041): a column of the tilted field and the flat bottom row.
+        !mirrored && 'compact:flex compact:min-h-0 compact:flex-1 compact:flex-col compact:gap-1',
       )}
     >
-      <div
-        className={cn(
-          'flex min-h-0 min-w-0 gap-1.5 [grid-area:left]',
-          mirrored ? 'flex-col-reverse' : 'flex-col',
-        )}
-      >
-        {/* No tile (human 2026-10-24): just the sprite (and the name) in a fixed-height box. */}
+      <Field mirrored={mirrored}>
         <div
-          {...cell('avatar')}
-          className="h-[calc(var(--card-h)*0.3+0.5rem)] min-h-0 shrink-0 overflow-hidden"
+          className={cn(
+            'flex min-h-0 min-w-0 gap-1.5 [grid-area:left]',
+            mirrored ? 'flex-col-reverse' : 'flex-col',
+          )}
         >
-          <z.Avatar />
+          {/* No tile (human 2026-10-24): just the sprite (and the name) in a fixed-height box. */}
+          <div
+            {...cell('avatar')}
+            className="h-[calc(var(--card-h)*0.3+0.5rem)] min-h-0 shrink-0 overflow-hidden"
+          >
+            <z.Avatar />
+          </div>
+          {/* Breeding never clips (revision 5): a tilted card may paint over the neighbours. */}
+          <div {...cell('breeding')} className="relative z-10 min-h-0 flex-1 overflow-visible">
+            <z.Breeding />
+          </div>
         </div>
-        {/* Breeding never clips (revision 5): a tilted card may paint over the neighbours. */}
-        <div {...cell('breeding')} className="relative z-10 min-h-0 flex-1 overflow-visible">
-          <z.Breeding />
+        <div {...cell('battle')} className="min-h-0 min-w-0 overflow-hidden [grid-area:battle]">
+          <z.Battle />
         </div>
-      </div>
-      <div {...cell('battle')} className="min-h-0 min-w-0 overflow-hidden [grid-area:battle]">
-        <z.Battle />
-      </div>
-      <div
-        className={cn(
-          'flex min-h-0 min-w-0 gap-1.5 overflow-hidden [grid-area:right]',
-          mirrored ? 'flex-col-reverse' : 'flex-col',
-        )}
-      >
-        <GlassTile
-          tone="neutral"
-          {...cell('reveal')}
-          className="min-h-[calc(var(--card-h)*0.4+0.5rem)] flex-1 overflow-hidden p-0.5"
+        <div
+          className={cn(
+            'flex min-h-0 min-w-0 gap-1.5 overflow-hidden [grid-area:right]',
+            mirrored ? 'flex-col-reverse' : 'flex-col',
+          )}
         >
-          <z.Reveal />
-        </GlassTile>
-        <GlassTile tone="neutral" {...cell('trash')} className={pileCell}>
-          <z.Trash />
-        </GlassTile>
-      </div>
+          <GlassTile
+            tone="neutral"
+            {...cell('reveal')}
+            className="min-h-[calc(var(--card-h)*0.4+0.5rem)] flex-1 overflow-hidden p-0.5"
+          >
+            <z.Reveal />
+          </GlassTile>
+          <GlassTile tone="neutral" {...cell('trash')} className={pileCell}>
+            <z.Trash />
+          </GlassTile>
+        </div>
+      </Field>
       <BottomRow mirrored={mirrored}>
         <GlassTile
           tone="neutral"
@@ -231,14 +214,15 @@ export function PlayerHalf({ mirrored = false }: { mirrored?: boolean }) {
     </div>
   );
   if (!mirrored) return half;
-  // Compact landscape (ADR-041): the opponent half is the far side of a table — the full half at
-  // its normal card size, tilted back around its bottom edge (`rotateX`, perspective on the
-  // wrapper), on its own compositor layer. The wrapper reserves only the projected height; the
-  // half keeps its natural layout height inside it. Elsewhere the wrapper is `display: contents`.
+  // Compact landscape (ADR-041): the opponent half is the far side of the table — the full half at
+  // its normal card size, tilted back around its bottom edge (`rotateX(--table-tilt)`, perspective
+  // on the wrapper with its origin on that edge), on its own compositor layer. The wrapper
+  // reserves only the projected height (`useTableTilt`); the half keeps its natural layout height
+  // inside it. Elsewhere the wrapper is `display: contents`.
   return (
     <div
       data-testid="opp-perspective"
-      className="contents compact:relative compact:block compact:h-[var(--opp-projected)] compact:shrink-0 compact:[perspective:var(--opp-perspective)]"
+      className="contents compact:relative compact:block compact:h-[var(--opp-projected)] compact:shrink-0 compact:[perspective:var(--table-perspective)] compact:[perspective-origin:50%_100%]"
     >
       {half}
     </div>

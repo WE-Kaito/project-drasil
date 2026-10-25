@@ -8,9 +8,9 @@
 /* The app is always dark: Lightswind `dark:` variants follow the `.dark` class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Compact landscape mode (ADR-041): small phones in landscape, viewport height below 450 px.
+/* Compact landscape mode (ADR-041): small phones in landscape, viewport height below 550 px.
    Same query as `COMPACT_QUERY` in state/compact.ts. */
-@custom-variant compact (@media (max-height: 449px));
+@custom-variant compact (@media (max-height: 549px));
 
 /* League Spartan is the default (`font-sans`); `font-cousine` opts out. Faces are in tokens.css. */
 @theme {

@@ -9,6 +9,7 @@ import { MulliganDialog } from './MulliganDialog';
 import { BoardDnd } from './dnd/BoardDnd';
 import { BoardDialogs } from './menus/BoardDialogs';
 import { PlayerHalf } from './PlayerHalf';
+import { useTableTilt } from './tableTilt';
 import { LogButton, MemoryBar, PhaseIndicator, UnsuspendAllButton } from './zones/Controls';
 import { useGameSession } from './useGameRelay';
 import { RevealFlight } from './zones/RevealFlight';
@@ -27,6 +28,7 @@ function Indicators({ boardRef }: { boardRef: React.RefObject<HTMLDivElement | n
  */
 export function Board() {
   const boardRef = useRef<HTMLDivElement>(null);
+  useTableTilt(boardRef);
   // In-game dialogs render inside the board (scoped overlay), so they need the element itself.
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   // Before a deck is picked the board is empty and card data must not be requested yet.
