@@ -134,6 +134,7 @@ export interface DevGame {
     phase: string;
     memory: number;
     indicators: unknown[];
+    log: { text: string }[];
   };
 }
 

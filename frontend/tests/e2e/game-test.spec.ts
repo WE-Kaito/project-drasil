@@ -358,11 +358,11 @@ test.describe('desktop', () => {
     await page.getByTestId('deck').click();
     await expect(page.getByTestId('phase')).toContainText('BREEDING'); // 920 ms automation
 
-    // log lines
-    await page.getByRole('button', { name: 'Log', exact: true }).click();
-    await expect(page.getByTestId('log')).toContainText('【Draw Card】');
-    await expect(page.getByTestId('log')).toContainText('【MEMORY】 0 ➟ -2');
-    await expect(page.getByTestId('log')).toContainText('Hand ➟ Battle Area');
+    // log lines (recorded in the store; the Log button is hidden for now)
+    const logText = async () => (await dev(page)).log.map((e) => e.text).join('\n');
+    await expect.poll(logText).toContain('【Draw Card】');
+    await expect.poll(logText).toContain('【MEMORY】﹕0±-2'); // raw line; the dialog shows 0 ➟ -2
+    await expect.poll(logText).toContain('Hand ➟ Battle Area');
   });
 
   test('fixture deck: appmon links sideways, under-stack, token, menus, indicator', async ({

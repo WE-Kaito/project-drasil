@@ -10,7 +10,7 @@ import { BoardDnd } from './dnd/BoardDnd';
 import { BoardDialogs } from './menus/BoardDialogs';
 import { PlayerHalf } from './PlayerHalf';
 import { useTableTilt } from './tableTilt';
-import { LogButton, MemoryBar, PhaseIndicator, UnsuspendAllButton } from './zones/Controls';
+import { MemoryBar, PhaseIndicator, UnsuspendAllButton } from './zones/Controls';
 import { useGameSession } from './useGameRelay';
 import { RevealFlight } from './zones/RevealFlight';
 
@@ -62,9 +62,7 @@ export function Board() {
                 <PhaseIndicator />
                 <MemoryBar />
                 <UnsuspendAllButton />
-                <div className="ml-auto flex items-center gap-2">
-                  <LogButton />
-                </div>
+                {/* Log button hidden for now (human 2026-10-25); `LogButton` + log dialog kept. */}
               </div>
               <PlayerHalf />
               <Indicators boardRef={boardRef} />
