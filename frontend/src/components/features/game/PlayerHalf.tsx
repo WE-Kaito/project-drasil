@@ -102,7 +102,14 @@ function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode 
  * hand a flat arch at the board edge (own: bottom, rising; opponent: top, hanging down), the
  * flat avatar beside it in the outer column's lane.
  */
-export function PlayerHalf({ mirrored = false }: { mirrored?: boolean }) {
+export function PlayerHalf({
+  mirrored = false,
+  breedingTop = null,
+}: {
+  mirrored?: boolean;
+  /** Above the breeding area in its column: the own phase button outside compact (Board). */
+  breedingTop?: ReactNode;
+}) {
   const z = mirrored ? THEIRS : MINE;
   // Test hooks: the own half's cells are `data-cell`, the opponent's `data-opp-cell`.
   const cell = (name: string) => (mirrored ? { 'data-opp-cell': name } : { 'data-cell': name });
@@ -119,12 +126,16 @@ export function PlayerHalf({ mirrored = false }: { mirrored?: boolean }) {
     >
       <Field mirrored={mirrored}>
         {/* Breeding never clips (revision 5): a tilted card may paint over the neighbours. As tall
-            as the battle area (human 2026-10-25: the avatar moved to the right column). */}
+            as the battle area (human 2026-10-25: the avatar moved to the right column); outside
+            compact the own phase button sits on top of it (`breedingTop`). */}
         <div
           {...cell('breeding')}
-          className="relative z-10 min-h-0 min-w-0 overflow-visible [grid-area:left]"
+          className="relative z-10 flex min-h-0 min-w-0 flex-col gap-1.5 overflow-visible [grid-area:left]"
         >
-          <z.Breeding />
+          {breedingTop}
+          <div className="min-h-0 flex-1">
+            <z.Breeding />
+          </div>
         </div>
         <div {...cell('battle')} className="min-h-0 min-w-0 overflow-hidden [grid-area:battle]">
           <z.Battle />

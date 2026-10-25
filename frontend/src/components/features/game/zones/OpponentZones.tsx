@@ -83,10 +83,17 @@ export function OpponentAvatar() {
     <div
       data-testid="opp-badge"
       aria-label="Opponent"
-      className="grid size-full place-items-center text-white/60 [container-type:size]"
+      // Absolute like the own `PlayerBadge`: a `size-full` sprite inside an auto-sized grid track
+      // resolved its 100 % against its own intrinsic size, so the sprite overflowed the small
+      // compact cell (human 2026-10-25). The cell is positioned in every layout.
+      className="absolute inset-0 grid place-items-center text-white/60 [container-type:size]"
     >
       {avatarId ? (
-        <Avatar avatarId={avatarId} alt="" className="block size-full -scale-x-100" />
+        <Avatar
+          avatarId={avatarId}
+          alt=""
+          className="absolute inset-0 block size-full -scale-x-100"
+        />
       ) : (
         <FontAwesomeIcon icon={faUser} className="-scale-x-100 text-[min(70cqh,70cqw)]" />
       )}

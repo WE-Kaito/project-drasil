@@ -44,7 +44,7 @@ export function MemoryBar() {
   const seat = useGameStore((s) => s.seat);
   const { sendAction } = useGameRelay();
   return (
-    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-md:order-last max-md:basis-full md:order-1 md:flex-1 md:self-stretch compact:absolute compact:inset-y-0 compact:left-0 compact:h-auto compact:w-(--table-side) compact:flex-none compact:overflow-visible compact:[container-type:size]">
+    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] order-1 flex-1 self-stretch compact:absolute compact:inset-y-0 compact:left-0 compact:h-auto compact:w-(--table-side) compact:flex-none compact:overflow-visible compact:[container-type:size]">
       <div
         role="group"
         aria-label="Memory"
@@ -100,8 +100,11 @@ export function MemoryBar() {
 
 /**
  * Legacy PhaseIndicator: shows BOOTING until the game runs, then the phase. Click on my turn →
- * next phase; in MAIN it passes the turn and is blocked while my memory is ≥ 0. Compact landscape:
- * a vertical button (text top to bottom) in the board's right side column.
+ * next phase; in MAIN it passes the turn and is blocked while my memory is ≥ 0. Only the phase
+ * name (human 2026-10-25: no "your turn" line; the border colour tells whose turn it is). Outside
+ * compact it fills the width of the own breeding column (human 2026-10-25). Compact landscape: a
+ * vertical button (text top to bottom) at the right edge of the tilted table, lying in its plane
+ * (`Board`'s phase column).
  */
 export function PhaseIndicator() {
   const phase = useGameStore((s) => s.phase);
@@ -128,21 +131,18 @@ export function PhaseIndicator() {
         sendAction({ type: 'nextPhase', seat });
       }}
       className={[
-        'flex h-11 min-w-28 shrink-0 flex-col md:h-10 items-center justify-center rounded-[9px] border-2 bg-black/60 px-3 font-awsum leading-none text-[ghostwhite] [text-shadow:0_0_3px_black] transition-[filter,box-shadow] duration-150 compact:h-auto compact:min-h-24 compact:w-[26px] compact:min-w-0 compact:rounded-md compact:px-0 compact:py-2',
+        'flex h-11 w-full min-w-0 shrink-0 flex-col items-center justify-center rounded-[9px] border-2 bg-black/60 px-0.5 font-awsum [container-type:inline-size] md:h-10 leading-none text-[ghostwhite] [text-shadow:0_0_3px_black] transition-[filter,box-shadow] duration-150 compact:h-auto compact:min-h-32 compact:w-[28px] compact:min-w-0 compact:rounded-md compact:px-0 compact:py-2',
         'data-[state=booting]:border-[rgba(241,255,41,0.63)] data-[state=booting]:shadow-[inset_0_0_12px_2px_rgb(252,241,49)]',
         'data-[state=mine]:cursor-pointer data-[state=mine]:border-[rgba(29,159,221,0.4)] data-[state=mine]:shadow-[inset_1px_2px_10px_1px_rgb(29,159,221)] data-[state=mine]:hover:brightness-125',
         'data-[state=theirs]:border-[rgba(255,114,135,0.6)] data-[state=theirs]:shadow-[inset_0_0_12px_2px_rgba(243,58,96,0.7)]',
         'data-[blocked=true]:cursor-not-allowed',
       ].join(' ')}
     >
-      <span className="text-[15px] compact:text-[12px] compact:[writing-mode:vertical-rl]">
+      {/* One label, no turn line (human 2026-10-25): the colour shows whose turn it is. Sized
+          so the longest name (UNSUSPEND, 6.5 em) fits the column, the same size in every phase. */}
+      <span className="text-[min(17px,calc(100cqw/6.6))] whitespace-nowrap compact:text-[14px] compact:[writing-mode:vertical-rl]">
         {started ? phase : 'BOOTING'}
       </span>
-      {started && (
-        <span className="mt-0.5 font-sans text-[10px] tracking-wide text-white/70 compact:hidden">
-          {myTurn ? 'YOUR TURN' : 'OPPONENT'}
-        </span>
-      )}
     </button>
   );
 }
@@ -157,11 +157,12 @@ export function UnsuspendAllButton() {
   if (!visible) return null;
   return (
     <GlassButton
+      data-testid="unsuspend-all"
       blur={false}
       size="sm"
-      // Desktop / phones: after phase and memory. Compact landscape: vertical, anchored right above
-      // the phase button (absolute, so the phase button never moves when it appears).
-      className="order-2 font-sakana leading-tight compact:absolute compact:bottom-full compact:left-1/2 compact:mb-1.5 compact:h-auto compact:min-h-0 compact:w-[26px] compact:-translate-x-1/2 compact:px-0 compact:py-2 compact:text-[10px] compact:whitespace-nowrap compact:[writing-mode:vertical-rl]"
+      // Outside compact: after the memory bar in the control row. Compact landscape: vertical,
+      // anchored right above the phase button (absolute, so the phase button never moves).
+      className="order-2 font-sakana leading-tight compact:absolute compact:bottom-full compact:left-1/2 compact:mb-1.5 compact:h-auto compact:min-h-0 compact:w-[28px] compact:-translate-x-1/2 compact:px-0 compact:py-2 compact:text-[12px] compact:whitespace-nowrap compact:[writing-mode:vertical-rl]"
       onClick={() => {
         // TODO(sounds): playUnsuspendSfx
         sendAction({ type: 'unsuspendAll', seat });

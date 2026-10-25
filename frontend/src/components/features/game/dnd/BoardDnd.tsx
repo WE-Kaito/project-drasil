@@ -213,10 +213,13 @@ export function BoardDnd({ children }: { children: ReactNode }) {
     }
   };
 
-  // Leaving the board mid-drag must not leave the page stuck on the grabbing cursor or a timer.
+  // Leaving the board mid-drag (also the rotate screen swapping it out) must not leave the page
+  // stuck on the grabbing cursor, a timer, a paused wave or a hovered card.
   useEffect(
     () => () => {
       setPageDragging(false);
+      hoverStore.setDragging(false);
+      hoverStore.setHovered(null);
       if (holdTimer.current !== null) clearTimeout(holdTimer.current);
     },
     [],

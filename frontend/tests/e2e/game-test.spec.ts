@@ -84,6 +84,7 @@ async function expectSketchLayout(page: Page) {
   expect(Math.abs(battle.y - breeding.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(bottom(battle) - bottom(breeding))).toBeLessThanOrEqual(1);
   expect(Math.abs(bottom(battle) - bottom(trash))).toBeLessThanOrEqual(1);
+  await expectPhaseInBreedingColumn(page);
   if (phone) {
     // phones: no deck tools column (the deck menu has the actions); the hand reaches the deck
     await expect(page.locator('[data-cell="deck-tools"]')).toBeHidden();
@@ -169,6 +170,89 @@ async function expectSketchLayout(page: Page) {
     'document.documentElement.scrollWidth - document.documentElement.clientWidth',
   );
   expect(overflow).toBe(0);
+}
+
+/**
+ * Outside compact the phase button sits at the top of the own breeding column (human 2026-10-25):
+ * as wide as the column, above the breeding area, not in the control row; its labels fit inside.
+ */
+async function expectPhaseInBreedingColumn(page: Page) {
+  const phase = page.getByTestId('phase');
+  await expect(page.locator('[data-cell="breeding"]').getByTestId('phase')).toHaveCount(1);
+  await expect(page.getByTestId('board-controls').getByTestId('phase')).toHaveCount(0);
+  const p = (await phase.boundingBox())!;
+  const col = (await page.locator('[data-cell="breeding"]').boundingBox())!;
+  const area = (await page.getByTestId('breeding-area').boundingBox())!;
+  expect(Math.abs(p.y - col.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(p.x - col.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(p.width - col.width)).toBeLessThanOrEqual(1);
+  expect(area.y).toBeGreaterThanOrEqual(bottom(p));
+  expect(Math.abs(bottom(area) - bottom(col))).toBeLessThanOrEqual(1);
+  const labels = await phase.locator('span').evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { l: r.left, r: r.right, sw: e.scrollWidth, cw: e.clientWidth };
+    }),
+  );
+  // only the phase name (human 2026-10-25: no turn line); sized by the longest name (UNSUSPEND)
+  // to the column's inside, at most 17 px
+  expect(labels).toHaveLength(1);
+  const size = parseFloat(
+    await page.evaluate<string>(
+      `getComputedStyle(document.querySelector('[data-testid="phase"] span')).fontSize`,
+    ),
+  );
+  expect(size).toBeGreaterThanOrEqual(10);
+  expect(size).toBeLessThanOrEqual(17);
+  expect(Math.abs(size - Math.min(17, (p.width - 8) / 6.6))).toBeLessThanOrEqual(0.5);
+  for (const l of labels) {
+    expect(l.l).toBeGreaterThanOrEqual(p.x);
+    expect(l.r).toBeLessThanOrEqual(right(p));
+    expect(l.sw).toBeLessThanOrEqual(l.cw + 1);
+  }
+}
+
+/**
+ * Compact: the phase button (and UNSUSPEND ALL when shown) lie in the table plane at its right
+ * edge — the phase column carries the fields' transform about the same pivot — vertical, beside
+ * the field (never over it), inside the viewport, and hit where they are drawn.
+ */
+async function expectPhaseOnPlane(page: Page) {
+  const w = page.viewportSize()!.width;
+  const column = page.getByTestId('phase-column');
+  const own = page.getByTestId('own-field');
+  const [colT, ownT] = await Promise.all(
+    [column, own].map((l) =>
+      l.evaluate((el) => {
+        const cs = (
+          globalThis as unknown as { getComputedStyle: (e: unknown) => Record<string, string> }
+        ).getComputedStyle(el);
+        return [cs.transform, cs.transformOrigin.split(' ')[1]];
+      }),
+    ),
+  );
+  expect(colT![0]).toMatch(/^matrix3d\(/);
+  expect(colT![0]).toBe(ownT![0]);
+  // same pivot line: both origins at their box bottom, both boxes end on it
+  const [colBox, ownBox] = [(await column.boundingBox())!, (await own.boundingBox())!];
+  expect(Math.abs(bottom(colBox) - bottom(ownBox))).toBeLessThanOrEqual(1);
+  for (const sel of ['[data-testid="phase"]', '[data-testid="unsuspend-all"]']) {
+    const btn = page.locator(sel);
+    if ((await btn.count()) === 0) continue;
+    const b = (await btn.boundingBox())!;
+    expect(b.height).toBeGreaterThan(b.width * 2);
+    expect(right(b)).toBeLessThanOrEqual(w);
+    expect(b.x).toBeGreaterThan(ownBox.x + ownBox.width * 0.8);
+    // reliably tappable: the centre and points near both ends hit the button itself
+    for (const f of [0.2, 0.5, 0.8]) {
+      const x = b.x + b.width / 2;
+      const y = b.y + b.height * f;
+      expect(
+        await page.evaluate<boolean>(`!!document.elementFromPoint(${x}, ${y})?.closest('${sel}')`),
+        `${sel} hit at ${f}`,
+      ).toBe(true);
+    }
+  }
 }
 
 /** The opponent half: mirrored both ways (its bottom row on top, its left column on the right). */
@@ -354,7 +438,9 @@ test.describe('desktop', () => {
     await page.getByTestId('phase').click();
     // solo opponent passes back with 3 memory; my UNSUSPEND waits because a stack is suspended
     await expect(page.getByTestId('phase')).toContainText('UNSUSPEND', { timeout: 5000 });
-    await expect(page.getByTestId('phase')).toContainText('YOUR TURN');
+    // my turn again: no turn text (human 2026-10-25), the state drives the colour
+    await expect(page.getByTestId('phase')).toHaveAttribute('data-state', 'mine');
+    await expect(page.getByTestId('phase')).toHaveAccessibleName('Phase UNSUSPEND, your turn');
     await expect(page.getByRole('button', { name: 'Memory 3' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -481,8 +567,10 @@ test.describe('desktop', () => {
   });
 });
 
-test.describe('mobile 390×844', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+// Portrait phones (< 550 px wide, ≥ 600 px high) get the rotate screen (human 2026-10-25); the
+// narrow touch board below md is covered at 600×960 (small tablet / large phone portrait).
+test.describe('narrow touch 600×960', () => {
+  test.use({ viewport: { width: 600, height: 960 }, hasTouch: true, isMobile: true });
 
   test.beforeEach(async ({ page }) => {
     await loggedIn(page);
@@ -531,7 +619,7 @@ test.describe('mobile 390×844', () => {
     await expect(page.locator('html')).not.toHaveAttribute('data-game-lock');
   });
 
-  test('layout follows the sketch at 390 px (both halves, no page scroll)', async ({ page }) => {
+  test('layout follows the sketch at 600 px (both halves, no page scroll)', async ({ page }) => {
     await expectSketchLayout(page);
     await expectMirroredLayout(page);
     await expectNoPageScroll(page);
@@ -696,7 +784,7 @@ test.describe('revision 2', () => {
     const area = (await page.getByTestId('battle-area').boundingBox())!;
     await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2, { steps: 10 });
     await page.mouse.up();
-    await expect(page.locator('html')).not.toHaveAttribute('data-dragging');
+    await expect(page.locator('html')).not.toHaveAttribute('data-dragging', 'true');
     expect(await bodyCursor()).not.toContain('grabbing.cur');
     // a non-draggable board control keeps its own cursor
     await expect(page.getByTestId('trash')).not.toHaveCSS('cursor', /grab/);
@@ -1250,11 +1338,11 @@ test.describe('memory bar', () => {
     await expectNoPageScroll(page);
   });
 
-  test('390: one row of 21, Alarm Clock digits', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test('600: one row of 21, Alarm Clock digits', async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 960 });
     await loggedIn(page);
     await startGame(page, 'own');
-    await expectMemoryBar(page, 'memory-bar-390.png');
+    await expectMemoryBar(page, 'memory-bar-600.png');
     await expectNoPageScroll(page);
   });
 });
@@ -1546,10 +1634,9 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     const bar = page.getByRole('navigation', { name: 'Page' });
     const trigger = page.getByRole('combobox', { name: 'Deck' });
     await expect.poll(async () => (await session(page)).status).toBe('playing');
-    await page
-      .getByRole('dialog', { name: 'Keep this hand?' })
-      .getByRole('button', { name: 'Keep' })
-      .click();
+    // portrait phone: the rotate screen instead of the board (and its mulligan dialog)
+    await expect(page.getByTestId('rotate-screen')).toBeVisible();
+    await expect(page.getByTestId('game-board')).toHaveCount(0);
     await expect(trigger).toBeEnabled();
     const b = (await bar.boundingBox())!;
     for (const el of [trigger, page.getByRole('button', { name: 'New game' })]) {
@@ -1687,11 +1774,11 @@ test.describe('mulligan dialog', () => {
     await expect(keepDialog(page)).toHaveCount(0);
   });
 
-  test('390: the dialog fits, the five cards inside it', async ({ page }) => {
-    const imgs = await openGame(page, { width: 390, height: 844 });
+  test('550 (narrowest board): the dialog fits, the five cards inside it', async ({ page }) => {
+    const imgs = await openGame(page, { width: 550, height: 900 });
     const box = (await keepDialog(page).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.x + box.width).toBeLessThanOrEqual(550);
     const row = (await keepDialog(page).getByTestId('mulligan-hand').boundingBox())!;
     for (const img of await imgs.all()) {
       const r = (await img.boundingBox())!;
@@ -1699,7 +1786,7 @@ test.describe('mulligan dialog', () => {
       expect(r.x + r.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
     }
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `${SHOTS}/mulligan-390.png` });
+    await page.screenshot({ path: `${SHOTS}/mulligan-550.png` });
   });
 });
 
@@ -2008,7 +2095,8 @@ for (const [w, h] of [
     }
     await expect(page.locator('[data-opp-cell="hand"] [data-arc]')).toHaveCount(0);
     expect(bottom(theirs[0]!)).toBeLessThanOrEqual(oppBox.y + 6);
-    // no control row: memory column left of the table, the phase button right of it, both flat
+    // no control row: the flat memory column left of the table; the phase button at the table's
+    // right edge, lying in the table plane (human 2026-10-25)
     expect(await page.getByTestId('board-controls').boundingBox()).toBeNull();
     const memory = page.getByRole('group', { name: 'Memory' });
     const mem = (await memory.boundingBox())!;
@@ -2021,11 +2109,7 @@ for (const [w, h] of [
     expect(zero.y).toBeLessThan(ten.y);
     expect(top.y).toBeGreaterThanOrEqual(0);
     expect(bottom(ten)).toBeLessThanOrEqual(h);
-    const phase = (await page.getByTestId('phase').boundingBox())!;
-    expect(phase.height).toBeGreaterThan(phase.width * 2);
-    expect(phase.x).toBeGreaterThanOrEqual(right(field) - 1);
-    expect(right(phase)).toBeLessThanOrEqual(w);
-    await expect(page.getByTestId('phase')).toHaveCSS('transform', 'none');
+    await expectPhaseOnPlane(page);
     await expect(memory).toHaveCSS('transform', 'none');
     await page.getByRole('button', { name: 'Memory 3', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Memory 3', exact: true })).toHaveAttribute(
@@ -2170,7 +2254,7 @@ test.describe('compact landscape 667×375', () => {
     await expect(page.getByTestId('dialog-details-box')).toBeVisible();
   });
 
-  test('UNSUSPEND ALL: vertical, right above the phase button, which does not move', async ({
+  test('UNSUSPEND ALL: vertical, right above the phase button on the table plane, which does not move', async ({
     page,
   }) => {
     // (no drag from the arch: its end card is mostly below the edge and the drag helper's
@@ -2204,10 +2288,26 @@ test.describe('compact landscape 667×375', () => {
     expect(Math.abs(p.x - before.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(p.y + p.height / 2 - (before.y + before.height / 2))).toBeLessThanOrEqual(1);
     expect(u.height).toBeGreaterThan(u.width * 2);
-    expect(Math.abs(u.x + u.width / 2 - (p.x + p.width / 2))).toBeLessThanOrEqual(1);
-    expect(p.y - (u.y + u.height)).toBeGreaterThanOrEqual(0);
-    expect(p.y - (u.y + u.height)).toBeLessThanOrEqual(8);
+    // centred right above it in the table plane (layout boxes: the plane's own coordinates; on
+    // screen the pair follows the slanted edge), both lying on the plane and tappable
+    const layout = (l: Locator) =>
+      l.evaluate((el) => {
+        const r = el as unknown as {
+          offsetParent: unknown;
+          offsetLeft: number;
+          offsetTop: number;
+          offsetWidth: number;
+          offsetHeight: number;
+        };
+        return { x: r.offsetLeft, y: r.offsetTop, width: r.offsetWidth, height: r.offsetHeight };
+      });
+    const [pl, ul] = [await layout(phase), await layout(unsuspend)];
+    // (offsets ignore its own `-translate-x-1/2`: its left offset is its centre)
+    expect(Math.abs(ul.x - (pl.x + pl.width / 2))).toBeLessThanOrEqual(1);
+    expect(pl.y - (ul.y + ul.height)).toBeGreaterThanOrEqual(0);
+    expect(pl.y - (ul.y + ul.height)).toBeLessThanOrEqual(8);
     expect(u.y).toBeGreaterThanOrEqual(0);
+    await expectPhaseOnPlane(page);
     await page.screenshot({ path: `${SHOTS}/compact-667x375-unsuspend.png` });
     await unsuspend.click();
     await expect(stacks(page).first()).toHaveAttribute('data-suspended', 'false');
@@ -2318,7 +2418,7 @@ test.describe('compact landscape 667×375', () => {
 test.describe('page bar stays usable while dialogs are open', () => {
   for (const [w, h] of [
     [667, 375],
-    [390, 844],
+    [600, 960],
   ] as const) {
     test(`${w}×${h}: mulligan and card-details dialogs leave the header (and its handle) usable`, async ({
       page,
@@ -2402,7 +2502,7 @@ async function fillTrash(page: Page, n: number) {
 test.describe('scroll lock scope: dialogs, menus and dropdowns scroll', () => {
   for (const [w, h] of [
     [667, 375],
-    [390, 844],
+    [600, 960],
   ] as const)
     test.describe(`${w}×${h} touch`, () => {
       test.use({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
@@ -2414,7 +2514,8 @@ test.describe('scroll lock scope: dialogs, menus and dropdowns scroll', () => {
       test('a long trash dialog scrolls by a swipe that starts on a card; the page stays put', async ({
         page,
       }) => {
-        await fillTrash(page, 30);
+        // 38: enough rows to overflow the dialog on the tall 600×960 screen too
+        await fillTrash(page, 38);
         await page.getByTestId('trash').tap();
         const dialog = page.getByRole('dialog', { name: /Trash/ });
         await expect(dialog).toBeVisible();
@@ -2425,7 +2526,7 @@ test.describe('scroll lock scope: dialogs, menus and dropdowns scroll', () => {
         );
         expect(sizes[0]).toBeGreaterThan(sizes[1]! + 50);
         // start on a card (the second row's first card, visible), swipe up
-        const start = (await dialog.locator('li').nth(Math.min(4, 29)).boundingBox())!;
+        const start = (await dialog.locator('li').nth(4).boundingBox())!;
         const x = start.x + start.width / 2;
         const y = Math.min(start.y + start.height / 2, bottom(box) - 20);
         expect(
@@ -2534,7 +2635,7 @@ test.describe('scroll lock scope: dialogs, menus and dropdowns scroll', () => {
  */
 test.describe('touch drag threshold vs long press', () => {
   for (const [w, h] of [
-    [390, 844],
+    [600, 960],
     [667, 375],
   ] as const)
     test.describe(`${w}×${h}`, () => {
@@ -2624,7 +2725,7 @@ test.describe('touch drag threshold vs long press', () => {
 test.describe('stack alignment on both sides', () => {
   for (const [w, h] of [
     [1366, 768],
-    [390, 844],
+    [600, 960],
     [667, 375],
   ] as const)
     test(`${w}×${h}: both sides' stacks on the centre-facing edge, same fan`, async ({ page }) => {
@@ -2761,4 +2862,227 @@ test('insecure context (no crypto.randomUUID, as on http://<LAN-IP>): /test stil
   await keep.getByRole('button', { name: 'Keep' }).click();
   await expect(handCards(page)).toHaveCount(5);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test.describe('phase button in the own breeding column (human 2026-10-25)', () => {
+  for (const [w, h] of [
+    [1920, 1080],
+    [1366, 768],
+  ] as const)
+    test(`${w}×${h}: at the top of the breeding column, works; the control row keeps memory and UNSUSPEND ALL`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await startGame(page, 'own');
+      await expectPhaseInBreedingColumn(page);
+      // same behaviour: a stack to suspend, through the phases to MAIN, pass, back to UNSUSPEND
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: (await dev(page)).hand[0]!.uid,
+        to: { kind: 'newStack' },
+      });
+      await expect(stacks(page)).toHaveCount(1);
+      await send(page, {
+        type: 'toggleSuspend',
+        seat: 0,
+        stackId: (await dev(page)).battleArea[0]!.id,
+      });
+      const phase = page.getByTestId('phase');
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${SHOTS}/v-phase-${w}x${h}.png` });
+      for (let i = 0; i < 8 && !(await phase.textContent())!.includes('MAIN'); i++) {
+        await phase.click();
+        await page.waitForTimeout(150);
+      }
+      await expect(phase).toContainText('MAIN');
+      await expect(phase).toHaveAttribute('data-blocked', 'true');
+      await send(page, { type: 'setMemory', seat: 0, value: -2 });
+      await phase.click();
+      await expect(phase).toContainText('UNSUSPEND', { timeout: 5000 });
+      await expectPhaseInBreedingColumn(page);
+      // UNSUSPEND ALL after the memory bar, in the control row, vertically centred with it
+      const unsuspend = page.getByRole('button', { name: 'UNSUSPEND ALL' });
+      await expect(
+        page.getByTestId('board-controls').getByRole('button', { name: 'UNSUSPEND ALL' }),
+      ).toBeVisible();
+      const u = (await unsuspend.boundingBox())!;
+      const mem = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
+      expect(u.x).toBeGreaterThanOrEqual(right(mem));
+      expect(Math.abs(u.y + u.height / 2 - (mem.y + mem.height / 2))).toBeLessThanOrEqual(2);
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${SHOTS}/v-phase-${w}x${h}-unsuspend.png` });
+      await unsuspend.click();
+      await expect(stacks(page).first()).toHaveAttribute('data-suspended', 'false');
+    });
+});
+
+test.describe('compact: phase button on the table plane (human 2026-10-25)', () => {
+  for (const [w, h] of [
+    [667, 375],
+    [844, 390],
+    [1024, 590],
+  ] as const)
+    test(`${w}×${h}: along the plane's right edge, phase name only, turn colour, tappable`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await startGame(page, 'own');
+      const phase = page.getByTestId('phase');
+      await expect(phase).toHaveAttribute('data-state', 'mine');
+      await expect(phase.locator('span')).toHaveCount(1);
+      await expect(phase).not.toContainText('YOUR TURN');
+      // whose turn: the border colour (own blue; the opponent's is pink, booting yellow)
+      await expect(phase).toHaveCSS('border-top-color', 'rgba(29, 159, 221, 0.4)');
+      await expect(phase.locator('span')).toHaveCSS('font-size', '14px');
+      await expectPhaseOnPlane(page);
+      // a tap on the drawn button advances the phase
+      const before = await phase.textContent();
+      const b = (await phase.boundingBox())!;
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      await expect(phase).not.toHaveText(before!);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${SHOTS}/v-phase-${w}x${h}.png` });
+    });
+});
+
+test.describe('rotate screen on portrait phones (human 2026-10-25)', () => {
+  const rotate = (page: Page) => page.getByTestId('rotate-screen');
+  const board = (page: Page) => page.getByTestId('game-board');
+
+  for (const [w, h] of [
+    [390, 844],
+    [430, 932],
+  ] as const)
+    test(`${w}×${h}: the rotate screen instead of the board, the page bar stays usable`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await page.goto('/test');
+      // the game still starts underneath (deck select), only the board view is missing
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame.getSession().status,
+          ),
+        )
+        .toBe('playing');
+      await expect(rotate(page)).toBeVisible();
+      await expect(rotate(page)).toContainText('Rotate your device');
+      await expect(board(page)).toHaveCount(0);
+      await expect(page.getByRole('dialog', { name: 'Keep this hand?' })).toHaveCount(0);
+      // the APNG asset: loaded, 2× its 160 px display size, centred in the viewport
+      const img = rotate(page).locator('img');
+      await expect
+        .poll(() => img.evaluate((el) => (el as unknown as { naturalWidth: number }).naturalWidth))
+        .toBe(320);
+      const r = (await img.boundingBox())!;
+      expect(r.width).toBe(160);
+      expect(Math.abs(r.x + r.width / 2 - w / 2)).toBeLessThanOrEqual(1);
+      expect(r.y).toBeGreaterThan(h * 0.2);
+      expect(bottom(r)).toBeLessThan(h * 0.8);
+      await expectNoPageScroll(page);
+      // page bar: deck select and back work
+      const trigger = page.getByRole('combobox', { name: 'Deck' });
+      await expect(trigger).toBeEnabled();
+      await trigger.click();
+      await expect(page.getByRole('listbox')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${SHOTS}/u-rotate-${w}x${h}.png` });
+      await page.getByRole('button', { name: 'Back' }).click();
+      await expect(page).not.toHaveURL(/\/test/);
+    });
+
+  test('the cut is at 550 px width and 600 px height', async ({ page }) => {
+    await page.setViewportSize({ width: 549, height: 844 });
+    await loggedIn(page);
+    await page.goto('/test');
+    await expect(rotate(page)).toBeVisible();
+    await page.setViewportSize({ width: 550, height: 844 });
+    await expect(board(page)).toBeVisible();
+    await expect(rotate(page)).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 599 });
+    await expect(board(page)).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 600 });
+    await expect(rotate(page)).toBeVisible();
+  });
+
+  test('rotating keeps the game: portrait shows the rotate screen, landscape the same board again', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await loggedIn(page);
+    await startGame(page, 'own');
+    await expect(handCards(page)).toHaveCount(5);
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: (await dev(page)).hand[0]!.uid,
+      to: { kind: 'newStack' },
+    });
+    await expect(stacks(page)).toHaveCount(1);
+    const before = await dev(page);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(rotate(page)).toBeVisible();
+    await expect(board(page)).toHaveCount(0);
+    // the session keeps relaying while the board is away
+    await send(page, { type: 'setMemory', seat: 0, value: 3 });
+    expect((await dev(page)).hand.map((c) => c.uid)).toEqual(before.hand.map((c) => c.uid));
+    // nothing stays dragging (the background wave would stay paused)
+    await expect(page.locator('html')).not.toHaveAttribute('data-dragging', 'true');
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(board(page)).toBeVisible();
+    await expect(rotate(page)).toHaveCount(0);
+    await expect(handCards(page)).toHaveCount(4);
+    await expect(stacks(page)).toHaveCount(1);
+    expect(
+      await handCards(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-uid'))),
+    ).toEqual(before.hand.map((c) => c.uid));
+    await expect(page.getByRole('button', { name: 'Memory 3', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.locator('html')).toHaveAttribute('data-game-lock', 'true');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/u-board-844x390.png` });
+  });
+});
+
+test.describe('compact: the opponent avatar fits its small cell (human 2026-10-25)', () => {
+  for (const [w, h] of [
+    [667, 375],
+    [844, 390],
+  ] as const)
+    test(`${w}×${h}: the sprite stays inside its cell above their trash | deck`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await startGame(page, 'own');
+      const cell = (await page.locator('[data-opp-cell="avatar"]').boundingBox())!;
+      const sprite = page.getByTestId('opp-badge').locator('img');
+      await expect(sprite).toHaveAttribute('src', /elizamon/);
+      await expect
+        .poll(() =>
+          sprite.evaluate((el) => (el as unknown as { naturalWidth: number }).naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      const s = (await sprite.boundingBox())!;
+      // a ~26 px strip (`--opp-hand-reserve` − 2 px), mirrored like the own avatar's cell
+      expect(cell.height).toBeLessThanOrEqual(30);
+      expect(s.x).toBeGreaterThanOrEqual(cell.x - 0.5);
+      expect(s.y).toBeGreaterThanOrEqual(cell.y - 0.5);
+      expect(right(s)).toBeLessThanOrEqual(right(cell) + 0.5);
+      expect(bottom(s)).toBeLessThanOrEqual(bottom(cell) + 0.5);
+      // the box is the cell; `object-contain` keeps the sprite's aspect inside it
+      expect(Math.abs(s.height - cell.height)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: `${SHOTS}/u-opp-avatar-${w}x${h}.png` });
+    });
 });

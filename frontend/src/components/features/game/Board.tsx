@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useCompact } from '../../../state/compact';
 import { useGameStore } from '../../../state/gameStore';
 import { IndicatorLayer } from '../../organisms/IndicatorLayer';
 import { CardDetailsDialog } from '../cards/CardDetailsDialog';
@@ -37,7 +38,8 @@ function useDocumentLock() {
 
 /**
  * The test board (revision 5): the opponent's half (seat 1, mirrored, read-only) above the control
- * row (phase, memory, unsuspend-all) and the own half, both from `PlayerHalf`; in compact
+ * row (memory, unsuspend-all) and the own half, both from `PlayerHalf`, the phase button at the top
+ * of the own breeding column (human 2026-10-25); in compact
  * landscape the two fields form one tilted table with the controls in flat side columns. Fixed
  * card sizes per breakpoint and viewport height, no zoom logic; zones are tint-only glass tiles over
  * the wave. At `xl` the card details column sits on the left, below it a tap opens the dialog.
@@ -50,6 +52,9 @@ export function Board() {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   // Before a deck is picked the board is empty and card data must not be requested yet.
   const playing = useGameSession((s) => s.status === 'playing');
+  // One phase button at a time: compact in the right side column, elsewhere at the top of the own
+  // breeding column (human 2026-10-25); the tilted field cannot host a flat compact button.
+  const compact = useCompact();
   return (
     <BoardDialogHost value={host}>
       <div className="flex w-full flex-1 gap-3 md:min-h-0 compact:min-h-0">
@@ -74,28 +79,33 @@ export function Board() {
               <PlayerHalf mirrored />
               {/*
               Compact landscape (ADR-041): no row — the row is `display: contents` and its parts
-              stand flat in the board's side columns beside the tilted table: the memory bar as a
+              stand in the board's side columns beside the tilted table: the memory bar as a flat
               vertical column on the left, the phase button (with UNSUSPEND ALL above it) on the
-              right. Elsewhere the flex order is phase, memory, unsuspend-all.
+              right, lying in the table's plane. Elsewhere the row holds memory, then unsuspend-all; the phase button sits at
+              the top of the own breeding column (`breedingTop`, human 2026-10-25).
             */}
               <div
                 data-testid="board-controls"
-                className="flex shrink-0 flex-wrap items-center gap-2 md:h-10 md:flex-nowrap compact:contents"
+                className="flex h-10 shrink-0 items-center gap-2 compact:contents"
               >
                 <div
                   data-testid="phase-column"
-                  className="contents compact:absolute compact:inset-y-0 compact:right-0 compact:flex compact:w-(--table-side) compact:items-center compact:justify-center"
+                  // Compact: a box as wide and high as the table plane, with the plane's transform
+                  // and pivot (the own field's bottom edge, centred), so the buttons at its right
+                  // end lie on the table along its slanted right edge (human 2026-10-25). Only the
+                  // buttons take pointers.
+                  className="contents compact:pointer-events-none compact:absolute compact:inset-x-0 compact:bottom-(--pivot-bottom) compact:flex compact:h-[calc(var(--field-h)*2+var(--plane-gap))] compact:origin-bottom compact:items-center compact:justify-end compact:[transform:var(--table-transform)] compact:[backface-visibility:hidden]"
                 >
                   {/* Anchors UNSUSPEND ALL above the phase button, which never moves. */}
-                  <div className="contents compact:relative compact:block">
+                  <div className="contents compact:pointer-events-auto compact:relative compact:flex compact:w-(--table-side) compact:justify-center">
                     <UnsuspendAllButton />
-                    <PhaseIndicator />
+                    {compact && <PhaseIndicator />}
                   </div>
                 </div>
                 <MemoryBar />
                 {/* Log button hidden for now (human 2026-10-25); `LogButton` + log dialog kept. */}
               </div>
-              <PlayerHalf />
+              <PlayerHalf breedingTop={compact ? null : <PhaseIndicator />} />
               {/* Revealed cards: a centred overlay over the board, only while a seat reveals. */}
               <RevealOverlay />
               <Indicators boardRef={boardRef} />

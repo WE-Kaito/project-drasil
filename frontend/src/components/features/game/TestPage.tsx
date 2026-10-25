@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
+import { usePortraitPhone } from '../../../state/compact';
 import { boardUi } from './boardUiStore';
 import { Board } from './Board';
+import { RotateScreen } from './RotateScreen';
 import { TestPageBar } from './TestPageBar';
 import { useGameRelay } from './useGameRelay';
 
@@ -10,6 +12,7 @@ import { useGameRelay } from './useGameRelay';
  */
 export function TestPage() {
   const { endGame } = useGameRelay();
+  const portraitPhone = usePortraitPhone();
 
   useEffect(
     () => () => {
@@ -31,7 +34,8 @@ export function TestPage() {
         card slid away, the hover ended and everything snapped back (revision 4, item 4).
       */}
       <main className="mx-auto flex h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] min-h-0 w-full max-w-[120rem] flex-none flex-col overflow-y-auto overscroll-contain p-2 pt-4 sm:p-4 md:pt-2 md:pb-2 compact:h-dvh compact:overflow-hidden compact:p-1">
-        <Board />
+        {/* Portrait phones: only the board view is swapped out; the relay and stores live on. */}
+        {portraitPhone ? <RotateScreen /> : <Board />}
       </main>
     </>
   );
