@@ -410,7 +410,7 @@
 ### #57 Stack drag: hold over the source stack instead of the stack icon / drag toggle — 2026-10-23
 
 - Old: a stack drag icon on every stack card above the bottom one dragged `cards[0..index]`, and the DragToggleButton switched the board into a stack-drag mode in which dragging such a card took the slice below it along.
-- New (human): no icon, no toggle. Every drag starts as a single-card drag; while the pointer stays over the source stack's box for 1 s the drag picks up the slice `cards[0..index]` (the dragged card and every card under it, the whole stack with its linked cards when the top card is dragged), the overlay and ghosts switch to the slice and it stays a stack drag until drop / cancel. Moving away earlier keeps the card drag. A ring on the source stack fills during the hold. Works the same with mouse, pen and touch. Drop semantics unchanged (`moveCard` / `moveStack`).
+- New (human): no icon, no toggle. Every drag starts as a single-card drag; while the pointer stays over the source stack's box for 0.8 s the drag picks up the slice `cards[0..index]` (the dragged card and every card under it, the whole stack with its linked cards when the top card is dragged), the overlay and ghosts switch to the slice and it stays a stack drag until drop / cancel. Moving away earlier keeps the card drag. A ring on the source stack fills during the hold. Works the same with mouse, pen and touch. Drop semantics unchanged (`moveCard` / `moveStack`).
 - Kind: intentional redesign (human)
 - Approved by human: yes
 

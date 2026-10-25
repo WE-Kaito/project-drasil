@@ -100,7 +100,7 @@ function setPageDragging(dragging: boolean) {
 }
 
 /** How long a card drag must stay over its own stack to pick up the slice. */
-export const STACK_PICKUP_MS = 1000;
+export const STACK_PICKUP_MS = 800;
 
 /**
  * The slice a held stack-card drag picks up (reducer `sliceIndex`): the dragged card and every card
