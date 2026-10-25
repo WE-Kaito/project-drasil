@@ -1950,3 +1950,19 @@ test.describe('page bar stays usable while dialogs are open', () => {
     });
   }
 });
+
+test('insecure context (no crypto.randomUUID, as on http://<LAN-IP>): /test still starts', async ({
+  page,
+}) => {
+  await page.addInitScript(
+    'delete Crypto.prototype.randomUUID; delete globalThis.crypto.randomUUID;',
+  );
+  await loggedIn(page);
+  await page.goto('/test');
+  expect(await page.evaluate<string>('typeof crypto.randomUUID')).toBe('undefined');
+  const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
+  await expect(keep).toBeVisible();
+  await keep.getByRole('button', { name: 'Keep' }).click();
+  await expect(handCards(page)).toHaveCount(5);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

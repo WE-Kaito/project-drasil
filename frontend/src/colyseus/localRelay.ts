@@ -1,7 +1,7 @@
 /**
  * Single-player relay for the `/test` board: plays the room's part in the browser. It imports no
  * Colyseus. Like `GameRoom` it checks authority (only the local seat acts), resolves randomness into
- * the action (uids via `crypto.randomUUID`, Fisher–Yates orders via `crypto.getRandomValues`),
+ * the action (uids via `randomId` — `crypto.randomUUID` with a fallback for insecure contexts —, Fisher–Yates orders via `crypto.getRandomValues`),
  * applies the shared reducer, drops rejected actions, assigns `seq` and broadcasts. It also owns
  * every game timer: phase automations (`suggestedAutomation` + `automationDelayMs`), the indicator
  * auto-clear (3.5 s) and the highlight auto-clear (effect 2.6 s, target 3.5 s), and the solo
@@ -21,6 +21,7 @@ import {
   type Snapshot,
 } from '@drasil/shared';
 import type { ClientAction, GameRelay, RelayStartOptions } from './relayTypes';
+import { randomId } from '../lib/uuid';
 
 export const INDICATOR_CLEAR_MS = 3500;
 export const EFFECT_HIGHLIGHT_CLEAR_MS = 2600;
@@ -66,7 +67,7 @@ export class LocalRelay implements GameRelay {
     this.ctx = { catalog };
     this.state = createInitialState();
     this.seq = 0;
-    const uids = Array.from({ length: deck.length + egg.length }, () => crypto.randomUUID());
+    const uids = Array.from({ length: deck.length + egg.length }, () => randomId());
     this.commit({
       type: 'setup',
       seat,
@@ -124,9 +125,9 @@ export class LocalRelay implements GameRelay {
         return { ...action, order: shuffledOrder(n) };
       }
       case 'createToken':
-        return { ...action, uid: crypto.randomUUID() };
+        return { ...action, uid: randomId() };
       case 'addIndicator':
-        return { ...action, id: crypto.randomUUID() };
+        return { ...action, id: randomId() };
       default:
         return action;
     }

@@ -3,7 +3,7 @@ import { faRotateRight } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { loadCardIndex } from '../../../data/useCards';
+import { CardsUnavailable, loadCardIndex } from '../../../data/useCards';
 import { useMyDecks } from '../../../data/useMyDecks';
 import { useStarterDecks } from '../../../data/useStarterDecks';
 import { GlassButton } from '../../atoms/GlassButton';
@@ -49,7 +49,8 @@ export function TestPageBar() {
   const { startGame } = useGameRelay();
   const [choice, setChoice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** Why the last start failed: missing card data, or anything else (logged to the console). */
+  const [failed, setFailed] = useState<'cards' | 'start' | null>(null);
   const autoStarted = useRef(false);
   // A start still loading cards when the page is left must not start a game afterwards.
   const mounted = useRef(true);
@@ -71,14 +72,15 @@ export function TestPageBar() {
     const option = all.find((o) => o.value === next);
     if (!option?.playable) return;
     setLoading(true);
-    setFailed(false);
+    setFailed(null);
     try {
       const index = await loadCardIndex(queryClient);
       if (!mounted.current) return;
       boardUi.reset();
       startGame(option.deck, index);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      console.error('[test] starting the game failed', error);
+      setFailed(error instanceof CardsUnavailable ? 'cards' : 'start');
     } finally {
       setLoading(false);
     }
@@ -127,7 +129,7 @@ export function TestPageBar() {
     >
       {failed && (
         <span role="alert" className="text-xs text-red-200 max-sm:sr-only">
-          Card data is unavailable
+          {failed === 'cards' ? 'Card data is unavailable' : 'Could not start the game'}
         </span>
       )}
       <GlassButton
