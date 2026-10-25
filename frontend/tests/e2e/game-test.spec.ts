@@ -50,48 +50,55 @@ const bottom = (b: Box) => b.y + b.height;
 
 /**
  * The human's sketch, revision 5 (+ 2026-10-24, 2026-10-25), own half: left column breeding (as
- * tall as the battle area), right column avatar / trash (the avatar took the old reveal cell), the
- * battle area between them, and the bottom row (one card high)
- * egg deck | security | hand | deck tools (vertical) | deck. No reveal cell (overlay).
+ * tall as the battle area), the battle area, right column the security turned sideways at the
+ * normal card size (one card height wide, human 2026-10-25), and the bottom row (one card high)
+ * egg deck | hand | trash | deck tools (vertical, from md) | deck | avatar (below the security
+ * column, as wide as it). No reveal cell (overlay).
  */
 async function expectSketchLayout(page: Page) {
   const cell = async (name: string) => (await page.locator(`[data-cell="${name}"]`).boundingBox())!;
-  const names = [
-    'avatar',
-    'breeding',
-    'egg',
-    'battle',
-    'trash',
-    'deck-tools',
-    'deck',
-    'security',
-    'hand',
-  ];
+  const names = ['avatar', 'breeding', 'egg', 'battle', 'trash', 'deck', 'security', 'hand'];
   const phone = page.viewportSize()!.width < 768;
-  const [avatar, breeding, egg, battle, trash, , deck, security, hand] = (await Promise.all(
-    names.map((n) => (n === 'deck-tools' ? Promise.resolve(null) : cell(n))),
-  )) as Box[];
+  const [avatar, breeding, egg, battle, trash, deck, security, hand] = await Promise.all(
+    names.map(cell),
+  );
   // phones have no deck tools column (hidden: no box)
   const tools = phone ? null : await cell('deck-tools');
   const card = (await handCards(page).first().locator('img').boundingBox())!;
-  // upper part: left column, battle area, right column
+  // upper part: breeding | battle | security, all as tall as the battle area
   await expect(page.locator('[data-cell="reveal"]')).toHaveCount(0);
-  expect(bottom(avatar)).toBeLessThanOrEqual(trash.y + 1);
   expect(right(breeding)).toBeLessThanOrEqual(battle.x + 1);
-  expect(right(battle)).toBeLessThanOrEqual(avatar.x + 1);
-  expect(Math.abs(battle.y - avatar.y)).toBeLessThanOrEqual(1);
-  // breeding: the battle area's full height
-  expect(Math.abs(battle.y - breeding.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(bottom(battle) - bottom(breeding))).toBeLessThanOrEqual(1);
-  expect(Math.abs(bottom(battle) - bottom(trash))).toBeLessThanOrEqual(1);
+  expect(right(battle)).toBeLessThanOrEqual(security.x + 1);
+  for (const b of [breeding, security]) {
+    expect(Math.abs(battle.y - b.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bottom(battle) - bottom(b))).toBeLessThanOrEqual(1);
+  }
+  // the security column: as wide as a card is tall (+ padding), the cards turned sideways at the
+  // normal card size (not shrunk), the top card at the top, the under zone below the pile
+  expect(security.width - card.height).toBeGreaterThanOrEqual(0);
+  expect(security.width - card.height).toBeLessThanOrEqual(16);
+  await expectSecurityColumn(page, card);
   await expectPhaseInBreedingColumn(page);
+  // bottom row: egg | hand | trash | (tools) | deck | avatar, one card high, below the upper part
+  for (const b of [egg, hand, trash, deck, avatar]) {
+    expect(b.y).toBeGreaterThanOrEqual(bottom(battle));
+    expect(b.height).toBeGreaterThanOrEqual(card.height);
+    expect(b.height - card.height).toBeLessThanOrEqual(16);
+  }
+  expect(right(egg)).toBeLessThanOrEqual(hand.x + 1);
+  expect(right(hand)).toBeLessThanOrEqual(trash.x + 1);
+  expect(right(deck)).toBeLessThanOrEqual(avatar.x + 1);
+  expect(Math.abs(egg.x - breeding.x)).toBeLessThanOrEqual(1);
+  // the avatar right below the security column, exactly as wide
+  expect(Math.abs(avatar.x - security.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(avatar.width - security.width)).toBeLessThanOrEqual(1);
   if (phone) {
-    // phones: no deck tools column (the deck menu has the actions); the hand reaches the deck
+    // phones: no deck tools column (the deck menu has the actions); the trash reaches the deck
     await expect(page.locator('[data-cell="deck-tools"]')).toBeHidden();
-    expect(deck.x - right(hand)).toBeLessThanOrEqual(8);
+    expect(deck.x - right(trash)).toBeLessThanOrEqual(8);
   } else {
-    // deck tools: a narrow column in the bottom row between hand and deck, buttons stacked
-    expect(right(hand)).toBeLessThanOrEqual(tools!.x + 1);
+    // deck tools: a narrow column in the bottom row between trash and deck, buttons stacked
+    expect(right(trash)).toBeLessThanOrEqual(tools!.x + 1);
     expect(right(tools!)).toBeLessThanOrEqual(deck.x + 1);
     expect(tools!.y).toBeGreaterThanOrEqual(bottom(battle));
     expect(tools!.width).toBeLessThanOrEqual(30);
@@ -127,30 +134,16 @@ async function expectSketchLayout(page: Page) {
   const sprite = page.getByTestId('player-badge').locator('img');
   await expect(sprite).toHaveCSS('scale', 'none');
   await expect(page.getByTestId('player-badge')).toHaveText('');
-  const [spriteBox, cellBox] = await Promise.all([
-    sprite.boundingBox(),
-    page.locator('[data-cell="avatar"]').boundingBox(),
-  ]);
-  expect(Math.abs(spriteBox!.height - cellBox!.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(spriteBox!.width - cellBox!.width)).toBeLessThanOrEqual(1);
-  // bottom row: egg | security | hand | deck, one card high, below everything above
-  for (const b of [egg, security, hand, deck]) {
-    expect(b.y).toBeGreaterThanOrEqual(bottom(battle));
-    expect(b.height).toBeGreaterThanOrEqual(card.height);
-    expect(b.height - card.height).toBeLessThanOrEqual(16);
-  }
-  expect(right(egg)).toBeLessThanOrEqual(security.x + 1);
-  expect(right(security)).toBeLessThanOrEqual(hand.x + 1);
-  expect(right(hand)).toBeLessThanOrEqual(deck.x + 1);
-  expect(hand.width).toBeGreaterThan(security.width * 2);
-  expect(Math.abs(egg.x - breeding.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(right(deck) - right(avatar))).toBeLessThanOrEqual(1);
+  const spriteBox = (await sprite.boundingBox())!;
+  expect(Math.abs(spriteBox.height - avatar.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(spriteBox.width - avatar.width)).toBeLessThanOrEqual(1);
+  // the hand is the widest cell of the bottom row
+  expect(hand.width).toBeGreaterThan(avatar.width);
   // side columns one card wide
-  for (const b of [avatar, breeding, egg, trash, deck]) {
+  for (const b of [breeding, egg, trash, deck]) {
     expect(b.width).toBeGreaterThanOrEqual(card.width);
     expect(b.width - card.width).toBeLessThanOrEqual(14);
   }
-  expect(breeding.height).toBeGreaterThan(avatar.height + trash.height);
   for (const [id, c] of [
     ['egg-deck', egg],
     ['deck', deck],
@@ -170,6 +163,40 @@ async function expectSketchLayout(page: Page) {
     'document.documentElement.scrollWidth - document.documentElement.clientWidth',
   );
   expect(overflow).toBe(0);
+}
+
+/**
+ * Outside compact the own security is a column (human 2026-10-25): every card turned sideways at
+ * the normal card size (landscape: card height wide, card width high), the top card uppermost
+ * and fully visible, the cards under it peeking out below inside the cell; the under zone below
+ * the pile, as wide as a turned card.
+ */
+async function expectSecurityColumn(page: Page, card: Box) {
+  const cell = (await page.locator('[data-cell="security"]').boundingBox())!;
+  const imgs = await page
+    .locator('[data-cell="security"] [data-testid="security-slot"] img')
+    .evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height };
+      }),
+    );
+  for (const r of imgs) {
+    expect(Math.abs(r.w - card.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(r.h - card.width)).toBeLessThanOrEqual(1);
+    expect(r.x).toBeGreaterThanOrEqual(cell.x - 1);
+    expect(r.x + r.w).toBeLessThanOrEqual(right(cell) + 1);
+    expect(r.y).toBeGreaterThanOrEqual(cell.y - 1);
+    expect(r.y + r.h).toBeLessThanOrEqual(bottom(cell) + 1);
+  }
+  if (imgs.length === 0) return;
+  // DOM order bottom → top: the top card is the last one and the uppermost
+  const top = imgs.at(-1)!;
+  for (const r of imgs.slice(0, -1)) expect(r.y).toBeGreaterThan(top.y);
+  const pile = (await page.getByTestId('security-pile').boundingBox())!;
+  const under = (await page.getByTestId('security-under').boundingBox())!;
+  expect(under.y).toBeGreaterThanOrEqual(bottom(pile) - 1);
+  expect(Math.abs(under.width - card.height)).toBeLessThanOrEqual(1);
 }
 
 /**
@@ -255,41 +282,64 @@ async function expectPhaseOnPlane(page: Page) {
   }
 }
 
-/** The opponent half: mirrored both ways (its bottom row on top, its left column on the right). */
+/**
+ * The opponent half: mirrored vertically only (human 2026-10-25): its bottom row on top, every
+ * column on the same side as the own (breeding left, security and avatar right).
+ */
 async function expectMirroredLayout(page: Page) {
   const cell = async (name: string) =>
     (await page.locator(`[data-opp-cell="${name}"]`).boundingBox())!;
+  const own = async (name: string) => (await page.locator(`[data-cell="${name}"]`).boundingBox())!;
   const names = ['avatar', 'breeding', 'egg', 'battle', 'trash', 'deck', 'security', 'hand'];
   const [avatar, breeding, egg, battle, trash, deck, security, hand] = await Promise.all(
     names.map(cell),
   );
-  // top row, left → right: deck | hand | security | egg
-  expect(right(deck)).toBeLessThanOrEqual(hand.x + 1);
-  expect(right(hand)).toBeLessThanOrEqual(security.x + 1);
-  expect(right(security)).toBeLessThanOrEqual(egg.x + 1);
-  for (const b of [deck, hand, security, egg]) expect(bottom(b)).toBeLessThanOrEqual(battle.y + 1);
-  // their left column on the right: breeding only, as tall as their battle area
-  expect(right(battle)).toBeLessThanOrEqual(breeding.x + 1);
-  expect(Math.abs(battle.y - breeding.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(bottom(battle) - bottom(breeding))).toBeLessThanOrEqual(1);
-  // their deck tools column (empty) between their deck and hand; none on phones
+  // top row, left → right: egg | hand | trash | (tools) | deck | avatar
+  expect(right(egg)).toBeLessThanOrEqual(hand.x + 1);
+  expect(right(hand)).toBeLessThanOrEqual(trash.x + 1);
+  expect(right(deck)).toBeLessThanOrEqual(avatar.x + 1);
+  for (const b of [avatar, deck, trash, hand, egg])
+    expect(bottom(b)).toBeLessThanOrEqual(battle.y + 1);
+  // second row: breeding | battle | security, all as tall as their battle area
+  expect(right(breeding)).toBeLessThanOrEqual(battle.x + 1);
+  expect(right(battle)).toBeLessThanOrEqual(security.x + 1);
+  for (const b of [security, breeding]) {
+    expect(Math.abs(battle.y - b.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bottom(battle) - bottom(b))).toBeLessThanOrEqual(1);
+  }
+  // every column on the same side as the own one (same x and width)
+  for (const n of names) {
+    const [o, m] = [await cell(n), await own(n)];
+    expect(Math.abs(o.x - m.x), n).toBeLessThanOrEqual(1);
+    expect(Math.abs(o.width - m.width), n).toBeLessThanOrEqual(1);
+  }
+  // their security turned sideways (−90°) at the normal card size, the top card lowest (centre)
+  const card = (await handCards(page).first().locator('img').boundingBox())!;
+  const imgs = await page.locator('[data-testid="opp-security"] img').evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { y: r.y, w: r.width, h: r.height };
+    }),
+  );
+  for (const r of imgs) {
+    expect(Math.abs(r.w - card.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(r.h - card.width)).toBeLessThanOrEqual(1);
+  }
+  if (imgs.length > 1) for (const r of imgs.slice(0, -1)) expect(r.y).toBeLessThan(imgs.at(-1)!.y);
+  // their deck tools column (empty) between their trash and deck; none on phones
   if (page.viewportSize()!.width >= 768) {
     const tools = (await page.locator('[data-opp-cell="deck-tools"]').boundingBox())!;
-    expect(right(deck)).toBeLessThanOrEqual(tools.x + 1);
-    expect(right(tools)).toBeLessThanOrEqual(hand.x + 1);
+    expect(right(trash)).toBeLessThanOrEqual(tools.x + 1);
+    expect(right(tools)).toBeLessThanOrEqual(deck.x + 1);
   } else {
     await expect(page.locator('[data-opp-cell="deck-tools"]')).toBeHidden();
-    expect(hand.x - right(deck)).toBeLessThanOrEqual(8);
+    expect(deck.x - right(trash)).toBeLessThanOrEqual(8);
   }
-  // their right column on the left (trash, then the avatar towards the centre); only the
-  // opponent's avatar is mirrored, no name
-  expect(right(trash)).toBeLessThanOrEqual(battle.x + 1);
-  expect(right(avatar)).toBeLessThanOrEqual(battle.x + 1);
-  expect(bottom(trash)).toBeLessThanOrEqual(avatar.y + 1);
-  // the test-mode opponent shows the "elizamon" sprite (human 2026-10-25), mirrored
+  // the opponent's avatar is not mirrored (human 2026-10-25), no name; the test-mode opponent
+  // shows the "elizamon" sprite
   const oppSprite = page.getByTestId('opp-badge').locator('img');
   await expect(oppSprite).toHaveAttribute('src', /elizamon/);
-  await expect(oppSprite).toHaveCSS('scale', '-1 1');
+  await expect(oppSprite).toHaveCSS('scale', 'none');
   await expect(page.getByTestId('opp-badge')).toHaveText('');
   // the same size as the own half
   const mine = (await page.locator('[data-half="player"]').boundingBox())!;
@@ -654,9 +704,10 @@ test.describe('narrow touch 600×960', () => {
     page,
   }) => {
     await expect(page.getByRole('group', { name: 'Deck tools' })).toBeHidden();
-    const hand = (await page.locator('[data-cell="hand"]').boundingBox())!;
+    // the trash sits between hand and deck (human 2026-10-25); no tools gap beside it
+    const trash = (await page.locator('[data-cell="trash"]').boundingBox())!;
     const deckCell = (await page.locator('[data-cell="deck"]').boundingBox())!;
-    expect(deckCell.x - (hand.x + hand.width)).toBeLessThanOrEqual(8);
+    expect(deckCell.x - (trash.x + trash.width)).toBeLessThanOrEqual(8);
     const b = (await page.getByTestId('deck').boundingBox())!;
     const cdp = await page.context().newCDPSession(page);
     const point = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
@@ -1016,7 +1067,7 @@ test.describe('revision 2', () => {
     await expectNoPageScroll(page);
   });
 
-  test('security container: upright face-down row, no APNG on the pile, pile menu, drops', async ({
+  test('security container: sideways face-down column, no APNG on the pile, pile menu, drops', async ({
     page,
   }) => {
     await startGame(page);
@@ -1031,24 +1082,25 @@ test.describe('revision 2', () => {
             globalThis as unknown as { getComputedStyle: (e: unknown) => { rotate: string } }
           ).getComputedStyle(el).rotate,
       );
-    expect(await rotate(slots.first().locator('[data-uid]'))).toBe('none');
-    // left-aligned row: the top card is the leftmost slot, every lower card further right
-    const xs = await slots.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x));
+    // turned sideways (human 2026-10-25: a column at the battle area's height, normal card size)
+    expect(await rotate(slots.first().locator('.security-turn'))).toBe('90deg');
+    // top-aligned column: the top card is the uppermost slot, every lower card further down
+    const ys = await slots.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().y));
     // every lower card peeks out (loose offset while there is room)
-    const widths = await slots.evaluateAll((els) =>
-      els.map((el) => el.getBoundingClientRect().width),
+    const heights = await slots.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().height),
     );
     const cardW = (await handCards(page).first().locator('img').boundingBox())!.width;
-    for (const w of widths.slice(0, -1)) expect(w).toBeGreaterThan(cardW * 0.4);
+    for (const h of heights.slice(0, -1)) expect(h).toBeGreaterThan(cardW * 0.25);
     const top = (await security.locator('[data-security-top]').boundingBox())!;
-    expect(Math.min(...xs)).toBe(top.x);
+    expect(Math.min(...ys)).toBe(top.y);
     // the security animation only plays around a revealed security card, never on the pile
     await expect(page.getByTestId('security-animation')).toHaveCount(0);
     await expect(page.getByTestId('security-count')).toHaveText('5');
 
-    // pile menu (right-click beside the pile): only Shuffle and Look at stack
+    // pile menu (right-click below the pile and its under zone): only Shuffle and Look at stack
     const box = (await security.boundingBox())!;
-    const beside = { x: box.x + box.width - 30, y: box.y + 12 };
+    const beside = { x: box.x + box.width / 2, y: box.y + box.height - 8 };
     await page.mouse.click(beside.x, beside.y, { button: 'right' });
     const menu = page.getByRole('menu', { name: 'Security stack' });
     await expect(menu.getByRole('menuitem')).toHaveText(['Shuffle', 'Look at stack']);
@@ -1059,19 +1111,19 @@ test.describe('revision 2', () => {
     await menu.getByRole('menuitem', { name: 'Stop looking' }).click();
     await expect(page.getByTestId('security-peek')).toHaveCount(0);
 
-    // the field itself is not a drop zone: only the pile and its under zone to the right
+    // the field itself is not a drop zone: only the pile and its under zone below it
     await expect(page.locator('[data-testid="security"][data-drop]')).toHaveCount(0);
     const n = await handCards(page).count();
     const under = security.getByTestId('security-under');
     const underBox = (await under.boundingBox())!;
     const pileBox = (await security.getByTestId('security-pile').boundingBox())!;
-    expect(underBox.x).toBeGreaterThanOrEqual(right(pileBox) - 1);
+    expect(underBox.y).toBeGreaterThanOrEqual(bottom(pileBox) - 1);
     // the cell's top padding: inside the security field, outside the pile and the under zone
     await drag(page, handCards(page).first(), security, { x: box.width / 2, y: 3 });
     await expect(page.getByTestId('security-count')).toHaveText('5'); // empty field: nothing
     await expect(handCards(page)).toHaveCount(n);
 
-    // drop ONTO the pile → new top card (leftmost), face down
+    // drop ONTO the pile → new top card (uppermost), face down
     const a = await handCards(page).first().getAttribute('data-uid');
     await drag(page, handCards(page).first(), security.getByTestId('security-pile'));
     await expect(page.getByTestId('security-count')).toHaveText('6');
@@ -1079,7 +1131,7 @@ test.describe('revision 2', () => {
       'data-face-up',
       'false',
     );
-    // drop on the under zone (right of the pile) → bottom of the security stack (rightmost)
+    // drop on the under zone (below the pile) → bottom of the security stack (lowest)
     const b = await handCards(page).first().getAttribute('data-uid');
     await drag(page, handCards(page).first(), under);
     await expect(page.getByTestId('security-count')).toHaveText('7');
@@ -1346,6 +1398,58 @@ test.describe('memory bar', () => {
     await expectNoPageScroll(page);
   });
 });
+
+for (const [w, h] of [
+  [1920, 1080],
+  [1366, 768],
+] as const)
+  test(`${w}×${h}: hand cards centred while they fit, the whole field is the drop zone, 12 overlap`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await loggedIn(page);
+    await startGame(page, 'own');
+    const centred = async (testId: 'hand' | 'opp-hand') => {
+      const row = page.getByTestId(testId);
+      const cell = (await row.boundingBox())!;
+      const imgs = await row.locator('img').evaluateAll((els) =>
+        els.map((e) => {
+          const r = e.getBoundingClientRect();
+          return { l: r.left, r: r.right };
+        }),
+      );
+      const l = Math.min(...imgs.map((r) => r.l));
+      const r = Math.max(...imgs.map((r) => r.r));
+      expect(Math.abs((l + r) / 2 - (cell.x + cell.width / 2))).toBeLessThanOrEqual(4);
+      expect(l - cell.x).toBeGreaterThan(20);
+    };
+    // 3 own cards (two played), and the opponent's 5: both rows centred (human 2026-10-25)
+    const s = await dev(page);
+    for (const c of s.hand.slice(0, 2))
+      await send(page, { type: 'moveCard', seat: 0, uid: c.uid, to: { kind: 'newStack' } });
+    await expect(handCards(page)).toHaveCount(3);
+    await centred('hand');
+    await centred('opp-hand');
+    await page.screenshot({ path: `${SHOTS}/y-${w}x${h}-hand-3.png` });
+    // a drop on the empty left end of the field lands in the hand, first (insert by pointer)
+    const card = stacks(page).first().locator('[data-uid]').first();
+    const uid = await card.getAttribute('data-uid');
+    const hand = page.getByTestId('hand');
+    const box = (await hand.boundingBox())!;
+    await drag(page, card, hand, { x: 12, y: box.height / 2 });
+    await expect(handCards(page)).toHaveCount(4);
+    await expect(handCards(page).first()).toHaveAttribute('data-uid', uid!);
+    // and on the empty right end: last
+    const card2 = stacks(page).first().locator('[data-uid]').first();
+    const uid2 = await card2.getAttribute('data-uid');
+    await drag(page, card2, hand, { x: box.width - 12, y: box.height / 2 });
+    await expect(handCards(page)).toHaveCount(5);
+    await expect(handCards(page).last()).toHaveAttribute('data-uid', uid2!);
+    // many cards: the overlap fills the field as before
+    await expectHandFits(page, 12);
+    await page.mouse.move(1, 1);
+    await page.screenshot({ path: `${SHOTS}/y-${w}x${h}-hand-12.png` });
+  });
 
 test('1920: 15 hand cards overlap inside the cell, no scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -2052,29 +2156,31 @@ for (const [w, h] of [
     const pile = (await page.getByTestId('security-pile').boundingBox())!;
     const under = (await page.getByTestId('security-under').boundingBox())!;
     expect(under.y).toBeGreaterThanOrEqual(bottom(pile) - 2);
-    // opponent field mirrored both ways: their deck top-left, their breeding on the right; their
-    // avatar flat in their outer column's lane above their trash | deck (projected far edge),
-    // left of their hand
+    // opponent field mirrored vertically only (human 2026-10-25): their breeding on the left,
+    // their security column on the right with trash | deck above it (deck at the outer edge);
+    // their avatar flat in that column's lane above their trash | deck (projected far edge),
+    // right of their hand
     const oppCell = async (name: string) =>
       (await page.locator(`[data-opp-cell="${name}"]`).boundingBox())!;
     const [oDeck, oTrash, oAvatar, oSec, oBattle, oBreeding, oEgg, oHand] = await Promise.all(
       ['deck', 'trash', 'avatar', 'security', 'battle', 'breeding', 'egg', 'hand'].map(oppCell),
     );
-    expect(centre(oDeck).x).toBeLessThan(centre(oTrash).x);
+    expect(centre(oTrash).x).toBeLessThan(centre(oDeck).x);
     expect(Math.abs(centre(oDeck).y - centre(oTrash).y)).toBeLessThanOrEqual(2);
     expect(centre(oTrash).y).toBeLessThan(centre(oSec).y);
-    expect(centre(oSec).x).toBeLessThan(centre(oBattle).x - oBattle.width / 3);
-    expect(centre(oBreeding).x).toBeGreaterThan(centre(oBattle).x + oBattle.width / 3);
+    expect(centre(oSec).x).toBeGreaterThan(centre(oBattle).x + oBattle.width / 3);
+    expect(centre(oBreeding).x).toBeLessThan(centre(oBattle).x - oBattle.width / 3);
     expect(centre(oEgg).y).toBeLessThan(oBreeding.y + 2);
+    expect(centre(oEgg).x).toBeLessThan(centre(oBattle).x - oBattle.width / 3);
     await expect(page.locator('[data-opp-cell="avatar"]')).toHaveCSS('transform', 'none');
     expect(oAvatar.y).toBeLessThanOrEqual(5);
     expect(bottom(oAvatar)).toBeLessThanOrEqual(Math.min(oDeck.y, oTrash.y) + 1);
     // (at the far edge: the tiles' boxes reach further out at their nearer bottom edge)
-    expect(oAvatar.x).toBeGreaterThanOrEqual(oDeck.x - 1);
-    expect(oAvatar.x).toBeLessThanOrEqual(oDeck.x + 10);
-    expect(right(oAvatar)).toBeLessThanOrEqual(right(oTrash) + 1);
-    expect(right(oAvatar)).toBeGreaterThanOrEqual(right(oTrash) - 10);
-    expect(right(oAvatar)).toBeLessThanOrEqual(oHand.x + 1);
+    expect(right(oAvatar)).toBeLessThanOrEqual(right(oDeck) + 1);
+    expect(right(oAvatar)).toBeGreaterThanOrEqual(right(oDeck) - 10);
+    expect(oAvatar.x).toBeGreaterThanOrEqual(oTrash.x - 1);
+    expect(oAvatar.x).toBeLessThanOrEqual(oTrash.x + 10);
+    expect(oAvatar.x).toBeGreaterThanOrEqual(right(oHand) - 1);
     // the hands stay flat; own arch rises from the bottom (centre higher), the opponent's hangs
     // from the top (centre lower)
     await expect(page.locator('[data-cell="hand"]')).toHaveCSS('transform', 'none');
@@ -3075,7 +3181,8 @@ test.describe('compact: the opponent avatar fits its small cell (human 2026-10-2
         )
         .toBeGreaterThan(0);
       const s = (await sprite.boundingBox())!;
-      // a ~26 px strip (`--opp-hand-reserve` − 2 px), mirrored like the own avatar's cell
+      // a ~26 px strip (`--opp-hand-reserve` − 2 px), top right like the own avatar's cell
+      // bottom right (mirrored vertically only)
       expect(cell.height).toBeLessThanOrEqual(30);
       expect(s.x).toBeGreaterThanOrEqual(cell.x - 0.5);
       expect(s.y).toBeGreaterThanOrEqual(cell.y - 0.5);

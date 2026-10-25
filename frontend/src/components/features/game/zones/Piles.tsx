@@ -251,23 +251,20 @@ export function SecurityPile() {
       aria-label="Security"
       data-testid="security"
       data-peek={peek}
-      className="relative flex size-full min-w-0 items-center overflow-hidden rounded-lg p-1.5 compact:flex-col compact:p-1"
+      className="relative flex size-full min-h-0 flex-col items-center overflow-hidden rounded-lg p-1.5 compact:p-1"
     >
       <DropZone
         target={{ kind: 'security', position: 'top' }}
         data-testid="security-pile"
         aria-label="Security pile"
-        className="drop-hint flex h-(--card-h) w-fit max-w-full min-w-0 shrink rounded-[6px] compact:h-fit compact:max-h-full compact:min-h-0 compact:w-(--card-h)"
+        className="drop-hint flex h-fit max-h-full min-h-0 w-(--card-h) shrink rounded-[6px]"
       >
         {security.length === 0 ? (
-          <span className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-[10px] text-white/35 compact:h-(--card-w) compact:w-(--card-h) compact:text-[9px]">
+          <span className="grid h-(--card-w) w-(--card-h) place-items-center rounded-[5px] border border-dashed border-white/20 text-[10px] text-white/35 compact:text-[9px]">
             Security
           </span>
         ) : (
-          <div
-            data-testid="security-row"
-            className="flex h-full min-w-0 flex-row-reverse items-center justify-end compact:min-h-0 compact:w-full compact:flex-col-reverse"
-          >
+          <div data-testid="security-row" className="flex min-h-0 w-full flex-col-reverse">
             {bottomUp.map((card, i) => {
               const top = i === bottomUp.length - 1;
               const shown = peek || card.faceUp;
@@ -278,13 +275,13 @@ export function SecurityPile() {
                   data-security-top={top || undefined}
                   className={
                     top
-                      ? 'relative h-(--card-h) w-(--card-w) shrink-0 compact:h-(--card-w) compact:w-(--card-h)'
-                      : // A width (not a basis): the fit-content pile measures its row by the items'
-                        // widths (compact: its column by the heights of the turned cards).
-                        'relative h-(--card-h) w-[calc(var(--card-w)*0.45)] min-w-0 shrink compact:h-[calc(var(--card-w)*0.3)] compact:min-h-0 compact:w-(--card-h)'
+                      ? 'relative h-(--card-w) w-(--card-h) shrink-0'
+                      : // A height (not a basis): the fit-content pile measures its column by the
+                        // heights of the turned cards.
+                        'relative h-[calc(var(--card-w)*0.3)] min-h-0 w-(--card-h) shrink'
                   }
                 >
-                  {/* `security-turn` (game.css, compact): turned 90°, anchored to the slot bottom. */}
+                  {/* `security-turn` (game.css): turned 90°, anchored to the slot bottom. */}
                   <BoardCard
                     card={card}
                     source={{ kind: 'card', uid: card.uid, zone: 'security' }}
@@ -303,7 +300,7 @@ export function SecurityPile() {
           target={{ kind: 'security', position: 'bottom' }}
           data-testid="security-under"
           aria-label="Under the security stack"
-          className="drop-hint h-(--card-h) w-[calc(var(--card-w)*0.5)] shrink-0 rounded-[6px] border border-dashed border-transparent data-[drop]:border-sky-200/30 compact:h-[calc(var(--card-w)*0.5)] compact:w-(--card-h)"
+          className="drop-hint h-[calc(var(--card-w)*0.5)] w-(--card-h) shrink-0 rounded-[6px] border border-dashed border-transparent data-[drop]:border-sky-200/30"
         />
       )}
       <span

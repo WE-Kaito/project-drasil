@@ -23,7 +23,7 @@ export function arcStep(i: number, n: number): number {
  * Own hand: one row that never scrolls. Like the security row the cards sit side by side while
  * they fit; once the cell is full every slot but the last shrinks equally (flex shrink) and its
  * card overflows under the next one, so the overlap grows with the count and the last card stays
- * fully visible. Hover lifts a card (z-index only, no layout change). Cards face up for the owner; the eye
+ * fully visible; while they fit, the row is centred in the cell (human 2026-10-25). Hover lifts a card (z-index only, no layout change). Cards face up for the owner; the eye
  * marks cards shown to the opponent (legacy `isFaceUp` in hand). Drop target for cards; the
  * insert position follows the pointer.
  *
@@ -49,7 +49,7 @@ export function Hand() {
         aria-label="Hand"
         data-testid="hand"
         data-mulligan={mulligan}
-        className="drop-hint hand-arc flex h-full min-h-0 flex-nowrap items-end overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible compact:justify-center compact:overflow-visible compact:p-0"
+        className="drop-hint hand-arc flex h-full min-h-0 flex-nowrap items-end justify-center overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible compact:overflow-visible compact:p-0"
       >
         {hand.map((card, i) => (
           <BoardCard

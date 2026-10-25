@@ -1,5 +1,6 @@
 /**
- * Read-only zones of the other seat for the mirrored opponent half (revision 5). They render seat
+ * Read-only zones of the other seat for the opponent half (revision 5; mirrored vertically only,
+ * human 2026-10-25). They render seat
  * 1's PlayerState (empty in test mode: placeholders and counts), register their cards for future
  * indicators, and have no drags, drops, menus or clicks yet.
  */
@@ -74,8 +75,8 @@ function Face({ card, faceUp }: { card: CardInstance; faceUp?: boolean }) {
 
 /**
  * The other seat's avatar: its sprite (test mode: `TEST_OPPONENT_AVATAR`, "elizamon") or a
- * placeholder icon while no game runs; fills its cell (a size container), no name; mirrored so it
- * faces the board centre (the own sprite is not).
+ * placeholder icon while no game runs; fills its cell (a size container), no name; not mirrored
+ * (human 2026-10-25: it stands on the own avatar's side, so it faces the same way).
  */
 export function OpponentAvatar() {
   const avatarId = useGameSession((s) => s.opponentAvatarId);
@@ -89,13 +90,9 @@ export function OpponentAvatar() {
       className="absolute inset-0 grid place-items-center text-white/60 [container-type:size]"
     >
       {avatarId ? (
-        <Avatar
-          avatarId={avatarId}
-          alt=""
-          className="absolute inset-0 block size-full -scale-x-100"
-        />
+        <Avatar avatarId={avatarId} alt="" className="absolute inset-0 block size-full" />
       ) : (
-        <FontAwesomeIcon icon={faUser} className="-scale-x-100 text-[min(70cqh,70cqw)]" />
+        <FontAwesomeIcon icon={faUser} className="text-[min(70cqh,70cqw)]" />
       )}
     </div>
   );
@@ -107,12 +104,9 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
   const top = zone === 'trash' ? pile.at(-1) : undefined;
   const egg = zone === 'eggDeck';
   return (
-    // Compact landscape: the egg pile's count beside it (mirrored: on its left).
+    // Compact landscape: the egg pile's count beside it (on its right, like the own).
     <div
-      className={cn(
-        'relative',
-        egg && 'compact:flex compact:flex-row-reverse compact:items-center compact:gap-1.5',
-      )}
+      className={cn('relative', egg && 'compact:flex compact:items-center compact:gap-1.5')}
       data-testid={`opp-${zone}`}
     >
       {pile.length === 0 ? (
@@ -135,7 +129,7 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
 }
 
 /**
- * The other seat's hand: a straight row of face-down cards (shown ones face up), mirrored order,
+ * The other seat's hand: a straight row of face-down cards (shown ones face up), in the own order,
  * overlapping like the own hand once it is full. Compact landscape (human 2026-10-25): a tiny
  * straight row (no arch / fan at any count), the cards as high as the strip above the opponent's
  * field (`opp-hand-small`, game.css, compact only); desktop / portrait keep the board card size.
@@ -149,9 +143,10 @@ export function OpponentHand() {
     >
       <div
         data-testid="opp-hand"
-        className="opp-hand-small flex h-full flex-row-reverse flex-nowrap items-start overflow-hidden rounded-lg p-1.5 compact:justify-center compact:overflow-visible compact:p-0 compact:pt-0.5"
+        className="opp-hand-small flex h-full flex-row flex-nowrap items-start justify-center overflow-hidden rounded-lg p-1.5 compact:overflow-visible compact:p-0 compact:pt-0.5"
       >
-        {/* Same overlap as the own hand, mirrored: the last card (leftmost) stays fully visible. */}
+        {/* Same order and overlap as the own hand (mirrored vertically only, human 2026-10-25):
+            the last card (rightmost) stays fully visible; centred while they fit. */}
         {hand.map((c, i) => (
           <div key={c.uid} className={i < hand.length - 1 ? HAND_SLOT : 'shrink-0'}>
             <Face card={c} faceUp={c.faceUp} />
@@ -166,35 +161,32 @@ export function OpponentHand() {
 }
 
 /**
- * The other seat's security: an upright face-down row, mirrored (top card on the right). Compact:
- * the own column mirrored — turned sideways (−90°), the top card at the bottom, the rest peek out
- * above it (`security-side` on the cell, `security-turn-opp` in game.css).
+ * The other seat's security: the own column mirrored vertically (every layout, human
+ * 2026-10-25) — turned sideways (−90°), the top card at the bottom (the centre-facing end), the
+ * rest peek out above it (`security-turn-opp` in game.css; compact also `security-side`).
  */
 export function OpponentSecurity() {
   const security = useOpponent('security');
   return (
     <div
       data-testid="opp-security"
-      className="relative flex size-full min-w-0 items-center justify-end overflow-hidden rounded-lg p-1.5 compact:flex-col compact:p-1"
+      className="relative flex size-full min-h-0 flex-col items-center justify-end overflow-hidden rounded-lg p-1.5 compact:p-1"
     >
       {security.length === 0 ? (
         <span
-          className={cn(
-            empty,
-            'compact:h-(--card-w) compact:w-(--card-h) compact:[writing-mode:horizontal-tb]',
-          )}
+          className={cn(empty, 'h-(--card-w) w-(--card-h) compact:[writing-mode:horizontal-tb]')}
         >
           Security
         </span>
       ) : (
-        <div className="flex h-full min-w-0 flex-row items-center justify-end compact:h-auto compact:max-h-full compact:min-h-0 compact:w-full compact:flex-col">
+        <div className="flex max-h-full min-h-0 w-full flex-col">
           {[...security].reverse().map((c, i, all) => (
             <div
               key={c.uid}
               className={
                 i === all.length - 1
-                  ? 'relative h-(--card-h) w-(--card-w) shrink-0 compact:h-(--card-w) compact:w-(--card-h)'
-                  : 'relative h-(--card-h) min-w-0 shrink basis-[calc(var(--card-w)*0.45)] compact:h-auto compact:min-h-0 compact:w-(--card-h) compact:basis-[calc(var(--card-w)*0.3)]'
+                  ? 'relative h-(--card-w) w-(--card-h) shrink-0'
+                  : 'relative min-h-0 w-(--card-h) shrink basis-[calc(var(--card-w)*0.3)]'
               }
             >
               <div className="security-turn-opp absolute top-0 left-0">
@@ -238,7 +230,8 @@ function ReadonlyStack({ stack }: { stack: BoardStack }) {
 }
 
 /**
- * The other seat's battle area, mirrored right → left. The stacks stand on the centre-facing
+ * The other seat's battle area, left → right like the own (mirrored vertically only, human
+ * 2026-10-25). The stacks stand on the centre-facing
  * (bottom) edge like the own ones, with the own fan (human 2026-10-25): the cell is a
  * `column-reverse` scroller, so tall fans grow away from the centre into scrollable space.
  */
@@ -252,7 +245,7 @@ export function OpponentBattle() {
       >
         <div
           data-testid="opp-battle-row"
-          className="tilt-pad flex w-max min-w-full shrink-0 grow flex-row-reverse flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)] self-start"
+          className="tilt-pad flex w-max min-w-full shrink-0 grow flex-row flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)] self-start"
         >
           {battle.map((s) => (
             <ReadonlyStack key={s.id} stack={s} />

@@ -216,6 +216,26 @@ html[data-dragging='true'] {
   margin-bottom: calc(var(--card-h) * var(--overlap) * -1);
 }
 
+/*
+ * Security cards turned sideways inside their slots (`--card-h` wide, `--card-w` high) in every
+ * layout (human 2026-10-25: outside compact a column at the battle area's height, normal card
+ * size): the portrait box rotates about its centre, so it is offset by half the difference to
+ * land in the slot's bottom (own: the cards under the top one peek out below it) or top
+ * (opponent, −90°). Compact additionally shrinks the card to its column (`.security-side`).
+ */
+.security-side .security-turn {
+  top: auto;
+  right: auto;
+  left: calc((var(--card-h) - var(--card-w)) / 2);
+  bottom: calc((var(--card-w) - var(--card-h)) / 2);
+  rotate: 90deg;
+}
+.security-side .security-turn-opp {
+  left: calc((var(--card-h) - var(--card-w)) / 2);
+  top: calc((var(--card-w) - var(--card-h)) / 2);
+  rotate: -90deg;
+}
+
 /* Reveal flight: flip in the board centre, duration per source (the flight itself is a WAAPI transform). */
 @keyframes reveal-flip {
   from {
@@ -352,23 +372,6 @@ html[data-dragging='true'] {
   .security-side {
     --card-w: var(--sec-card-w);
     --card-h: var(--sec-card-h);
-  }
-  /*
-   * A security card turned sideways inside its slot (`--card-h` wide, `--card-w` high): the
-   * portrait box rotates about its centre, so it is offset by half the difference to land in the
-   * slot's bottom (own: the cards under the top one peek out below it) or top (opponent, −90°).
-   */
-  .security-side .security-turn {
-    top: auto;
-    right: auto;
-    left: calc((var(--card-h) - var(--card-w)) / 2);
-    bottom: calc((var(--card-w) - var(--card-h)) / 2);
-    rotate: 90deg;
-  }
-  .security-side .security-turn-opp {
-    left: calc((var(--card-h) - var(--card-w)) / 2);
-    top: calc((var(--card-w) - var(--card-h)) / 2);
-    rotate: -90deg;
   }
   /*
    * `data-arc` = the card's place on the arch in tenths, −10 (left end) … 10 (right end), set by
