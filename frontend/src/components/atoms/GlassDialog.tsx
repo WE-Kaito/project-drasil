@@ -101,7 +101,18 @@ export function GlassDialog({
 
   const panel = (
     <GlassPanel glare={false} tone={tone} className={cn('rounded-2xl', className)}>
-      <div className={cn('flex flex-col', scoped ? 'max-h-full' : 'max-h-[calc(90dvh-2px)]')}>
+      {/*
+        The height cap must be definite for the content to scroll: the panel's own wrappers only
+        have auto heights, so a percentage cap never resolves and the content would overflow and be
+        clipped instead of scrolling. Viewport scope: 90dvh; container scope: the overlay's size
+        (`100cqh`, the overlay is a size container) minus the panel border.
+      */}
+      <div
+        className={cn(
+          'flex flex-col',
+          scoped ? 'max-h-[calc(100cqh-2px)]' : 'max-h-[calc(90dvh-2px)]',
+        )}
+      >
         {/* Close first in the DOM so it gets the initial focus; reversed row puts it on the right. */}
         <div className="flex h-12 shrink-0 flex-row-reverse items-center justify-between gap-2 pr-2 pl-1">
           {dismissible && (

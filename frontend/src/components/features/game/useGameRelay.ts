@@ -24,14 +24,20 @@ interface SessionState {
   deckName: string;
   mainSleeveId: string;
   eggSleeveId: string;
+  /** The opponent's avatar sprite; null until a game runs (then the placeholder icon shows). */
+  opponentAvatarId: string | null;
 }
 
-/** Session metadata outside `GameState` (deck name, sleeves). */
+/** The test-mode solo opponent's sprite (human 2026-10-25); real opponents bring their own. */
+export const TEST_OPPONENT_AVATAR = 'elizamon';
+
+/** Session metadata outside `GameState` (deck name, sleeves, opponent avatar). */
 export const useGameSession = create<SessionState>()(() => ({
   status: 'idle',
   deckName: '',
   mainSleeveId: 'default',
   eggSleeveId: 'default',
+  opponentAvatarId: null,
 }));
 
 const relay = new LocalRelay();
@@ -61,6 +67,7 @@ function startGame(deck: SessionDeck, index: CardIndex) {
     deckName: deck.name,
     mainSleeveId: deck.mainSleeveId,
     eggSleeveId: deck.eggSleeveId,
+    opponentAvatarId: TEST_OPPONENT_AVATAR,
   });
   relay.start({ seat: 0, deck: deck.main, egg: deck.egg, catalog });
 }
@@ -71,7 +78,7 @@ function endGame() {
   unsubscribe = null;
   useGameStore.getState().reset();
   boardUi.set({ revealing: null });
-  useGameSession.setState({ status: 'idle', deckName: '' });
+  useGameSession.setState({ status: 'idle', deckName: '', opponentAvatarId: null });
 }
 
 function sendAction(action: ClientAction) {

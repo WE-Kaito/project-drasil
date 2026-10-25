@@ -5,6 +5,7 @@ import {
   flip,
   offset,
   shift,
+  size,
   useDismiss,
   useFloating,
   useInteractions,
@@ -64,7 +65,7 @@ export function GlassMenuItem({ icon, active, className, children, ...props }: G
 
 /**
  * Own context menu (no contexify): a glass panel at a viewport point, positioned with Floating UI
- * (flip / shift keep it on screen), rendered in a portal. Arrow keys move, Enter / Space select,
+ * (flip / shift keep it on screen; taller than the free space it scrolls), rendered in a portal. Arrow keys move, Enter / Space select,
  * Escape and outside clicks close; focus moves into the menu and back on close.
  */
 export function GlassMenu({ open, x, y, onClose, label, entries, root }: GlassMenuProps) {
@@ -76,7 +77,18 @@ export function GlassMenu({ open, x, y, onClose, label, entries, root }: GlassMe
     placement: 'right-start',
     strategy: 'fixed',
     whileElementsMounted: autoUpdate,
-    middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8 })],
+    middleware: [
+      offset(4),
+      flip({ padding: 8 }),
+      shift({ padding: 8 }),
+      // A menu taller than the free space (short landscape phones) scrolls inside its panel.
+      size({
+        padding: 8,
+        apply({ availableHeight, elements }) {
+          elements.floating.style.maxHeight = `${Math.max(availableHeight, 120)}px`;
+        },
+      }),
+    ],
   });
 
   useLayoutEffect(() => {
@@ -105,10 +117,13 @@ export function GlassMenu({ open, x, y, onClose, label, entries, root }: GlassMe
           ref={refs.setFloating}
           style={floatingStyles}
           aria-label={label}
-          className="z-50 outline-none"
+          className="z-50 flex outline-none"
           {...getFloatingProps()}
         >
-          <GlassPanel glare={false} className="min-w-52 rounded-xl p-1 text-[ghostwhite]">
+          <GlassPanel
+            glare={false}
+            className="min-h-0 min-w-52 overflow-y-auto overscroll-contain rounded-xl p-1 text-[ghostwhite]"
+          >
             {entries.map((entry, i) => (
               <div key={entry.id}>
                 {entry.separatorBefore && i > 0 && (

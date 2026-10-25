@@ -36,7 +36,7 @@ export type {
 export * from './effects/index';
 export * from './reducers/index';
 export * from './automations/index';
-export { TOKENS, TOKEN_IMAGE_DIR, findToken } from './data/tokens';
+export { BLANK_TOKEN_ID, TOKENS, TOKEN_IMAGE_DIR, findToken } from './data/tokens';
 export type { Action, ActionType, MoveTarget, ServerAction } from './types/actions';
 export type {
   AttackPhase,

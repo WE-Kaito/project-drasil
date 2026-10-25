@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialState } from '../../src';
+import { BLANK_TOKEN_ID, createInitialState } from '../../src';
 import { board, card, ok, p0, rejects, run, uids, withSeat } from './helpers';
 
 const setupAction = {
@@ -153,5 +153,39 @@ describe('setBootStage / setStartingPlayer', () => {
     const before = withSeat(1, { hand: [card('x')] });
     const s = ok(before, { type: 'setStartingPlayer', seat: 0, startingPlayer: 0 });
     expect(s.players).toBe(before.players);
+  });
+});
+
+describe('test-mode opponent start (seat 1, same actions as the own seat)', () => {
+  it('setup, starting hand, security and a blank token on seat 1 leave seat 0 untouched', () => {
+    const deck = Array.from({ length: 12 }, () => 'D1');
+    const ids = [...deck.map((_, i) => `o${i}`), 'oe1'];
+    let s = createInitialState();
+    const seat0 = s.players[0];
+    s = ok(s, {
+      type: 'setup',
+      seat: 1,
+      deck,
+      egg: ['EGG'],
+      uids: ids,
+      deckOrder: deck.map((_, i) => 11 - i),
+      eggOrder: [0],
+    });
+    s = ok(s, { type: 'dealStartingHand', seat: 1 });
+    s = ok(s, { type: 'dealSecurity', seat: 1 });
+    s = ok(s, { type: 'createToken', seat: 1, tokenId: BLANK_TOKEN_ID, uid: 'otok' });
+    const p1 = s.players[1];
+    expect(uids(p1.hand)).toEqual(['o11', 'o10', 'o9', 'o8', 'o7']);
+    expect(p1.security).toHaveLength(5);
+    expect(p1.deck).toHaveLength(2);
+    expect(p1.eggDeck).toHaveLength(1);
+    expect(p1.battleArea).toHaveLength(1);
+    expect(p1.battleArea[0]!.cards[0]).toMatchObject({ cardId: BLANK_TOKEN_ID, faceUp: true });
+    expect(
+      [...p1.hand, ...p1.security, ...p1.deck, ...p1.eggDeck, p1.battleArea[0]!.cards[0]!].every(
+        (c) => c.owner === 1,
+      ),
+    ).toBe(true);
+    expect(s.players[0]).toBe(seat0);
   });
 });

@@ -33,3 +33,39 @@ export function solveTableTilt(available: number, plane: number, p: number): num
     }
   return Math.round(hi * 10) / 10;
 }
+
+/** The flattest the table gets: above this the fields grow instead (upper end of compact). */
+export const MIN_TABLE_TILT = 20;
+
+/**
+ * The table for the available height: the angle for fields of their natural height `field`
+ * (`solveTableTilt`); where that angle would drop below `minTilt` (taller compact viewports, the
+ * plane nearly fits flat), the tilt stays at `minTilt` and both fields grow to the height at which
+ * the plane (2 fields + gap) fills the available height exactly at that angle:
+ * P = A·p / (p·cos θ − A·sin θ). `field` in the result is the field height to use.
+ */
+export function solveTable(
+  available: number,
+  field: number,
+  gap: number,
+  p: number,
+  minTilt = MIN_TABLE_TILT,
+): { tilt: number; field: number } {
+  const tilt = solveTableTilt(available, 2 * field + gap, p);
+  if (tilt >= minTilt) return { tilt, field };
+  const rad = (minTilt * Math.PI) / 180;
+  const plane = (available * p) / (p * Math.cos(rad) - available * Math.sin(rad));
+  return { tilt: minTilt, field: Math.floor(Math.max(field, (plane - gap) / 2)) };
+}
+
+/**
+ * Horizontal scale of the plane's far (top) edge under the perspective: a plane of layout height
+ * `h` tilted by `deg` about its bottom edge puts that edge `h·sin θ` behind the pivot, so lengths
+ * there shrink by p / (p + h·sin θ) towards the perspective origin (the plane's centre line).
+ * The flat overlays at the far edge (opponent hand and avatar) use it to stay over the projected
+ * opponent battle area.
+ */
+export function farEdgeScale(h: number, deg: number, p: number): number {
+  const rad = (deg * Math.PI) / 180;
+  return p / (p + h * Math.sin(rad));
+}

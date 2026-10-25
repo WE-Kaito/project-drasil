@@ -14,9 +14,13 @@ import {
   sleeveUrl,
 } from '../../../../data/sleeves';
 import { useGameStore } from '../../../../state/gameStore';
+import { Avatar } from '../../../atoms/Avatar';
 import { GameCard } from '../../../atoms/GameCard';
 import { GlassTile } from '../../../atoms/GlassTile';
+import { cn } from '@/lib/utils';
 import { useCardFace } from '../cardFace';
+import { useGameSession } from '../useGameRelay';
+import { COUNT_BADGE_COMPACT } from './Piles';
 import { HAND_SLOT } from './Hand';
 
 const MAIN_SLEEVE = sleeveUrl('default');
@@ -28,13 +32,25 @@ function useOpponent<K extends keyof PlayerState>(key: K): PlayerState[K] {
 }
 
 const empty =
-  'grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/15 text-[10px] text-white/30';
+  'grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/15 text-[10px] text-white/30 compact:text-[8px] compact:[writing-mode:vertical-rl]';
 
-function Badge({ testId, count }: { testId: string; count: number }) {
+/** Count badge; compact: smaller (half-size piles), `beside` the egg pile instead of over it. */
+function Badge({
+  testId,
+  count,
+  beside = false,
+}: {
+  testId: string;
+  count: number;
+  beside?: boolean;
+}) {
   return (
     <span
       data-testid={testId}
-      className="pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-rose-300/40 bg-black/75 px-1 font-awsum text-xs leading-5 text-[ghostwhite]"
+      className={cn(
+        'pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-rose-300/40 bg-black/75 px-1 font-awsum text-xs leading-5 text-[ghostwhite]',
+        beside ? 'compact:static compact:leading-6' : COUNT_BADGE_COMPACT,
+      )}
     >
       {count}
     </span>
@@ -57,17 +73,23 @@ function Face({ card, faceUp }: { card: CardInstance; faceUp?: boolean }) {
 }
 
 /**
- * The other seat's avatar (a placeholder icon until seat 1 has a player): fills its cell (a size
- * container), no name; mirrored so it faces the board centre (the own sprite is not).
+ * The other seat's avatar: its sprite (test mode: `TEST_OPPONENT_AVATAR`, "elizamon") or a
+ * placeholder icon while no game runs; fills its cell (a size container), no name; mirrored so it
+ * faces the board centre (the own sprite is not).
  */
 export function OpponentAvatar() {
+  const avatarId = useGameSession((s) => s.opponentAvatarId);
   return (
     <div
       data-testid="opp-badge"
       aria-label="Opponent"
       className="grid size-full place-items-center text-white/60 [container-type:size]"
     >
-      <FontAwesomeIcon icon={faUser} className="-scale-x-100 text-[min(70cqh,70cqw)]" />
+      {avatarId ? (
+        <Avatar avatarId={avatarId} alt="" className="block size-full -scale-x-100" />
+      ) : (
+        <FontAwesomeIcon icon={faUser} className="-scale-x-100 text-[min(70cqh,70cqw)]" />
+      )}
     </div>
   );
 }
@@ -76,8 +98,16 @@ export function OpponentAvatar() {
 export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
   const pile = useOpponent(zone);
   const top = zone === 'trash' ? pile.at(-1) : undefined;
+  const egg = zone === 'eggDeck';
   return (
-    <div className="relative" data-testid={`opp-${zone}`}>
+    // Compact landscape: the egg pile's count beside it (mirrored: on its left).
+    <div
+      className={cn(
+        'relative',
+        egg && 'compact:flex compact:flex-row-reverse compact:items-center compact:gap-1.5',
+      )}
+      data-testid={`opp-${zone}`}
+    >
       {pile.length === 0 ? (
         <span className={empty}>
           {zone === 'trash' ? 'Trash' : zone === 'deck' ? 'Deck' : 'Eggs'}
@@ -92,19 +122,27 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
           onError={(e) => (e.currentTarget.src = CARD_BACK_URL)}
         />
       )}
-      <Badge testId={`opp-${zone}-count`} count={pile.length} />
+      <Badge testId={`opp-${zone}-count`} count={pile.length} beside={egg} />
     </div>
   );
 }
 
-/** The other seat's hand: face-down cards (shown ones face up), mirrored order. */
+/**
+ * The other seat's hand: a straight row of face-down cards (shown ones face up), mirrored order,
+ * overlapping like the own hand once it is full. Compact landscape (human 2026-10-25): a tiny
+ * straight row (no arch / fan at any count), the cards as high as the strip above the opponent's
+ * field (`opp-hand-small`, game.css, compact only); desktop / portrait keep the board card size.
+ */
 export function OpponentHand() {
   const hand = useOpponent('hand');
   return (
-    <GlassTile tone="neutral" className="h-full min-w-0">
+    <GlassTile
+      tone="neutral"
+      className="h-full min-w-0 compact:border-0 compact:bg-transparent compact:bg-none compact:shadow-none compact:filter-none"
+    >
       <div
         data-testid="opp-hand"
-        className="flex h-full flex-row-reverse flex-nowrap items-start overflow-hidden rounded-lg p-1.5"
+        className="opp-hand-small flex h-full flex-row-reverse flex-nowrap items-start overflow-hidden rounded-lg p-1.5 compact:justify-center compact:overflow-visible compact:p-0 compact:pt-0.5"
       >
         {/* Same overlap as the own hand, mirrored: the last card (leftmost) stays fully visible. */}
         {hand.map((c, i) => (
@@ -112,34 +150,47 @@ export function OpponentHand() {
             <Face card={c} faceUp={c.faceUp} />
           </div>
         ))}
-        {hand.length === 0 && <span className="m-auto text-xs text-white/30">Hand</span>}
+        {hand.length === 0 && (
+          <span className="m-auto text-xs text-white/30 compact:hidden">Hand</span>
+        )}
       </div>
     </GlassTile>
   );
 }
 
-/** The other seat's security: an upright face-down row, mirrored (top card on the right). */
+/**
+ * The other seat's security: an upright face-down row, mirrored (top card on the right). Compact:
+ * the own column mirrored — turned sideways (−90°), the top card at the bottom, the rest peek out
+ * above it (`security-side` on the cell, `security-turn-opp` in game.css).
+ */
 export function OpponentSecurity() {
   const security = useOpponent('security');
   return (
     <div
       data-testid="opp-security"
-      className="relative flex size-full min-w-0 items-center justify-end overflow-hidden rounded-lg p-1.5"
+      className="relative flex size-full min-w-0 items-center justify-end overflow-hidden rounded-lg p-1.5 compact:flex-col compact:p-1"
     >
       {security.length === 0 ? (
-        <span className={empty}>Security</span>
+        <span
+          className={cn(
+            empty,
+            'compact:h-(--card-w) compact:w-(--card-h) compact:[writing-mode:horizontal-tb]',
+          )}
+        >
+          Security
+        </span>
       ) : (
-        <div className="flex h-full min-w-0 flex-row items-center justify-end">
+        <div className="flex h-full min-w-0 flex-row items-center justify-end compact:h-auto compact:max-h-full compact:min-h-0 compact:w-full compact:flex-col">
           {[...security].reverse().map((c, i, all) => (
             <div
               key={c.uid}
               className={
                 i === all.length - 1
-                  ? 'relative h-(--card-h) w-(--card-w) shrink-0'
-                  : 'relative h-(--card-h) min-w-0 shrink basis-[calc(var(--card-w)*0.45)]'
+                  ? 'relative h-(--card-h) w-(--card-w) shrink-0 compact:h-(--card-w) compact:w-(--card-h)'
+                  : 'relative h-(--card-h) min-w-0 shrink basis-[calc(var(--card-w)*0.45)] compact:h-auto compact:min-h-0 compact:w-(--card-h) compact:basis-[calc(var(--card-w)*0.3)]'
               }
             >
-              <div className="absolute top-0 left-0">
+              <div className="security-turn-opp absolute top-0 left-0">
                 <Face card={c} faceUp={c.faceUp} />
               </div>
             </div>
@@ -157,9 +208,12 @@ function ReadonlyStack({ stack }: { stack: BoardStack }) {
       data-testid="opp-stack"
       // `--n`: card count, for the breeding fit (`game.css`).
       style={{ '--n': Math.max(stack.cards.length, 1) } as CSSProperties}
-      className="opp-stack relative flex shrink-0 flex-col items-start"
+      className="opp-stack relative flex shrink-0 flex-col-reverse items-start"
     >
-      {/* Mirrored fan: the bottom card at the far edge, the top card nearest the centre. */}
+      {/*
+        Like the own fan (human 2026-10-25): the top card uppermost, the cards under it peek out
+        below it. The stack stands on the centre-facing (bottom) edge of its area, like the own.
+      */}
       {stack.cards.map((c, i) => (
         <div
           key={c.uid}
@@ -176,16 +230,22 @@ function ReadonlyStack({ stack }: { stack: BoardStack }) {
   );
 }
 
-/** The other seat's battle area, mirrored: stacks hang from the top edge, right → left. */
+/**
+ * The other seat's battle area, mirrored right → left. The stacks stand on the centre-facing
+ * (bottom) edge like the own ones, with the own fan (human 2026-10-25): the cell is a
+ * `column-reverse` scroller, so tall fans grow away from the centre into scrollable space.
+ */
 export function OpponentBattle() {
   const battle = useOpponent('battleArea');
   return (
     <GlassTile tone="neutral" className="h-full min-w-0">
-      <div data-testid="opp-battle" className="battle-scroll h-full overflow-auto rounded-lg">
-        {/* Mirrored: the row hangs from the top edge, so tall fans grow downward (scroll as usual). */}
+      <div
+        data-testid="opp-battle"
+        className="battle-scroll flex h-full min-h-0 flex-col-reverse overflow-auto overscroll-contain rounded-lg"
+      >
         <div
           data-testid="opp-battle-row"
-          className="tilt-pad flex min-h-full w-max min-w-full flex-row-reverse flex-nowrap items-start justify-center gap-x-[calc(var(--card-w)*0.3)]"
+          className="tilt-pad flex w-max min-w-full shrink-0 grow flex-row-reverse flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)] self-start"
         >
           {battle.map((s) => (
             <ReadonlyStack key={s.id} stack={s} />
@@ -203,7 +263,10 @@ export function OpponentBreeding() {
   const breeding = useOpponent('breedingArea');
   return (
     <GlassTile tone="neutral" className="h-full overflow-visible">
-      <div data-testid="opp-breeding" className="fan-fit flex h-full flex-col items-center p-1.5">
+      <div
+        data-testid="opp-breeding"
+        className="fan-fit flex h-full flex-col items-center justify-end-safe p-1.5"
+      >
         {breeding ? (
           <ReadonlyStack stack={breeding} />
         ) : (

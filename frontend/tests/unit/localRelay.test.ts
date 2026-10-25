@@ -1,4 +1,4 @@
-import type { ServerAction } from '@drasil/shared';
+import { BLANK_TOKEN_ID, type ServerAction } from '@drasil/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EFFECT_HIGHLIGHT_CLEAR_MS,
@@ -28,30 +28,56 @@ describe('LocalRelay', () => {
     expect([...o].sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, i) => i));
   });
 
-  it('boots: setup → starting player → hand → mulligan prompt, sequenced from 1', () => {
+  it('boots: setup → solo opponent set up → starting player → hand → mulligan prompt, sequenced from 1', () => {
     const { relay, log } = started();
-    expect(log.map((a) => a.type)).toEqual([
-      'setup',
-      'setStartingPlayer',
-      'dealStartingHand',
-      'setBootStage',
+    expect(log.map((a) => [a.type, a.seat])).toEqual([
+      ['setup', 0],
+      ['setup', 1],
+      ['dealStartingHand', 1],
+      ['dealSecurity', 1],
+      ['createToken', 1],
+      ['setStartingPlayer', 0],
+      ['dealStartingHand', 0],
+      ['setBootStage', 0],
     ]);
-    expect(log.map((a) => a.seq)).toEqual([1, 2, 3, 4]);
+    expect(log.map((a) => a.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     const s = relay.getSnapshot().state;
     expect(s.bootStage).toBe(2);
+    expect(s.turn).toBe(0);
     expect(s.players[0].hand).toHaveLength(5);
+    expect(s.players[0].security).toHaveLength(0);
     const uids = (log[0] as Extract<ServerAction, { type: 'setup' }>).uids;
     expect(new Set(uids).size).toBe(22);
+  });
+
+  it('the solo opponent gets the same deck with its own uids and shuffle, hand, security and a blank token', () => {
+    const { relay, log } = started();
+    const own = log[0] as Extract<ServerAction, { type: 'setup' }>;
+    const theirs = log[1] as Extract<ServerAction, { type: 'setup' }>;
+    expect(theirs.deck).toEqual(own.deck);
+    expect(theirs.egg).toEqual(own.egg);
+    expect(theirs.uids.some((u) => own.uids.includes(u))).toBe(false);
+    const p1 = relay.getSnapshot().state.players[1];
+    expect(p1.hand).toHaveLength(5);
+    expect(p1.security).toHaveLength(5);
+    expect(p1.eggDeck).toHaveLength(own.egg.length);
+    expect(p1.deck).toHaveLength(own.deck.length - 10);
+    expect(p1.battleArea.map((st) => st.cards[0]!.cardId)).toEqual([BLANK_TOKEN_ID]);
+    // the opponent never mulligans: the own decision deals only the own security
+    relay.decideMulligan(false);
+    const after = relay.getSnapshot().state;
+    expect(after.players[0].security).toHaveLength(5);
+    expect(after.players[1].security).toHaveLength(5);
   });
 
   it('mulligan NO deals security and starts; YES reshuffles first', () => {
     const a = started();
     a.relay.decideMulligan(false);
-    expect(a.log.slice(4).map((x) => x.type)).toEqual(['dealSecurity', 'setBootStage']);
+    expect(a.log.slice(8).map((x) => x.type)).toEqual(['dealSecurity', 'setBootStage']);
     expect(a.relay.getSnapshot().state).toMatchObject({ bootStage: 3, phase: 'BREEDING', turn: 0 });
     const b = started();
     b.relay.decideMulligan(true);
-    expect(b.log.slice(4).map((x) => x.type)).toEqual(['mulligan', 'dealSecurity', 'setBootStage']);
+    expect(b.log.slice(8).map((x) => x.type)).toEqual(['mulligan', 'dealSecurity', 'setBootStage']);
     expect(b.relay.getSnapshot().state.players[0].security).toHaveLength(5);
   });
 

@@ -25,10 +25,11 @@ test('hover sweep over 50 stacks at 6× CPU: no long task > 50 ms, zero card ren
   await expect(stacks).toHaveCount(50);
   await page.waitForTimeout(500);
 
-  // The e2e tsconfig has no DOM lib: page-side code goes in as strings.
+  // The e2e tsconfig has no DOM lib: page-side code goes in as strings. Only the own battle row's
+  // cards count (the test-mode opponent's cards are on the board too).
   const renderCounts = () =>
     page.evaluate<Record<string, number>>(
-      `Object.fromEntries([...document.querySelectorAll('[data-render-count]')].map((el) => [el.dataset.cardUid, Number(el.dataset.renderCount)]))`,
+      `Object.fromEntries([...document.querySelectorAll('[data-testid="battle-row"] [data-render-count]')].map((el) => [el.dataset.cardUid, Number(el.dataset.renderCount)]))`,
     );
   // Warm-up outside the measurement: the first hover mounts the details panel (and, on a cold dev
   // server, compiles its modules). The gate is about the steady-state sweep.

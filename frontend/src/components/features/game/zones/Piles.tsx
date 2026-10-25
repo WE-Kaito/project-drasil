@@ -15,12 +15,29 @@ const pileImg =
 
 const useStarted = () => useGameStore((s) => s.bootStage === 3);
 
-/** Count of a pile as a small static badge over the card (revision 5: piles are one card high). */
-function CountBadge({ testId, count }: { testId: string; count: number }) {
+/**
+ * Count of a pile as a small static badge over the card (revision 5: piles are one card high).
+ * Compact landscape: smaller, for the small side-column piles (`beside`: next to the pile).
+ */
+export const COUNT_BADGE_COMPACT =
+  'compact:-right-0.5 compact:-bottom-0.5 compact:min-w-4 compact:px-0.5 compact:text-[10px] compact:leading-4';
+
+function CountBadge({
+  testId,
+  count,
+  beside = false,
+}: {
+  testId: string;
+  count: number;
+  beside?: boolean;
+}) {
   return (
     <span
       data-testid={testId}
-      className="pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-sky-300/50 bg-black/75 px-1 font-awsum text-xs leading-5 text-[ghostwhite]"
+      className={cn(
+        'pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-sky-300/50 bg-black/75 px-1 font-awsum text-xs leading-5 text-[ghostwhite]',
+        beside ? 'compact:static compact:leading-6' : COUNT_BADGE_COMPACT,
+      )}
     >
       {count}
     </span>
@@ -136,7 +153,10 @@ export function DeckTools() {
   );
 }
 
-/** Legacy PlayerEggDeck: click hatches into the breeding area. */
+/**
+ * Legacy PlayerEggDeck: click hatches into the breeding area. Compact landscape: a half-size pile
+ * with its count beside it (below the breeding area).
+ */
 export function EggPile() {
   const count = useGameStore((s) => s.eggDeck.length);
   const seat = useGameStore((s) => s.seat);
@@ -144,29 +164,31 @@ export function EggPile() {
   const sleeve = useGameSession((s) => s.eggSleeveId);
   const { sendAction } = useGameRelay();
   return (
-    <div className="relative">
-      <DropZone
-        target={{ kind: 'pile', zone: 'eggDeck', position: 'top' }}
-        className="drop-hint rounded-[6px]"
-      >
-        <button
-          type="button"
-          aria-label="Egg deck"
-          title="Hatch"
-          data-testid="egg-deck"
-          disabled={!started || count === 0}
-          onClick={() => sendAction({ type: 'hatch', seat })}
-          className="block cursor-pointer rounded-[5px] disabled:cursor-not-allowed"
+    <div className="relative compact:flex compact:items-center compact:gap-1.5">
+      <div className="relative">
+        <DropZone
+          target={{ kind: 'pile', zone: 'eggDeck', position: 'top' }}
+          className="drop-hint rounded-[6px]"
         >
-          {count > 0 ? (
-            <img src={eggSleeveUrl(sleeve)} alt="" draggable={false} className={pileImg} />
-          ) : (
-            <span className="block h-(--card-h) w-(--card-w) rounded-[5px] border border-dashed border-white/20" />
-          )}
-        </button>
-      </DropZone>
-      <UnderZone zone="eggDeck" />
-      <CountBadge testId="eggDeck-count" count={count} />
+          <button
+            type="button"
+            aria-label="Egg deck"
+            title="Hatch"
+            data-testid="egg-deck"
+            disabled={!started || count === 0}
+            onClick={() => sendAction({ type: 'hatch', seat })}
+            className="block cursor-pointer rounded-[5px] disabled:cursor-not-allowed"
+          >
+            {count > 0 ? (
+              <img src={eggSleeveUrl(sleeve)} alt="" draggable={false} className={pileImg} />
+            ) : (
+              <span className="block h-(--card-h) w-(--card-w) rounded-[5px] border border-dashed border-white/20" />
+            )}
+          </button>
+        </DropZone>
+        <UnderZone zone="eggDeck" />
+      </div>
+      <CountBadge testId="eggDeck-count" count={count} beside />
     </div>
   );
 }
@@ -210,6 +232,12 @@ export function TrashPile() {
  * plays around the big card when the top card is revealed (`RevealFlight`), not on the pile.
  * Cards drag and have their own menu; the pile menu (right-click anywhere in the cell) is
  * Shuffle / Look at stack.
+ *
+ * Compact landscape (ADR-041, human 2026-10-25): the same pile as a column in the field's right
+ * column, the cards turned sideways (90°, landscape) and sized to the column width
+ * (`security-side` on the cell rebinds `--card-w` / `--card-h` to the turned card): the top card
+ * at the top, every card under it peeks out BELOW with a loose-then-tightening offset, and the
+ * under zone lies below the pile.
  */
 export function SecurityPile() {
   const security = useGameStore((s) => s.security);
@@ -223,22 +251,22 @@ export function SecurityPile() {
       aria-label="Security"
       data-testid="security"
       data-peek={peek}
-      className="relative flex size-full min-w-0 items-center overflow-hidden rounded-lg p-1.5"
+      className="relative flex size-full min-w-0 items-center overflow-hidden rounded-lg p-1.5 compact:flex-col compact:p-1"
     >
       <DropZone
         target={{ kind: 'security', position: 'top' }}
         data-testid="security-pile"
         aria-label="Security pile"
-        className="drop-hint flex h-(--card-h) w-fit max-w-full min-w-0 shrink rounded-[6px]"
+        className="drop-hint flex h-(--card-h) w-fit max-w-full min-w-0 shrink rounded-[6px] compact:h-fit compact:max-h-full compact:min-h-0 compact:w-(--card-h)"
       >
         {security.length === 0 ? (
-          <span className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-[10px] text-white/35">
+          <span className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-[10px] text-white/35 compact:h-(--card-w) compact:w-(--card-h) compact:text-[9px]">
             Security
           </span>
         ) : (
           <div
             data-testid="security-row"
-            className="flex h-full min-w-0 flex-row-reverse items-center justify-end"
+            className="flex h-full min-w-0 flex-row-reverse items-center justify-end compact:min-h-0 compact:w-full compact:flex-col-reverse"
           >
             {bottomUp.map((card, i) => {
               const top = i === bottomUp.length - 1;
@@ -250,17 +278,19 @@ export function SecurityPile() {
                   data-security-top={top || undefined}
                   className={
                     top
-                      ? 'relative h-(--card-h) w-(--card-w) shrink-0'
-                      : // A width (not a basis): the fit-content pile measures its row by the items' widths.
-                        'relative h-(--card-h) w-[calc(var(--card-w)*0.45)] min-w-0 shrink'
+                      ? 'relative h-(--card-h) w-(--card-w) shrink-0 compact:h-(--card-w) compact:w-(--card-h)'
+                      : // A width (not a basis): the fit-content pile measures its row by the items'
+                        // widths (compact: its column by the heights of the turned cards).
+                        'relative h-(--card-h) w-[calc(var(--card-w)*0.45)] min-w-0 shrink compact:h-[calc(var(--card-w)*0.3)] compact:min-h-0 compact:w-(--card-h)'
                   }
                 >
+                  {/* `security-turn` (game.css, compact): turned 90°, anchored to the slot bottom. */}
                   <BoardCard
                     card={card}
                     source={{ kind: 'card', uid: card.uid, zone: 'security' }}
                     menu="securityCard"
                     faceUp={shown}
-                    className="absolute top-0 right-0"
+                    className="security-turn absolute top-0 right-0"
                   />
                 </div>
               );
@@ -273,12 +303,12 @@ export function SecurityPile() {
           target={{ kind: 'security', position: 'bottom' }}
           data-testid="security-under"
           aria-label="Under the security stack"
-          className="drop-hint h-(--card-h) w-[calc(var(--card-w)*0.5)] shrink-0 rounded-[6px] border border-dashed border-transparent data-[drop]:border-sky-200/30"
+          className="drop-hint h-(--card-h) w-[calc(var(--card-w)*0.5)] shrink-0 rounded-[6px] border border-dashed border-transparent data-[drop]:border-sky-200/30 compact:h-[calc(var(--card-w)*0.5)] compact:w-(--card-h)"
         />
       )}
       <span
         data-testid="security-count"
-        className="pointer-events-none absolute right-1 bottom-1 z-30 grid min-w-6 place-items-center rounded-full border border-sky-300/60 bg-black/75 px-1 font-awsum text-xs leading-6 text-[#5ba2cb]"
+        className="pointer-events-none absolute right-1 bottom-1 z-30 grid min-w-6 place-items-center rounded-full border border-sky-300/60 bg-black/75 px-1 font-awsum text-xs leading-6 text-[#5ba2cb] compact:right-0.5 compact:bottom-0.5 compact:min-w-4 compact:px-0.5 compact:text-[10px] compact:leading-4"
       >
         {security.length}
       </span>
@@ -287,7 +317,7 @@ export function SecurityPile() {
           icon={faEye}
           aria-label="Looking at the stack"
           data-testid="security-peek"
-          className="pointer-events-none absolute top-1 right-1 z-30 text-sm text-[ghostwhite] drop-shadow-[0_0_4px_#DCB415]"
+          className="pointer-events-none absolute top-1 right-1 z-30 text-sm compact:top-0.5 compact:right-0.5 compact:text-[10px] text-[ghostwhite] drop-shadow-[0_0_4px_#DCB415]"
         />
       )}
     </div>

@@ -11,8 +11,8 @@ export const LONG_PRESS_MS = 500;
 const MOVE_TOLERANCE_PX = 8;
 
 /**
- * dnd-kit's pointer/touch sensors cancel an active drag on Escape. A long press that became a
- * drag (TouchSensor activates after 150 ms) is turned back into a press this way.
+ * dnd-kit's pointer/touch sensors cancel a pending or active drag on Escape: after a long press
+ * the still-pending touch sensor is dropped, so moving the finger afterwards cannot start a drag.
  */
 function cancelActiveDrag() {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape' }));
@@ -31,8 +31,13 @@ const inside = (event: { currentTarget: EventTarget; target: EventTarget }) =>
  * Context menu trigger for a whole container (event delegation): right-click, or a 500 ms long
  * press on touch, on an element that `resolve` maps to a menu target. The click that ends a long
  * press is swallowed. Spread `handlers` on the container; render the menu from `menu`.
+ * `suppressed` (e.g. while a drag runs) blocks both triggers; `cancelPress` drops a pending long
+ * press (call it when a drag starts).
  */
-export function useContextMenu<T>(resolve: (el: Element) => T | null) {
+export function useContextMenu<T>(
+  resolve: (el: Element) => T | null,
+  suppressed: () => boolean = () => false,
+) {
   const [menu, setMenu] = useState<MenuAt<T> | null>(null);
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
   const swallowUntil = useRef(0);
@@ -45,6 +50,10 @@ export function useContextMenu<T>(resolve: (el: Element) => T | null) {
   const handlers = {
     onContextMenu(event: MouseEvent) {
       if (!inside(event) || !(event.target instanceof Element)) return;
+      if (suppressed()) {
+        event.preventDefault();
+        return;
+      }
       const target = resolve(event.target);
       if (target === null) return;
       event.preventDefault();
@@ -63,6 +72,7 @@ export function useContextMenu<T>(resolve: (el: Element) => T | null) {
         y,
         timer: setTimeout(() => {
           press.current = null;
+          if (suppressed()) return;
           const target = resolve(el);
           if (target === null) return;
           cancelActiveDrag();
@@ -86,5 +96,5 @@ export function useContextMenu<T>(resolve: (el: Element) => T | null) {
     },
   };
 
-  return { menu, close: () => setMenu(null), handlers };
+  return { menu, close: () => setMenu(null), cancelPress: clearPress, handlers };
 }

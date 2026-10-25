@@ -72,8 +72,14 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
     document.addEventListener('pointerdown', onDown, true);
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [collapsible, revealed]);
+  // React bubbles portal events through the React tree: the deck dropdown's list (a Floating UI
+  // portal rendered from `center`) would otherwise count as a swipe on the bar — scrolling the
+  // list by touch hid the bar (and captured the pointer). Only the bar's own DOM swipes.
+  const ownTarget = (event: PointerEvent<HTMLElement>) =>
+    event.target instanceof Node && event.currentTarget.contains(event.target);
   const swipe = {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      if (!ownTarget(event)) return;
       swipeStart.current = event.clientY;
       swiped.current = false;
       // Keep receiving the moves when the finger leaves the 16 px handle / the hidden bar.

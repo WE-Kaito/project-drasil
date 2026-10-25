@@ -5,9 +5,12 @@
  * applies the shared reducer, drops rejected actions, assigns `seq` and broadcasts. It also owns
  * every game timer: phase automations (`suggestedAutomation` + `automationDelayMs`), the indicator
  * auto-clear (3.5 s) and the highlight auto-clear (effect 2.6 s, target 3.5 s), and the solo
- * opponent on seat 1 (an empty player that passes straight back, see ADR-037).
+ * opponent on seat 1 (it passes straight back, see ADR-037). At every start the solo opponent gets
+ * the player's deck, set up like a normal start (own shuffle, 5 hand cards, 5 security, egg deck;
+ * no mulligan) plus one blank token in its battle area (human 2026-10-25, divergence #60).
  */
 import {
+  BLANK_TOKEN_ID,
   applyAction,
   automationDelayMs,
   createInitialState,
@@ -67,16 +70,23 @@ export class LocalRelay implements GameRelay {
     this.ctx = { catalog };
     this.state = createInitialState();
     this.seq = 0;
-    const uids = Array.from({ length: deck.length + egg.length }, () => randomId());
-    this.commit({
+    const opponent: Seat = seat === 0 ? 1 : 0;
+    const setup = (s: Seat): Action => ({
       type: 'setup',
-      seat,
+      seat: s,
       deck: [...deck],
       egg: [...egg],
-      uids,
+      uids: Array.from({ length: deck.length + egg.length }, () => randomId()),
       deckOrder: shuffledOrder(deck.length),
       eggOrder: shuffledOrder(egg.length),
     });
+    this.commit(setup(seat));
+    // The solo opponent: the same deck, its own shuffle and uids, hand + security dealt at once
+    // (it never mulligans), a blank token on its battle area. Its cards stay seat-1 owned.
+    this.commit(setup(opponent));
+    this.commit({ type: 'dealStartingHand', seat: opponent });
+    this.commit({ type: 'dealSecurity', seat: opponent });
+    this.commit({ type: 'createToken', seat: opponent, tokenId: BLANK_TOKEN_ID, uid: randomId() });
     // Single player: the local seat always starts (no coin flip to show).
     this.commit({ type: 'setStartingPlayer', seat, startingPlayer: seat });
     this.commit({ type: 'dealStartingHand', seat });

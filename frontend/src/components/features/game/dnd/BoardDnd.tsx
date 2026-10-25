@@ -23,7 +23,8 @@ import { hoverStore } from '../../../../state/hoverStore';
 import { isLinkableSource } from '../zones/StackView';
 import { useGameRelay } from '../useGameRelay';
 import { buildPreview, DragPreview, markGhosts, type DragPreviewData } from './dragPreview';
-import { dropToAction, insertIndex, type DragSource, type DropTarget } from './dropModel';
+import { COMPACT_QUERY } from '../../../../state/compact';
+import { dropId, dropToAction, insertIndex, type DragSource, type DropTarget } from './dropModel';
 
 /** Mouse / pen only; touch goes through the delayed TouchSensor (a hold, not a swipe, drags). */
 class MousePenSensor extends PointerSensor {
@@ -36,9 +37,34 @@ class MousePenSensor extends PointerSensor {
   ];
 }
 
+const HAND_DROP = dropId({ kind: 'pile', zone: 'hand', position: 'top' });
+
+/**
+ * Compact landscape: the hand is an arch over the battle area and its box covers empty space
+ * beside the cards, so it counts as a drop target only within 8 px of one of its cards (or of the
+ * empty hand's pill); elsewhere the battle area / stacks underneath win.
+ */
+function overHandCard(point: { x: number; y: number } | null): boolean {
+  if (!point) return false;
+  const pad = 8;
+  for (const el of document.querySelectorAll('[data-testid="hand"] > *')) {
+    const r = el.getBoundingClientRect();
+    if (
+      point.x >= r.left - pad &&
+      point.x <= r.right + pad &&
+      point.y >= r.top - pad &&
+      point.y <= r.bottom + pad
+    )
+      return true;
+  }
+  return false;
+}
+
 /** The most specific droppable under the pointer (smallest rect): stack edge zones beat the stack, the stack beats the battle area. */
 const smallestUnderPointer: CollisionDetection = (args) => {
-  const hits = pointerWithin(args);
+  let hits = pointerWithin(args);
+  if (window.matchMedia(COMPACT_QUERY).matches)
+    hits = hits.filter((h) => h.id !== HAND_DROP || overHandCard(args.pointerCoordinates));
   const area = (id: string | number) => {
     const r = args.droppableRects.get(id);
     return r ? r.width * r.height : Infinity;
@@ -98,6 +124,12 @@ function setPageDragging(dragging: boolean) {
   else delete document.documentElement.dataset.dragging;
 }
 
+/**
+ * Finger travel that turns a touch on a card into a drag (human 2026-10-25: was a 150 ms hold,
+ * which made every long press start a drag first). Mouse / pen keep 6 px.
+ */
+export const TOUCH_DRAG_DISTANCE = 12;
+
 /** How long a card drag must stay over its own stack to pick up the slice. */
 export const STACK_PICKUP_MS = 800;
 
@@ -124,8 +156,8 @@ const inside = (r: DOMRect, p: { x: number; y: number } | null) =>
   !!p && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
 
 /**
- * One DndContext for the whole board (ADR-038): mouse/pen after 6 px, touch after a 150 ms hold
- * (6 px tolerance). Cards are `touch-action: none`, so a touch on a card never pans: swipes scroll
+ * One DndContext for the whole board (ADR-038): mouse/pen after 6 px, touch after 12 px of travel
+ * (`TOUCH_DRAG_DISTANCE`; a still finger is a long press for the menu). Cards are `touch-action: none`, so a touch on a card never pans: swipes scroll
  * the battle row / main only from outside the cards. Drag start pauses the background wave via
  * `hoverStore.dragging`. The drop is turned into an action by the pure `dropToAction`.
  *
@@ -138,7 +170,9 @@ export function BoardDnd({ children }: { children: ReactNode }) {
   const { sendAction } = useGameRelay();
   const sensors = useSensors(
     useSensor(MousePenSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
+    // Touch: a 12 px move starts the drag (no hold delay: a finger held still is a long press
+    // for the context menu, `useContextMenu`, whose 8 px tolerance gives up first).
+    useSensor(TouchSensor, { activationConstraint: { distance: TOUCH_DRAG_DISTANCE } }),
   );
 
   const [preview, setPreview] = useState<DragPreviewData | null>(null);

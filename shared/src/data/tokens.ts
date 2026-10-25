@@ -66,9 +66,12 @@ const token = (t: TokenFields): Card => ({
 const SERGIO = 'Template By SergioGranSol';
 const NANAMI = '765Nanami';
 
+/** Id of the legacy blank token (the test-mode opponent's battle area starts with one). */
+export const BLANK_TOKEN_ID = 'TOKEN';
+
 /** Legacy `blankToken` (= `generalToken` with name "_BLANK", dp 0). */
 const blank: Card = token({
-  id: 'TOKEN',
+  id: BLANK_TOKEN_ID,
   image: 'tokenCard.jpg',
   name: '_BLANK',
   color: ['Unknown'],

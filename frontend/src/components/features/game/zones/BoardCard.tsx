@@ -16,6 +16,8 @@ export interface BoardCardProps {
   /** Displayed face; defaults to the card's own (`hand` shows its cards face up to the owner). */
   faceUp?: boolean;
   stackId?: string;
+  /** Place on the compact hand arch (`data-arc`, game.css); hand cards only. */
+  arc?: number;
   className?: string;
   imgClassName?: string;
   children?: ReactNode;
@@ -25,7 +27,7 @@ export interface BoardCardProps {
  * A draggable board card: the dnd-kit draggable wrapper plus the dumb `GameCard`. The wrapper
  * carries the data attributes the board's delegated click / menu handlers read; overlays (badges,
  * handles, eye icon) come in as children. `touch-action: none` (human 2026-10-25): a touch on a
- * card never pans anything, so the held TouchSensor drag cannot turn into a scroll.
+ * card never pans anything, so a TouchSensor drag (12 px of travel) cannot turn into a scroll.
  */
 export function BoardCard({
   card,
@@ -33,6 +35,7 @@ export function BoardCard({
   menu,
   faceUp,
   stackId,
+  arc,
   className,
   imgClassName,
   children,
@@ -54,6 +57,7 @@ export function BoardCard({
       data-visible={shown}
       data-stack={stackId}
       data-dragging={isDragging}
+      data-arc={arc}
       aria-label={shown ? face.name : 'Face-down card'}
       className={cn(
         'group/card relative shrink-0 cursor-hand touch-none rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-sky-300 data-[dragging=true]:opacity-40 data-[ghost=true]:opacity-40',

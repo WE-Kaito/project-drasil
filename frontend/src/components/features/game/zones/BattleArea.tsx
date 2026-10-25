@@ -27,7 +27,7 @@ export function BattleArea() {
       >
         <div
           data-testid="battle-row"
-          className="tilt-pad flex w-max min-w-full shrink-0 grow flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)] self-start"
+          className="tilt-pad hand-clear flex w-max min-w-full shrink-0 grow flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)] self-start"
         >
           {ids.length === 0 && (
             <p className="pointer-events-none m-auto self-center text-sm text-white/40">

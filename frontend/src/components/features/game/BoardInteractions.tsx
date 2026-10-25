@@ -1,3 +1,4 @@
+import { useDndMonitor } from '@dnd-kit/core';
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { useContextMenu } from '../../../hooks/useContextMenu';
 import { cardSelectionStore } from '../../../state/cardSelectionStore';
@@ -48,7 +49,13 @@ function select(host: HTMLElement) {
  */
 export function BoardInteractions({ children }: { children: ReactNode }) {
   const { sendAction } = useGameRelay();
-  const { menu, close, handlers } = useContextMenu(resolveMenu);
+  // No context menu while a card drag runs (a held finger mid-drag is not a long press); a drag
+  // start also drops a pending long press.
+  const { menu, close, cancelPress, handlers } = useContextMenu(
+    resolveMenu,
+    () => hoverStore.getSnapshot().dragging,
+  );
+  useDndMonitor({ onDragStart: cancelPress });
   const tap = useRef<{
     stackId: string;
     at: number;

@@ -10,26 +10,46 @@ import { BoardCard } from './BoardCard';
 export const HAND_SLOT = 'w-[calc(var(--card-w)+6px)] min-w-0 shrink';
 
 /**
+ * A hand card's place on the compact arch (`data-arc`, game.css): −10 … 10 tenths from the
+ * centre. Up to 7 cards use only the middle of the arch (a short hand stays nearly flat), from 7
+ * on the ends reach ±10.
+ */
+export function arcStep(i: number, n: number): number {
+  const half = (n - 1) / 2;
+  return Math.round(((i - half) / Math.max(half, 3)) * 10);
+}
+
+/**
  * Own hand: one row that never scrolls. Like the security row the cards sit side by side while
  * they fit; once the cell is full every slot but the last shrinks equally (flex shrink) and its
  * card overflows under the next one, so the overlap grows with the count and the last card stays
  * fully visible. Hover lifts a card (z-index only, no layout change). Cards face up for the owner; the eye
  * marks cards shown to the opponent (legacy `isFaceUp` in hand). Drop target for cards; the
  * insert position follows the pointer.
+ *
+ * Compact landscape (ADR-041): no tile; the row is a flat arch over the battle area rising from
+ * the board's bottom edge (`hand-arc`: centre card highest with about half of it visible, the rest
+ * below the edge; the outer cards sink and turn along the arc; the own avatar right of the hand
+ * cell, below trash | deck). Only the cards take pointer events, so drops and taps
+ * beside them reach the battle area underneath; the hand as a drop target counts only over its
+ * cards (`BoardDnd`).
  */
 export function Hand() {
   const hand = useGameStore((s) => s.hand);
   // While the mulligan dialog shows the dealt hand, the board's hand stays hidden (zone-level CSS).
   const mulligan = useGameStore((s) => s.bootStage === 2);
   return (
-    <GlassTile tone="neutral" className="h-full min-w-0">
+    <GlassTile
+      tone="neutral"
+      className="h-full min-w-0 compact:border-0 compact:bg-transparent compact:bg-none compact:shadow-none compact:filter-none"
+    >
       <DropZone
         target={{ kind: 'pile', zone: 'hand', position: 'top' }}
         role="region"
         aria-label="Hand"
         data-testid="hand"
         data-mulligan={mulligan}
-        className="drop-hint flex h-full min-h-0 flex-nowrap items-end overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible"
+        className="drop-hint hand-arc flex h-full min-h-0 flex-nowrap items-end overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible compact:justify-center compact:overflow-visible compact:p-0"
       >
         {hand.map((card, i) => (
           <BoardCard
@@ -38,7 +58,11 @@ export function Hand() {
             source={{ kind: 'card', uid: card.uid, zone: 'hand' }}
             menu="hand"
             faceUp
-            className={cn(i < hand.length - 1 && HAND_SLOT, 'hover:z-20')}
+            arc={arcStep(i, hand.length)}
+            className={cn(
+              i < hand.length - 1 && HAND_SLOT,
+              'hover:z-20 compact:pointer-events-auto',
+            )}
           >
             {card.faceUp && (
               <FontAwesomeIcon
@@ -50,7 +74,12 @@ export function Hand() {
             )}
           </BoardCard>
         ))}
-        {hand.length === 0 && <span className="m-auto text-xs text-white/40">Hand</span>}
+        {hand.length === 0 && (
+          // Compact: a small pill at the bottom edge, still a drop spot for the empty hand.
+          <span className="m-auto text-xs text-white/40 compact:pointer-events-auto compact:mx-auto compact:mb-1 compact:rounded-full compact:bg-black/50 compact:px-6 compact:py-2">
+            Hand
+          </span>
+        )}
       </DropZone>
     </GlassTile>
   );

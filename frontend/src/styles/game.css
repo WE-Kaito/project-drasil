@@ -1,6 +1,9 @@
 /*
  * Game board tokens and the few rules Tailwind classes cannot express cleanly. Card sizes are the
- * deck view's table (61×85 … 100×140, StackCard), fixed per breakpoint: no zoom logic.
+ * deck view's table (61×85 … 100×140, StackCard), fixed per breakpoint: no zoom logic. The three
+ * desktop tiers (human 2026-10-25) are those sizes × 0.9, 7:10 kept: 100×140 → 90×126 (from
+ * 1000 px wide), 90×126 → 81×113 (from 768 px wide, ≤ 953 px high), 70×98 → 63×88 (from 768 px
+ * wide, ≤ 819 px high). Phones and compact keep 61×85 / 70×98 / 80×112.
  */
 .game-board {
   --card-w: 61px;
@@ -26,8 +29,8 @@
 }
 @media (min-width: 1000px) {
   .game-board {
-    --card-w: 100px;
-    --card-h: 140px;
+    --card-w: 90px;
+    --card-h: 126px;
   }
 }
 /*
@@ -35,13 +38,14 @@
  * fit the viewport from md.
  * Board height = 2 × (upper row 1.4h + 58 px + gap 6 + bottom row h + 14) + control row 40 + 2 × 6
  *              = 4.8h + 208 px; available = 100dvh − 72 px (pinned page bar 56, padding 16).
- * So h ≤ (vh − 280) / 4.8: 140 needs ≥ 952 px, 126 ≥ 885, 112 ≥ 818, 98 ≥ 751, else 85.
+ * So h ≤ (vh − 280) / 4.8: 140 needs ≥ 952 px, 126 ≥ 885, 112 ≥ 818, 98 ≥ 751, else 85. The
+ * steps stay at those heights; the desktop tiers (× 0.9: 126, 113, 88) fit them with slack.
  * Each step only shrinks (the min-width guard keeps narrower breakpoints at their smaller size).
  */
 @media (min-width: 768px) and (max-height: 953px) {
   .game-board {
-    --card-w: 90px;
-    --card-h: 126px;
+    --card-w: 81px;
+    --card-h: 113px;
   }
 }
 @media (min-width: 500px) and (max-height: 886px) {
@@ -56,12 +60,41 @@
     --card-h: 98px;
   }
 }
+@media (min-width: 768px) and (max-height: 819px) {
+  .game-board {
+    --card-w: 63px;
+    --card-h: 88px;
+  }
+}
 @media (max-height: 752px) {
   .game-board {
     --card-w: 61px;
     --card-h: 85px;
   }
 }
+/*
+ * The play board is no text (human 2026-10-25): no text selection on the board, hands, zones, the
+ * reveal overlay or the side controls, and no iOS long-press callout (it would fight the 500 ms
+ * context-menu press and the 150 ms hold-to-drag). Board-scoped dialogs render inside the board
+ * (`data-dialog-overlay`) and form controls get text selection back; menus and dropdowns portal
+ * to <body> and are not affected. During a drag nothing on the page selects.
+ */
+.game-board {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.game-board [data-dialog-overlay],
+.game-board :is(input, textarea, select, [contenteditable='true']) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+html[data-dragging='true'] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /*
  * Stack fan: each card above the bottom one shows `--fan-step` of itself (18 % of the card height).
  * Battle areas: constant at every stack size (human 2026-10-23); tall fans make the cell scroll. Breeding (`.fan-fit`, a size container): the step shrinks with the
@@ -209,9 +242,10 @@
   padding: var(--tilt-y) var(--tilt-x);
 }
 
-/* Opponent stacks hang downwards (mirrored): the same fan via the top margin. */
+/* Opponent stacks: the same fan as the own (column-reverse, top card uppermost); like the own
+   stacks they stand on the centre-facing (bottom) edge of their areas. */
 .opp-stack > .stack-card:not(:first-child) {
-  margin-top: calc(var(--fan-step) - var(--card-h));
+  margin-bottom: calc(var(--fan-step) - var(--card-h));
 }
 
 /* Stack pick-up (BoardDnd): a ring fills in while a card drag is held over its own stack. */
@@ -237,23 +271,177 @@
 }
 
 /*
- * Compact landscape (ADR-041): the board as one 3D table seen from the own seat. The opponent half
- * sits directly above the own field in layout (`--plane-gap` apart) and both carry the same
- * `--table-transform` about the same point — the own field's bottom edge — so together they are
- * ONE continuous tilted plane narrowing upward. `useTableTilt` (tableTilt.ts) solves `--table-tilt`
- * so the plane fills the height above the pivot; 33.4deg is the first-frame value for 667×375. The
- * memory bar (left) and the phase button (right) stand flat in the `--table-side` columns.
+ * Compact landscape (ADR-041): the board as one 3D table seen from the own seat. The two fields
+ * (opponent above, own below, `--plane-gap` apart) carry the same `--table-transform` about the
+ * same point — the own field's bottom edge, `--pivot-bottom` above the board bottom — so together
+ * they are ONE continuous tilted plane narrowing upward. `useTableTilt` (tableTilt.ts) solves
+ * `--table-tilt` so the plane fills the height between the pivot and `--opp-hand-reserve` below
+ * the board top; 30deg is only the first-frame value. The memory bar (left) and the phase button
+ * (right) stand flat in the `--table-side` columns; the hands are flat arches at the board edges.
  */
-@media (max-height: 549px) {
+@media (max-height: 599px) {
   .game-board {
     --table-perspective: 900px;
-    --table-tilt: 33.4deg;
+    --table-tilt: 30deg;
     --table-transform: perspective(var(--table-perspective)) rotateX(var(--table-tilt));
     --table-side: 30px;
     --plane-gap: 4px;
-    /* the flat own bottom row's visible window, and the pivot line just above it */
-    --peek-h: 45px;
-    --pivot-bottom: calc(var(--peek-h) + var(--plane-gap));
-    --own-field-h: calc(var(--card-h) * 1.6 + 3.625rem);
+    --field-h: calc(var(--card-h) * 1.6 + 3.625rem);
+    /*
+     * The strips below the own field and above the opponent's (human 2026-10-25: the arches hang
+     * far off the edges). Each strip holds its seat's avatar cell in the right column's lane.
+     */
+    --pivot-bottom: 36px;
+    --opp-hand-reserve: 28px;
+    /* the hand cells (= the own hand's drop rect) reach only 4 px into the fields */
+    --hand-drop-h: calc(var(--pivot-bottom) + 4px);
+    --opp-hand-drop-h: calc(var(--opp-hand-reserve) + 4px);
+    /* the breeding column; the right column (security over trash | deck) is exactly as wide */
+    --col-w: calc(var(--card-w) + 0.75rem);
+    /* the right column's two pile sub-columns (2 × + the 4 px gap = `--col-w`) and their cards */
+    --pile-col: calc(var(--card-w) * 0.5 + 4px);
+    --pile-card-w: calc(var(--card-w) * 0.5 - 2px);
+    --pile-card-h: calc(var(--pile-card-w) * 1.4);
+    /* half-size cards of the egg deck */
+    --card-half-w: calc(var(--card-w) * 0.5);
+    --card-half-h: calc(var(--card-h) * 0.5);
+    /* security cards turned sideways: the turned card is as wide as the column's inside */
+    --sec-card-h: calc(var(--col-w) - 10px);
+    --sec-card-w: calc(var(--sec-card-h) / 1.4);
+    /*
+     * The plane's far (top) edge is narrowed by the perspective (`--far-scale`, `useTableTilt`):
+     * `--far-side-edge` is the inset of the projected opponent field's outer edge from the plane's
+     * side, `--far-battle-edge` that of their battle area (outer column `--col-w` + gap, scaled).
+     * Token lists: the `50%` resolves where they are used (left / right of an absolute child of
+     * the board).
+     */
+    --far-scale: 1;
+    --far-side-edge: calc((50% - var(--table-side)) * (1 - var(--far-scale)));
+    --far-battle-edge: calc(var(--far-side-edge) + (var(--col-w) + 4px) * var(--far-scale));
+    /*
+     * Hand arch: the centre card sinks `--hand-sink` below the board bottom (human 2026-10-25:
+     * 30 % of the card + 15 px, about half of it stays visible, plus `--hand-lift` clear of the
+     * iOS home indicator), a card at the arch's end sinks `--hand-sag` more and turns
+     * `--hand-turn`.
+     */
+    --hand-lift: max(0px, env(safe-area-inset-bottom));
+    --hand-sink: calc(var(--card-h) * 0.3 + 15px);
+    --hand-sag: calc(var(--card-h) * 0.3);
+    --hand-turn: 9deg;
+    /* the opponent's hand: a tiny straight row inside its strip at the top edge */
+    --opp-hand-card-h: calc(var(--opp-hand-drop-h) - 4px);
+    --opp-hand-card-w: calc(var(--opp-hand-card-h) / 1.4);
+  }
+  /* The battle rows keep clear of the hands' arches over their outer edges. */
+  .hand-clear.tilt-pad {
+    padding-bottom: calc(var(--tilt-y) + 1.5rem);
+  }
+  /* compact only (human 2026-10-25): the opponent's hand as a tiny straight row in its strip */
+  .opp-hand-small {
+    --card-w: var(--opp-hand-card-w);
+    --card-h: var(--opp-hand-card-h);
+  }
+  .half-cards {
+    --card-w: var(--card-half-w);
+    --card-h: var(--card-half-h);
+  }
+  .pile-cards {
+    --card-w: var(--pile-card-w);
+    --card-h: var(--pile-card-h);
+  }
+  .security-side {
+    --card-w: var(--sec-card-w);
+    --card-h: var(--sec-card-h);
+  }
+  /*
+   * A security card turned sideways inside its slot (`--card-h` wide, `--card-w` high): the
+   * portrait box rotates about its centre, so it is offset by half the difference to land in the
+   * slot's bottom (own: the cards under the top one peek out below it) or top (opponent, −90°).
+   */
+  .security-side .security-turn {
+    top: auto;
+    right: auto;
+    left: calc((var(--card-h) - var(--card-w)) / 2);
+    bottom: calc((var(--card-w) - var(--card-h)) / 2);
+    rotate: 90deg;
+  }
+  .security-side .security-turn-opp {
+    left: calc((var(--card-h) - var(--card-w)) / 2);
+    top: calc((var(--card-w) - var(--card-h)) / 2);
+    rotate: -90deg;
+  }
+  /*
+   * `data-arc` = the card's place on the arch in tenths, −10 (left end) … 10 (right end), set by
+   * `Hand`; a quadratic sag and a linear turn along it. No per-card inline styles.
+   */
+  .hand-arc > [data-arc] {
+    transform-origin: 50% 100%;
+    transform: translateY(
+        calc(var(--hand-sink) + var(--u) * var(--u) * var(--hand-sag) - var(--hand-lift))
+      )
+      rotate(calc(var(--u) * var(--hand-turn)));
+  }
+  [data-arc='-10'] {
+    --u: -1;
+  }
+  [data-arc='-9'] {
+    --u: -0.9;
+  }
+  [data-arc='-8'] {
+    --u: -0.8;
+  }
+  [data-arc='-7'] {
+    --u: -0.7;
+  }
+  [data-arc='-6'] {
+    --u: -0.6;
+  }
+  [data-arc='-5'] {
+    --u: -0.5;
+  }
+  [data-arc='-4'] {
+    --u: -0.4;
+  }
+  [data-arc='-3'] {
+    --u: -0.3;
+  }
+  [data-arc='-2'] {
+    --u: -0.2;
+  }
+  [data-arc='-1'] {
+    --u: -0.1;
+  }
+  [data-arc='0'] {
+    --u: 0;
+  }
+  [data-arc='1'] {
+    --u: 0.1;
+  }
+  [data-arc='2'] {
+    --u: 0.2;
+  }
+  [data-arc='3'] {
+    --u: 0.3;
+  }
+  [data-arc='4'] {
+    --u: 0.4;
+  }
+  [data-arc='5'] {
+    --u: 0.5;
+  }
+  [data-arc='6'] {
+    --u: 0.6;
+  }
+  [data-arc='7'] {
+    --u: 0.7;
+  }
+  [data-arc='8'] {
+    --u: 0.8;
+  }
+  [data-arc='9'] {
+    --u: 0.9;
+  }
+  [data-arc='10'] {
+    --u: 1;
   }
 }
