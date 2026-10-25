@@ -31,6 +31,19 @@
    * pseudo-element instead of `background-attachment: fixed`, which iOS ignores. The body colour
    * stays as the fallback while the image loads.
    */
+  /*
+   * Game pages (`useDocumentLock` in Board.tsx sets `html[data-game-lock]` while a board is
+   * mounted): the document is exactly one viewport high and never scrolls or overscrolls, so a touch
+   * on the board cannot pan the page, rubber-band (Safari), pull to refresh (Chrome) or show / hide
+   * the browser toolbars. The page's own `main` scrolls instead where the board is taller.
+   */
+  html[data-game-lock],
+  html[data-game-lock] body {
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   body::before {
     @apply pointer-events-none fixed inset-0 -z-10 bg-[url('/backgrounds/digital-bg.jpg')] bg-cover bg-center bg-no-repeat;
     content: '';

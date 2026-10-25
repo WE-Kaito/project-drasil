@@ -1,0 +1,28 @@
+import { useGameStore } from '../../../../state/gameStore';
+import { OpponentReveal } from './OpponentZones';
+import { RevealCards } from './Piles';
+
+/**
+ * Revealed cards as in the old app (human 2026-10-25, divergence #59): centred side by side over
+ * the middle of the board (on desktop over the control row between the halves). Not a zone: no
+ * tile, no drop target, and only mounted while a seat has revealed cards (only one seat can reveal
+ * at a time; the reducer blocks the other). The overlay itself lets every pointer through; only the
+ * cards take them (own cards drag out and keep their menu, the opponent's are read-only).
+ */
+export function RevealOverlay() {
+  const mine = useGameStore((s) => s.reveal.length > 0);
+  const theirs = useGameStore((s) => s.game.players[s.seat === 0 ? 1 : 0].reveal.length > 0);
+  if (!mine && !theirs) return null;
+  return (
+    <div
+      role="region"
+      aria-label="Revealed cards"
+      data-testid={mine ? 'reveal' : 'opp-reveal'}
+      className="pointer-events-none absolute inset-x-0 top-1/2 z-40 flex -translate-y-1/2 justify-center px-2"
+    >
+      <div className="flex max-w-full min-w-0 flex-nowrap items-center">
+        {mine ? <RevealCards /> : <OpponentReveal />}
+      </div>
+    </div>
+  );
+}

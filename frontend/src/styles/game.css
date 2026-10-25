@@ -62,11 +62,6 @@
     --card-h: 85px;
   }
 }
-/* The board's card height, for zones that shrink their cards to fit (reveal carousel). */
-.game-board {
-  --board-card-h: var(--card-h);
-}
-
 /*
  * Stack fan: each card above the bottom one shows `--fan-step` of itself (18 % of the card height).
  * Battle areas: constant at every stack size (human 2026-10-23); tall fans make the cell scroll. Breeding (`.fan-fit`, a size container): the step shrinks with the
@@ -201,10 +196,6 @@
   animation: reveal-flip var(--reveal-flip-ms, 1s) ease-in-out 1 both;
 }
 
-.reveal-scroll {
-  scrollbar-width: none;
-}
-
 /*
  * Tilt clearance for the battle area: a card turned 30° about its centre grows by
  * (w·cos30 + h·sin30 − w) / 2 per side horizontally and (w·sin30 + h·cos30 − h) / 2 vertically
@@ -247,15 +238,22 @@
 
 /*
  * Compact landscape (ADR-041): the board as one 3D table seen from the own seat. The opponent half
- * and the own field are tilted back by the same angle about their bottom edges (`perspective-origin`
- * on that edge), so both recede upward. `useTableTilt` (tableTilt.ts) solves `--table-tilt` and
- * `--opp-projected` from the free height and sets them on the board; these are the first-frame
- * values for 667×375.
+ * sits directly above the own field in layout (`--plane-gap` apart) and both carry the same
+ * `--table-transform` about the same point — the own field's bottom edge — so together they are
+ * ONE continuous tilted plane narrowing upward. `useTableTilt` (tableTilt.ts) solves `--table-tilt`
+ * so the plane fills the height above the pivot; 33.4deg is the first-frame value for 667×375. The
+ * memory bar (left) and the phase button (right) stand flat in the `--table-side` columns.
  */
 @media (max-height: 549px) {
   .game-board {
     --table-perspective: 900px;
-    --table-tilt: 47deg;
-    --opp-projected: 166px;
+    --table-tilt: 33.4deg;
+    --table-transform: perspective(var(--table-perspective)) rotateX(var(--table-tilt));
+    --table-side: 30px;
+    --plane-gap: 4px;
+    /* the flat own bottom row's visible window, and the pivot line just above it */
+    --peek-h: 45px;
+    --pivot-bottom: calc(var(--peek-h) + var(--plane-gap));
+    --own-field-h: calc(var(--card-h) * 1.6 + 3.625rem);
   }
 }

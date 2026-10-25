@@ -8,7 +8,7 @@ import { SecurityAnimation } from './SecurityAnimation';
 
 /**
  * Timings per source: the flip in the centre (CSS, `game.css`), the pause on the front side, then
- * the flight into the reveal cell. Deck reveals are 0.3 s quicker than the original 1 s flip; a
+ * the flight into the reveal overlay. Deck reveals are 0.3 s quicker than the original 1 s flip; a
  * security reveal keeps the 1 s flip and lingers 0.5 s with the security animation around it.
  */
 export const REVEAL_TIMING: Record<RevealSource, { flip: number; linger: number }> = {
@@ -48,7 +48,7 @@ function Flight({ uid, source, face }: { uid: string; source: RevealSource; face
     );
 
     const fly = () => {
-      // FLIP: measure the real card in the reveal cell (registered, kept invisible meanwhile).
+      // FLIP: measure the real card in the reveal overlay (registered, kept invisible meanwhile).
       const target = cardRegistry.get(uid);
       if (!target) return finish(uid);
       const from = el.getBoundingClientRect();
@@ -83,13 +83,14 @@ function Flight({ uid, source, face }: { uid: string; source: RevealSource; face
     };
   }, [uid, timing]);
 
+  // Compact landscape: about a third smaller (human 2026-10-25), it must fit the low viewport.
   return (
     <div
       ref={ref}
       data-testid="reveal-flight"
       data-source={source}
       aria-hidden
-      className="pointer-events-none fixed top-1/2 left-1/2 z-[60] aspect-[5/7] w-[min(42vw,280px)] -translate-1/2 [perspective:1200px]"
+      className="pointer-events-none fixed top-1/2 left-1/2 z-[60] aspect-[5/7] w-[min(42vw,280px)] -translate-1/2 compact:w-[min(28vw,187px)] [perspective:1200px]"
     >
       {source === 'security' && <SecurityAnimation />}
       <div
@@ -115,7 +116,7 @@ function Flight({ uid, source, face }: { uid: string; source: RevealSource; face
 /**
  * Reveal flight overlay (one element, portal): a card that just entered the reveal area appears
  * big in the centre of the board with a flip (face down → face up), lingers for a security
- * reveal (with the security animation around it), then flies into its slot in the reveal cell
+ * reveal (with the security animation around it), then flies into its slot in the reveal overlay
  * (~450 ms) and unmounts; the real card shows from then on. Driven by `boardUi.revealing`, which
  * the relay hook sets from the action stream (never under reduced motion).
  */

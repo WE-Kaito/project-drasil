@@ -33,17 +33,22 @@ const HEX = '[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]';
  * - outer glow, hover brightness / contrast and the focus ring: `filter: drop-shadow` on the
  *   unclipped wrapper `span` (a filter on the clipped element would be clipped with it).
  * Widths compress with the bar's container width (floor 14 px), so 390 px still is one row.
+ *
+ * Compact landscape (ADR-041): a vertical column in the board's left side column, beside the
+ * tilted table. Cell heights compress with the column height (a size container); the order is the
+ * horizontal bar's turned so each side's half points to its own field — the own 10 … 1 at the
+ * bottom, 0 in the middle, the opponent's 1 … 10 at the top (`flex-col-reverse`).
  */
 export function MemoryBar() {
   const memory = useGameStore((s) => memoryOf(s.game, s.seat));
   const seat = useGameStore((s) => s.seat);
   const { sendAction } = useGameRelay();
   return (
-    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-md:order-last max-md:basis-full md:flex-1 md:self-stretch compact:order-none compact:h-[30px] compact:flex-1 compact:basis-auto compact:self-stretch">
+    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-md:order-last max-md:basis-full md:order-1 md:flex-1 md:self-stretch compact:absolute compact:inset-y-0 compact:left-0 compact:h-auto compact:w-(--table-side) compact:flex-none compact:overflow-visible compact:[container-type:size]">
       <div
         role="group"
         aria-label="Memory"
-        className="mx-auto flex shrink-0 flex-nowrap items-center justify-center gap-px [--mem-h:38px] compact:[--mem-h:28px] [--mem-w:max(14px,min(calc(var(--mem-h)*1.155),calc((100cqw-20px)/21)))] [--mem-f:calc(min(calc(var(--mem-h)*0.74),calc(var(--mem-w)*0.8))-2px)]"
+        className="mx-auto flex shrink-0 flex-nowrap items-center justify-center gap-px [--mem-h:38px] [--mem-w:max(14px,min(calc(var(--mem-h)*1.155),calc((100cqw-20px)/21)))] [--mem-f:calc(min(calc(var(--mem-h)*0.74),calc(var(--mem-w)*0.8))-2px)] compact:h-full compact:flex-col-reverse compact:[--mem-h:max(12px,min(24px,calc((100cqh-20px)/21)))] compact:[--mem-w:min(calc(100cqw-4px),calc(var(--mem-h)*1.45))]"
       >
         {MEMORY_VALUES.map((v) => {
           const side = v > 0 ? 'mine' : v === 0 ? 'zero' : 'theirs';
@@ -95,7 +100,8 @@ export function MemoryBar() {
 
 /**
  * Legacy PhaseIndicator: shows BOOTING until the game runs, then the phase. Click on my turn →
- * next phase; in MAIN it passes the turn and is blocked while my memory is ≥ 0.
+ * next phase; in MAIN it passes the turn and is blocked while my memory is ≥ 0. Compact landscape:
+ * a vertical button (text top to bottom) in the board's right side column.
  */
 export function PhaseIndicator() {
   const phase = useGameStore((s) => s.phase);
@@ -122,14 +128,16 @@ export function PhaseIndicator() {
         sendAction({ type: 'nextPhase', seat });
       }}
       className={[
-        'flex h-11 min-w-28 shrink-0 flex-col md:h-10 items-center justify-center rounded-[9px] border-2 bg-black/60 px-3 font-awsum leading-none text-[ghostwhite] [text-shadow:0_0_3px_black] transition-[filter,box-shadow] duration-150 compact:h-7 compact:min-w-20 compact:rounded-md compact:px-2',
+        'flex h-11 min-w-28 shrink-0 flex-col md:h-10 items-center justify-center rounded-[9px] border-2 bg-black/60 px-3 font-awsum leading-none text-[ghostwhite] [text-shadow:0_0_3px_black] transition-[filter,box-shadow] duration-150 compact:h-auto compact:min-h-24 compact:w-[26px] compact:min-w-0 compact:rounded-md compact:px-0 compact:py-2',
         'data-[state=booting]:border-[rgba(241,255,41,0.63)] data-[state=booting]:shadow-[inset_0_0_12px_2px_rgb(252,241,49)]',
         'data-[state=mine]:cursor-pointer data-[state=mine]:border-[rgba(29,159,221,0.4)] data-[state=mine]:shadow-[inset_1px_2px_10px_1px_rgb(29,159,221)] data-[state=mine]:hover:brightness-125',
         'data-[state=theirs]:border-[rgba(255,114,135,0.6)] data-[state=theirs]:shadow-[inset_0_0_12px_2px_rgba(243,58,96,0.7)]',
         'data-[blocked=true]:cursor-not-allowed',
       ].join(' ')}
     >
-      <span className="text-[15px] compact:text-[12px]">{started ? phase : 'BOOTING'}</span>
+      <span className="text-[15px] compact:text-[12px] compact:[writing-mode:vertical-rl]">
+        {started ? phase : 'BOOTING'}
+      </span>
       {started && (
         <span className="mt-0.5 font-sans text-[10px] tracking-wide text-white/70 compact:hidden">
           {myTurn ? 'YOUR TURN' : 'OPPONENT'}
@@ -151,7 +159,9 @@ export function UnsuspendAllButton() {
     <GlassButton
       blur={false}
       size="sm"
-      className="font-sakana leading-tight"
+      // Desktop / phones: after phase and memory. Compact landscape: vertical, anchored right above
+      // the phase button (absolute, so the phase button never moves when it appears).
+      className="order-2 font-sakana leading-tight compact:absolute compact:bottom-full compact:left-1/2 compact:mb-1.5 compact:h-auto compact:min-h-0 compact:w-[26px] compact:-translate-x-1/2 compact:px-0 compact:py-2 compact:text-[10px] compact:whitespace-nowrap compact:[writing-mode:vertical-rl]"
       onClick={() => {
         // TODO(sounds): playUnsuspendSfx
         sendAction({ type: 'unsuspendAll', seat });

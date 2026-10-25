@@ -25,7 +25,7 @@ import { useGameRelay } from '../useGameRelay';
 import { buildPreview, DragPreview, markGhosts, type DragPreviewData } from './dragPreview';
 import { dropToAction, insertIndex, type DragSource, type DropTarget } from './dropModel';
 
-/** Mouse / pen only; touch goes through the delayed TouchSensor so swipes still scroll. */
+/** Mouse / pen only; touch goes through the delayed TouchSensor (a hold, not a swipe, drags). */
 class MousePenSensor extends PointerSensor {
   static activators = [
     {
@@ -125,7 +125,8 @@ const inside = (r: DOMRect, p: { x: number; y: number } | null) =>
 
 /**
  * One DndContext for the whole board (ADR-038): mouse/pen after 6 px, touch after a 150 ms hold
- * (swipes keep scrolling the hand / battle row). Drag start pauses the background wave via
+ * (6 px tolerance). Cards are `touch-action: none`, so a touch on a card never pans: swipes scroll
+ * the battle row / main only from outside the cards. Drag start pauses the background wave via
  * `hoverStore.dragging`. The drop is turned into an action by the pure `dropToAction`.
  *
  * Stack pick-up: every drag starts as a card drag. While the pointer stays over the source stack's

@@ -1,13 +1,6 @@
-import {
-  faChevronLeft,
-  faChevronRight,
-  faEye,
-  faShield,
-  faTrashCan,
-  faTrashArrowUp,
-} from '@fortawesome/free-solid-svg-icons';
+import { faEye, faShield, faTrashCan, faTrashArrowUp } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useEffect, useRef } from 'react';
+import { cn } from '@/lib/utils';
 import { eggSleeveUrl, sleeveUrl } from '../../../../data/sleeves';
 import { useGameStore } from '../../../../state/gameStore';
 import { GlassButton } from '../../../atoms/GlassButton';
@@ -15,6 +8,7 @@ import { boardUi, useBoardUi } from '../boardUiStore';
 import { DropZone } from '../dnd/DropZone';
 import { useGameRelay, useGameSession } from '../useGameRelay';
 import { BoardCard } from './BoardCard';
+import { HAND_SLOT } from './Hand';
 
 const pileImg =
   'block h-(--card-h) w-(--card-w) rounded-[5px] object-cover select-none drop-shadow-[0_0_2px_black]';
@@ -301,87 +295,25 @@ export function SecurityPile() {
 }
 
 /**
- * Legacy RevealArea: revealed cards face up, moved on manually (drag or menu). One card per slide
- * in a snap carousel with prev / next once more than one card is revealed. The card that is still
- * flying in (`boardUi.revealing`) is laid out but invisible, so the flight can land on it.
+ * The own revealed cards for the reveal overlay (`RevealOverlay`, legacy RevealArea): face up,
+ * side by side, moved on manually (drag or menu). Once they no longer fit every card but the last
+ * overlaps the next one (like the hand). The card that is still flying in (`boardUi.revealing`) is
+ * laid out but invisible, so the flight can land on it.
  */
-export function RevealArea() {
+export function RevealCards() {
   const reveal = useGameStore((s) => s.reveal);
   const revealing = useBoardUi((s) => s.revealing?.uid ?? null);
-  const scroller = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el || !revealing) return;
-    const slide = el.querySelector<HTMLElement>(`[data-slide="${revealing}"]`);
-    if (slide) el.scrollLeft = slide.offsetLeft - el.offsetLeft;
-  }, [revealing, reveal]);
-
-  const step = (dir: -1 | 1) =>
-    scroller.current?.scrollBy({ left: dir * scroller.current.clientWidth, behavior: 'smooth' });
-
-  return (
-    <DropZone
-      target={{ kind: 'pile', zone: 'reveal', position: 'top' }}
-      role="region"
-      aria-label="Reveal"
-      data-testid="reveal"
-      className="drop-hint relative size-full rounded-lg"
-    >
-      {reveal.length === 0 ? (
-        <span className="grid size-full place-items-center text-xs text-white/35">Reveal</span>
-      ) : (
-        <div
-          ref={scroller}
-          className="reveal-scroll flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [container-type:size]"
-        >
-          {reveal.map((card) => (
-            <div
-              key={card.uid}
-              data-slide={card.uid}
-              // Cards shrink to the cell height when the reveal cell is shorter than a card.
-              className="flex size-full shrink-0 snap-center items-center justify-center [--card-h:min(var(--board-card-h),calc(100cqh_-_0.25rem))] [--card-w:calc(var(--card-h)*0.714)]"
-            >
-              <BoardCard
-                card={card}
-                source={{ kind: 'card', uid: card.uid, zone: 'reveal' }}
-                menu="reveal"
-                className={revealing === card.uid ? 'invisible' : undefined}
-              />
-            </div>
-          ))}
-        </div>
+  return reveal.map((card, i) => (
+    <BoardCard
+      key={card.uid}
+      card={card}
+      source={{ kind: 'card', uid: card.uid, zone: 'reveal' }}
+      menu="reveal"
+      className={cn(
+        'pointer-events-auto drop-shadow-[0_0_10px_rgba(0,0,0,0.75)] hover:z-20',
+        i < reveal.length - 1 && HAND_SLOT,
+        revealing === card.uid && 'invisible',
       )}
-      {reveal.length > 1 && (
-        <>
-          {/* Flat full-height side strips (human 2026-10-24) in the leftover space beside the card;
-              `-0.5` reaches the cell edges (the tile pads the zone by 2 px). */}
-          <button
-            type="button"
-            aria-label="Previous revealed card"
-            data-testid="reveal-prev"
-            className="absolute -top-0.5 -bottom-0.5 -left-0.5 rounded-l-md z-10 grid w-3.5 place-items-center text-[11px] text-white/55 drop-shadow-[0_0_2px_black] transition-colors hover:bg-white/10 hover:text-white"
-            onClick={() => step(-1)}
-          >
-            <FontAwesomeIcon icon={faChevronLeft} />
-          </button>
-          <button
-            type="button"
-            aria-label="Next revealed card"
-            data-testid="reveal-next"
-            className="absolute -top-0.5 -right-0.5 -bottom-0.5 rounded-r-md z-10 grid w-3.5 place-items-center text-[11px] text-white/55 drop-shadow-[0_0_2px_black] transition-colors hover:bg-white/10 hover:text-white"
-            onClick={() => step(1)}
-          >
-            <FontAwesomeIcon icon={faChevronRight} />
-          </button>
-          <span
-            data-testid="reveal-count"
-            className="pointer-events-none absolute bottom-0.5 left-1/2 z-10 -translate-x-1/2 rounded bg-black/60 px-1 text-[10px]"
-          >
-            {reveal.length}
-          </span>
-        </>
-      )}
-    </DropZone>
-  );
+    />
+  ));
 }

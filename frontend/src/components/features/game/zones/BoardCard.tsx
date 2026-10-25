@@ -24,7 +24,8 @@ export interface BoardCardProps {
 /**
  * A draggable board card: the dnd-kit draggable wrapper plus the dumb `GameCard`. The wrapper
  * carries the data attributes the board's delegated click / menu handlers read; overlays (badges,
- * handles, eye icon) come in as children.
+ * handles, eye icon) come in as children. `touch-action: none` (human 2026-10-25): a touch on a
+ * card never pans anything, so the held TouchSensor drag cannot turn into a scroll.
  */
 export function BoardCard({
   card,
@@ -55,7 +56,7 @@ export function BoardCard({
       data-dragging={isDragging}
       aria-label={shown ? face.name : 'Face-down card'}
       className={cn(
-        'group/card relative shrink-0 cursor-hand touch-manipulation rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-sky-300 data-[dragging=true]:opacity-40 data-[ghost=true]:opacity-40',
+        'group/card relative shrink-0 cursor-hand touch-none rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-sky-300 data-[dragging=true]:opacity-40 data-[ghost=true]:opacity-40',
         className,
       )}
     >

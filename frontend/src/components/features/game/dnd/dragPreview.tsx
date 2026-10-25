@@ -46,22 +46,7 @@ function previewCard(uid: string): PreviewCard | null {
   };
 }
 
-/** The board's standard card size for the current breakpoint (`--card-w` / `--card-h`). */
-function boardCardSize(): { w: number; h: number } | null {
-  const board = document.querySelector('.game-board');
-  if (!board) return null;
-  const cs = getComputedStyle(board);
-  const w = parseFloat(cs.getPropertyValue('--card-w'));
-  const h = parseFloat(cs.getPropertyValue('--card-h'));
-  return w > 0 && h > 0 ? { w, h } : null;
-}
-
-function measure(uid: string, zone?: string): { w: number; h: number } {
-  // The reveal carousel scales its cards to the cell; a drag from there shows the usual size.
-  if (zone === 'reveal') {
-    const size = boardCardSize();
-    if (size) return size;
-  }
+function measure(uid: string): { w: number; h: number } {
   const img = cardRegistry.get(uid);
   if (img && img.offsetWidth > 0) return { w: img.offsetWidth, h: img.offsetHeight };
   return { w: 70, h: 98 };
@@ -87,7 +72,7 @@ export function buildPreview(source: DragSource): DragPreviewData | null {
   const list = cards.flatMap((uid) => previewCard(uid) ?? []);
   if (list.length === 0) return null;
   return {
-    ...measure(top, source.kind === 'card' ? source.zone : undefined),
+    ...measure(top),
     cards: list,
     linked: linked.flatMap((uid) => previewCard(uid) ?? []),
     stack: source.kind === 'stack',

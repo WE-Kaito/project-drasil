@@ -56,14 +56,18 @@ function Face({ card, faceUp }: { card: CardInstance; faceUp?: boolean }) {
   );
 }
 
+/**
+ * The other seat's avatar (a placeholder icon until seat 1 has a player): fills its cell (a size
+ * container), no name; mirrored so it faces the board centre (the own sprite is not).
+ */
 export function OpponentAvatar() {
   return (
     <div
       data-testid="opp-badge"
-      className="flex h-full min-w-0 flex-col items-center justify-center gap-0.5 text-white/60"
+      aria-label="Opponent"
+      className="grid size-full place-items-center text-white/60 [container-type:size]"
     >
-      <FontAwesomeIcon icon={faUser} className="text-lg" />
-      <span className="max-w-full truncate text-[10px] max-sm:hidden">Opponent</span>
+      <FontAwesomeIcon icon={faUser} className="-scale-x-100 text-[min(70cqh,70cqw)]" />
     </div>
   );
 }
@@ -210,18 +214,14 @@ export function OpponentBreeding() {
   );
 }
 
+/** The other seat's revealed cards for the reveal overlay: read-only, side by side, face up. */
 export function OpponentReveal() {
   const reveal = useOpponent('reveal');
-  return (
-    <div
-      data-testid="opp-reveal"
-      className="flex size-full items-center justify-center overflow-hidden"
-    >
-      {reveal.length === 0 ? (
-        <span className="text-xs text-white/30">Reveal</span>
-      ) : (
-        <Face card={reveal.at(-1)!} faceUp />
-      )}
+  return reveal.map((c, i) => (
+    <div key={c.uid} className={i < reveal.length - 1 ? HAND_SLOT : 'shrink-0'}>
+      <div className="w-fit drop-shadow-[0_0_10px_rgba(0,0,0,0.75)]">
+        <Face card={c} faceUp />
+      </div>
     </div>
-  );
+  ));
 }
