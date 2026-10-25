@@ -18,10 +18,13 @@ const close = () => cardSelectionStore.setSelected(null);
 export function CardDetailsDialog({
   query = '(max-width: 767px)',
   cardsEnabled = true,
+  container,
 }: {
   query?: string;
   /** False until card data may be fetched (the training board before a deck is picked). */
   cardsEnabled?: boolean;
+  /** Scope to this element (the game board) instead of the viewport, see `GlassDialog`. */
+  container?: HTMLElement | null;
 }) {
   const narrow = useMediaQuery(query);
   const { selectedId, detailsView } = useSyncExternalStore(
@@ -34,6 +37,7 @@ export function CardDetailsDialog({
 
   return (
     <GlassDialog
+      container={container}
       open={card !== null}
       onClose={close}
       labelledBy={nameId}
@@ -45,7 +49,7 @@ export function CardDetailsDialog({
         // 3rem top row and 0.75rem bottom padding). The image fills it, the details scroll in it.
         <div
           data-testid="dialog-details-box"
-          className="aspect-[7/10] max-h-[calc(90dvh-2px-3.75rem)] w-full"
+          className="aspect-[7/10] max-h-[min(calc(90dvh-2px-3.75rem),var(--dialog-content-max,100dvh))] w-full"
         >
           {detailsView === 'image' ? (
             <>

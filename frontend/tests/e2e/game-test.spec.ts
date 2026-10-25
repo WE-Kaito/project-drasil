@@ -20,7 +20,7 @@ async function drag(page: Page, from: Locator, to: Locator, target?: { x: number
   await page.waitForTimeout(80);
 }
 
-/** Hold time of a stack pick-up (`STACK_PICKUP_MS` = 1 s) plus margin. */
+/** Hold time of a stack pick-up (`STACK_PICKUP_MS` = 0.8 s) plus margin. */
 const PICKUP_WAIT = 1800;
 
 /**
@@ -67,8 +67,12 @@ async function expectSketchLayout(page: Page) {
     'security',
     'hand',
   ];
-  const [avatar, breeding, egg, battle, reveal, trash, tools, deck, security, hand] =
-    await Promise.all(names.map(cell));
+  const phone = page.viewportSize()!.width < 768;
+  const [avatar, breeding, egg, battle, reveal, trash, , deck, security, hand] = (await Promise.all(
+    names.map((n) => (n === 'deck-tools' ? Promise.resolve(null) : cell(n))),
+  )) as Box[];
+  // phones have no deck tools column (hidden: no box)
+  const tools = phone ? null : await cell('deck-tools');
   const card = (await handCards(page).first().locator('img').boundingBox())!;
   // upper part: left column, battle area, right column
   expect(bottom(avatar)).toBeLessThanOrEqual(breeding.y + 1);
@@ -78,26 +82,35 @@ async function expectSketchLayout(page: Page) {
   expect(Math.abs(battle.y - avatar.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(bottom(battle) - bottom(breeding))).toBeLessThanOrEqual(1);
   expect(Math.abs(bottom(battle) - bottom(trash))).toBeLessThanOrEqual(1);
-  // deck tools: a narrow column in the bottom row between hand and deck, buttons stacked
-  expect(right(hand)).toBeLessThanOrEqual(tools.x + 1);
-  expect(right(tools)).toBeLessThanOrEqual(deck.x + 1);
-  expect(tools.y).toBeGreaterThanOrEqual(bottom(battle));
-  expect(tools.width).toBeLessThanOrEqual(30);
-  const buttons = await page
-    .getByRole('group', { name: 'Deck tools' })
-    .getByRole('button')
-    .evaluateAll((els) =>
-      els.map((e) => e.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y })),
-    );
-  expect(buttons).toHaveLength(3);
-  for (let i = 1; i < 3; i++) {
-    expect(Math.abs(buttons[i]!.x - buttons[0]!.x)).toBeLessThanOrEqual(1);
-    expect(buttons[i]!.y).toBeGreaterThan(buttons[i - 1]!.y);
-  }
-  for (const b of await page.getByRole('group', { name: 'Deck tools' }).getByRole('button').all()) {
-    const r = (await b.boundingBox())!;
-    expect(r.y).toBeGreaterThanOrEqual(tools.y - 0.5);
-    expect(r.y + r.height).toBeLessThanOrEqual(bottom(tools) + 0.5);
+  if (phone) {
+    // phones: no deck tools column (the deck menu has the actions); the hand reaches the deck
+    await expect(page.locator('[data-cell="deck-tools"]')).toBeHidden();
+    expect(deck.x - right(hand)).toBeLessThanOrEqual(8);
+  } else {
+    // deck tools: a narrow column in the bottom row between hand and deck, buttons stacked
+    expect(right(hand)).toBeLessThanOrEqual(tools!.x + 1);
+    expect(right(tools!)).toBeLessThanOrEqual(deck.x + 1);
+    expect(tools!.y).toBeGreaterThanOrEqual(bottom(battle));
+    expect(tools!.width).toBeLessThanOrEqual(30);
+    const buttons = await page
+      .getByRole('group', { name: 'Deck tools' })
+      .getByRole('button')
+      .evaluateAll((els) =>
+        els.map((e) => e.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y })),
+      );
+    expect(buttons).toHaveLength(3);
+    for (let i = 1; i < 3; i++) {
+      expect(Math.abs(buttons[i]!.x - buttons[0]!.x)).toBeLessThanOrEqual(1);
+      expect(buttons[i]!.y).toBeGreaterThan(buttons[i - 1]!.y);
+    }
+    for (const b of await page
+      .getByRole('group', { name: 'Deck tools' })
+      .getByRole('button')
+      .all()) {
+      const r = (await b.boundingBox())!;
+      expect(r.y).toBeGreaterThanOrEqual(tools!.y - 0.5);
+      expect(r.y + r.height).toBeLessThanOrEqual(bottom(tools!) + 0.5);
+    }
   }
   // the avatar has no tile: no border, no glass background; the own sprite is mirrored
   const avatarStyle = await page.locator('[data-cell="avatar"]').evaluate((el) => {
@@ -173,10 +186,15 @@ async function expectMirroredLayout(page: Page) {
   // their left column on the right (breeding, then the avatar towards the centre)
   expect(right(battle)).toBeLessThanOrEqual(breeding.x + 1);
   expect(bottom(breeding)).toBeLessThanOrEqual(avatar.y + 1);
-  // their deck tools column (empty) between their deck and hand
-  const tools = (await page.locator('[data-opp-cell="deck-tools"]').boundingBox())!;
-  expect(right(deck)).toBeLessThanOrEqual(tools.x + 1);
-  expect(right(tools)).toBeLessThanOrEqual(hand.x + 1);
+  // their deck tools column (empty) between their deck and hand; none on phones
+  if (page.viewportSize()!.width >= 768) {
+    const tools = (await page.locator('[data-opp-cell="deck-tools"]').boundingBox())!;
+    expect(right(deck)).toBeLessThanOrEqual(tools.x + 1);
+    expect(right(tools)).toBeLessThanOrEqual(hand.x + 1);
+  } else {
+    await expect(page.locator('[data-opp-cell="deck-tools"]')).toBeHidden();
+    expect(hand.x - right(deck)).toBeLessThanOrEqual(8);
+  }
   // their right column on the left (trash, then reveal towards the centre)
   expect(right(trash)).toBeLessThanOrEqual(battle.x + 1);
   expect(bottom(trash)).toBeLessThanOrEqual(reveal.y + 1);
@@ -492,6 +510,31 @@ test.describe('mobile 390×844', () => {
     await page.screenshot({ path: `${SHOTS}/game-mobile-menu.png` });
     await menu.getByRole('menuitem', { name: 'Show Card' }).click();
     await expect(handCards(page).first().getByTestId('shown-eye')).toBeVisible();
+  });
+
+  test('no deck tools column; long-press on the deck offers the three deck actions', async ({
+    page,
+  }) => {
+    await expect(page.getByRole('group', { name: 'Deck tools' })).toBeHidden();
+    const hand = (await page.locator('[data-cell="hand"]').boundingBox())!;
+    const deckCell = (await page.locator('[data-cell="deck"]').boundingBox())!;
+    expect(deckCell.x - (hand.x + hand.width)).toBeLessThanOrEqual(8);
+    const b = (await page.getByTestId('deck').boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const point = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await page.waitForTimeout(700);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const menu = page.getByRole('menu', { name: 'Deck' });
+    await expect(menu).toBeVisible();
+    for (const name of [
+      'Reveal Top Deck Card',
+      'Top Card to Trash',
+      'Top Card to Security (face down)',
+    ])
+      await expect(menu.getByRole('menuitem', { name, exact: true })).toBeEnabled();
+    await menu.getByRole('menuitem', { name: 'Top Card to Trash', exact: true }).click();
+    await expect(page.getByTestId('trash-count')).toHaveText('1');
   });
 
   test('tap opens the card details dialog', async ({ page }) => {
@@ -1757,6 +1800,25 @@ test.describe('compact landscape 667×375', () => {
     await page.screenshot({ path: `${SHOTS}/compact-667x375-collapsed.png` });
   });
 
+  test('no deck tools column: the hand reaches the deck; the deck menu has the three actions', async ({
+    page,
+  }) => {
+    await expect(page.getByRole('group', { name: 'Deck tools' })).toBeHidden();
+    const hand = (await page.locator('[data-cell="hand"]').boundingBox())!;
+    const deck = (await page.locator('[data-cell="deck"]').boundingBox())!;
+    expect(deck.x - (hand.x + hand.width)).toBeLessThanOrEqual(8);
+    const d = (await page.getByTestId('deck').boundingBox())!;
+    await page.mouse.click(d.x + d.width / 2, Math.min(d.y + 15, 370), { button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Deck' });
+    await expect(menu).toBeVisible();
+    for (const name of [
+      'Reveal Top Deck Card',
+      'Top Card to Trash',
+      'Top Card to Security (face down)',
+    ])
+      await expect(menu.getByRole('menuitem', { name, exact: true })).toBeEnabled();
+  });
+
   test('header: tap and swipe reveal it, a tap elsewhere and a swipe up hide it', async ({
     page,
   }) => {
@@ -1834,4 +1896,57 @@ test.describe('compact landscape 667×375', () => {
       timeout: 4000,
     });
   });
+});
+
+test.describe('page bar stays usable while dialogs are open', () => {
+  for (const [w, h] of [
+    [667, 375],
+    [390, 844],
+  ] as const) {
+    test(`${w}×${h}: mulligan and card-details dialogs leave the header (and its handle) usable`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await page.goto('/test');
+      const compact = h < 450;
+      const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
+      const handle = page.getByTestId('page-bar-handle');
+      const reveal = async () => {
+        if (!compact) return;
+        if ((await handle.getAttribute('aria-expanded')) !== 'true') await handle.click();
+        await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      };
+      await expect(keep).toBeVisible();
+      // mulligan open: the handle reveals the bar; "New game" and the deck dropdown work
+      await reveal();
+      await page.getByRole('button', { name: 'New game' }).click();
+      await expect(keep).toBeVisible();
+      await reveal();
+      await page.getByRole('combobox', { name: 'Deck' }).click();
+      await page.getByRole('option', { name: GALLANTMON_DECK }).click();
+      await expect.poll(async () => (await session(page)).deckName).toBe(GALLANTMON_DECK);
+      await expect(keep).toBeVisible();
+      await keep.getByRole('button', { name: 'Keep' }).click();
+      await expect(keep).toHaveCount(0);
+      // card-details dialog (tap a hand card): still a usable header
+      if (compact && (await handle.getAttribute('aria-expanded')) === 'true') await handle.click();
+      const card = handCards(page).first();
+      const b = (await card.boundingBox())!;
+      await page.mouse.click(b.x + b.width / 2, Math.min(b.y + 12, h - 4));
+      const details = page.getByTestId('dialog-details-box');
+      if (!(await details.isVisible()))
+        await page.mouse.click(b.x + b.width / 2, Math.min(b.y + 12, h - 4));
+      await expect(details).toBeVisible();
+      // it is scoped to the board: the header is not inert
+      expect(
+        await page.evaluate<boolean>(
+          `!!document.querySelector('nav[aria-label="Page"]').closest('[inert]')`,
+        ),
+      ).toBe(false);
+      await reveal();
+      await page.getByRole('button', { name: 'New game' }).click();
+      await expect(keep).toBeVisible();
+    });
+  }
 });

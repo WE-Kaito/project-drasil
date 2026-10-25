@@ -156,7 +156,8 @@ export function GlassDialog({
         onKeyDown={onKeyDown}
         // A press on the overlay itself (not the panel) is a press on the backdrop.
         onPointerDown={(event) => dismissible && event.target === event.currentTarget && onClose()}
-        className="absolute inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/50 p-2 text-inherit"
+        // Size container: content can cap itself to the box (`--dialog-content-max`, e.g. card details).
+        className="absolute inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/50 p-2 text-inherit [container-type:size] [--dialog-content-max:calc(100cqh-5.25rem)]"
       >
         <div
           className={cn(

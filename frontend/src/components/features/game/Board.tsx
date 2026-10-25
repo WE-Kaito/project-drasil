@@ -73,7 +73,8 @@ export function Board() {
         </BoardDnd>
         <BoardDialogs />
         <RevealFlight />
-        <CardDetailsDialog query="(max-width: 1279px)" cardsEnabled={playing} />
+        {/* Board-scoped: the page bar (and its compact pull-out handle) stays usable while open. */}
+        <CardDetailsDialog query="(max-width: 1279px)" cardsEnabled={playing} container={host} />
       </div>
     </BoardDialogHost>
   );

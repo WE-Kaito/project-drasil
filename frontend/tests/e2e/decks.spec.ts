@@ -151,13 +151,15 @@ test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves an
     'linear-gradient(90deg, rgb(171, 37, 48) 0%, rgb(171, 37, 48) 96.43%, rgb(52, 134, 227) 96.43%, rgb(52, 134, 227) 100%)',
   );
 
+  // sleeves as set in the starter data
+  const { mainSleeveId, eggSleeveId } = STARTER_DECKS.find((d) => d.id === 'starter-gallantmon')!;
   await expect(panel.getByRole('img', { name: 'Main deck sleeve' })).toHaveAttribute(
     'src',
-    '/sleeves/main/guilmon.png',
+    new RegExp(`^/sleeves/main/${mainSleeveId}\\.(png|jpg|webp)$`),
   );
   await expect(panel.getByRole('img', { name: 'Egg deck sleeve' })).toHaveAttribute(
     'src',
-    '/sleeves/egg/default.jpg',
+    new RegExp(`^/sleeves/egg/${eggSleeveId}\\.(png|jpg|webp)$`),
   );
   await expect(panel.getByRole('img', { name: `${GALLANTMON} cover` })).toHaveAttribute(
     'src',

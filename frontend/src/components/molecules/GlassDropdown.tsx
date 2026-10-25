@@ -155,7 +155,7 @@ export function GlassDropdown({
             <div
               ref={refs.setFloating}
               style={floatingStyles}
-              className="z-50 flex outline-none"
+              className="z-[60] flex outline-none"
               {...getFloatingProps()}
             >
               <GlassPanel

@@ -106,8 +106,9 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
         {...(collapsible ? swipe : {})}
         className={[
           'group pointer-events-none sticky top-0 z-20 h-14 data-[pinned=true]:h-[calc(3.5rem+env(safe-area-inset-top))]',
-          // compact: out of the flow, above the viewport until revealed
-          'data-[compact=true]:fixed data-[compact=true]:inset-x-0 data-[compact=true]:z-40 data-[compact=true]:-translate-y-full data-[compact=true]:transition-transform data-[compact=true]:duration-200 data-[revealed=true]:translate-y-0',
+          // compact: out of the flow, above the viewport until revealed; z above board-scoped
+          // dialog overlays (z-50), so handle and bar stay usable while one is open
+          'data-[compact=true]:fixed data-[compact=true]:inset-x-0 data-[compact=true]:z-[55] data-[compact=true]:-translate-y-full data-[compact=true]:transition-transform data-[compact=true]:duration-200 data-[revealed=true]:translate-y-0',
         ].join(' ')}
       >
         {collapsible && (
