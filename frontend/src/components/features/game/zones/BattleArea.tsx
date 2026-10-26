@@ -31,7 +31,7 @@ export function BattleArea() {
         >
           {ids.length === 0 && (
             <p className="pointer-events-none m-auto self-center text-sm text-white/40">
-              Drag cards here
+              Battle Area
             </p>
           )}
           {ids.map((id) => (

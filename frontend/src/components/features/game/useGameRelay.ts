@@ -50,7 +50,7 @@ function startGame(deck: SessionDeck, index: CardIndex) {
   useGameStore.getState().init({ seat: 0, ctx, describe: describeAction });
   const apply = useGameStore.getState().applyServerAction;
   unsubscribe = relay.onAction((action) => {
-    const before = useGameStore.getState().reveal;
+    const { reveal: before, security: securityBefore } = useGameStore.getState();
     apply(action);
     const after = useGameStore.getState().reveal;
     // Reveal flight: a card that just entered the own reveal area flips big in the centre first.
@@ -58,7 +58,8 @@ function startGame(deck: SessionDeck, index: CardIndex) {
       const known = new Set(before.map((c) => c.uid));
       const added = after.find((c) => !known.has(c.uid));
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const source = action.type === 'securityTopToReveal' ? 'security' : 'deck';
+      // A card that came out of the own security (menu "Reveal") gets the security timing and glow.
+      const source = added && securityBefore.some((c) => c.uid === added.uid) ? 'security' : 'deck';
       if (added && !reduced) boardUi.set({ revealing: { uid: added.uid, source } });
     }
   });

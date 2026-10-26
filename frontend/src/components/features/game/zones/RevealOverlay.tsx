@@ -8,6 +8,8 @@ import { RevealCards } from './Piles';
  * tile, no drop target, and only mounted while a seat has revealed cards (only one seat can reveal
  * at a time; the reducer blocks the other). The overlay itself lets every pointer through; only the
  * cards take them (own cards drag out and keep their menu, the opponent's are read-only).
+ * From 1600 px wide (outside compact) the right padding grows by card height − card width, like
+ * the memory bar's (human 2026-10-26), so the cards centre on the memory bar's axis.
  */
 export function RevealOverlay() {
   const mine = useGameStore((s) => s.reveal.length > 0);
@@ -18,7 +20,7 @@ export function RevealOverlay() {
       role="region"
       aria-label="Revealed cards"
       data-testid={mine ? 'reveal' : 'opp-reveal'}
-      className="pointer-events-none absolute inset-x-0 top-1/2 z-40 flex -translate-y-1/2 justify-center px-2"
+      className="pointer-events-none absolute inset-x-0 top-1/2 z-40 flex -translate-y-1/2 justify-center px-2 [@media(min-width:1600px)_and_(min-height:600px)]:pr-[calc(0.5rem+var(--card-h)-var(--card-w))]"
     >
       <div className="flex max-w-full min-w-0 flex-nowrap items-center">
         {mine ? <RevealCards /> : <OpponentReveal />}

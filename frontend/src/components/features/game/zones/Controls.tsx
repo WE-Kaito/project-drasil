@@ -34,6 +34,9 @@ const HEX = '[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]';
  *   unclipped wrapper `span` (a filter on the clipped element would be clipped with it).
  * Widths compress with the bar's container width (floor 14 px), so 390 px still is one row.
  *
+ * From 1600 px wide (outside compact) the bar keeps a right padding of card height − card width
+ * (human 2026-10-26: 36 px at 90×126, 32 px at 81×113); narrower desktops get none.
+ *
  * Compact landscape (ADR-041): a vertical column in the board's left side column, beside the
  * tilted table. Cell heights compress with the column height (a size container); the order is the
  * horizontal bar's turned so each side's half points to its own field — the own 10 … 1 at the
@@ -44,7 +47,7 @@ export function MemoryBar() {
   const seat = useGameStore((s) => s.seat);
   const { sendAction } = useGameRelay();
   return (
-    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] order-1 flex-1 self-stretch compact:absolute compact:inset-y-0 compact:left-0 compact:h-auto compact:w-(--table-side) compact:flex-none compact:overflow-visible compact:[container-type:size]">
+    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] order-1 flex-1 self-stretch [@media(min-width:1600px)_and_(min-height:600px)]:pr-[calc(var(--card-h)-var(--card-w))] compact:absolute compact:inset-y-0 compact:left-0 compact:h-auto compact:w-(--table-side) compact:flex-none compact:overflow-visible compact:[container-type:size]">
       <div
         role="group"
         aria-label="Memory"

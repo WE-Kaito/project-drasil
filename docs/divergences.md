@@ -454,3 +454,17 @@
 - Revised 2026-10-25 (human, 2): the phase button shows only the phase name (no "YOUR TURN" / "OPPONENT" line, every layout); whose turn it is shows only by its colour (own: blue border and inner glow, opponent: pink, booting: yellow; the accessible name still says it). Outside compact the name is sized by the longest one (UNSUSPEND) to the breeding column's inside, the same size in every phase, at most 17 px (≈ 10.2 px in the 75 px column at 1366×768, ≈ 14.6 px at 1920×1080). Compact: the phase button (28 px wide, from 26; min. 128 px long, from 96; 14 px label, from 12) and UNSUSPEND ALL above it (28 px, 12 px label) lie in the tilted table plane at its right edge, following the slanted edge; the memory column is unchanged.
 - Kind: intentional redesign (human)
 - Approved by human: yes (human 2026-10-25)
+
+### #62 Security: no click-to-reveal; reveal only via the context menu — 2026-10-26
+
+- Old: a click / tap on the top security card revealed it (`securityTopToReveal`, with the security reveal flight and APNG).
+- New (human): a plain click / tap on a security card does nothing (it only selects the card for the details view when it is visible, like any card); revealing is the security card menu's "Reveal" entry (right-click / long-press). Drag and drop and the pile menu are unchanged. So the security flight and APNG keep playing, a card that enters the own reveal area out of the own security now always gets the security flight (before, the menu's "Reveal" played the deck flight).
+- Kind: intentional change (human)
+- Approved by human: yes (human 2026-10-26)
+
+### #63 Deck tools column: only Reveal and Mill — 2026-10-26
+
+- Old (this rebuild, human 2026-10-24): the deck tools column between trash and deck (outside compact, from md) held three buttons: reveal the top card, top card → trash (mill), top card → security, centred.
+- New (human): only "Reveal top card" and "Top card to trash" (mill), spread over the column's height (`justify-content: space-evenly`). "Top card to security" stays reachable through the deck's context menu ("Top Card to Security (face down)"), in every layout.
+- Kind: intentional change (human)
+- Approved by human: yes (human 2026-10-26)

@@ -106,13 +106,24 @@ async function expectSketchLayout(page: Page) {
       .getByRole('group', { name: 'Deck tools' })
       .getByRole('button')
       .evaluateAll((els) =>
-        els.map((e) => e.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y })),
+        els.map((e) => e.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y, h: b.height })),
       );
-    expect(buttons).toHaveLength(3);
-    for (let i = 1; i < 3; i++) {
-      expect(Math.abs(buttons[i]!.x - buttons[0]!.x)).toBeLessThanOrEqual(1);
-      expect(buttons[i]!.y).toBeGreaterThan(buttons[i - 1]!.y);
-    }
+    // only Reveal and Mill (human 2026-10-26), spread evenly over the column
+    expect(
+      await page
+        .getByRole('group', { name: 'Deck tools' })
+        .getByRole('button')
+        .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))),
+    ).toEqual(['Reveal top card', 'Top card to trash']);
+    expect(buttons).toHaveLength(2);
+    expect(Math.abs(buttons[1]!.x - buttons[0]!.x)).toBeLessThanOrEqual(1);
+    expect(buttons[1]!.y).toBeGreaterThan(buttons[0]!.y);
+    const gaps = [
+      buttons[0]!.y - tools!.y,
+      buttons[1]!.y - (buttons[0]!.y + buttons[0]!.h),
+      bottom(tools!) - (buttons[1]!.y + buttons[1]!.h),
+    ];
+    for (const g of gaps) expect(Math.abs(g - gaps[0]!)).toBeLessThanOrEqual(1.5);
     for (const b of await page
       .getByRole('group', { name: 'Deck tools' })
       .getByRole('button')
@@ -359,6 +370,17 @@ const dev = (page: Page) =>
     const g = (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame;
     return g.getState();
   });
+
+/** Reveals the top security card through its context menu (a plain click does nothing). */
+async function revealSecurityTop(page: Page, position?: { x: number; y: number }) {
+  await page
+    .locator('[data-security-top] [data-uid]')
+    .click({ button: 'right', ...(position ? { position } : {}) });
+  await page
+    .getByRole('menu', { name: 'Security card' })
+    .getByRole('menuitem', { name: 'Reveal', exact: true })
+    .click();
+}
 
 async function send(page: Page, action: Record<string, unknown>) {
   await page.evaluate((a) => {
@@ -1142,8 +1164,12 @@ test.describe('revision 2', () => {
     expect(order.at(-1)).toBe(a);
     await page.screenshot({ path: `${SHOTS}/game-security-row.png` });
 
-    // click on the top card reveals it
+    // a plain click on the top card does nothing (human 2026-10-26); the menu's Reveal reveals it
     await security.locator('[data-security-top] [data-uid]').click();
+    await page.waitForTimeout(400);
+    await expect(page.getByTestId('security-count')).toHaveText('7');
+    await expect(page.getByTestId('reveal-flight')).toHaveCount(0);
+    await revealSecurityTop(page);
     await expect(page.getByTestId('security-count')).toHaveText('6');
     await expect(page.getByTestId('reveal').locator(`[data-uid="${a}"]`)).toHaveCount(1);
   });
@@ -1323,7 +1349,10 @@ test.describe('revision 2', () => {
       );
     expect(Math.abs(r0!.y - r1!.y)).toBeLessThanOrEqual(1);
     expect(r1!.x).toBeGreaterThanOrEqual(r0!.x + r0!.w);
-    expect(Math.abs((r0!.x + r1!.x + r1!.w) / 2 - boardCx)).toBeLessThanOrEqual(2);
+    // from 1600 px wide centred on the memory bar's axis (both padded right, human 2026-10-26)
+    const mem = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
+    expect(Math.abs((r0!.x + r1!.x + r1!.w) / 2 - (mem.x + mem.width / 2))).toBeLessThanOrEqual(2);
+    expect((r0!.x + r1!.x + r1!.w) / 2).toBeLessThan(boardCx - 10);
     const controls = (await page.getByTestId('board-controls').boundingBox())!;
     const midY = r0!.y + r0!.h / 2;
     expect(midY).toBeGreaterThan(controls.y - 30);
@@ -1479,6 +1508,90 @@ async function revealDuration(page: Page, trigger: () => Promise<void>): Promise
   return page.evaluate<number>('window.__revealTimes.unmount - window.__revealTimes.mount');
 }
 
+test.describe('security reveal button (human 2026-10-26)', () => {
+  for (const [w, h] of [
+    [1920, 1080],
+    [1600, 900],
+    [1366, 768],
+  ] as const)
+    test(`${w}×${h}: bottom-left of the own security, reveals the top card; drops and menu unchanged`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await startGame(page, 'own');
+      const security = page.getByTestId('security');
+      const button = page.getByRole('button', { name: 'Reveal top security card' });
+      await expect(button).toBeVisible();
+      await expect(button).toHaveAttribute('title', /security/i);
+      // only on the own side
+      await expect(page.getByTestId('security-reveal')).toHaveCount(1);
+      // bottom-left corner of the own security container, inside it
+      const cell = (await security.boundingBox())!;
+      const b = (await button.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(cell.x);
+      expect(b.x - cell.x).toBeLessThanOrEqual(8);
+      expect(bottom(b)).toBeLessThanOrEqual(bottom(cell));
+      expect(bottom(cell) - bottom(b)).toBeLessThanOrEqual(8);
+      expect(right(b)).toBeLessThan(cell.x + cell.width / 2);
+      await page.waitForTimeout(250);
+      await page
+        .locator('[data-cell="security"]')
+        .screenshot({ path: `${SHOTS}/z-security-${w}x${h}.png` });
+
+      // the pile menu and the drops are unaffected
+      await page.mouse.click(cell.x + cell.width / 2, bottom(cell) - 8, { button: 'right' });
+      const menu = page.getByRole('menu', { name: 'Security stack' });
+      await expect(menu.getByRole('menuitem')).toHaveText(['Shuffle', 'Look at stack']);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      const a = await handCards(page).first().getAttribute('data-uid');
+      await drag(page, handCards(page).first(), security.getByTestId('security-pile'));
+      await expect(page.getByTestId('security-count')).toHaveText('6');
+      await drag(page, handCards(page).first(), security.getByTestId('security-under'));
+      await expect(page.getByTestId('security-count')).toHaveText('7');
+
+      // a click reveals the top card with the security flight, like the card menu's Reveal
+      await button.click();
+      await expect(page.getByTestId('reveal-flight')).toHaveAttribute('data-source', 'security');
+      await expect(page.getByTestId('security-count')).toHaveText('6');
+      await expect(page.getByTestId('reveal').locator(`[data-uid="${a}"]`)).toHaveCount(1, {
+        timeout: 5000,
+      });
+      await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 5000 });
+      await page.getByRole('button', { name: 'Reveal top card' }).click();
+      await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 5000 });
+      // the revealed cards centre on the memory bar's axis (both padded right from 1600 px)
+      const imgs = await page
+        .getByTestId('reveal')
+        .locator('img')
+        .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.x, r.right]));
+      const mid = (imgs[0]![0]! + imgs.at(-1)![1]!) / 2;
+      const mem = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
+      expect(Math.abs(mid - (mem.x + mem.width / 2))).toBeLessThanOrEqual(2);
+      await page.screenshot({ path: `${SHOTS}/z-reveal-${w}x${h}.png` });
+
+      // hidden while the security is empty
+      for (const c of (await dev(page)).security)
+        await send(page, {
+          type: 'moveCard',
+          seat: 0,
+          uid: c.uid,
+          to: { kind: 'pile', zone: 'hand', position: 'top' },
+        });
+      await expect(page.getByTestId('security-count')).toHaveText('0');
+      await expect(button).toHaveCount(0);
+    });
+
+  test('compact 667×375: no security reveal button', async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await loggedIn(page);
+    await startGame(page, 'own');
+    await expect(page.getByTestId('security-count')).toHaveText('5');
+    await expect(page.getByRole('button', { name: 'Reveal top security card' })).toBeHidden();
+  });
+});
+
 test('security reveal: animation around the big card, 0.5 s longer than a deck reveal', async ({
   page,
 }) => {
@@ -1490,7 +1603,7 @@ test('security reveal: animation around the big card, 0.5 s longer than a deck r
     page.getByRole('button', { name: 'Reveal top card' }).click(),
   );
   const security = await revealDuration(page, async () => {
-    await page.getByTestId('security').locator('[data-security-top] [data-uid]').click();
+    await revealSecurityTop(page);
     await expect(flight).toHaveAttribute('data-source', 'security');
     const apng = flight.getByTestId('security-animation');
     await expect(apng).toHaveAttribute('src', '/animations/my-security-apng.png');
@@ -2513,7 +2626,7 @@ test.describe('compact landscape 667×375', () => {
     const hand = await handCards(page).count();
     await page.getByTestId('deck').click();
     await expect(handCards(page)).toHaveCount(hand + 1);
-    await page.locator('[data-security-top] [data-uid]').click({ position: { x: 10, y: 8 } });
+    await revealSecurityTop(page, { x: 10, y: 8 });
     await expect(page.getByTestId('reveal').locator('[data-uid]')).toHaveCount(1, {
       timeout: 4000,
     });
@@ -2973,6 +3086,7 @@ test('insecure context (no crypto.randomUUID, as on http://<LAN-IP>): /test stil
 test.describe('phase button in the own breeding column (human 2026-10-25)', () => {
   for (const [w, h] of [
     [1920, 1080],
+    [1600, 900],
     [1366, 768],
   ] as const)
     test(`${w}×${h}: at the top of the breeding column, works; the control row keeps memory and UNSUSPEND ALL`, async ({
@@ -2982,6 +3096,9 @@ test.describe('phase button in the own breeding column (human 2026-10-25)', () =
       await loggedIn(page);
       await startGame(page, 'own');
       await expectPhaseInBreedingColumn(page);
+      // the empty own battle area is labelled (human 2026-10-26)
+      await expect(page.getByTestId('battle-area')).toHaveText('Battle Area');
+      await page.screenshot({ path: `${SHOTS}/z-board-${w}x${h}.png` });
       // same behaviour: a stack to suspend, through the phases to MAIN, pass, back to UNSUSPEND
       await send(page, {
         type: 'moveCard',
@@ -3017,6 +3134,19 @@ test.describe('phase button in the own breeding column (human 2026-10-25)', () =
       const mem = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
       expect(u.x).toBeGreaterThanOrEqual(right(mem));
       expect(Math.abs(u.y + u.height / 2 - (mem.y + mem.height / 2))).toBeLessThanOrEqual(2);
+      // from 1600 px wide the bar keeps a right padding of card height − card width (human
+      // 2026-10-26); UNSUSPEND ALL still fits the row
+      const padding = { 1920: 36, 1600: 32, 1366: 0 }[w];
+      await expect(page.getByRole('group', { name: 'Memory' }).locator('xpath=..')).toHaveCSS(
+        'padding-right',
+        `${padding}px`,
+      );
+      const row = (await page.getByTestId('board-controls').boundingBox())!;
+      expect(right(u)).toBeLessThanOrEqual(right(row) + 0.5);
+      expect(right(u)).toBeLessThanOrEqual(w);
+      await page
+        .getByTestId('board-controls')
+        .screenshot({ path: `${SHOTS}/z-controls-${w}x${h}.png` });
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${SHOTS}/v-phase-${w}x${h}-unsuspend.png` });
       await unsuspend.click();

@@ -1,10 +1,16 @@
-import { faEye, faShield, faTrashCan, faTrashArrowUp } from '@fortawesome/free-solid-svg-icons';
+import {
+  faEye,
+  faShieldHalved,
+  faTrashCan,
+  faTrashArrowUp,
+} from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { cn } from '@/lib/utils';
 import { eggSleeveUrl, sleeveUrl } from '../../../../data/sleeves';
 import { useGameStore } from '../../../../state/gameStore';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { boardUi, useBoardUi } from '../boardUiStore';
+import { pileTarget } from '../dnd/dropModel';
 import { DropZone } from '../dnd/DropZone';
 import { useGameRelay, useGameSession } from '../useGameRelay';
 import { BoardCard } from './BoardCard';
@@ -98,8 +104,9 @@ const toolClass =
   'size-[22px] text-[10px] max-sm:min-h-[22px] max-sm:min-w-[22px] sm:size-6 sm:text-xs md:size-7';
 
 /**
- * Legacy DeckUtilButtons as a narrow vertical column between hand and deck (human 2026-10-24):
- * reveal the top card, top card → trash, top card → security.
+ * Legacy DeckUtilButtons as a narrow vertical column between trash and deck (human 2026-10-24):
+ * reveal the top card and mill (top card → trash), spread evenly over the column (human
+ * 2026-10-26: "top card → security" dropped here, it stays in the deck's context menu).
  */
 export function DeckTools() {
   const count = useGameStore((s) => s.deck.length);
@@ -114,7 +121,7 @@ export function DeckTools() {
     <div
       role="group"
       aria-label="Deck tools"
-      className="flex flex-col items-center justify-center gap-0.5"
+      className="flex flex-col items-center justify-evenly self-stretch"
     >
       <GlassButton
         blur={false}
@@ -137,17 +144,6 @@ export function DeckTools() {
         onClick={() => sendAction({ type: 'deckTopToTrash', seat })}
       >
         <FontAwesomeIcon icon={faTrashArrowUp} />
-      </GlassButton>
-      <GlassButton
-        blur={false}
-        size="icon"
-        className={toolClass}
-        aria-label="Top card to security"
-        title="Send top card from your deck to Security Stack"
-        disabled={off}
-        onClick={() => sendAction({ type: 'deckTopToSecurity', seat })}
-      >
-        <FontAwesomeIcon icon={faShield} />
       </GlassButton>
     </div>
   );
@@ -241,7 +237,9 @@ export function TrashPile() {
  */
 export function SecurityPile() {
   const security = useGameStore((s) => s.security);
+  const seat = useGameStore((s) => s.seat);
   const peek = useBoardUi((s) => s.securityPeek);
+  const { sendAction } = useGameRelay();
   // DOM order bottom → top; `flex-row-reverse` puts the top card (last in the DOM, painted last) left.
   const bottomUp = [...security].reverse();
   return (
@@ -309,6 +307,28 @@ export function SecurityPile() {
       >
         {security.length}
       </span>
+      {security.length > 0 && (
+        // Outside compact (human 2026-10-26): reveals the top card like the card menu's "Reveal".
+        // Not a drop zone and not a card, so drops (rect collisions) and the pile menu are unaffected.
+        <GlassButton
+          blur={false}
+          size="icon"
+          aria-label="Reveal top security card"
+          title="Reveal the top card of your security stack"
+          data-testid="security-reveal"
+          className="absolute bottom-1 left-1 z-30 size-6 text-[11px] max-sm:min-h-6 max-sm:min-w-6 md:size-7 md:text-xs compact:hidden"
+          onClick={() =>
+            sendAction({
+              type: 'moveCard',
+              seat,
+              uid: security[0]!.uid,
+              to: pileTarget('reveal', 'top'),
+            })
+          }
+        >
+          <FontAwesomeIcon icon={faShieldHalved} />
+        </GlassButton>
+      )}
       {peek && (
         <FontAwesomeIcon
           icon={faEye}

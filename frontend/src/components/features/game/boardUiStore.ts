@@ -17,7 +17,7 @@ export interface BoardUi {
   logOpen: boolean;
   /**
    * Card currently flying from the board centre into the reveal overlay (transient, relay-driven);
-   * `source` picks the timing and the security glow (`securityTopToReveal` → security).
+   * `source` picks the timing and the security glow (a card out of the own security → security).
    */
   revealing: { uid: string; source: RevealSource } | null;
 }

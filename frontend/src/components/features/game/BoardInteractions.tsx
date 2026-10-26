@@ -85,12 +85,7 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
     const host = event.target.closest<HTMLElement>('[data-uid][data-menu]');
     if (!host) return;
     const kind = host.dataset.menu;
-    // Rev. 2/3: a click on the top security card reveals it.
-    if (kind === 'securityCard' && host.closest('[data-security-top]')) {
-      // TODO(sounds): playSecurityRevealSfx
-      sendAction({ type: 'securityTopToReveal', seat: useGameStore.getState().seat });
-      return;
-    }
+    // Security cards have no click action (human 2026-10-26): revealing is a menu entry only.
     const stackId = host.closest<HTMLElement>('[data-stack-id]')?.dataset.stackId;
     if (kind === 'field' && stackId) {
       const pending = tap.current;
