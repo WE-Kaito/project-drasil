@@ -210,8 +210,9 @@ export function PlayerHalf({
         span, at the board edge (own: rising from the bottom, opponent:
         hanging from the top; the opponent's edges follow the projected far edge, `--far-scale`).
         The cell lets pointers through; only the cards take them (`Hand`). It is only
-        `--hand-drop-h` high (the strip below the field + 4 px, human 2026-10-25): the hand's drop
-        rect barely reaches into the battle area; the cards stand on its bottom and overflow it.
+        `--hand-drop-h` high (the strip below the field + 4 px); the cards stand on its bottom and
+        overflow it. As a drop target the cell's rect is not used: `BoardDnd` takes the whole strip
+        below the battle area's rendered rect (human 2026-10-26).
       */}
       <div
         {...cell('hand')}

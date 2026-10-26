@@ -151,7 +151,7 @@ html[data-dragging='true'] {
   margin-bottom: calc(var(--card-w) * -0.75);
 }
 
-/* Effect / target highlight: a short glow on the stack, no infinite loop (legacy Lottie pulses). */
+/* Target highlight: a short glow on the stack, no infinite loop (legacy Lottie pulse). */
 @keyframes board-highlight {
   0%,
   100% {
@@ -164,9 +164,6 @@ html[data-dragging='true'] {
 .board-stack[data-highlight] {
   animation: board-highlight 0.65s ease-in-out 3;
 }
-.board-stack[data-highlight='effect'] {
-  --hl: #ffb300;
-}
 .board-stack[data-highlight='target'] {
   --hl: #ff1744;
 }
@@ -174,6 +171,77 @@ html[data-dragging='true'] {
   .board-stack[data-highlight] {
     animation: none;
     filter: drop-shadow(0 0 6px var(--hl));
+  }
+}
+
+/*
+ * Effect highlight: a fast light-blue border beam (Lightswind border-beam look, re-done in CSS;
+ * human 2026-10-26). `effectBeams.ts` sets `data-effect-beam` on the highlighted card's wrapper
+ * while the highlight lasts; ::before is the blurred halo behind the card, ::after the sharp
+ * beam on a 3 px ring just outside the border, over a steady edge glow. Both run one conic gradient whose start angle
+ * (`--beam-angle`) turns once per 0.75 s. The wrapper carries the card's own transform, so the
+ * beam follows rotated, suspended, sideways and tilted cards.
+ */
+@property --beam-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes effect-beam {
+  to {
+    --beam-angle: 360deg;
+  }
+}
+[data-effect-beam] {
+  isolation: isolate;
+  /* Steady base glow of the whole edge; the running head brightens it. */
+  box-shadow:
+    0 0 0 1px rgba(125, 211, 252, 0.7),
+    0 0 16px 4px rgba(56, 189, 248, 0.6);
+}
+[data-effect-beam='static'] {
+  position: relative;
+}
+[data-effect-beam]::before,
+[data-effect-beam]::after {
+  content: '';
+  /* On the pseudo-elements themselves: they animate `--beam-angle` (a host value would freeze it). */
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0% 58%,
+    rgba(14, 165, 233, 0.6) 74%,
+    #38bdf8 86%,
+    #7dd3fc 94%,
+    #ffffff 99%,
+    transparent 99.5%
+  );
+  position: absolute;
+  pointer-events: none;
+  animation: effect-beam 0.75s linear infinite;
+}
+[data-effect-beam]::before {
+  inset: -11px;
+  z-index: -1;
+  border-radius: 14px;
+  filter: blur(7px) brightness(2) saturate(1.6);
+}
+[data-effect-beam]::after {
+  inset: -3px;
+  border-radius: 8px;
+  padding: 3px;
+  filter: brightness(1.3) saturate(1.3);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-effect-beam]::before,
+  [data-effect-beam]::after {
+    animation: none;
+    background: #7dd3fc;
+  }
+  [data-effect-beam]::before {
+    opacity: 0.6;
   }
 }
 
@@ -347,7 +415,8 @@ html[data-dragging='true'] {
      */
     --pivot-bottom: 36px;
     --opp-hand-reserve: 28px;
-    /* the hand cells (= the own hand's drop rect) reach only 4 px into the fields */
+    /* the hand cells reach only 4 px into the fields (the own hand's drop target is the strip
+       below the battle area's rendered rect, `BoardDnd`) */
     --hand-drop-h: calc(var(--pivot-bottom) + 4px);
     --opp-hand-drop-h: calc(var(--opp-hand-reserve) + 4px);
     /* the breeding column; the right column (security over trash | deck) is exactly as wide */

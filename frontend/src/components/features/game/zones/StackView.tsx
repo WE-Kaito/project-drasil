@@ -51,12 +51,15 @@ function StackCard({
   );
 }
 
-/** Highlight kind on any card of the stack (legacy effect / target pulse, now a short CSS animation). */
+/**
+ * Target highlight on any card of the stack (legacy target pulse, now a short CSS glow). The
+ * effect highlight is the border beam on the card itself (`effectBeams.ts`, human 2026-10-26).
+ */
 function highlightOf(stack: BoardStack | null, highlights: { cardId: string; kind: string }[]) {
   if (!stack || highlights.length === 0) return null;
   const has = (uid: string) =>
     stack.cards.some((c) => c.uid === uid) || stack.linked.some((c) => c.uid === uid);
-  return highlights.findLast((h) => has(h.cardId))?.kind ?? null;
+  return highlights.findLast((h) => h.kind === 'target' && has(h.cardId))?.kind ?? null;
 }
 
 /**

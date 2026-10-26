@@ -627,7 +627,8 @@ test.describe('desktop', () => {
     const guilmonCard = page.locator(`[data-testid="battle-area"] [data-uid="${guilmon.uid}"]`);
     await guilmonCard.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Activate Effect' }).click();
-    await expect(stacks(page).first()).toHaveAttribute('data-highlight', 'effect');
+    // effect highlight = border beam on the card's wrapper (human 2026-10-26)
+    await expect(guilmonCard).toHaveAttribute('data-effect-beam', '');
     await stacks(page).nth(1).locator('[data-uid]').first().click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Target Card' }).click();
     const path = page.getByTestId('indicator-path');
@@ -2610,7 +2611,7 @@ test.describe('compact landscape 667×375', () => {
       page.getByTestId('breeding-area'),
     );
     await expect.poll(async () => (await state()).breedingArea?.cards.length ?? 0).toBe(1);
-    // battle (breeding) → hand: dropped onto the arch's cards
+    // battle (breeding) → hand: dropped onto the arch's cards (in the strip below the battle area)
     const handBefore = await handCards(page).count();
     await drag(
       page,
@@ -3574,9 +3575,11 @@ test.describe('linked cards (human 2026-10-26)', () => {
       expect(dest.linked.map((c) => c.uid)).toEqual(linked);
     });
 
-    test('a lone card with linked cards: the held top card takes them along', async ({ page }) => {
+    /** A lone BT1-009 stack with `n` linked appmon cards; returns its id, the card and the linked uids. */
+    async function loneLinked(page: Page, n: number) {
       const s = await dev(page);
       const lone = s.deck.find((c) => c.cardId === 'BT1-009')!;
+      const before = new Set(s.battleArea.map((x) => x.id));
       await send(page, {
         type: 'moveCard',
         seat: 0,
@@ -3584,12 +3587,87 @@ test.describe('linked cards (human 2026-10-26)', () => {
         to: { kind: 'newStack' },
         faceUp: true,
       });
-      const stackId = (await dev(page)).battleArea[0]!.id;
-      await link(page, stackId, 1);
+      const stackId = (await dev(page)).battleArea.find((x) => !before.has(x.id))!.id;
+      const linked = await link(page, stackId, n);
+      const card = page.locator(`[data-stack-id="${stackId}"] > [data-uid="${lone.uid}"]`);
+      return { stackId, uid: lone.uid, linked, card };
+    }
+    const trashUids = async (page: Page) =>
+      ((await dev(page)) as unknown as { trash: { uid: string }[] }).trash.map((c) => c.uid);
+    type LiveStack = { id: string; cards: { uid: string }[]; linked: { uid: string }[] };
+    const battle = async (page: Page) => (await dev(page)).battleArea as unknown as LiveStack[];
+
+    test('a lone card with linked cards: a plain drag to empty battle space moves them along (divergence #65)', async ({
+      page,
+    }) => {
+      const { stackId, uid, linked, card } = await loneLinked(page, 2);
+      // the preview shows the stack with its linked peek, no hold needed
+      const a = (await card.boundingBox())!;
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(a.x + a.width / 2 + 10, a.y + a.height / 2 + 10, { steps: 4 });
+      await expect(page.getByTestId('drag-preview').locator('img')).toHaveCount(3);
+      const area = (await page.getByTestId('battle-area').boundingBox())!;
+      await page.mouse.move(area.x + 40, area.y + 30, { steps: 12 });
+      await page.mouse.up();
+      await page.waitForTimeout(80);
+      await expect.poll(async () => (await battle(page)).length).toBe(1);
+      const [only] = await battle(page);
+      expect(only!.id).not.toBe(stackId);
+      expect(only!.cards.map((c) => c.uid)).toEqual([uid]);
+      expect(only!.linked.map((c) => c.uid)).toEqual(linked);
+      await expect(page.getByTestId('trash-count')).toHaveText('0');
+    });
+
+    test('a lone card with linked cards onto another stack: its linked cards join that stack', async ({
+      page,
+    }) => {
+      const other = await threeStack(page, 1);
+      const { uid, linked, card } = await loneLinked(page, 2);
+      await drag(
+        page,
+        card,
+        page.locator(`[data-stack-id="${other.stackId}"]`).getByTestId('drop-onto'),
+      );
+      await expect.poll(async () => (await battle(page)).length).toBe(1);
+      const [dest] = await battle(page);
+      expect(dest!.id).toBe(other.stackId);
+      expect(dest!.cards.map((c) => c.uid)).toEqual([...other.uids, uid]);
+      expect(dest!.linked.map((c) => c.uid)).toEqual(linked);
+    });
+
+    test('a lone card with linked cards to the trash or the hand: the linked cards go to the trash', async ({
+      page,
+    }) => {
+      let { linked, card } = await loneLinked(page, 1);
+      await drag(page, card, page.getByTestId('trash'));
+      await expect(page.getByTestId('trash-count')).toHaveText('2');
+      await expect(stacks(page)).toHaveCount(0);
+      expect((await trashUids(page)).at(-1)).toBe(linked[0]);
+      const hand = await handCards(page).count();
+      let uid: string;
+      ({ uid, linked, card } = await loneLinked(page, 2));
+      await drag(page, card, page.getByTestId('hand'));
+      await expect(handCards(page)).toHaveCount(hand + 1);
+      expect((await dev(page)).hand.some((c) => c.uid === uid)).toBe(true);
+      await expect(page.getByTestId('trash-count')).toHaveText('4');
+      expect((await trashUids(page)).slice(-2)).toEqual(linked);
+      await expect(stacks(page)).toHaveCount(0);
+    });
+
+    test('a lone card with linked cards: holding starts no pick-up and changes nothing', async ({
+      page,
+    }) => {
+      const { stackId } = await loneLinked(page, 1);
       await holdDrag(
         page,
-        page.locator(`[data-stack-id="${stackId}"] > [data-uid="${lone.uid}"]`),
+        page.locator(`[data-stack-id="${stackId}"] > [data-uid]`).first(),
         page.getByTestId('trash'),
+        async () => {
+          await expect(page.locator(`[data-stack-id="${stackId}"]`)).not.toHaveAttribute(
+            'data-picking',
+          );
+        },
       );
       await expect(page.getByTestId('trash-count')).toHaveText('2');
       await expect(stacks(page)).toHaveCount(0);
@@ -3612,5 +3690,98 @@ test.describe('linked cards (human 2026-10-26)', () => {
         .evaluateAll((els) => els.map((e) => e.getAttribute('data-uid')));
       expect(linkedNow).toEqual(linked);
     });
+  });
+});
+
+test.describe('compact: the whole strip below the battle area is the hand drop zone (human 2026-10-26)', () => {
+  for (const [w, h] of [
+    [667, 375],
+    [844, 390],
+  ] as const)
+    for (const n of [0, 3, 12])
+      test(`${w}×${h}, ${n} hand cards: drops anywhere in the strip land in the hand at the pointer's index; just above it is battle area`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: w, height: h });
+        await loggedIn(page);
+        await startGame(page, 'own');
+        // exactly n hand cards (the deal gives 5)
+        const start = await dev(page);
+        for (const c of start.hand.slice(n))
+          await send(page, {
+            type: 'moveCard',
+            seat: 0,
+            uid: c.uid,
+            to: { kind: 'pile', zone: 'deck', position: 'top' },
+          });
+        if (n > start.hand.length) await fillHand(page, n);
+        await expect(handCards(page)).toHaveCount(n);
+        const battle = (await page.locator('[data-cell="battle"]').boundingBox())!;
+        const vh = page.viewportSize()!.height;
+        // the strip: flat screen space from the projected battle area's bottom edge down
+        const y = (bottom(battle) + vh) / 2;
+        const xs = [
+          battle.x + 3,
+          battle.x + battle.width * 0.25,
+          battle.x + battle.width * 0.5,
+          battle.x + battle.width * 0.75,
+          right(battle) - 3,
+        ];
+        for (const x of xs) {
+          // a fresh lone battle stack as the source
+          const deckTop = (await dev(page)).deck[0]!.uid;
+          await send(page, { type: 'moveCard', seat: 0, uid: deckTop, to: { kind: 'newStack' } });
+          const src = page.locator(`[data-testid="battle-row"] [data-uid="${deckTop}"]`);
+          await expect(src).toBeVisible();
+          const before = await handCards(page).count();
+          const centres = await handCards(page).evaluateAll((els) =>
+            els.map((e) => {
+              const r = e.getBoundingClientRect();
+              return r.left + r.width / 2;
+            }),
+          );
+          const expected = centres.filter((c) => c < x).length;
+          const a = (await src.boundingBox())!;
+          await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+          await page.mouse.down();
+          await page.mouse.move(a.x + a.width / 2 + 10, a.y + a.height / 2 + 10, { steps: 4 });
+          await page.mouse.move(x, y, { steps: 12 });
+          await page.mouse.up();
+          await page.waitForTimeout(80);
+          await expect(handCards(page)).toHaveCount(before + 1);
+          expect((await dev(page)).hand.findIndex((c) => c.uid === deckTop)).toBe(expected);
+        }
+        // just above the strip (over the raised hand cards for 12): the battle area
+        const stacksBefore = await stacks(page).count();
+        const handBefore = await handCards(page).count();
+        const a = (await handCards(page).first().boundingBox())!;
+        const sx = a.x + a.width / 2;
+        const sy = Math.min(a.y + a.height / 2, vh - 4);
+        await page.mouse.move(sx, sy);
+        await page.mouse.down();
+        await page.mouse.move(sx + 10, sy - 10, { steps: 4 });
+        await page.mouse.move(battle.x + battle.width / 2, bottom(battle) - 6, { steps: 12 });
+        await page.mouse.up();
+        await page.waitForTimeout(80);
+        await expect(stacks(page)).toHaveCount(stacksBefore + 1);
+        await expect(handCards(page)).toHaveCount(handBefore - 1);
+      });
+
+  test('667×375: the opponent hand is no drop target', async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await loggedIn(page);
+    await startGame(page, 'own');
+    const own = (await dev(page)).hand.length;
+    const opp = (await page.locator('[data-opp-cell="hand"]').boundingBox())!;
+    const a = (await handCards(page).first().boundingBox())!;
+    const sx = a.x + a.width / 2;
+    const sy = Math.min(a.y + a.height / 2, 371);
+    await page.mouse.move(sx, sy);
+    await page.mouse.down();
+    await page.mouse.move(sx + 10, sy - 10, { steps: 4 });
+    await page.mouse.move(opp.x + opp.width / 2, opp.y + opp.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    expect((await dev(page)).hand.length).toBe(own);
   });
 });

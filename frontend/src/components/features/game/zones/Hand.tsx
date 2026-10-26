@@ -30,9 +30,9 @@ export function arcStep(i: number, n: number): number {
  * Compact landscape (ADR-041): no tile; the row is a flat arch over the battle area rising from
  * the board's bottom edge (`hand-arc`: centre card highest with about half of it visible, the rest
  * below the edge; the outer cards sink and turn along the arc; the own avatar right of the hand
- * cell, below trash | deck). Only the cards take pointer events, so drops and taps
- * beside them reach the battle area underneath; the hand as a drop target counts only over its
- * cards (`BoardDnd`).
+ * cell, below trash | deck). Only the cards take pointer events, so taps beside them reach the
+ * battle area underneath; as a drop target the hand is the whole strip below the battle area,
+ * wherever its cards are, and never above it (`BoardDnd`, human 2026-10-26).
  */
 export function Hand() {
   const hand = useGameStore((s) => s.hand);

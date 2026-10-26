@@ -40,31 +40,35 @@ class MousePenSensor extends PointerSensor {
 const HAND_DROP = dropId({ kind: 'pile', zone: 'hand', position: 'top' });
 
 /**
- * Compact landscape: the hand is an arch over the battle area and its box covers empty space
- * beside the cards, so it counts as a drop target only within 8 px of one of its cards (or of the
- * empty hand's pill); elsewhere the battle area / stacks underneath win.
+ * Compact landscape (human 2026-10-26): the hand's drop target is the whole flat strip below the
+ * own battle area — its rendered (projected) rect's span, from its bottom edge down to the screen
+ * bottom — wherever the arch puts the cards and however many there are. Above that edge the hand
+ * is never a target (the battle area / stacks underneath win, also over a raised hand card); the
+ * columns beside the battle area keep their own zones. Measured once per drag (`handStrip`).
  */
-function overHandCard(point: { x: number; y: number } | null): boolean {
+let handStrip: { left: number; right: number; top: number } | null = null;
+
+function inHandStrip(point: { x: number; y: number } | null): boolean {
   if (!point) return false;
-  const pad = 8;
-  for (const el of document.querySelectorAll('[data-testid="hand"] > *')) {
-    const r = el.getBoundingClientRect();
-    if (
-      point.x >= r.left - pad &&
-      point.x <= r.right + pad &&
-      point.y >= r.top - pad &&
-      point.y <= r.bottom + pad
-    )
-      return true;
+  if (!handStrip) {
+    const battle = document.querySelector('[data-cell="battle"]');
+    if (!battle) return false;
+    const r = battle.getBoundingClientRect();
+    handStrip = { left: r.left, right: r.right, top: r.bottom };
   }
-  return false;
+  return point.y >= handStrip.top && point.x >= handStrip.left && point.x <= handStrip.right;
 }
 
 /** The most specific droppable under the pointer (smallest rect): stack edge zones beat the stack, the stack beats the battle area. */
 const smallestUnderPointer: CollisionDetection = (args) => {
   let hits = pointerWithin(args);
-  if (window.matchMedia(COMPACT_QUERY).matches)
-    hits = hits.filter((h) => h.id !== HAND_DROP || overHandCard(args.pointerCoordinates));
+  if (window.matchMedia(COMPACT_QUERY).matches) {
+    if (inHandStrip(args.pointerCoordinates)) {
+      const hand = args.droppableContainers.find((c) => c.id === HAND_DROP);
+      return hand ? [{ id: HAND_DROP, data: { droppableContainer: hand, value: 0 } }] : [];
+    }
+    hits = hits.filter((h) => h.id !== HAND_DROP);
+  }
   const area = (id: string | number) => {
     const r = args.droppableRects.get(id);
     return r ? r.width * r.height : Infinity;
@@ -98,7 +102,8 @@ function pointerIndex(
   if (target.kind === 'battle') {
     const els = [...document.querySelectorAll('[data-testid="battle-row"] > [data-stack-id]')];
     const ids = els.map((el) => el.getAttribute('data-stack-id'));
-    // A lone card dragged off its own stack moves that stack (reducer reorder): exclude it.
+    // A lone card dragged off its own stack moves that stack (reducer reorder): exclude it. With
+    // linked cards it is a whole-stack move instead (new stack inserted before the source leaves).
     let self = -1;
     if (source.kind === 'card' && source.stackId && !source.linked) {
       const stack = useGameStore.getState().battleArea.find((s) => s.id === source.stackId);
@@ -136,17 +141,16 @@ export const STACK_PICKUP_MS = 800;
 /**
  * The slice a held stack-card drag picks up (reducer `sliceIndex`): the dragged card and every card
  * under it; from the top card that is the whole stack, and only then the linked cards go along
- * (reducer). Null when nothing would come along (bottom card of a taller stack, a lone card without
- * linked cards, non-stack zones) and ALWAYS for a linked card: it never picks up a stack, a linked
- * drag moves only that card (human 2026-10-26). A lone card with linked cards picks up its stack
- * (whole stack from the top card) so the linked cards can travel with it.
+ * (reducer). Null when nothing would come along (the bottom card, also a lone card, non-stack
+ * zones) and ALWAYS for a linked card: it never picks up a stack, a linked drag moves only that
+ * card (human 2026-10-26). A lone card with linked cards needs no pick-up: its plain card drag
+ * already takes them along (reducer `moveLoneWithLinked`, divergence #65).
  */
 function pickupSource(source: DragSource): DragSource | null {
   if (source.kind !== 'card' || !source.stackId || source.linked) return null;
   const stack = findLocalStack(source.stackId);
   const index = stack ? stack.cards.findIndex((c) => c.uid === source.uid) : -1;
-  if (!stack || index < 0) return null;
-  if (index === 0 && !(stack.cards.length === 1 && stack.linked.length > 0)) return null;
+  if (!stack || index <= 0) return null;
   return { kind: 'stack', stackId: stack.id, sliceIndex: index, topUid: source.uid };
 }
 
@@ -234,6 +238,7 @@ export function BoardDnd({ children }: { children: ReactNode }) {
   );
 
   const endDrag = () => {
+    handStrip = null;
     stopHoldTimer();
     hold.current = null;
     payload.current = null;
@@ -245,6 +250,7 @@ export function BoardDnd({ children }: { children: ReactNode }) {
   };
 
   const onDragStart = ({ active, activatorEvent }: DragStartEvent) => {
+    handStrip = null;
     hoverStore.setDragging(true);
     setPageDragging(true);
     hoverStore.setHovered(null);

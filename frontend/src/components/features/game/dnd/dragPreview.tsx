@@ -52,9 +52,21 @@ function measure(uid: string): { w: number; h: number } {
   return { w: 70, h: 98 };
 }
 
-/** The cards a drag moves, bottom → top, and the linked cards that go along. */
+/**
+ * The cards a drag moves, bottom → top, and the linked cards that go along: with the whole stack,
+ * or with a lone stack card's plain drag (divergence #65; outside the battle area the reducer then
+ * trashes them).
+ */
 function draggedUids(source: DragSource): { cards: string[]; linked: string[]; stackId?: string } {
-  if (source.kind === 'card') return { cards: [source.uid], linked: [], stackId: source.stackId };
+  if (source.kind === 'card') {
+    const stack = !source.linked && source.stackId ? findLocalStack(source.stackId) : undefined;
+    const lone = stack && stack.cards.length === 1 && stack.cards[0]!.uid === source.uid;
+    return {
+      cards: [source.uid],
+      linked: lone ? stack.linked.map((c) => c.uid) : [],
+      stackId: source.stackId,
+    };
+  }
   const stack = findLocalStack(source.stackId);
   if (!stack) return { cards: [source.topUid], linked: [] };
   const whole = source.sliceIndex === stack.cards.length - 1;
@@ -75,7 +87,8 @@ export function buildPreview(source: DragSource): DragPreviewData | null {
     ...measure(top),
     cards: list,
     linked: linked.flatMap((uid) => previewCard(uid) ?? []),
-    stack: source.kind === 'stack',
+    // a lone card with linked cards previews as its stack (the linked peek comes along)
+    stack: source.kind === 'stack' || linked.length > 0,
   };
 }
 

@@ -101,6 +101,63 @@ function move(
   return { state: withPlayer(state, seat, r.player) };
 }
 
+/**
+ * A lone stack card with linked cards (human 2026-10-26, divergence #65): a plain card move takes
+ * the linked cards along. Into the battle area (a new stack, or onto / under a battle-area stack)
+ * it is the whole-stack move (`moveStack` sliceIndex 0: the linked cards stay with the card, or
+ * are appended to the target stack's `linked`). Anywhere else (piles, the breeding area) the card
+ * moves as usual and the linked cards go to the owner's trash in order (trash rules: face up,
+ * modifiers reset). Null when the rule does not apply (not such a card, or its own stack).
+ */
+function moveLoneWithLinked(
+  state: GameState,
+  action: Extract<Action, { type: 'moveCard' }>,
+  ctx: ReducerContext,
+): ApplyResult | null {
+  const { seat, uid, to, faceUp } = action;
+  const me = state.players[seat];
+  const found = findCard(me, uid);
+  if (!found || !('linked' in found) || found.linked) return null;
+  const hit = findStack(me, found.stackId);
+  if (!hit || hit.stack.cards.length !== 1 || hit.stack.linked.length === 0) return null;
+  if (
+    (to.kind === 'stack' && to.stackId === hit.stack.id) ||
+    (to.kind === 'breeding' && hit.zone === 'breedingArea')
+  )
+    return null;
+  const intoBattle =
+    to.kind === 'newStack' ||
+    (to.kind === 'stack' && findStack(me, to.stackId)?.zone === 'battleArea');
+  if (intoBattle)
+    return applyAction(
+      state,
+      {
+        type: 'moveStack',
+        seat,
+        stackId: hit.stack.id,
+        sliceIndex: 0,
+        to,
+        ...(faceUp === undefined ? {} : { faceUp }),
+      },
+      ctx,
+    );
+  const r = moveOne(me, uid, to, faceUp, ctx);
+  if ('rejected' in r) return reject(state, r.rejected);
+  let player = r.player;
+  for (const linkedCard of hit.stack.linked) {
+    const t = moveOne(
+      player,
+      linkedCard.uid,
+      { kind: 'pile', zone: 'trash', position: 'top' },
+      undefined,
+      ctx,
+    );
+    if ('rejected' in t) return reject(state, t.rejected);
+    player = t.player;
+  }
+  return { state: withPlayer(state, seat, player) };
+}
+
 export function applyAction(state: GameState, action: Action, ctx: ReducerContext): ApplyResult {
   const seat = action.seat;
   const me = state.players[seat];
@@ -260,7 +317,10 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
 
     // ------------------------------------------------------------------ cards and stacks
     case 'moveCard':
-      return move(state, seat, action.uid, action.to, action.faceUp, ctx);
+      return (
+        moveLoneWithLinked(state, action, ctx) ??
+        move(state, seat, action.uid, action.to, action.faceUp, ctx)
+      );
 
     case 'moveStack': {
       const hit = findStack(me, action.stackId);

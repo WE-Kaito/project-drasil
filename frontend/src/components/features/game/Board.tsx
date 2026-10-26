@@ -6,6 +6,7 @@ import { CardDetailsDialog } from '../cards/CardDetailsDialog';
 import { CardDetailsPanel } from '../cards/CardDetailsPanel';
 import { BoardDialogHost } from './boardDialogHost';
 import { BoardInteractions } from './BoardInteractions';
+import { useEffectBeams } from './effectBeams';
 import { MulliganDialog } from './MulliganDialog';
 import { BoardDnd } from './dnd/BoardDnd';
 import { BoardDialogs } from './menus/BoardDialogs';
@@ -48,6 +49,7 @@ export function Board() {
   const boardRef = useRef<HTMLDivElement>(null);
   useTableTilt(boardRef);
   useDocumentLock();
+  useEffectBeams();
   // In-game dialogs render inside the board (scoped overlay), so they need the element itself.
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   // Before a deck is picked the board is empty and card data must not be requested yet.

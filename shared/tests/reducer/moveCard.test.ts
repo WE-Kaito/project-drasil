@@ -281,12 +281,13 @@ describe('moveCard: leaving a stack', () => {
     );
     expect(p0(s).battleArea[0]).toEqual(stack('a', [up('2')], { suspended: true }));
   });
-  it('a stack whose last card leaves but has linked cards stays (legacy link field stays)', () => {
+  it('a lone card leaving for a pile takes its linked cards into the trash (divergence #65; was: the stack stayed with only the linked cards)', () => {
     const s = ok(
       board({ battleArea: [stack('a', [up('1')], { linked: [up('L', 'APP')] })] }),
       move('1', pile('trash')),
     );
-    expect(p0(s).battleArea).toEqual([stack('a', [], { linked: [up('L', 'APP')] })]);
+    expect(p0(s).battleArea).toEqual([]);
+    expect(uids(p0(s).trash)).toEqual(['1', 'L']);
   });
   it('emptying the breeding stack clears the breeding area', () => {
     const s = ok(

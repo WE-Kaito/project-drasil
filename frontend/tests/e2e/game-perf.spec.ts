@@ -93,6 +93,21 @@ test('hover sweep over 50 stacks at 6× CPU: no long task > 50 ms, zero card ren
   );
   console.log(`[perf] GameCard render delta after addIndicator ${indicatorDelta}`);
   expect(indicatorDelta).toBe(0);
+
+  // An effect highlight (the border beam, toggled outside React) commits no card either.
+  await page.evaluate(() => {
+    const g = (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame;
+    const [, , c] = g.getState().battleArea;
+    g.sendAction({ type: 'addHighlight', seat: 0, cardId: c!.cards[0]!.uid, kind: 'effect' });
+  });
+  await expect(page.locator('[data-effect-beam]')).toHaveCount(1);
+  const afterBeam = await renderCounts();
+  const beamDelta = Object.keys(before).reduce(
+    (sum, uid) => sum + (afterBeam[uid]! - afterIndicator[uid]!),
+    0,
+  );
+  console.log(`[perf] GameCard render delta after an effect highlight ${beamDelta}`);
+  expect(beamDelta).toBe(0);
 });
 
 test('dragging pauses the background wave', async ({ page }) => {
