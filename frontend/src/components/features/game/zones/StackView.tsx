@@ -62,9 +62,13 @@ function highlightOf(stack: BoardStack | null, highlights: { cardId: string; kin
 /**
  * One stack (battle area or breeding): cards bottom → top fanned upwards (flex column-reverse with
  * negative margins; the top card paints last) at a constant offset in the battle area (the cell
- * scrolls for tall fans) and a fitting one in breeding (`game.css`), linked cards rotated −90° half under the right edge,
- * badges on the top card, suspension as a 30° turn + brightness .7 of the top card only (legacy). Its three
- * drop zones (onto / under = the lowest 22 % of the stack, inside the cell / link) are separate small components so a drag re-renders only them.
+ * scrolls for tall fans) and a fitting one in breeding (`game.css`), linked cards rotated −90°
+ * under the main stack so a quarter of their width peeks out right (a third on the compact
+ * table; `.linked-col`, human 2026-10-26), badges on the top card, suspension as a 30° turn + brightness .7 of the top card
+ * only (legacy). Its three drop zones are separate small components so a drag re-renders only
+ * them, and all three are derived from the main stack alone (one card wide from its left edge,
+ * as tall as the fan): onto = the main stack, under = its lowest 22 %, link = a strip 0.35 card
+ * widths wide centred on its right edge. Linked cards never widen or shift them (human 2026-10-26).
  */
 export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
   const stack = useGameStore((s) =>
@@ -88,7 +92,7 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
       data-linked={stack.linked.length > 0}
       // `--n`: card count, for the breeding fit (`game.css`).
       style={{ '--n': Math.max(n, 1) } as CSSProperties}
-      className="board-stack relative isolate flex shrink-0 snap-start flex-col-reverse items-start data-[linked=true]:pr-[calc(var(--card-h)*0.55)]"
+      className="board-stack relative isolate flex shrink-0 snap-start flex-col-reverse items-start data-[linked=true]:pr-(--link-peek)"
     >
       {n === 0 && (
         <div
@@ -108,7 +112,7 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
         </StackCard>
       ))}
       {stack.linked.length > 0 && (
-        <div className="absolute bottom-[8%] left-[calc(var(--card-w)*0.45)] -z-10 flex flex-col-reverse">
+        <div className="linked-col">
           {stack.linked.map((card) => (
             <div
               key={card.uid}
@@ -128,19 +132,20 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
       )}
       <DropZone
         target={{ kind: 'stack', stackId: stack.id, position: 'top' }}
-        className="drop-hint pointer-events-none absolute inset-0 z-40 rounded-md"
+        data-testid="drop-onto"
+        className="drop-hint pointer-events-none absolute inset-y-0 left-0 z-40 w-(--card-w) rounded-md"
       />
       <DropZone
         target={{ kind: 'stack', stackId: stack.id, position: 'bottom' }}
         data-testid="drop-under"
-        className="drop-hint pointer-events-none absolute inset-x-0 bottom-0 z-40 h-[calc(var(--card-h)*0.22)] rounded-md"
+        className="drop-hint pointer-events-none absolute bottom-0 left-0 z-40 h-[calc(var(--card-h)*0.22)] w-(--card-w) rounded-md"
       />
       {zone === 'battleArea' && (
         <DropZone
           target={{ kind: 'link', stackId: stack.id }}
           accepts={isLinkableSource}
           data-testid="drop-link"
-          className="drop-hint pointer-events-none absolute inset-y-[10%] right-0 z-40 w-[calc(var(--card-w)*0.35)] translate-x-1/2 rounded-md"
+          className="drop-hint pointer-events-none absolute inset-y-[10%] left-[calc(var(--card-w)*0.825)] z-40 w-[calc(var(--card-w)*0.35)] rounded-md"
         />
       )}
     </div>

@@ -116,7 +116,7 @@ function Clone({ card }: { card: PreviewCard }) {
 
 /**
  * The single overlay content: a lightweight clone at the measured card size. A stack preview is
- * anchored so its top card covers the grabbed card (bottom-right of the wrapper) and uses the board's fan rules (`.board-stack`).
+ * anchored so its top card covers the grabbed card (bottom-left of the wrapper, the linked peek sticks out right) and uses the board's fan rules (`.board-stack`).
  */
 export function DragPreview({ preview }: { preview: DragPreviewData }) {
   // The overlay renders outside `.game-board`: the card size comes from the measurement.
@@ -136,7 +136,7 @@ export function DragPreview({ preview }: { preview: DragPreviewData }) {
     <div data-testid="drag-preview" style={size} className="relative size-full cursor-grab-custom">
       <div
         data-linked={preview.linked.length > 0}
-        className="board-stack absolute top-[calc(100%-var(--card-h))] right-0 isolate flex flex-col-reverse items-start drop-shadow-[0_8px_16px_rgba(0,0,0,0.6)] data-[linked=true]:pr-[calc(var(--card-h)*0.55)]"
+        className="board-stack absolute top-[calc(100%-var(--card-h))] left-0 isolate flex flex-col-reverse items-start drop-shadow-[0_8px_16px_rgba(0,0,0,0.6)] data-[linked=true]:pr-(--link-peek)"
       >
         {preview.cards.map((c) => (
           <div key={c.uid} className="stack-card">
@@ -144,7 +144,7 @@ export function DragPreview({ preview }: { preview: DragPreviewData }) {
           </div>
         ))}
         {preview.linked.length > 0 && (
-          <div className="absolute bottom-[8%] left-[calc(var(--card-w)*0.45)] -z-10 flex flex-col-reverse">
+          <div className="linked-col">
             {preview.linked.map((c) => (
               <div key={c.uid} className="linked-slot relative h-(--card-w) w-(--card-h)">
                 <div className="absolute top-1/2 left-1/2 -translate-1/2 -rotate-90">

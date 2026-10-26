@@ -182,3 +182,73 @@ describe('moveStack: a whole stack moves as a unit (#37, legacy bug fixed with a
     expect(uids(p0(s).battleArea[0]!.cards)).toEqual(['2']);
   });
 });
+
+describe('moveStack: linked cards travel only with the whole stack (human 2026-10-26)', () => {
+  const linked = () =>
+    stack('s', [up('1'), up('2'), up('3')], { linked: [up('L', 'APP'), up('M', 'APP2')] });
+  it('whole stack from the top card: both linked cards move along, in order', () => {
+    const s = ok(board({ battleArea: [linked()] }), mv(2, { kind: 'newStack' }));
+    expect(p0(s).battleArea).toHaveLength(1);
+    expect(uids(p0(s).battleArea[0]!.cards)).toEqual(['1', '2', '3']);
+    expect(uids(p0(s).battleArea[0]!.linked)).toEqual(['L', 'M']);
+  });
+  it('a lone card with linked cards moved as a stack takes them along', () => {
+    const st = stack('s', [up('1')], { linked: [up('L', 'APP')] });
+    const s = ok(
+      board({ battleArea: [stack('y', [up('9')]), st] }),
+      mv(0, { kind: 'newStack', index: 0 }),
+    );
+    expect(p0(s).battleArea.map((x) => [uids(x.cards), uids(x.linked)])).toEqual([
+      [['1'], ['L']],
+      [['9'], []],
+    ]);
+  });
+  it.each([0, 1])('slice %i (not the top) leaves every linked card on the remaining stack', (i) => {
+    const s = ok(board({ battleArea: [linked()] }), mv(i, { kind: 'newStack' }));
+    expect(p0(s).battleArea[0]!.id).toBe('s');
+    expect(uids(p0(s).battleArea[0]!.linked)).toEqual(['L', 'M']);
+    expect(uids(p0(s).battleArea[1]!.linked)).toEqual([]);
+  });
+  it('a slice onto another stack leaves the linked cards behind too', () => {
+    const s = ok(
+      board({ battleArea: [linked(), stack('y', [up('9')])] }),
+      mv(1, { kind: 'stack', stackId: 'y', position: 'top' }),
+    );
+    expect(uids(p0(s).battleArea[0]!.linked)).toEqual(['L', 'M']);
+    expect(uids(p0(s).battleArea[1]!.cards)).toEqual(['9', '1', '2']);
+    expect(uids(p0(s).battleArea[1]!.linked)).toEqual([]);
+  });
+});
+
+describe('a dragged linked card moves only itself (human 2026-10-26)', () => {
+  const linked = () =>
+    stack('s', [up('1'), up('2')], { linked: [up('L', 'APP'), up('M', 'APP2')] });
+  it.each([
+    ['a new stack', { kind: 'newStack' }],
+    ['another stack', { kind: 'stack', stackId: 'y', position: 'top' }],
+    ['the trash', { kind: 'pile', zone: 'trash', position: 'top' }],
+  ] as const)('detachLinked to %s leaves the stack cards and the other linked card', (_, to) => {
+    const s = ok(board({ battleArea: [linked(), stack('y', [up('9')])] }), {
+      type: 'detachLinked',
+      seat: 0,
+      uid: 'L',
+      to,
+    });
+    const src = p0(s).battleArea.find((x) => x.id === 's')!;
+    expect(uids(src.cards)).toEqual(['1', '2']);
+    expect(uids(src.linked)).toEqual(['M']);
+    const all = [...p0(s).battleArea.flatMap((x) => x.cards), ...p0(s).trash];
+    expect(uids(all).filter((u) => u === 'L')).toEqual(['L']);
+  });
+  it('moveCard on a linked card behaves the same (only that card leaves)', () => {
+    const s = ok(board({ battleArea: [linked()] }), {
+      type: 'moveCard',
+      seat: 0,
+      uid: 'M',
+      to: { kind: 'pile', zone: 'hand', position: 'top' },
+    });
+    expect(uids(p0(s).battleArea[0]!.cards)).toEqual(['1', '2']);
+    expect(uids(p0(s).battleArea[0]!.linked)).toEqual(['L']);
+    expect(uids(p0(s).hand)).toEqual(['M']);
+  });
+});

@@ -1326,7 +1326,10 @@ test.describe('revision 2', () => {
     await expect(flight).toHaveAttribute('data-source', 'deck');
     await expect(flight.getByTestId('security-animation')).toHaveCount(0);
     const b = (await flight.boundingBox())!;
-    expect(Math.abs(b.x + b.width / 2 - boardCx)).toBeLessThanOrEqual(2);
+    // from 1600 px wide on the memory bar's axis (human 2026-10-26), left of the board centre
+    const memBar = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
+    expect(Math.abs(b.x + b.width / 2 - (memBar.x + memBar.width / 2))).toBeLessThanOrEqual(2);
+    expect(b.x + b.width / 2).toBeLessThan(boardCx - 10);
     expect(Math.abs(b.y + b.height / 2 - (board.y + board.height / 2))).toBeLessThanOrEqual(2);
     const revealed = page.getByTestId('reveal').locator('[data-uid]');
     await expect(revealed).toHaveClass(/invisible/);
@@ -1619,6 +1622,36 @@ test('security reveal: animation around the big card, 0.5 s longer than a deck r
   expect(security - deck).toBeGreaterThanOrEqual(500);
   await expect(page.getByTestId('reveal').locator('[data-uid]')).toHaveCount(2);
   await expect(page.getByTestId('security-animation')).toHaveCount(0);
+});
+
+test.describe('reveal flip on the memory bar axis (human 2026-10-26)', () => {
+  for (const [w, h] of [
+    [1920, 1080],
+    [1600, 900],
+    [1366, 768],
+  ] as const)
+    test(`${w}×${h}: deck and security flips centre on the memory bar`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await startGame(page);
+      const flight = page.getByTestId('reveal-flight');
+      const mem = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
+      const memCx = mem.x + mem.width / 2;
+      const check = async (source: 'deck' | 'security', shot: string) => {
+        await expect(flight).toHaveAttribute('data-source', source);
+        const b = (await flight.boundingBox())!;
+        expect(Math.abs(b.x + b.width / 2 - memCx)).toBeLessThanOrEqual(2);
+        if (w === 1920) {
+          await page.waitForTimeout(source === 'deck' ? 650 : 1100);
+          await page.screenshot({ path: `${SHOTS}/${shot}` });
+        }
+        await expect(flight).toHaveCount(0, { timeout: 5000 });
+      };
+      await page.getByRole('button', { name: 'Reveal top card' }).click();
+      await check('deck', 'l-reveal-deck-flip-1920.png');
+      await revealSecurityTop(page);
+      await check('security', 'l-reveal-security-flip-1920.png');
+    });
 });
 
 test('battle stacks: constant fan offset (3 vs 9 cards); breeding tightens so 12 cards fit', async ({
@@ -3322,4 +3355,262 @@ test.describe('compact: the opponent avatar fits its small cell (human 2026-10-2
       expect(Math.abs(s.height - cell.height)).toBeLessThanOrEqual(1);
       await page.screenshot({ path: `${SHOTS}/u-opp-avatar-${w}x${h}.png` });
     });
+});
+
+/**
+ * Linked appmon cards (human 2026-10-26): a quarter of the turned card peeks out right of the
+ * main stack (a third on the compact table); the onto / under / link drop zones come from the main stack alone; linked cards move only
+ * with a whole-stack drag from the top card, never start a stack drag themselves.
+ */
+test.describe('linked cards (human 2026-10-26)', () => {
+  /** A 3-card stack (BT1-009) from the deck; returns its id and card uids bottom → top. */
+  async function threeStack(page: Page, skip = 0) {
+    const s = await dev(page);
+    const cards = s.deck.filter((c) => c.cardId === 'BT1-009').slice(skip, skip + 3);
+    const before = new Set(s.battleArea.map((x) => x.id));
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: cards[0]!.uid,
+      to: { kind: 'newStack' },
+      faceUp: true,
+    });
+    const stackId = (await dev(page)).battleArea.find((x) => !before.has(x.id))!.id;
+    for (const c of cards.slice(1))
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: c.uid,
+        to: { kind: 'stack', stackId, position: 'top' },
+        faceUp: true,
+      });
+    return { stackId, uids: cards.map((c) => c.uid) };
+  }
+  async function link(page: Page, stackId: string, n: number) {
+    const s = await dev(page);
+    const apps = s.deck.filter((c) => c.cardId === APPMON).slice(0, n);
+    for (const a of apps) await send(page, { type: 'attachLinked', seat: 0, uid: a.uid, stackId });
+    await expect(
+      page.locator(`[data-stack-id="${stackId}"]`).getByTestId('linked-card'),
+    ).toHaveCount(n);
+    return apps.map((a) => a.uid);
+  }
+  /** Opponent: the same 3-card stack + 2 linked cards, written into the store (read-only side). */
+  async function opponentLinked(page: Page) {
+    await page.evaluate(async (app) => {
+      const { useGameStore } = await import('/src/state/gameStore.ts' as string);
+      const st = useGameStore.getState();
+      const base = st.game.players[0].deck.find((c: { cardId: string }) => c.cardId === 'BT1-009');
+      const c = (i: number, cardId = base.cardId) => ({
+        ...base,
+        cardId,
+        uid: `o${i}`,
+        faceUp: true,
+      });
+      const players = [...st.game.players];
+      players[1] = {
+        ...players[1],
+        battleArea: [
+          { id: 'ol', cards: [c(1), c(2), c(3)], linked: [c(4, app), c(5, app)], suspended: false },
+        ],
+      };
+      useGameStore.setState({ game: { ...st.game, players } });
+    }, APPMON);
+    await expect(page.getByTestId('opp-linked-card')).toHaveCount(2);
+  }
+  const zoneRects = (stack: Locator) =>
+    stack.evaluate((el) => {
+      const top = [...el.querySelectorAll(':scope > .stack-card img')]
+        .at(-1)!
+        .getBoundingClientRect();
+      const rel = (id: string) => {
+        const r = el.querySelector(`:scope > [data-testid="${id}"]`)!.getBoundingClientRect();
+        // relative to the main stack's top card: the row is centred, so the whole stack may move
+        return [r.left - top.left, r.top - top.top, r.width, r.height];
+      };
+      return { onto: rel('drop-onto'), under: rel('drop-under'), link: rel('drop-link') };
+    });
+  /** Peek of each linked card right of the main stack, as a share of its (turned) width. */
+  const peeks = (stack: Locator, linkedId: string) =>
+    stack.evaluate((el, id) => {
+      const main = el.querySelector(':scope > .stack-card img')!.getBoundingClientRect();
+      return [...el.querySelectorAll(`[data-testid="${id}"] img`)].map((img) => {
+        const r = img.getBoundingClientRect();
+        return (r.right - main.right) / r.width;
+      });
+    }, linkedId);
+
+  for (const [w, h] of [
+    [1920, 1080],
+    [1024, 768],
+    [667, 375],
+  ] as const)
+    test(`${w}×${h}: the linked peek on both sides; zones identical with and without linked cards`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await startGame(page, 'own');
+      const { stackId } = await threeStack(page);
+      const stack = page.locator(`[data-stack-id="${stackId}"]`);
+      await expect(stack).toHaveAttribute('data-count', '3');
+      const without = await zoneRects(stack);
+      // the link zone is centred on the main stack's right edge
+      const topBox = (await stack.locator(':scope > [data-uid] img').last().boundingBox())!;
+      expect(Math.abs(without.link[0]! + without.link[2]! / 2 - topBox.width)).toBeLessThanOrEqual(
+        2,
+      );
+      expect(Math.abs(without.onto[2]! - topBox.width)).toBeLessThanOrEqual(1);
+      await link(page, stackId, 2);
+      // identical (within 1.5 px: on the compact table the centred row moves the stack across
+      // the perspective, which shifts its projection by a sub-pixel)
+      const withLinked = await zoneRects(stack);
+      for (const k of ['onto', 'under', 'link'] as const)
+        withLinked[k].forEach((v, i) =>
+          expect(Math.abs(v - without[k][i]!)).toBeLessThanOrEqual(w === 667 ? 1.5 : 0.5),
+        );
+      await opponentLinked(page);
+      // a quarter of the turned card peeks out on tablet / desktop, a third on the compact table
+      const share = h < 600 ? 1 / 3 : 1 / 4;
+      for (const p of await peeks(stack, 'linked-card'))
+        expect(Math.abs(p - share)).toBeLessThan(0.03);
+      const opp = page.getByTestId('opp-battle-row').getByTestId('opp-stack');
+      for (const p of await peeks(opp, 'opp-linked-card'))
+        expect(Math.abs(p - share)).toBeLessThan(0.03);
+      if (w === 1024) return;
+      await page.screenshot({ path: `${SHOTS}/l-linked-${w}x${h}.png` });
+      // a held top-card drag in progress: the whole stack with its linked cards, away from it
+      const top = (await stack.locator(':scope > [data-uid]').last().boundingBox())!;
+      await page.mouse.move(top.x + top.width / 2, top.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(top.x + top.width / 2 + 6, top.y + 18, { steps: 4 });
+      const preview = page.getByTestId('drag-preview');
+      await expect(preview.locator('img')).toHaveCount(5, { timeout: 3000 });
+      await page.mouse.move(top.x - top.width * 1.5, top.y - 10, { steps: 8 });
+      await page.screenshot({ path: `${SHOTS}/l-linked-drag-${w}x${h}.png` });
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      await expect(stack.getByTestId('linked-card')).toHaveCount(2);
+    });
+
+  test.describe('drags', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await loggedIn(page);
+      await startGame(page, 'own');
+    });
+
+    test('a held linked card never picks up the stack, and moves only itself', async ({ page }) => {
+      const { stackId } = await threeStack(page);
+      const linked = await link(page, stackId, 2);
+      const stack = page.locator(`[data-stack-id="${stackId}"]`);
+      // the uppermost linked card (painted last), grabbed at the middle of its peek
+      const img = (await page.locator(`img[data-card-uid="${linked[1]}"]`).boundingBox())!;
+      const main = (await stack.locator(':scope > [data-uid] img').last().boundingBox())!;
+      const x = (main.x + main.width + img.x + img.width) / 2;
+      const y = img.y + img.height / 2;
+      expect(
+        await page.evaluate<string | null>(
+          `document.elementFromPoint(${x}, ${y})?.closest('[data-uid]')?.getAttribute('data-uid') ?? null`,
+        ),
+      ).toBe(linked[1]);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 8, y - 4, { steps: 4 });
+      await page.mouse.move(x - 40, y - 10, { steps: 4 }); // over the main stack
+      await page.waitForTimeout(PICKUP_WAIT);
+      await expect(stack).not.toHaveAttribute('data-picking');
+      await expect(page.getByTestId('drag-preview').locator('img')).toHaveCount(1);
+      const trash = (await page.getByTestId('trash').boundingBox())!;
+      await page.mouse.move(trash.x + trash.width / 2, trash.y + trash.height / 2, { steps: 10 });
+      await page.mouse.up();
+      await expect(page.getByTestId('trash-count')).toHaveText('1');
+      await expect(stack).toHaveAttribute('data-count', '3');
+      await expect(stack.getByTestId('linked-card')).toHaveCount(1);
+    });
+
+    test('a top-card drag held only over the linked peek does not pick up', async ({ page }) => {
+      const { stackId, uids } = await threeStack(page);
+      await link(page, stackId, 1);
+      const stack = page.locator(`[data-stack-id="${stackId}"]`);
+      const top = (await stack.locator(`:scope > [data-uid="${uids[2]}"]`).boundingBox())!;
+      const peekX = top.x + top.width + 10;
+      const peekY = (await stack.getByTestId('linked-card').boundingBox())!;
+      await page.mouse.move(top.x + top.width / 2, top.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(top.x + top.width / 2 + 8, top.y + 26, { steps: 4 });
+      await expect(stack).toHaveAttribute('data-picking', 'true');
+      await page.mouse.move(peekX, peekY.y + peekY.height / 2, { steps: 6 });
+      await expect(stack).not.toHaveAttribute('data-picking');
+      await page.waitForTimeout(PICKUP_WAIT);
+      await expect(page.getByTestId('drag-preview').locator('img')).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+    });
+
+    test('a whole-stack drag from the top card brings the linked cards along', async ({ page }) => {
+      const { stackId, uids } = await threeStack(page);
+      const linked = await link(page, stackId, 2);
+      const other = await threeStack(page, 3);
+      const stack = page.locator(`[data-stack-id="${stackId}"]`);
+      const preview = page.getByTestId('drag-preview');
+      await holdDrag(
+        page,
+        stack.locator(`:scope > [data-uid="${uids[2]}"]`),
+        page.locator(`[data-stack-id="${other.stackId}"]`).getByTestId('drop-onto'),
+        async () => {
+          await expect(preview.locator('img')).toHaveCount(5);
+        },
+      );
+      await expect(stacks(page)).toHaveCount(1);
+      const s = await dev(page);
+      const dest = s.battleArea[0] as unknown as {
+        id: string;
+        cards: { uid: string }[];
+        linked: { uid: string }[];
+      };
+      expect(dest.id).toBe(other.stackId);
+      expect(dest.cards.map((c) => c.uid)).toEqual([...other.uids, ...uids]);
+      expect(dest.linked.map((c) => c.uid)).toEqual(linked);
+    });
+
+    test('a lone card with linked cards: the held top card takes them along', async ({ page }) => {
+      const s = await dev(page);
+      const lone = s.deck.find((c) => c.cardId === 'BT1-009')!;
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: lone.uid,
+        to: { kind: 'newStack' },
+        faceUp: true,
+      });
+      const stackId = (await dev(page)).battleArea[0]!.id;
+      await link(page, stackId, 1);
+      await holdDrag(
+        page,
+        page.locator(`[data-stack-id="${stackId}"] > [data-uid="${lone.uid}"]`),
+        page.getByTestId('trash'),
+      );
+      await expect(page.getByTestId('trash-count')).toHaveText('2');
+      await expect(stacks(page)).toHaveCount(0);
+    });
+
+    test('a held slice leaves the linked cards on the remaining stack', async ({ page }) => {
+      const { stackId, uids } = await threeStack(page);
+      const linked = await link(page, stackId, 2);
+      const stack = page.locator(`[data-stack-id="${stackId}"]`);
+      await holdDrag(
+        page,
+        stack.locator(`:scope > [data-uid="${uids[1]}"]`),
+        page.getByTestId('trash'),
+      );
+      await expect(page.getByTestId('trash-count')).toHaveText('2');
+      await expect(stack).toHaveAttribute('data-count', '1');
+      const linkedNow = await stack
+        .getByTestId('linked-card')
+        .locator('[data-uid]')
+        .evaluateAll((els) => els.map((e) => e.getAttribute('data-uid')));
+      expect(linkedNow).toEqual(linked);
+    });
+  });
 });

@@ -135,18 +135,26 @@ export const STACK_PICKUP_MS = 800;
 
 /**
  * The slice a held stack-card drag picks up (reducer `sliceIndex`): the dragged card and every card
- * under it. Null when nothing lies under it (bottom card, lone card, linked card, non-stack zones).
+ * under it; from the top card that is the whole stack, and only then the linked cards go along
+ * (reducer). Null when nothing would come along (bottom card of a taller stack, a lone card without
+ * linked cards, non-stack zones) and ALWAYS for a linked card: it never picks up a stack, a linked
+ * drag moves only that card (human 2026-10-26). A lone card with linked cards picks up its stack
+ * (whole stack from the top card) so the linked cards can travel with it.
  */
 function pickupSource(source: DragSource): DragSource | null {
   if (source.kind !== 'card' || !source.stackId || source.linked) return null;
   const stack = findLocalStack(source.stackId);
   const index = stack ? stack.cards.findIndex((c) => c.uid === source.uid) : -1;
-  if (!stack || index < 1) return null;
+  if (!stack || index < 0) return null;
+  if (index === 0 && !(stack.cards.length === 1 && stack.linked.length > 0)) return null;
   return { kind: 'stack', stackId: stack.id, sliceIndex: index, topUid: source.uid };
 }
 
 interface Hold {
-  /** The source stack element and its box at drag start (ghosts keep the layout unchanged). */
+  /**
+   * The source stack element (progress ring) and the main stack's box at drag start: the "onto"
+   * zone, one card wide, so the linked cards' peek is not part of it (ghosts keep the layout).
+   */
   el: HTMLElement;
   rect: DOMRect;
   pickup: DragSource;
@@ -251,7 +259,8 @@ export function BoardDnd({ children }: { children: ReactNode }) {
         ? document.querySelector<HTMLElement>(`[data-stack-id="${CSS.escape(pickup.stackId)}"]`)
         : null;
     if (!pickup || !el) return;
-    hold.current = { el, rect: el.getBoundingClientRect(), pickup };
+    const main = el.querySelector(':scope > [data-testid="drop-onto"]') ?? el;
+    hold.current = { el, rect: main.getBoundingClientRect(), pickup };
     trackHold(pointerAt(activatorEvent, { x: 0, y: 0 }));
   };
 

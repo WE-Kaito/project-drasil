@@ -207,7 +207,8 @@ function ReadonlyStack({ stack }: { stack: BoardStack }) {
       data-testid="opp-stack"
       // `--n`: card count, for the breeding fit (`game.css`).
       style={{ '--n': Math.max(stack.cards.length, 1) } as CSSProperties}
-      className="opp-stack relative flex shrink-0 flex-col-reverse items-start"
+      data-linked={stack.linked.length > 0}
+      className="opp-stack relative isolate flex shrink-0 flex-col-reverse items-start data-[linked=true]:pr-(--link-peek)"
     >
       {/*
         Like the own fan (human 2026-10-25): the top card uppermost, the cards under it peek out
@@ -225,6 +226,22 @@ function ReadonlyStack({ stack }: { stack: BoardStack }) {
           <Face card={c} />
         </div>
       ))}
+      {/* Linked cards like the own (mirrored vertically only: they peek out right as well). */}
+      {stack.linked.length > 0 && (
+        <div className="linked-col">
+          {stack.linked.map((c) => (
+            <div
+              key={c.uid}
+              data-testid="opp-linked-card"
+              className="linked-slot relative h-(--card-w) w-(--card-h)"
+            >
+              <div className="absolute top-1/2 left-1/2 -translate-1/2 -rotate-90">
+                <Face card={c} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

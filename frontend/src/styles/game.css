@@ -117,6 +117,36 @@ html[data-dragging='true'] {
 .board-stack > .stack-card:not(:first-child) {
   margin-bottom: calc(var(--fan-step) - var(--card-h));
 }
+/*
+ * Linked (appmon) cards: turned −90° (`--card-h` wide) under the main stack, a quarter of their
+ * width peeking out right, a third on the compact table (human 2026-10-26; was ≈ 60 %). The
+ * stack reserves the peek as right padding; its drop zones are one card wide from the left
+ * (StackView), so the peek never moves or widens them. Several linked cards climb by a quarter
+ * card width each.
+ */
+.board-stack,
+.opp-stack {
+  --link-peek: calc(var(--card-h) / 4);
+}
+@media (max-height: 599px) {
+  .board-stack,
+  .opp-stack {
+    --link-peek: calc(var(--card-h) / 3);
+  }
+}
+.linked-col {
+  position: absolute;
+  bottom: 8%;
+  left: calc(var(--card-w) + var(--link-peek) - var(--card-h));
+  z-index: -10;
+  display: flex;
+  flex-direction: column-reverse;
+  /* With the quarter peek the turned card is longer than card + peek: cut the sliver that would
+     stick out left of the main stack (also for hit-testing); shadows / outlines keep room. */
+  clip-path: inset(
+    -12px -12px -12px max(0px, calc(var(--card-h) - var(--card-w) - var(--link-peek)))
+  );
+}
 .linked-slot:not(:first-child) {
   margin-bottom: calc(var(--card-w) * -0.75);
 }
@@ -277,6 +307,10 @@ html[data-dragging='true'] {
   border-radius: 8px;
   pointer-events: none;
   animation: stack-pick 0.8s linear forwards;
+}
+/* The ring surrounds the main stack only, not the linked peek. */
+.board-stack[data-linked='true'][data-picking='true']::after {
+  right: calc(var(--link-peek) - 4px);
 }
 
 @keyframes stack-pick {

@@ -17,6 +17,13 @@ export const REVEAL_TIMING: Record<RevealSource, { flip: number; linger: number 
 };
 export const REVEAL_FLIGHT_MS = 450;
 
+/**
+ * From 1600 px wide (outside compact) the memory bar and the reveal overlay keep a right padding
+ * of card height − card width (human 2026-10-26); the flip centres on their axis, i.e. half that
+ * padding left of the board centre.
+ */
+export const WIDE_BAR_QUERY = '(min-width: 1600px) and (min-height: 600px)';
+
 function finish(uid: string) {
   if (useBoardUi.getState().revealing?.uid === uid) boardUi.set({ revealing: null });
 }
@@ -26,12 +33,20 @@ function Flight({ uid, source, face }: { uid: string; source: RevealSource; face
   const timing = REVEAL_TIMING[source];
 
   // Centre on the board (both halves), not the viewport: the card details column is ignored.
+  // From 1600 px wide on the memory bar's axis (`WIDE_BAR_QUERY`).
   useLayoutEffect(() => {
     const el = ref.current;
     const board = document.querySelector('[data-testid="game-board"]');
     if (!el || !board) return;
     const r = board.getBoundingClientRect();
-    el.style.left = `${r.left + r.width / 2}px`;
+    let shift = 0;
+    if (window.matchMedia(WIDE_BAR_QUERY).matches) {
+      const css = getComputedStyle(board);
+      const h = parseFloat(css.getPropertyValue('--card-h'));
+      const w = parseFloat(css.getPropertyValue('--card-w'));
+      if (h > w) shift = (h - w) / 2;
+    }
+    el.style.left = `${r.left + r.width / 2 - shift}px`;
     el.style.top = `${r.top + r.height / 2}px`;
   }, []);
 
