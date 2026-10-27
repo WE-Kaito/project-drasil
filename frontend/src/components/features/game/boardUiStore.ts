@@ -19,8 +19,10 @@ export interface BoardUi {
   /**
    * Card currently flying from the board centre into the reveal overlay (transient, relay-driven);
    * `source` picks the timing and the security glow (a card out of the own security → security).
+   * `id` is unique per reveal: the same card revealed again starts a fresh flight, and a finished
+   * earlier flight never ends a later one.
    */
-  revealing: { uid: string; source: RevealSource } | null;
+  revealing: { uid: string; source: RevealSource; id: number } | null;
 }
 
 export const useBoardUi = create<BoardUi>()(() => ({

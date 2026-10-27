@@ -83,7 +83,8 @@ export type Action =
   | (Base<'clearIndicator'> & { id: string })
   | Base<'clearIndicators'>
   | (Base<'addHighlight'> & { cardId: string; kind: 'effect' | 'target' })
-  | (Base<'clearHighlight'> & { cardId: string });
+  /** `kind` set: only that highlight of the card (the relay's timed clear); omitted: all of the card's. */
+  | (Base<'clearHighlight'> & { cardId: string; kind?: 'effect' | 'target' });
 
 export type ActionType = Action['type'];
 

@@ -3,8 +3,9 @@
  * Colyseus. Like `GameRoom` it checks authority (only the local seat acts), resolves randomness into
  * the action (uids via `randomId` — `crypto.randomUUID` with a fallback for insecure contexts —, Fisher–Yates orders via `crypto.getRandomValues`),
  * applies the shared reducer, drops rejected actions, assigns `seq` and broadcasts. It also owns
- * every game timer: phase automations (`suggestedAutomation` + `automationDelayMs`), the indicator
- * auto-clear (3.5 s) and the highlight auto-clear (effect 2.6 s, target 3.5 s), and the solo
+ * every game timer: phase automations (`suggestedAutomation` + `automationDelayMs`), the timed
+ * clears from shared `timedClearFor` (indicator 3.5 s, effect highlight 2.6 s, target 3.5 s; keyed,
+ * so a re-trigger cancels the pending clear and restarts the full duration), and the solo
  * opponent on seat 1 (it passes straight back, see ADR-037). At every start the solo opponent gets
  * the player's deck, set up like a normal start (own shuffle, 5 hand cards, 5 security, egg deck;
  * no mulligan) plus one blank token in its battle area (human 2026-10-25, divergence #60). Chat
@@ -18,6 +19,8 @@ import {
   memoryOf,
   normalizeChatText,
   suggestedAutomation,
+  timedClearApplies,
+  timedClearFor,
   type ChatMessage,
   type Action,
   type GameState,
@@ -29,9 +32,11 @@ import {
 import type { ClientAction, GameRelay, RelayStartOptions } from './relayTypes';
 import { randomId } from '../lib/uuid';
 
-export const INDICATOR_CLEAR_MS = 3500;
-export const EFFECT_HIGHLIGHT_CLEAR_MS = 2600;
-export const TARGET_HIGHLIGHT_CLEAR_MS = 3500;
+export {
+  EFFECT_HIGHLIGHT_CLEAR_MS,
+  INDICATOR_CLEAR_MS,
+  TARGET_HIGHLIGHT_CLEAR_MS,
+} from '@drasil/shared';
 /** Pause between the solo opponent's phase steps, so the phase indicator visibly cycles. */
 export const SOLO_STEP_MS = 250;
 /** Memory the solo opponent leaves when it passes (rule: a voluntary pass sets 3 on the other side). */
@@ -199,23 +204,11 @@ export class LocalRelay implements GameRelay {
   }
 
   private afterCommit(action: Action, prev: GameState, next: GameState) {
-    if (action.type === 'addIndicator') {
-      const id = action.id;
-      this.schedule(`indicator:${id}`, INDICATOR_CLEAR_MS, () => {
-        if (this.state.indicators.some((i) => i.id === id))
-          this.commit({ type: 'clearIndicator', seat: action.seat, id });
+    const clear = timedClearFor(action);
+    if (clear) {
+      this.schedule(clear.key, clear.delayMs, () => {
+        if (timedClearApplies(this.state, clear.action)) this.commit(clear.action);
       });
-    }
-    if (action.type === 'addHighlight') {
-      const { cardId, kind, seat } = action;
-      this.schedule(
-        `highlight:${kind}`,
-        kind === 'effect' ? EFFECT_HIGHLIGHT_CLEAR_MS : TARGET_HIGHLIGHT_CLEAR_MS,
-        () => {
-          if (this.state.highlights.some((h) => h.cardId === cardId && h.kind === kind))
-            this.commit({ type: 'clearHighlight', seat, cardId });
-        },
-      );
     }
 
     const suggestion = suggestedAutomation(next, action, prev);

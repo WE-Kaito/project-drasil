@@ -5,7 +5,7 @@
  * ever touches the acting seat's zones.
  */
 import type { Action, MoveTarget } from '../types/actions';
-import type { CardInstance, GameState, Phase, PlayerState, Seat } from '../types/state';
+import type { CardInstance, GameState, Highlight, Phase, PlayerState, Seat } from '../types/state';
 import { defaultModifiers, validateModifiers } from '../automations/modifiers';
 import { makeStackId, unsuspendStacks } from '../automations/stacks';
 import { printedColors, resolveCard, tokenLookup, type ReducerContext } from './context';
@@ -548,10 +548,11 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
     }
 
     case 'clearHighlight': {
-      if (!state.highlights.some((h) => h.cardId === action.cardId)) return { state };
-      return {
-        state: { ...state, highlights: state.highlights.filter((h) => h.cardId !== action.cardId) },
-      };
+      // With `kind`, only that highlight goes: a timed effect clear never takes the card's target.
+      const hit = (h: Highlight) =>
+        h.cardId === action.cardId && (action.kind === undefined || h.kind === action.kind);
+      if (!state.highlights.some(hit)) return { state };
+      return { state: { ...state, highlights: state.highlights.filter((h) => !hit(h)) } };
     }
   }
 }

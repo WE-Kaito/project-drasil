@@ -43,6 +43,8 @@ export const useGameSession = create<SessionState>()(() => ({
 const relay = new LocalRelay();
 let unsubscribe: (() => void) | null = null;
 let unsubscribeChat: (() => void) | null = null;
+/** Running reveal-flight id (`boardUi.revealing.id`). */
+let revealCount = 0;
 
 function startGame(deck: SessionDeck, index: CardIndex) {
   endGame();
@@ -61,7 +63,8 @@ function startGame(deck: SessionDeck, index: CardIndex) {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       // A card that came out of the own security (menu "Reveal") gets the security timing and glow.
       const source = added && securityBefore.some((c) => c.uid === added.uid) ? 'security' : 'deck';
-      if (added && !reduced) boardUi.set({ revealing: { uid: added.uid, source } });
+      if (added && !reduced)
+        boardUi.set({ revealing: { uid: added.uid, source, id: ++revealCount } });
     }
   });
   // Chat (ADR-045): a second channel beside the actions, into its own store.

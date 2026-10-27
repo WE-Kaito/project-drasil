@@ -160,6 +160,34 @@ describe('highlights', () => {
     );
     expect(s.highlights).toEqual([]);
   });
+  it('clearHighlight with a kind removes only that highlight of the card', () => {
+    const s = ok(
+      at({
+        highlights: [
+          { cardId: 'a', kind: 'effect' },
+          { cardId: 'a', kind: 'target' },
+        ],
+      }),
+      { type: 'clearHighlight', seat: 0, cardId: 'a', kind: 'effect' },
+    );
+    expect(s.highlights).toEqual([{ cardId: 'a', kind: 'target' }]);
+  });
+  it('a stale clear (card + kind no longer highlighted) keeps the later highlight', () => {
+    // effect on a, then effect on b replaces it: the clear scheduled for a must not touch b
+    const s = at({
+      highlights: [
+        { cardId: 'a', kind: 'target' },
+        { cardId: 'b', kind: 'effect' },
+      ],
+    });
+    expect(ok(s, { type: 'clearHighlight', seat: 0, cardId: 'a', kind: 'effect' })).toBe(s);
+  });
+  it('re-adding the same highlight puts a fresh entry in (restart marker for the views)', () => {
+    const s = at({ highlights: [{ cardId: 'a', kind: 'effect' }] });
+    const next = ok(s, { type: 'addHighlight', seat: 0, cardId: 'a', kind: 'effect' });
+    expect(next.highlights).toEqual([{ cardId: 'a', kind: 'effect' }]);
+    expect(next.highlights[0]).not.toBe(s.highlights[0]);
+  });
   it('clearHighlight for an unhighlighted card returns the same state', () => {
     const s = at({ highlights: [{ cardId: 'a', kind: 'effect' }] });
     expect(ok(s, { type: 'clearHighlight', seat: 0, cardId: 'b' })).toBe(s);

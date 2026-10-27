@@ -9,6 +9,7 @@ import {
   EFFECT_HIGHLIGHT_CLEAR_MS,
   INDICATOR_CLEAR_MS,
   LocalRelay,
+  TARGET_HIGHLIGHT_CLEAR_MS,
   shuffledOrder,
 } from '../../src/colyseus/localRelay';
 import { CATALOG, setupAction } from './helpers';
@@ -136,6 +137,96 @@ describe('LocalRelay', () => {
     expect(relay.getSnapshot().state.indicators).toHaveLength(1);
     vi.advanceTimersByTime(INDICATOR_CLEAR_MS - EFFECT_HIGHLIGHT_CLEAR_MS);
     expect(relay.getSnapshot().state.indicators).toHaveLength(0);
+  });
+
+  it('re-triggering an effect at 1.5 s restarts its full 2.6 s; the first timer clears nothing', () => {
+    const { relay } = started();
+    relay.decideMulligan(false);
+    const [a] = relay.getSnapshot().state.players[0].hand;
+    const add = { type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' } as const;
+    relay.sendAction(add);
+    vi.advanceTimersByTime(1500);
+    relay.sendAction(add);
+    vi.advanceTimersByTime(EFFECT_HIGHLIGHT_CLEAR_MS - 1500 + 1); // past the first deadline
+    expect(relay.getSnapshot().state.highlights).toEqual([{ cardId: a!.uid, kind: 'effect' }]);
+    vi.advanceTimersByTime(1500 - 2); // 1 ms before 1.5 + 2.6 s
+    expect(relay.getSnapshot().state.highlights).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(relay.getSnapshot().state.highlights).toHaveLength(0);
+  });
+
+  it('re-triggering a target restarts its full 3.5 s', () => {
+    const { relay } = started();
+    relay.decideMulligan(false);
+    const [a] = relay.getSnapshot().state.players[0].hand;
+    const add = { type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'target' } as const;
+    relay.sendAction(add);
+    vi.advanceTimersByTime(1500);
+    relay.sendAction(add);
+    vi.advanceTimersByTime(TARGET_HIGHLIGHT_CLEAR_MS - 1);
+    expect(relay.getSnapshot().state.highlights).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(relay.getSnapshot().state.highlights).toHaveLength(0);
+  });
+
+  it('the effect clear of a card never takes its later target highlight', () => {
+    const { relay } = started();
+    relay.decideMulligan(false);
+    const [a] = relay.getSnapshot().state.players[0].hand;
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' });
+    vi.advanceTimersByTime(1000);
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'target' });
+    vi.advanceTimersByTime(EFFECT_HIGHLIGHT_CLEAR_MS - 1000);
+    expect(relay.getSnapshot().state.highlights).toEqual([{ cardId: a!.uid, kind: 'target' }]);
+    vi.advanceTimersByTime(1000 + TARGET_HIGHLIGHT_CLEAR_MS - EFFECT_HIGHLIGHT_CLEAR_MS);
+    expect(relay.getSnapshot().state.highlights).toHaveLength(0);
+  });
+
+  it('a new effect on another card gets its own full timer; the old one clears nothing', () => {
+    const { relay, log } = started();
+    relay.decideMulligan(false);
+    const [a, b] = relay.getSnapshot().state.players[0].hand;
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' });
+    vi.advanceTimersByTime(1000);
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: b!.uid, kind: 'effect' });
+    const n = log.length;
+    vi.advanceTimersByTime(EFFECT_HIGHLIGHT_CLEAR_MS - 1000);
+    expect(relay.getSnapshot().state.highlights).toEqual([{ cardId: b!.uid, kind: 'effect' }]);
+    expect(log).toHaveLength(n); // the stale clear is not even broadcast
+    vi.advanceTimersByTime(1000);
+    expect(relay.getSnapshot().state.highlights).toHaveLength(0);
+    expect(log.at(-1)).toMatchObject({ type: 'clearHighlight', cardId: b!.uid, kind: 'effect' });
+  });
+
+  it('effect and target on different cards run concurrently, each on its own timer', () => {
+    const { relay } = started();
+    relay.decideMulligan(false);
+    const [a, b] = relay.getSnapshot().state.players[0].hand;
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' });
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: b!.uid, kind: 'target' });
+    vi.advanceTimersByTime(EFFECT_HIGHLIGHT_CLEAR_MS);
+    expect(relay.getSnapshot().state.highlights).toEqual([{ cardId: b!.uid, kind: 'target' }]);
+    vi.advanceTimersByTime(TARGET_HIGHLIGHT_CLEAR_MS - EFFECT_HIGHLIGHT_CLEAR_MS);
+    expect(relay.getSnapshot().state.highlights).toHaveLength(0);
+  });
+
+  it('a new game cancels the pending clears of the old one', () => {
+    const { relay, log } = started();
+    relay.decideMulligan(false);
+    const [a] = relay.getSnapshot().state.players[0].hand;
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' });
+    const { deck, egg } = setupAction();
+    relay.start({ seat: 0, deck, egg, catalog });
+    relay.decideMulligan(false);
+    // the new game's highlight on the same uid would be cut by a leaked timer of the old one
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' });
+    vi.advanceTimersByTime(EFFECT_HIGHLIGHT_CLEAR_MS - 1);
+    expect(relay.getSnapshot().state.highlights).toHaveLength(1);
+    relay.stop();
+    const n = log.length;
+    vi.advanceTimersByTime(10_000);
+    expect(log).toHaveLength(n);
+    expect(relay.getSnapshot().state.highlights).toHaveLength(1);
   });
 
   it('stop cancels pending timers', () => {

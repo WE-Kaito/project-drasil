@@ -24,11 +24,22 @@ export const REVEAL_FLIGHT_MS = 450;
  */
 export const WIDE_BAR_QUERY = '(min-width: 1600px) and (min-height: 600px)';
 
-function finish(uid: string) {
-  if (useBoardUi.getState().revealing?.uid === uid) boardUi.set({ revealing: null });
+/** Ends reveal `id` only: a later reveal (also of the same card) keeps flying. */
+function finish(id: number) {
+  if (useBoardUi.getState().revealing?.id === id) boardUi.set({ revealing: null });
 }
 
-function Flight({ uid, source, face }: { uid: string; source: RevealSource; face: CardFace }) {
+function Flight({
+  id,
+  uid,
+  source,
+  face,
+}: {
+  id: number;
+  uid: string;
+  source: RevealSource;
+  face: CardFace;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const timing = REVEAL_TIMING[source];
 
@@ -58,14 +69,14 @@ function Flight({ uid, source, face }: { uid: string; source: RevealSource; face
     let linger: ReturnType<typeof setTimeout> | null = null;
     // Safety net: a hidden tab may never fire animation events.
     const fallback = setTimeout(
-      () => finish(uid),
+      () => finish(id),
       timing.flip + timing.linger + REVEAL_FLIGHT_MS + 800,
     );
 
     const fly = () => {
       // FLIP: measure the real card in the reveal overlay (registered, kept invisible meanwhile).
       const target = cardRegistry.get(uid);
-      if (!target) return finish(uid);
+      if (!target) return finish(id);
       const from = el.getBoundingClientRect();
       const to = target.getBoundingClientRect();
       const dx = to.left + to.width / 2 - (from.left + from.width / 2);
@@ -75,7 +86,7 @@ function Flight({ uid, source, face }: { uid: string; source: RevealSource; face
         [{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})` }],
         { duration: REVEAL_FLIGHT_MS, easing: 'ease-in-out', fill: 'forwards' },
       );
-      flight.onfinish = () => finish(uid);
+      flight.onfinish = () => finish(id);
       // The security animation stays in the centre: it fades while the card flies off.
       el.querySelector('[data-testid="security-animation"]')?.animate(
         [{ opacity: 1 }, { opacity: 0 }],
@@ -96,7 +107,7 @@ function Flight({ uid, source, face }: { uid: string; source: RevealSource; face
       inner.removeEventListener('animationend', flipped);
       flight?.cancel();
     };
-  }, [uid, timing]);
+  }, [id, uid, timing]);
 
   // Compact landscape: about a third smaller (human 2026-10-25), it must fit the low viewport.
   return (
@@ -138,12 +149,13 @@ function Flight({ uid, source, face }: { uid: string; source: RevealSource; face
 export function RevealFlight() {
   const uid = useBoardUi((s) => s.revealing?.uid ?? null);
   const source = useBoardUi((s) => s.revealing?.source ?? 'deck');
+  const id = useBoardUi((s) => s.revealing?.id ?? 0);
   const face = useCardFace();
   if (!uid) return null;
   const found = localCard(uid);
   if (!found) return null;
   return createPortal(
-    <Flight key={uid} uid={uid} source={source} face={face(found.card)} />,
+    <Flight key={id} id={id} uid={uid} source={source} face={face(found.card)} />,
     document.body,
   );
 }

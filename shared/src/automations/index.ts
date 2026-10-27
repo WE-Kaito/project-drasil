@@ -17,6 +17,14 @@ export {
 } from './stacks';
 export { DRAW_AUTOMATION_DELAY_MS, automationDelayMs, suggestedAutomation } from './suggested';
 export {
+  EFFECT_HIGHLIGHT_CLEAR_MS,
+  INDICATOR_CLEAR_MS,
+  TARGET_HIGHLIGHT_CLEAR_MS,
+  timedClearApplies,
+  timedClearFor,
+} from './timedClears';
+export type { TimedClear } from './timedClears';
+export {
   DESTROY_TOKEN_ZONES,
   RESET_MODIFIER_ZONES,
   destroysToken,
