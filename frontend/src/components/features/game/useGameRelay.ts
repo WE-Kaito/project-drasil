@@ -3,13 +3,13 @@
  * functions it returns); only this module touches the relay. In test mode the relay is the local
  * single-player `LocalRelay`; multiplayer will swap in the Colyseus adapter behind the same calls.
  */
-import { resolveCard, type CardIndex, type ReducerContext } from '@drasil/shared';
+import { describeAction, resolveCard, type CardIndex, type ReducerContext } from '@drasil/shared';
 import { create } from 'zustand';
 import { LocalRelay } from '../../../colyseus/localRelay';
 import type { ClientAction } from '../../../colyseus/relayTypes';
+import { useChatStore } from '../../../state/chatStore';
 import { useGameStore } from '../../../state/gameStore';
 import { boardUi } from './boardUiStore';
-import { describeAction } from './log/describeAction';
 
 export interface SessionDeck {
   name: string;
@@ -42,6 +42,7 @@ export const useGameSession = create<SessionState>()(() => ({
 
 const relay = new LocalRelay();
 let unsubscribe: (() => void) | null = null;
+let unsubscribeChat: (() => void) | null = null;
 
 function startGame(deck: SessionDeck, index: CardIndex) {
   endGame();
@@ -63,6 +64,8 @@ function startGame(deck: SessionDeck, index: CardIndex) {
       if (added && !reduced) boardUi.set({ revealing: { uid: added.uid, source } });
     }
   });
+  // Chat (ADR-045): a second channel beside the actions, into its own store.
+  unsubscribeChat = relay.onChat((message) => useChatStore.getState().add(message));
   useGameSession.setState({
     status: 'playing',
     deckName: deck.name,
@@ -77,7 +80,10 @@ function endGame() {
   relay.stop();
   unsubscribe?.();
   unsubscribe = null;
+  unsubscribeChat?.();
+  unsubscribeChat = null;
   useGameStore.getState().reset();
+  useChatStore.getState().reset();
   boardUi.set({ revealing: null });
   useGameSession.setState({ status: 'idle', deckName: '', opponentAvatarId: null });
 }
@@ -87,11 +93,16 @@ function sendAction(action: ClientAction) {
 }
 
 function decideMulligan(wanted: boolean) {
-  if (!wanted) useGameStore.getState().appendLog('[FIELD_UPDATE]≔【MULLIGAN】❌');
+  if (!wanted) useGameStore.getState().appendLog({ kind: 'mulligan', taken: false });
   relay.decideMulligan(wanted);
 }
 
-const api = { startGame, endGame, sendAction, decideMulligan } as const;
+/** False when the text was rejected (empty / too long); the input keeps it then. */
+function sendChat(text: string): boolean {
+  return relay.sendChat(text);
+}
+
+const api = { startGame, endGame, sendAction, decideMulligan, sendChat } as const;
 export type GameRelayApi = typeof api;
 
 /** Stable functions; the hook exists so components never import the relay. */

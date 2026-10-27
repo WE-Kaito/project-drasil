@@ -7,3 +7,5 @@ DRASIL-HANDBOOK.md
 frontend/src/components/atoms/lightswind
 frontend/src/lib/utils.ts
 backend/drizzle
+# vendor animation export, byte-identical to what the human dropped in
+frontend/public/animations/rotate-phone.json

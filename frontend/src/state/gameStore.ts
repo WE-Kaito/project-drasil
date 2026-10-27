@@ -10,6 +10,8 @@ import {
   resolveGameCard,
   type BoardStack,
   type GameState,
+  type LogEntry,
+  type LogEvent,
   type PlayerState,
   type ReducerContext,
   type Seat,
@@ -19,23 +21,22 @@ import {
 import { create } from 'zustand';
 import { topCardInfo, type TopCardInfo } from './topCardInfo';
 
-export interface LogEntry {
+/** One line of the game log: a structured entry (shared `describeAction`), never game state. */
+export interface LogItem {
   /** Running number, unique per game (React key). */
   id: number;
   /** `seq` of the action the line describes (0 for client-only lines such as the mulligan "no"). */
   seq: number;
-  seat: Seat;
-  /** Legacy chat line, e.g. `[FIELD_UPDATE]≔【Agumon】﹕Hand ➟ Battle Area`. */
-  text: string;
+  entry: LogEntry;
 }
 
-/** Pure log describer, injected by the feature layer (`features/game/log`). */
+/** Pure log describer (shared `describeAction`), injected by the game relay hook. */
 export type DescribeAction = (
-  action: ServerAction,
   prev: GameState,
+  action: ServerAction,
   next: GameState,
   ctx: ReducerContext,
-) => string | null;
+) => LogEntry | null;
 
 type PlayerSlices = Pick<
   PlayerState,
@@ -58,7 +59,7 @@ export interface GameSlices extends PlayerSlices, GaugeSlices {
   seq: number;
   /** The local seat; every player slice above is this seat's. */
   seat: Seat;
-  log: LogEntry[];
+  log: LogItem[];
   /** Precomputed top-card badges per stack id (battle area + breeding), recomputed on content change. */
   stackInfo: Readonly<Record<string, TopCardInfo | null>>;
 }
@@ -79,8 +80,8 @@ export interface GameStore extends GameSlices {
   applyServerAction(action: ServerAction): void;
   /** Replaces the board with a snapshot (join / reconnect / resync). The log is kept. */
   loadSnapshot(snapshot: Snapshot): void;
-  /** Client-only log line (e.g. "mulligan: no", which sends no action). */
-  appendLog(text: string, seat?: Seat): void;
+  /** Client-only log line (e.g. "mulligan: no", which sends no action); default seat: local. */
+  appendLog(event: LogEvent, seat?: Seat): void;
   reset(): void;
 }
 
@@ -194,8 +195,8 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     const patch: Partial<GameStore> = changedSlices(game, next, seat, ctx);
     patch.seq = action.seq;
     patch.game = next;
-    const text = describe?.(action, game, next, ctx);
-    if (text) patch.log = [...log, { id: ++logId, seq: action.seq, seat: action.seat, text }];
+    const entry = describe?.(game, action, next, ctx);
+    if (entry) patch.log = [...log, { id: ++logId, seq: action.seq, entry }];
     set(patch);
   },
 
@@ -204,9 +205,9 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     set({ game: snapshot.state, seq: snapshot.seq, ...allSlices(snapshot.state, seat, ctx) });
   },
 
-  appendLog(text, seat) {
+  appendLog(event, seat) {
     const { log, seat: mine } = get();
-    set({ log: [...log, { id: ++logId, seq: 0, seat: seat ?? mine, text }] });
+    set({ log: [...log, { id: ++logId, seq: 0, entry: { ...event, seat: seat ?? mine } }] });
   },
 
   reset() {

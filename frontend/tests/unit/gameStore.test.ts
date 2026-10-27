@@ -1,7 +1,6 @@
-import { createInitialState } from '@drasil/shared';
+import { createInitialState, describeAction } from '@drasil/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { changedSlices, useGameStore } from '../../src/state/gameStore';
-import { describeAction } from '../../src/components/features/game/log/describeAction';
 import { ctx, play, seq, setupAction } from './helpers';
 
 const store = () => useGameStore.getState();
@@ -103,11 +102,20 @@ describe('gameStore per-zone slices', () => {
     expect(store().seq).toBe(5);
   });
 
-  it('appends a log line per described action', () => {
+  it('appends a structured log entry per described action, none for silent ones', () => {
     store().applyServerAction(seq({ type: 'draw', seat: 0 }, 5));
-    expect(store().log.at(-1)?.text).toBe('[FIELD_UPDATE]≔【Draw Card】');
-    store().appendLog('[FIELD_UPDATE]≔【MULLIGAN】❌');
-    expect(store().log.at(-1)).toMatchObject({ seq: 0, seat: 0 });
+    expect(store().log.at(-1)).toMatchObject({
+      seq: 5,
+      entry: { kind: 'draw', count: 1, seat: 0 },
+    });
+    const n = store().log.length;
+    store().applyServerAction(seq({ type: 'nextPhase', seat: 0 }, 6));
+    expect(store().log).toHaveLength(n);
+    store().appendLog({ kind: 'mulligan', taken: false });
+    expect(store().log.at(-1)).toMatchObject({
+      seq: 0,
+      entry: { kind: 'mulligan', taken: false, seat: 0 },
+    });
   });
 });
 

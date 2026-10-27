@@ -42,7 +42,7 @@ const gameServer = new Server({
   greet: false,
 });
 gameServer.define(PRESENCE_ROOM, PresenceRoom);
-// GameRoom is defined in a later foundation step (F4).
+// GameRoom (`rooms/GameRoom.ts`, chat only so far) is registered with the action relay in F4.
 
 await gameServer.listen(port);
 

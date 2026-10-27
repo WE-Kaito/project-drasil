@@ -2,7 +2,6 @@ import { TOKENS, type CardInstance, type Modifiers } from '@drasil/shared';
 import { faMinus, faPlus } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId, useState } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../../../state/gameStore';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { GlassCheckbox } from '../../../atoms/GlassCheckbox';
@@ -10,7 +9,6 @@ import { GlassDialog } from '../../../atoms/GlassDialog';
 import { useBoardDialogHost } from '../boardDialogHost';
 import { boardUi, useBoardUi } from '../boardUiStore';
 import { localCard } from '../cardFace';
-import { formatLogLine } from '../log/describeAction';
 import { useGameRelay } from '../useGameRelay';
 import { colorEmoji } from '../zones/TopBadges';
 import { CardListDialog } from './CardListDialog';
@@ -332,46 +330,6 @@ function ModifierDialog() {
   );
 }
 
-/** Log lines (legacy GameChatLog field updates), newest last. */
-export function LogList() {
-  const log = useGameStore(useShallow((s) => s.log));
-  const seat = useGameStore((s) => s.seat);
-  return (
-    <ol
-      data-testid="log"
-      className="flex max-h-64 flex-col gap-1 overflow-y-auto px-3 pb-3 text-sm"
-    >
-      {log.length === 0 && <li className="text-white/40">Nothing yet.</li>}
-      {log.map((e) => (
-        <li key={e.id} className="rounded bg-white/5 px-2 py-1">
-          {formatLogLine(e.text, e.seat === seat)}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function LogDialog() {
-  const open = useBoardUi((s) => s.logOpen);
-  const titleId = useId();
-  const host = useBoardDialogHost();
-  return (
-    <GlassDialog
-      container={host}
-      open={open}
-      onClose={() => boardUi.set({ logOpen: false })}
-      labelledBy={titleId}
-      header={
-        <h2 id={titleId} className="pl-2 text-base font-semibold">
-          Log
-        </h2>
-      }
-    >
-      {open && <LogList />}
-    </GlassDialog>
-  );
-}
-
 /** Every board dialog; each subscribes to its own UI flag only. */
 export function BoardDialogs() {
   return (
@@ -380,7 +338,6 @@ export function BoardDialogs() {
       <StackDialog />
       <TokenDialog />
       <ModifierDialog />
-      <LogDialog />
     </>
   );
 }

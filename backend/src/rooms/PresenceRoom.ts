@@ -1,13 +1,9 @@
-import { Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
+import { Room, type AuthContext, type Client } from '@colyseus/core';
 import { PRESENCE_MESSAGE, type PresenceMessage, type PresenceUser } from '@drasil/shared';
-import { validateSessionToken } from '../auth/session';
+import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
 /** What `onAuth` returns; Colyseus exposes it as `client.auth`. */
-export interface PresenceAuth {
-  userId: string;
-  discordId: string;
-  displayName: string;
-}
+export type PresenceAuth = RoomAuth;
 
 interface OnlineUser {
   displayName: string;
@@ -22,27 +18,13 @@ interface OnlineUser {
 export class PresenceRoom extends Room {
   private readonly online = new Map<string, OnlineUser>();
 
-  /**
-   * Static (matchmaking-time) auth, Colyseus 0.18. The session token arrives as
-   * `joinOptions.token`; `token` (from the Authorization header / `client.auth.token`) is accepted
-   * as a fallback.
-   */
+  /** Static (matchmaking-time) auth, Colyseus 0.18 (`authenticateRoomJoin`). */
   static override async onAuth(
     token: string,
     options: { token?: unknown } | undefined,
     _context: AuthContext,
   ): Promise<PresenceAuth> {
-    const sessionToken =
-      typeof options?.token === 'string' && options.token ? options.token : token;
-    if (!sessionToken) throw new ServerError(401, 'unauthenticated');
-    const result = await validateSessionToken(sessionToken, new Date());
-    if (!result) throw new ServerError(401, 'unauthenticated');
-    if (result.user.banned) throw new ServerError(403, 'banned');
-    return {
-      userId: result.user.id,
-      discordId: result.user.discordId,
-      displayName: result.user.displayName,
-    };
+    return authenticateRoomJoin(token, options);
   }
 
   override onCreate() {

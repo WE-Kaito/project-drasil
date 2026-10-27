@@ -1,10 +1,15 @@
+import { faComments, faIdCard } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useRef, useState } from 'react';
 import { useCompact } from '../../../state/compact';
+import { useSidePanelOpen } from '../../../state/sidePanelStore';
+import { useMediaQuery } from '../../../state/useMediaQuery';
 import { useGameStore } from '../../../state/gameStore';
 import { IndicatorLayer } from '../../organisms/IndicatorLayer';
 import { CardDetailsDialog } from '../cards/CardDetailsDialog';
 import { CardDetailsPanel } from '../cards/CardDetailsPanel';
 import { BoardDialogHost } from './boardDialogHost';
+import { useBoardUi } from './boardUiStore';
 import { BoardInteractions } from './BoardInteractions';
 import { useEffectBeams } from './effectBeams';
 import { MulliganDialog } from './MulliganDialog';
@@ -16,6 +21,33 @@ import { MemoryBar, PhaseIndicator, UnsuspendAllButton } from './zones/Controls'
 import { useGameSession } from './useGameRelay';
 import { RevealFlight } from './zones/RevealFlight';
 import { RevealOverlay } from './zones/RevealOverlay';
+import { CardPreview } from './log/CardPreview';
+import { CommsColumn } from './side/CommsColumn';
+import { CompactCommsButtons, CompactCommsSheets } from './side/CompactComms';
+import { SidePanel } from './side/SidePanel';
+import { useMemoryRowAnchor } from './side/useMemoryRowAnchor';
+
+/**
+ * The board-scoped card details dialog, only while no details column shows the selection:
+ * outside compact while the column is closed; in compact below 1280 px (from there the column is
+ * always open); never while a compact sheet hosts its own. Its own component, so the open-state
+ * subscriptions render only this.
+ */
+function BoardDetailsDialog({ host, playing }: { host: HTMLElement | null; playing: boolean }) {
+  const compact = useCompact();
+  const wide = useMediaQuery('(min-width: 1280px)');
+  const open = useSidePanelOpen('details');
+  const sheetOpen = useBoardUi((s) => s.sheet !== null);
+  const shown = compact ? wide : open;
+  return (
+    <CardDetailsDialog
+      query="all"
+      cardsEnabled={playing}
+      container={host}
+      suppress={sheetOpen || shown}
+    />
+  );
+}
 
 /** Feeds only the indicator list into the overlay (zero card renders when an arrow is added). */
 function Indicators({ boardRef }: { boardRef: React.RefObject<HTMLDivElement | null> }) {
@@ -47,7 +79,9 @@ function useDocumentLock() {
  */
 export function Board() {
   const boardRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   useTableTilt(boardRef);
+  useMemoryRowAnchor(rootRef);
   useDocumentLock();
   useEffectBeams();
   // In-game dialogs render inside the board (scoped overlay), so they need the element itself.
@@ -59,11 +93,16 @@ export function Board() {
   const compact = useCompact();
   return (
     <BoardDialogHost value={host}>
-      <div className="flex w-full flex-1 gap-3 md:min-h-0 compact:min-h-0">
-        <CardDetailsPanel
-          cardsEnabled={playing}
-          className="hidden h-full min-h-0 w-[min(22rem,24vw)] shrink-0 overflow-hidden xl:block"
-        />
+      <div ref={rootRef} className="flex w-full flex-1 md:min-h-0 compact:min-h-0">
+        <SidePanel
+          side="details"
+          forceOpen={compact}
+          tabIcon={<FontAwesomeIcon icon={faIdCard} />}
+          tabLabel="Card details"
+          testId="details-side"
+        >
+          <CardDetailsPanel cardsEnabled={playing} className="h-full min-h-0" />
+        </SidePanel>
         <BoardDnd>
           <BoardInteractions>
             {/*
@@ -88,7 +127,9 @@ export function Board() {
             */}
               <div
                 data-testid="board-controls"
-                className="flex h-10 shrink-0 items-center gap-2 compact:contents"
+                // Room for the pull tabs that reach 16 px (20 px below sm) into the board at this
+                // row; symmetric, so the memory bar stays on the board's axis (reveal flip).
+                className="flex h-10 shrink-0 items-center gap-2 px-5 max-sm:px-6 compact:contents"
               >
                 <div
                   data-testid="phase-column"
@@ -105,7 +146,6 @@ export function Board() {
                   </div>
                 </div>
                 <MemoryBar />
-                {/* Log button hidden for now (human 2026-10-25); `LogButton` + log dialog kept. */}
               </div>
               <PlayerHalf breedingTop={compact ? null : <PhaseIndicator />} />
               {/* Revealed cards: a centred overlay over the board, only while a seat reveals. */}
@@ -113,13 +153,26 @@ export function Board() {
               <Indicators boardRef={boardRef} />
               {/* Scoped to the board: its overlay is a child of `.game-board` (card size tokens). */}
               <MulliganDialog />
+              {compact && <CompactCommsButtons />}
             </div>
           </BoardInteractions>
         </BoardDnd>
+        {!compact && (
+          <SidePanel
+            side="comms"
+            tabIcon={<FontAwesomeIcon icon={faComments} />}
+            tabLabel="Log and chat"
+            testId="comms-side"
+          >
+            <CommsColumn />
+          </SidePanel>
+        )}
         <BoardDialogs />
         <RevealFlight />
         {/* Board-scoped: the page bar (and its compact pull-out handle) stays usable while open. */}
-        <CardDetailsDialog query="(max-width: 1279px)" cardsEnabled={playing} container={host} />
+        <BoardDetailsDialog host={host} playing={playing} />
+        {compact && <CompactCommsSheets cardsEnabled={playing} />}
+        <CardPreview />
       </div>
     </BoardDialogHost>
   );

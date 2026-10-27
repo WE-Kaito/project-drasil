@@ -11,23 +11,49 @@ import {
   detailsSplitStore,
   SPLIT_MAX,
   SPLIT_MIN,
+  type SplitStore,
 } from '../../../state/detailsSplitStore';
+import { cn } from '@/lib/utils';
 import { GlassWindow, GlassWindowPane } from '../../organisms/GlassWindow';
 
 const KEY_STEP = 2;
+const DETAILS_TEST_IDS = {
+  window: 'details-window',
+  top: 'details-image-box',
+  bottom: 'details-text-box',
+};
 /** Frame-coloured gap between the image and details panes; the separator handle sits in it. */
 const GAP = 6;
 
 /**
- * Desktop card details split (divergence #12, ADR-033): ONE title-less `GlassWindow` frame whose
- * client area holds the image pane on top and the details pane below, separated by a 6px band of
- * the frame itself that is the draggable separator, so both read as one connected window. The image
- * share lives in `detailsSplitStore`; during a drag it is written only as `--split` on the root via
- * the ref and committed to the store (one React render) on pointer up. Reads no selection state:
- * `top`/`bottom` come from the details panel.
+ * Desktop split column (divergence #12, ADR-033): ONE title-less `GlassWindow` frame whose client
+ * area holds the upper pane and the lower pane, separated by a 6px band of the frame itself that
+ * is the draggable separator, so both read as one connected window. Used by the card details
+ * (image / details text, defaults) and the game page's log / chat column (`store`, test ids and
+ * label passed in). The upper share lives in `store` (persisted per column); during a drag it is
+ * written only as `--split` on the root via the ref and committed to the store (one React
+ * render) on pointer up. Reads no selection state: `top`/`bottom` come from the owner.
  */
-export function SplitColumn({ top, bottom }: { top: ReactNode; bottom: ReactNode }) {
-  const split = useSyncExternalStore(detailsSplitStore.subscribe, detailsSplitStore.getSnapshot);
+export function SplitColumn({
+  top,
+  bottom,
+  store = detailsSplitStore,
+  testIds = DETAILS_TEST_IDS,
+  separatorLabel = 'Resize image and details',
+  topClassName = 'flex min-h-0 items-center justify-center p-1',
+  bottomClassName = 'scrollbar-none min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-2',
+}: {
+  top: ReactNode;
+  bottom: ReactNode;
+  store?: SplitStore;
+  testIds?: { window: string; top: string; bottom: string };
+  separatorLabel?: string;
+  /** Upper pane classes (its height is the split share, always added). */
+  topClassName?: string;
+  /** Lower pane classes (it takes the rest). */
+  bottomClassName?: string;
+}) {
+  const split = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const rootRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ offset: number; live: number } | null>(null);
 
@@ -38,7 +64,7 @@ export function SplitColumn({ top, bottom }: { top: ReactNode; bottom: ReactNode
   const commit = (percent: number) => {
     const next = clampSplit(percent);
     showLive(next);
-    detailsSplitStore.set(next);
+    store.set(next);
   };
 
   /** Height shared by the two windows: the root minus the separator gap. */
@@ -92,7 +118,7 @@ export function SplitColumn({ top, bottom }: { top: ReactNode; bottom: ReactNode
   };
 
   return (
-    <GlassWindow data-testid="details-window" client={false} className="h-full">
+    <GlassWindow data-testid={testIds.window} client={false} className="h-full">
       <div
         ref={rootRef}
         // One custom property on the container (not on a card); a drag overrides it via the ref.
@@ -100,8 +126,8 @@ export function SplitColumn({ top, bottom }: { top: ReactNode; bottom: ReactNode
         className="relative flex min-h-0 flex-1 flex-col"
       >
         <GlassWindowPane
-          data-testid="details-image-box"
-          className="flex min-h-0 items-center justify-center p-1 [flex:0_0_calc((100%_-_6px)_*_var(--split)_/_100)]"
+          data-testid={testIds.top}
+          className={cn(topClassName, '[flex:0_0_calc((100%_-_6px)_*_var(--split)_/_100)]')}
         >
           {top}
         </GlassWindowPane>
@@ -112,7 +138,7 @@ export function SplitColumn({ top, bottom }: { top: ReactNode; bottom: ReactNode
             aria-valuenow={split}
             aria-valuemin={SPLIT_MIN}
             aria-valuemax={SPLIT_MAX}
-            aria-label="Resize image and details"
+            aria-label={separatorLabel}
             tabIndex={0}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -122,10 +148,7 @@ export function SplitColumn({ top, bottom }: { top: ReactNode; bottom: ReactNode
             className="absolute inset-x-0 -top-[5px] -bottom-[5px] cursor-row-resize touch-none rounded-sm outline-none focus-visible:bg-sky-300/20"
           />
         </div>
-        <GlassWindowPane
-          data-testid="details-text-box"
-          className="scrollbar-none min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-2"
-        >
+        <GlassWindowPane data-testid={testIds.bottom} className={bottomClassName}>
           {bottom}
         </GlassWindowPane>
       </div>

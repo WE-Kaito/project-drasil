@@ -525,11 +525,11 @@ test.describe('desktop', () => {
     await page.getByTestId('deck').click();
     await expect(page.getByTestId('phase')).toContainText('BREEDING'); // 920 ms automation
 
-    // log lines (recorded in the store; the Log button is hidden for now)
-    const logText = async () => (await dev(page)).log.map((e) => e.text).join('\n');
-    await expect.poll(logText).toContain('【Draw Card】');
-    await expect.poll(logText).toContain('【MEMORY】﹕0±-2'); // raw line; the dialog shows 0 ➟ -2
-    await expect.poll(logText).toContain('Hand ➟ Battle Area');
+    // log entries (the log column sits behind its pull tab at 1600 px; its text is in the DOM)
+    const log = page.getByTestId('log');
+    await expect(log).toContainText('Draw Card');
+    await expect(log).toContainText('Memory 0 ➟ -2');
+    await expect(log).toContainText('Hand ➟ Battle Area');
   });
 
   test('fixture deck: appmon links sideways, under-stack, token, menus, indicator', async ({
@@ -1314,8 +1314,9 @@ test.describe('revision 2', () => {
     page,
   }) => {
     await startGame(page);
-    // the card details column is visible: the board's centre is not the viewport's
+    // the side columns differ in width (divergence #67): the board's centre is not the viewport's
     await expect(page.getByTestId('game-board')).toBeVisible();
+    await page.waitForTimeout(250); // column width animation
     const board = (await page.getByTestId('game-board').boundingBox())!;
     const boardCx = board.x + board.width / 2;
     expect(Math.abs(boardCx - 960)).toBeGreaterThan(20);
@@ -1478,7 +1479,9 @@ for (const [w, h] of [
     await drag(page, card2, hand, { x: box.width - 12, y: box.height / 2 });
     await expect(handCards(page)).toHaveCount(5);
     await expect(handCards(page).last()).toHaveAttribute('data-uid', uid2!);
-    // many cards: the overlap fills the field as before
+    // many cards: the overlap fills the field as before (pointer off the hand: a hovered card
+    // rises above its neighbours)
+    await page.mouse.move(1, 1);
     await expectHandFits(page, 12);
     await page.mouse.move(1, 1);
     await page.screenshot({ path: `${SHOTS}/y-${w}x${h}-hand-12.png` });

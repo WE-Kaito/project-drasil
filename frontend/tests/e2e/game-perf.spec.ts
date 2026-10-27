@@ -108,6 +108,41 @@ test('hover sweep over 50 stacks at 6× CPU: no long task > 50 ms, zero card ren
   );
   console.log(`[perf] GameCard render delta after an effect highlight ${beamDelta}`);
   expect(beamDelta).toBe(0);
+
+  // Log card references (divergence #67): hovering them (preview + details) at 6× CPU commits no
+  // card and stays under the long-task budget. The 50 moves above are 50 log entries (deck and
+  // security cards stay face down on the field: hidden, no reference).
+  const log = page.getByRole('log', { name: 'Game log' });
+  const refs = log.locator('[data-log-card]');
+  expect(await refs.count()).toBeGreaterThanOrEqual(5);
+  await refs.first().scrollIntoViewIfNeeded();
+  const logBox = (await log.boundingBox())!;
+  await page.evaluate('window.__longTasks = []');
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  // Sweep down the visible part of the log over the start of every entry (names, hidden marks).
+  const refBoxes = await log.getByTestId('log-entry').evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x + 50, y: r.y + r.height / 2 };
+    }),
+  );
+  for (const p of refBoxes.filter((p) => p.y > logBox.y && p.y < logBox.y + logBox.height))
+    await page.mouse.move(p.x, p.y, { steps: 2 });
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(300);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  const logTasks = await page.evaluate<number[]>('window.__longTasks');
+  const afterLog = await renderCounts();
+  const logDelta = Object.keys(before).reduce(
+    (sum, uid) => sum + (afterLog[uid]! - afterBeam[uid]!),
+    0,
+  );
+  const logLongest = logTasks.length ? Math.max(...logTasks) : 0;
+  console.log(
+    `[perf] log hover: long tasks ${logTasks.length}, longest ${logLongest.toFixed(1)} ms; GameCard render delta ${logDelta}`,
+  );
+  expect(logDelta).toBe(0);
+  expect(logLongest).toBeLessThanOrEqual(50);
 });
 
 test('dragging pauses the background wave', async ({ page }) => {

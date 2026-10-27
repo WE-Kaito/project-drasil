@@ -1,4 +1,4 @@
-import type { Action, Card, Seat, ServerAction, Snapshot } from '@drasil/shared';
+import type { Action, Card, ChatMessage, Seat, ServerAction, Snapshot } from '@drasil/shared';
 
 type Of<T extends Action['type']> = Extract<Action, { type: T }>;
 
@@ -45,6 +45,13 @@ export interface GameRelay {
   /** Legacy `/mulligan:<bool>`: YES reshuffles hand + deck and redeals, then security is dealt. */
   decideMulligan(wanted: boolean): void;
   onAction(listener: (action: ServerAction) => void): () => void;
+  /**
+   * Chat beside the action stream (ADR-045): the room validates the text (`normalizeChatText`),
+   * stamps seat, time and id, and broadcasts it to every seat, the sender included. Returns false
+   * when the text was rejected locally (empty / too long) and nothing was sent.
+   */
+  sendChat(text: string): boolean;
+  onChat(listener: (message: ChatMessage) => void): () => void;
   getSnapshot(): Snapshot;
   /** Cancels every pending timer; the relay stays usable for a new `start`. */
   stop(): void;

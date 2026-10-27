@@ -19,12 +19,15 @@ export function CardDetailsDialog({
   query = '(max-width: 767px)',
   cardsEnabled = true,
   container,
+  suppress = false,
 }: {
   query?: string;
   /** False until card data may be fetched (the training board before a deck is picked). */
   cardsEnabled?: boolean;
   /** Scope to this element (the game board) instead of the viewport, see `GlassDialog`. */
   container?: HTMLElement | null;
+  /** True while the selection is shown elsewhere (the game page's slid-in details column). */
+  suppress?: boolean;
 }) {
   const narrow = useMediaQuery(query);
   const { selectedId, detailsView } = useSyncExternalStore(
@@ -32,7 +35,7 @@ export function CardDetailsDialog({
     cardSelectionStore.getSnapshot,
   );
   const { data: index } = useCards({ enabled: cardsEnabled });
-  const card = narrow ? lookupCard(index, selectedId) : null;
+  const card = narrow && !suppress ? lookupCard(index, selectedId) : null;
   const nameId = useId();
 
   return (

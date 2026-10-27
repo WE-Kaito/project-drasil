@@ -1,3 +1,4 @@
+import type { LogEvent } from '@drasil/shared';
 import { useDndMonitor } from '@dnd-kit/core';
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { useContextMenu } from '../../../hooks/useContextMenu';
@@ -116,7 +117,7 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
     select(host);
   };
 
-  const appendLog = (text: string) => useGameStore.getState().appendLog(text);
+  const appendLog = (event: LogEvent) => useGameStore.getState().appendLog(event);
 
   return (
     <div {...handlers} onClick={onClick} className="contents">

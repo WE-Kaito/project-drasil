@@ -1,4 +1,9 @@
-import { BLANK_TOKEN_ID, type ServerAction } from '@drasil/shared';
+import {
+  BLANK_TOKEN_ID,
+  CHAT_MAX_LENGTH,
+  type ChatMessage,
+  type ServerAction,
+} from '@drasil/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EFFECT_HIGHLIGHT_CLEAR_MS,
@@ -147,5 +152,32 @@ describe('LocalRelay', () => {
     relay.stop();
     vi.advanceTimersByTime(10_000);
     expect(relay.getSnapshot().state.indicators).toHaveLength(1);
+  });
+});
+
+describe('LocalRelay chat (ADR-045)', () => {
+  it('echoes a valid message to the local seat: trimmed, stamped with seat, time and id', () => {
+    const { relay, log } = started();
+    const chat: ChatMessage[] = [];
+    relay.onChat((m) => chat.push(m));
+    const n = log.length;
+    expect(relay.sendChat('  hello  ')).toBe(true);
+    expect(chat).toEqual([
+      { id: expect.any(String), seat: 0, text: 'hello', at: expect.any(Number) },
+    ]);
+    // chat never enters the action stream
+    expect(log).toHaveLength(n);
+  });
+
+  it('rejects empty and too long messages without an echo', () => {
+    const relay = new LocalRelay();
+    const chat: ChatMessage[] = [];
+    const off = relay.onChat((m) => chat.push(m));
+    expect(relay.sendChat('   ')).toBe(false);
+    expect(relay.sendChat('x'.repeat(CHAT_MAX_LENGTH + 1))).toBe(false);
+    expect(chat).toHaveLength(0);
+    off();
+    relay.sendChat('after unsubscribe');
+    expect(chat).toHaveLength(0);
   });
 });

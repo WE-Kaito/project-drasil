@@ -14,7 +14,8 @@ export interface BoardUi {
   tokenOpen: boolean;
   /** Card whose modifiers are being edited. */
   modifierUid: string | null;
-  logOpen: boolean;
+  /** Compact landscape: the open bottom sheet. */
+  sheet: 'log' | 'chat' | null;
   /**
    * Card currently flying from the board centre into the reveal overlay (transient, relay-driven);
    * `source` picks the timing and the security glow (a card out of the own security → security).
@@ -28,7 +29,7 @@ export const useBoardUi = create<BoardUi>()(() => ({
   securityPeek: false,
   tokenOpen: false,
   modifierUid: null,
-  logOpen: false,
+  sheet: null,
   revealing: null,
 }));
 
@@ -41,7 +42,7 @@ export const boardUi = {
       securityPeek: false,
       tokenOpen: false,
       modifierUid: null,
-      logOpen: false,
+      sheet: null,
       revealing: null,
     }),
 };

@@ -1,5 +1,8 @@
 export type { MeUser, BannedResponse, UpdateMeRequest, UpdateMeError } from './types/api';
 export { PRESENCE_MESSAGE, PRESENCE_ROOM } from './types/presence';
+export { GAME_ROOM } from './types/gameRoom';
+export { CHAT_MAX_LENGTH, CHAT_MESSAGE, normalizeChatText } from './types/chat';
+export type { ChatMessage, ChatRequest } from './types/chat';
 export type { PresenceMessage, PresenceUser } from './types/presence';
 export { AVATARS, DEFAULT_AVATAR_ID, isAvatarId } from './data/avatars';
 export type { AvatarMeta } from './data/avatars';
@@ -36,6 +39,7 @@ export type {
 export * from './effects/index';
 export * from './reducers/index';
 export * from './automations/index';
+export * from './log/index';
 export { BLANK_TOKEN_ID, TOKENS, TOKEN_IMAGE_DIR, findToken } from './data/tokens';
 export type { Action, ActionType, MoveTarget, ServerAction } from './types/actions';
 export type {

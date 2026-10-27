@@ -7,7 +7,8 @@
  * auto-clear (3.5 s) and the highlight auto-clear (effect 2.6 s, target 3.5 s), and the solo
  * opponent on seat 1 (it passes straight back, see ADR-037). At every start the solo opponent gets
  * the player's deck, set up like a normal start (own shuffle, 5 hand cards, 5 security, egg deck;
- * no mulligan) plus one blank token in its battle area (human 2026-10-25, divergence #60).
+ * no mulligan) plus one blank token in its battle area (human 2026-10-25, divergence #60). Chat
+ * (ADR-045) is echoed back like the room's broadcast.
  */
 import {
   BLANK_TOKEN_ID,
@@ -15,7 +16,9 @@ import {
   automationDelayMs,
   createInitialState,
   memoryOf,
+  normalizeChatText,
   suggestedAutomation,
+  type ChatMessage,
   type Action,
   type GameState,
   type ReducerContext,
@@ -60,6 +63,7 @@ export class LocalRelay implements GameRelay {
   private seat: Seat = 0;
   private ctx: ReducerContext | null = null;
   private readonly listeners = new Set<(action: ServerAction) => void>();
+  private readonly chatListeners = new Set<(message: ChatMessage) => void>();
   /** Keyed timers: a new timer under the same key replaces the old one. */
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private timerKey = 0;
@@ -116,6 +120,24 @@ export class LocalRelay implements GameRelay {
   onAction(listener: (action: ServerAction) => void) {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
+  }
+
+  /**
+   * The room's chat relay in single player: validated like `GameRoom`, stamped with the local
+   * seat, the local clock as "server time" and a fresh id, and echoed back (you see your own
+   * messages). Independent of a running game.
+   */
+  sendChat(raw: string): boolean {
+    const text = normalizeChatText(raw);
+    if (text === null) return false;
+    const message: ChatMessage = { id: randomId(), seat: this.seat, text, at: Date.now() };
+    for (const listener of this.chatListeners) listener(message);
+    return true;
+  }
+
+  onChat(listener: (message: ChatMessage) => void) {
+    this.chatListeners.add(listener);
+    return () => void this.chatListeners.delete(listener);
   }
 
   getSnapshot(): Snapshot {

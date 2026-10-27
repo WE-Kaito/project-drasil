@@ -1,9 +1,6 @@
 import { anySuspended, memoryOf } from '@drasil/shared';
-import { faScroll } from '@fortawesome/free-solid-svg-icons';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useGameStore } from '../../../../state/gameStore';
 import { GlassButton } from '../../../atoms/GlassButton';
-import { boardUi } from '../boardUiStore';
 import { useGameRelay } from '../useGameRelay';
 
 const MEMORY_VALUES = Array.from({ length: 21 }, (_, i) => 10 - i);
@@ -172,21 +169,6 @@ export function UnsuspendAllButton() {
       }}
     >
       UNSUSPEND ALL
-    </GlassButton>
-  );
-}
-
-/** Opens the log dialog (no log panel under the board: the board fills the viewport). */
-export function LogButton() {
-  return (
-    <GlassButton
-      blur={false}
-      size="icon"
-      aria-label="Log"
-      className="size-9 max-sm:min-h-9 max-sm:min-w-9"
-      onClick={() => boardUi.set({ logOpen: true })}
-    >
-      <FontAwesomeIcon icon={faScroll} />
     </GlassButton>
   );
 }

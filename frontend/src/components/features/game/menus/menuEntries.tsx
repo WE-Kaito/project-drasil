@@ -1,4 +1,4 @@
-import { hasModifierMenu, resolveGameCard, type Seat } from '@drasil/shared';
+import { hasModifierMenu, resolveGameCard, type LogEvent, type Seat } from '@drasil/shared';
 import {
   faArrowDown,
   faArrowUp,
@@ -44,7 +44,7 @@ export interface MenuTarget {
 }
 
 type Send = (action: ClientAction) => void;
-type Log = (text: string) => void;
+type Log = (event: LogEvent) => void;
 
 const icon = (i: Parameters<typeof FontAwesomeIcon>[0]['icon']) => <FontAwesomeIcon icon={i} />;
 
@@ -204,7 +204,7 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           onSelect: () => {
             // Local only: this client shows its security face up. TODO(multiplayer): notify opponent
             boardUi.set({ securityPeek: !peek });
-            log(`[FIELD_UPDATE]≔【${peek ? 'Closed Security' : 'Opened Security'}】`);
+            log({ kind: 'securityPeek', open: !peek });
           },
         },
       ];
