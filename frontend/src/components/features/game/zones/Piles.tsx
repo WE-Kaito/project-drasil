@@ -8,11 +8,10 @@ import { boardUi, useBoardUi } from '../boardUiStore';
 import { pileTarget } from '../dnd/dropModel';
 import { DropZone } from '../dnd/DropZone';
 import { useGameRelay, useGameSession } from '../useGameRelay';
-import { BoardCard } from './BoardCard';
+import { BoardCard, UnderEdge } from './BoardCard';
 import { HAND_SLOT } from './Hand';
 
-const pileImg =
-  'block h-(--card-h) w-(--card-w) rounded-[5px] object-cover select-none drop-shadow-[0_0_2px_black]';
+const pileImg = 'field-card block h-(--card-h) w-(--card-w) rounded-[5px] object-cover select-none';
 
 const useStarted = () => useGameStore((s) => s.bootStage === 3);
 
@@ -87,15 +86,17 @@ export function DeckPile() {
           aria-label="Deck"
           title="Draw a card"
           data-testid="deck"
+          data-has-under={count > 1 || undefined}
           disabled={!started}
           onClick={() => count > 0 && sendAction({ type: 'draw', seat })}
-          className="block cursor-pointer rounded-[5px] disabled:cursor-not-allowed"
+          className="relative block cursor-pointer rounded-[5px] disabled:cursor-not-allowed"
         >
           {count > 0 ? (
             <img src={sleeveUrl(sleeve)} alt="" draggable={false} className={pileImg} />
           ) : (
             <span className="block h-(--card-h) w-(--card-w) rounded-[5px] border border-dashed border-white/20" />
           )}
+          {count > 1 && <UnderEdge />}
         </button>
       </DropZone>
       <UnderZone zone="deck" />
@@ -140,15 +141,17 @@ export function EggPile() {
             aria-label="Egg deck"
             title="Hatch"
             data-testid="egg-deck"
+            data-has-under={count > 1 || undefined}
             disabled={!started || count === 0}
             onClick={() => sendAction({ type: 'hatch', seat })}
-            className="block cursor-pointer rounded-[5px] disabled:cursor-not-allowed"
+            className="relative block cursor-pointer rounded-[5px] disabled:cursor-not-allowed"
           >
             {count > 0 ? (
               <img src={eggSleeveUrl(sleeve)} alt="" draggable={false} className={pileImg} />
             ) : (
               <span className="block h-(--card-h) w-(--card-w) rounded-[5px] border border-dashed border-white/20" />
             )}
+            {count > 1 && <UnderEdge />}
           </button>
         </DropZone>
         <UnderZone zone="eggDeck" />
@@ -176,7 +179,12 @@ export function TrashPile() {
         className="drop-hint cursor-pointer rounded-[6px]"
       >
         {top ? (
-          <BoardCard card={top} source={{ kind: 'card', uid: top.uid, zone: 'trash' }} />
+          <BoardCard
+            card={top}
+            source={{ kind: 'card', uid: top.uid, zone: 'trash' }}
+            field
+            under={trash.length > 1}
+          />
         ) : (
           <span className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-white/30">
             <FontAwesomeIcon icon={faTrashCan} />
@@ -254,6 +262,8 @@ export function SecurityPile() {
                     source={{ kind: 'card', uid: card.uid, zone: 'security' }}
                     menu="securityCard"
                     faceUp={shown}
+                    field
+                    under={i > 0}
                     className="security-turn absolute top-0 right-0"
                   />
                 </div>

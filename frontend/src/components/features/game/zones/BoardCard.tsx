@@ -18,6 +18,13 @@ export interface BoardCardProps {
   stackId?: string;
   /** Place on the compact hand arch (`data-arc`, game.css); hand cards only. */
   arc?: number;
+  /**
+   * Field card with at least one card under it (stack, pile, security): a static 1 px dark edge on
+   * its screen-bottom side (`under-edge`, game.css; the side follows the rotation in CSS).
+   */
+  under?: boolean;
+  /** A field (play-area) card: the short dark drop shadow (`field-card`, game.css). */
+  field?: boolean;
   className?: string;
   imgClassName?: string;
   children?: ReactNode;
@@ -29,6 +36,14 @@ export interface BoardCardProps {
  * handles, eye icon) come in as children. `touch-action: none` (human 2026-10-25): a touch on a
  * card never pans anything, so a TouchSensor drag (12 px of travel) cannot turn into a scroll.
  */
+/**
+ * The edge drawn over a field card that has cards under it (human 2026-10-27): its side comes
+ * from the rotated ancestor in CSS (`game.css`), so it needs no props and never re-renders on hover.
+ */
+export function UnderEdge() {
+  return <span aria-hidden data-testid="under-edge" className="under-edge" />;
+}
+
 export function BoardCard({
   card,
   source,
@@ -36,6 +51,8 @@ export function BoardCard({
   faceUp,
   stackId,
   arc,
+  under = false,
+  field = false,
   className,
   imgClassName,
   children,
@@ -58,6 +75,7 @@ export function BoardCard({
       data-stack={stackId}
       data-dragging={isDragging}
       data-arc={arc}
+      data-has-under={under || undefined}
       aria-label={shown ? face.name : 'Face-down card'}
       className={cn(
         'group/card relative shrink-0 cursor-hand touch-none rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-sky-300 data-[dragging=true]:opacity-40 data-[ghost=true]:opacity-40',
@@ -71,8 +89,9 @@ export function BoardCard({
         faceUp={shown}
         alt={shown ? `${face.name} ${card.cardId}` : 'Card back'}
         onError={showCardBackOnError}
-        className={imgClassName}
+        className={cn(field && 'field-card', imgClassName)}
       />
+      {under && <UnderEdge />}
       {children}
     </div>
   );

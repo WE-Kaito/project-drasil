@@ -21,6 +21,7 @@ import { GlassTile } from '../../../atoms/GlassTile';
 import { cn } from '@/lib/utils';
 import { useCardFace } from '../cardFace';
 import { useGameSession } from '../useGameRelay';
+import { UnderEdge } from './BoardCard';
 import { COUNT_BADGE_COMPACT } from './Piles';
 import { HAND_SLOT } from './Hand';
 
@@ -58,7 +59,16 @@ function Badge({
   );
 }
 
-function Face({ card, faceUp }: { card: CardInstance; faceUp?: boolean }) {
+function Face({
+  card,
+  faceUp,
+  field = false,
+}: {
+  card: CardInstance;
+  faceUp?: boolean;
+  /** A field (play-area) card: the short dark drop shadow (`field-card`, game.css). */
+  field?: boolean;
+}) {
   const f = useCardFace()(card);
   const shown = faceUp ?? card.faceUp;
   return (
@@ -69,6 +79,7 @@ function Face({ card, faceUp }: { card: CardInstance; faceUp?: boolean }) {
       faceUp={shown}
       alt={shown ? f.name : 'Card back'}
       onError={showCardBackOnError}
+      className={field ? 'field-card' : undefined}
     />
   );
 }
@@ -108,21 +119,23 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
     <div
       className={cn('relative', egg && 'compact:flex compact:items-center compact:gap-1.5')}
       data-testid={`opp-${zone}`}
+      data-has-under={pile.length > 1 || undefined}
     >
       {pile.length === 0 ? (
         <span className={empty}>
           {zone === 'trash' ? 'Trash' : zone === 'deck' ? 'Deck' : 'Eggs'}
         </span>
       ) : top ? (
-        <Face card={top} />
+        <Face card={top} field />
       ) : (
         <img
           src={zone === 'eggDeck' ? EGG_SLEEVE : MAIN_SLEEVE}
           alt=""
-          className="block h-(--card-h) w-(--card-w) rounded-[5px] object-cover"
+          className="field-card block h-(--card-h) w-(--card-w) rounded-[5px] object-cover"
           onError={(e) => (e.currentTarget.src = CARD_BACK_URL)}
         />
       )}
+      {pile.length > 1 && <UnderEdge />}
       <Badge testId={`opp-${zone}-count`} count={pile.length} beside={egg} />
     </div>
   );
@@ -189,8 +202,12 @@ export function OpponentSecurity() {
                   : 'relative min-h-0 w-(--card-h) shrink basis-[calc(var(--card-w)*0.3)]'
               }
             >
-              <div className="security-turn-opp absolute top-0 left-0">
-                <Face card={c} faceUp={c.faceUp} />
+              <div
+                data-has-under={i > 0 || undefined}
+                className="security-turn-opp absolute top-0 left-0"
+              >
+                <Face card={c} faceUp={c.faceUp} field />
+                {i > 0 && <UnderEdge />}
               </div>
             </div>
           ))}
@@ -217,13 +234,15 @@ function ReadonlyStack({ stack }: { stack: BoardStack }) {
       {stack.cards.map((c, i) => (
         <div
           key={c.uid}
+          data-has-under={i > 0 || undefined}
           className={
             i === stack.cards.length - 1 && stack.suspended
-              ? 'stack-card rotate-[30deg] brightness-70'
-              : 'stack-card'
+              ? 'stack-card stack-tilted relative rotate-[30deg] brightness-70'
+              : 'stack-card relative'
           }
         >
-          <Face card={c} />
+          <Face card={c} field />
+          {i > 0 && <UnderEdge />}
         </div>
       ))}
       {/* Linked cards like the own (mirrored vertically only: they peek out right as well). */}
@@ -236,7 +255,7 @@ function ReadonlyStack({ stack }: { stack: BoardStack }) {
               className="linked-slot relative h-(--card-w) w-(--card-h)"
             >
               <div className="absolute top-1/2 left-1/2 -translate-1/2 -rotate-90">
-                <Face card={c} />
+                <Face card={c} field />
               </div>
             </div>
           ))}

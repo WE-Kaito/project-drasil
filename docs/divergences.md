@@ -500,3 +500,10 @@
 - Revision (human 2026-10-27, 2): the card details column is forcibly hidden below 1180 px viewport width (no docked details, no pull tab; a card tap opens the details dialog), as before the push revision (then 1280 px; lowered by 100 px the same day); while log / chat is open that breakpoint moves up by the log / chat width, min(14.5rem, 16vw): forced below ≈ 1404.8 px (1180 + 16vw, 16vw being below the 232 px cap there). Above it the defaults (details open from 1280 px, so 1180–1279 px closed with its tab) and the remembered manual toggle work as before; a remembered "open" stays stored and applies again when the window grows. Log / chat stays toggleable at every desktop width; no one-panel-at-a-time rule. Approved by human: yes (2026-10-27).
 - Kind: intentional change (human)
 - Approved by human: yes (human 2026-10-26)
+
+### #68 Field cards: short dark shadow and an edge on cards with cards under them — 2026-10-27
+
+- Old (legacy look as rebuilt so far): board cards had a soft 1.5 px dark-blue glow (`drop-shadow` filter; piles a 2 px black glow), no mark for cards lying on other cards.
+- New (human): every field card (battle / breeding stacks incl. linked cards, deck, egg deck, trash, security, both seats; not the hand or the reveal overlay) casts a short, tight, darker shadow toward the screen bottom (box-shadow `0 0 1px` .6 + 1 px / 2 px blur .75 + 2 px / 4 px blur .4, offset turned with the card's rotation). A field card with at least one card under it shows a static 1 px black line flush on the image's outermost pixel row of its screen-bottom side, inside the card and on its rounded corners, fading out toward the corners: stack cards above the lowest (both seats), the deck / egg deck / trash top card when the pile holds more than one card, every security card but the lowest. Suspended (30°) top cards: bottom + right, weighted to the bottom-right corner; own security (+90°): the card's right side; opponent security (−90°): its left side (screen bottom, though its under cards peek out above). Compact table: card-local, carried by the 3D tilt.
+- Kind: intentional change (human)
+- Approved by human: yes (human 2026-10-27)

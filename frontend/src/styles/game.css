@@ -151,6 +151,77 @@ html[data-dragging='true'] {
   margin-bottom: calc(var(--card-w) * -0.75);
 }
 
+/*
+ * Field cards (human 2026-10-27): a short, tight, dark drop shadow instead of the soft 1.5 px glow,
+ * as a box-shadow on the image (cards are opaque rectangles, so it matches a drop-shadow filter
+ * without a filter pass per card). Its offset points to the screen bottom: `--sx` / `--sy` are the
+ * card-local unit vector that the card's rotation turns into "down" (set on the rotated wrappers
+ * below; the compact table's rotateX keeps them card-local).
+ */
+.field-card {
+  filter: none;
+  box-shadow:
+    0 0 1px rgba(0, 0, 0, 0.6),
+    calc(var(--sx, 0) * 1px) calc(var(--sy, 1) * 1px) 2px rgba(0, 0, 0, 0.75),
+    calc(var(--sx, 0) * 2px) calc(var(--sy, 1) * 2px) 4px rgba(0, 0, 0, 0.4);
+}
+/* suspended top card, turned 30° clockwise: screen down = (sin 30°, cos 30°) */
+.stack-tilted {
+  --sx: 0.5;
+  --sy: 0.866;
+}
+/* own security turned 90° clockwise: screen down = card right */
+.security-turn {
+  --sx: 1;
+  --sy: 0;
+}
+/* opponent security and linked cards turned 90° counter-clockwise: screen down = card left */
+.security-turn-opp,
+.linked-slot > * {
+  --sx: -1;
+  --sy: 0;
+}
+
+/*
+ * Under edge (human 2026-10-27): a field card with cards under it (`data-has-under`; stacks, the
+ * deck / egg / trash piles with more than one card, security cards above the lowest) shows a
+ * static 1 px black line on the image's outermost pixel row of its screen-bottom side (flush with
+ * the edge, inside the card; human 2026-10-27), fading out toward the corners. An
+ * own element (`UnderEdge`) rather than a wrapper pseudo-element, which the effect beam owns. It
+ * is card-sized and card-local, so the side follows the rotated ancestor:
+ * upright (both seats' stacks and piles): the bottom side;
+ * suspended (30° clockwise): bottom + right, weighted to the bottom-right corner (a rounded L);
+ * own security (90° clockwise): the card's right side; opponent security (−90°): its left side.
+ */
+.under-edge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--card-w);
+  height: var(--card-h);
+  /* the card's own radius: the line lies on the image's outermost pixel row and follows the
+     rounded corners (backgrounds and borders clip to it) */
+  border-radius: 5px;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, #000 30%, #000 70%, transparent) bottom / 100%
+    1px no-repeat;
+}
+.security-turn > .under-edge {
+  background: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent) right / 1px
+    100% no-repeat;
+}
+.security-turn-opp > .under-edge {
+  background: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent) left / 1px
+    100% no-repeat;
+}
+.stack-tilted > .under-edge {
+  background: none;
+  border: 0 solid #000;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+  mask-image: radial-gradient(farthest-corner at 100% 100%, #000 15%, transparent 65%);
+}
+
 /* Target highlight: a short glow on the stack, no infinite loop (legacy Lottie pulse). */
 @keyframes board-highlight {
   0%,

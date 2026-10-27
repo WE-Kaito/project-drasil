@@ -22,9 +22,12 @@ function StackCard({
   stack,
   zone,
   tilted,
+  under,
   children,
 }: {
   card: CardInstance;
+  /** At least one card of the stack lies under it. */
+  under: boolean;
   /** Top card of a suspended stack. */
   tilted: boolean;
   stack: BoardStack;
@@ -39,11 +42,13 @@ function StackCard({
       source={source}
       menu="field"
       stackId={stack.id}
+      field
+      under={under}
       className={cn(
         'stack-card transition-[rotate,scale,filter] duration-200 motion-reduce:transition-none',
         // Legacy: only the top card tilts (30°, brightness .7), never shrinks (#53 rejected): in
         // the breeding area it may paint over the neighbouring cells.
-        tilted && 'rotate-[30deg] brightness-70',
+        tilted && 'stack-tilted rotate-[30deg] brightness-70',
       )}
     >
       {children}
@@ -110,6 +115,7 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
           stack={stack}
           zone={zone}
           tilted={stack.suspended && i === n - 1}
+          under={i > 0}
         >
           {i === n - 1 && info && <TopBadges info={info} />}
         </StackCard>
@@ -127,6 +133,7 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
                 source={{ kind: 'card', uid: card.uid, zone, stackId: stack.id, linked: true }}
                 menu="linked"
                 stackId={stack.id}
+                field
                 className="absolute top-1/2 left-1/2 -translate-1/2 -rotate-90"
               />
             </div>
