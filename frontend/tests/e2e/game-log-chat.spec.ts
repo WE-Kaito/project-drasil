@@ -259,10 +259,7 @@ test.describe('desktop 1920×1080: both columns open by default', () => {
   });
 });
 
-for (const [w, h] of [
-  [1600, 900],
-  [1366, 768],
-] as const)
+for (const [w, h] of [[1600, 900]] as const)
   test(`${w}×${h}: defaults details open / log closed; tabs push; both open still fits`, async ({
     page,
   }) => {
@@ -310,33 +307,158 @@ for (const [w, h] of [
     expect(Math.round((await box(page, 'game-board')).width)).toBe(Math.round(board.width));
   });
 
-test('1024×768: both closed by default; a card click opens the dialog, with details open it selects into them', async ({
+/** Clicks the last own hand card. */
+async function clickHandCard(page: Page) {
+  const c = (await page.getByTestId('hand').locator(':scope > [data-uid]').last().boundingBox())!;
+  await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+}
+
+test('1024×768: both closed, the details forced (no tab); a card click opens the dialog', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await loggedIn(page);
   await startGame(page);
-  await expectOpen(page, 'details', false);
   await expectOpen(page, 'comms', false);
-  const card = page.getByTestId('hand').locator(':scope > [data-uid]').last();
-  const click = async () => {
-    const c = (await card.boundingBox())!;
-    await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
-  };
-  await click();
+  await expect(page.getByTestId('details-side')).toHaveAttribute('data-open', 'false');
+  await expect(tabOf(page, 'details')).toHaveCount(0);
+  await clickHandCard(page);
   await expect(page.getByTestId('dialog-details-box')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('dialog-details-box')).toHaveCount(0);
-  await tabOf(page, 'details').click();
-  await expectOpen(page, 'details', true);
-  await click();
-  await page.mouse.move(600, 30);
-  await expect(detailsImg(page)).toBeVisible();
-  await expect(page.getByTestId('dialog-details-box')).toHaveCount(0);
 });
 
-test('1366×768: a log card reference selects into the open details', async ({ page }) => {
-  await page.setViewportSize({ width: 1366, height: 768 });
+test.describe('card details forced hidden below 1180 px (+ log / chat width while open)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await loggedIn(page);
+    await startGame(page);
+  });
+
+  const forced = async (page: Page) => {
+    await expect(page.getByTestId('details-side')).toHaveAttribute('data-open', 'false');
+    await expect(tabOf(page, 'details')).toHaveCount(0);
+  };
+
+  test('log / chat closed: 1180 has a tab and opens, 1179 forced with the dialog on tap', async ({
+    page,
+  }) => {
+    await expectOpen(page, 'details', true);
+    await expectOpen(page, 'comms', false);
+    // 1180–1279: the width default is still closed (1280 px default), but the tab is there
+    await page.setViewportSize({ width: 1180, height: 900 });
+    await expectOpen(page, 'details', false);
+    await tabOf(page, 'details').click();
+    await expectOpen(page, 'details', true);
+    await page.setViewportSize({ width: 1179, height: 900 });
+    await forced(page);
+    await expect(tabOf(page, 'comms')).toBeVisible();
+    await clickHandCard(page);
+    await expect(page.getByTestId('dialog-details-box')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('dialog-details-box')).toHaveCount(0);
+    await page.setViewportSize({ width: 1180, height: 900 });
+    await expectOpen(page, 'details', true);
+    await clickHandCard(page);
+    await page.mouse.move(600, 30);
+    await expect(detailsImg(page)).toBeVisible();
+    await expect(page.getByTestId('dialog-details-box')).toHaveCount(0);
+  });
+
+  test('log / chat open: the threshold moves up by its width (1180 / 0.84 ≈ 1404.8 px), closing it lifts the force', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1412, height: 900 });
+    await tabOf(page, 'comms').click();
+    await expectOpen(page, 'comms', true);
+    // min(14.5rem, 16vw) = 16vw ≈ 225.9 px at 1412 px, + 12 px gap
+    expect(Math.round((await box(page, 'comms-side')).width)).toBe(238);
+    await expectOpen(page, 'details', true);
+    await page.setViewportSize({ width: 1411, height: 900 });
+    await expectOpen(page, 'details', true);
+    // 1405 − 16vw (224.8) ≥ 1180: still open; 1404 − 224.6 < 1180: forced
+    await page.setViewportSize({ width: 1405, height: 900 });
+    await expectOpen(page, 'details', true);
+    await page.setViewportSize({ width: 1404, height: 900 });
+    await forced(page);
+    await clickHandCard(page);
+    await expect(page.getByTestId('dialog-details-box')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1412, height: 900 });
+    await expectOpen(page, 'details', true);
+    // at 1300 px only while log / chat is open
+    await page.setViewportSize({ width: 1300, height: 900 });
+    await forced(page);
+    await tabOf(page, 'comms').click();
+    await expectOpen(page, 'comms', false);
+    await expectOpen(page, 'details', true);
+  });
+
+  test('the remembered manual choice survives the force and applies again when wider', async ({
+    page,
+  }) => {
+    await expectOpen(page, 'details', true);
+    await tabOf(page, 'details').click();
+    await expectOpen(page, 'details', false);
+    await tabOf(page, 'details').click();
+    await expectOpen(page, 'details', true);
+    const stored = () => page.evaluate(() => localStorage.getItem('drasil.sidePanel.details'));
+    expect(await stored()).toBe('open');
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await forced(page);
+    expect(await stored()).toBe('open');
+    await page.setViewportSize({ width: 1200, height: 900 });
+    await expectOpen(page, 'details', true);
+    // a manual "closed" is kept the same way
+    await tabOf(page, 'details').click();
+    await expectOpen(page, 'details', false);
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await forced(page);
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await expectOpen(page, 'details', false);
+    expect(await stored()).toBe('closed');
+  });
+
+  for (const [w, h, comms] of [
+    [1180, 720, false],
+    [1412, 800, true],
+  ] as const)
+    test(`${w}×${h}: the board still fits with the details docked${comms ? ' and log / chat open' : ''}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await seedLog(page);
+      if (comms) await tabOf(page, 'comms').click();
+      await expectOpen(page, 'comms', comms);
+      if ((await tabOf(page, 'details').getAttribute('aria-expanded')) !== 'true')
+        await tabOf(page, 'details').click();
+      await expectOpen(page, 'details', true);
+      expect(await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth')).toBe(
+        0,
+      );
+      expect(
+        await page.evaluate<number>('document.documentElement.scrollHeight - innerHeight'),
+      ).toBe(0);
+      const details = await box(page, 'details-side');
+      const board = await box(page, 'game-board');
+      expect(details.x + details.width).toBeLessThanOrEqual(board.x + 1);
+      if (comms)
+        expect((await box(page, 'comms-side')).x).toBeGreaterThanOrEqual(board.x + board.width - 1);
+      const hand = (await page.getByTestId('hand').boundingBox())!;
+      const cards = await page
+        .getByTestId('hand')
+        .locator(':scope > [data-uid] img')
+        .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+      for (const c of cards) {
+        expect(c.left).toBeGreaterThanOrEqual(hand.x - 0.5);
+        expect(c.right).toBeLessThanOrEqual(hand.x + hand.width + 0.5);
+      }
+      await page.screenshot({ path: `${SHOTS}/f-${w}x${h}${comms ? '-comms' : ''}.png` });
+    });
+});
+
+test('1600×900: a log card reference selects into the open details', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
   await loggedIn(page);
   await startGame(page);
   const { named } = await seedLog(page);
@@ -348,7 +470,9 @@ test('1366×768: a log card reference selects into the open details', async ({ p
   await expect(detailsImg(page)).toHaveAttribute('alt', (await ref.textContent())!);
 });
 
-test('toggling a column commits no GameCard', async ({ page }) => {
+test('toggling a column or crossing the forced-hide breakpoints commits no GameCard', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await loggedIn(page);
   await startGame(page);
@@ -360,6 +484,17 @@ test('toggling a column commits no GameCard', async ({ page }) => {
   const before = await renders();
   for (const side of ['details', 'comms', 'details', 'comms'] as const) {
     await tabOf(page, side).click();
+    await page.waitForTimeout(260);
+  }
+  // crossing the forced-hide breakpoints (log / chat open, then closed) commits no card either
+  for (const w of [1400, 1170, 1600, 1920]) {
+    await page.setViewportSize({ width: w, height: 1080 });
+    await page.waitForTimeout(260);
+  }
+  await tabOf(page, 'comms').click();
+  await page.waitForTimeout(260);
+  for (const w of [1170, 1920]) {
+    await page.setViewportSize({ width: w, height: 1080 });
     await page.waitForTimeout(260);
   }
   expect(await renders()).toBe(before);

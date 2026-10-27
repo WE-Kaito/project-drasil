@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import {
   sidePanelStore,
+  useDetailsForcedHidden,
   useSidePanelOpen,
   type SidePanelSide,
 } from '../../../../state/sidePanelStore';
@@ -47,7 +48,9 @@ const TAB: Record<SidePanelSide, string> = {
  * through its pull tab ("Zuglasche"), which is attached to the panel's inner edge at the memory
  * bar's row. Opening pushes the board narrower, closing gives the width back (no overlay, no
  * outside-press / Escape close). Open state: `sidePanelStore` (width default, then the
- * remembered manual choice). Compact landscape: the card details column only exists from
+ * remembered manual choice). The card details column is forced closed below 1180 px (below
+ * 1180 px + the log / chat width while that is open): no tab then, a card tap opens the dialog.
+ * Compact landscape: the card details column only exists from
  * 1280 px and is always open there (no tab); log / chat use sheets instead. Only this component
  * subscribes to its open state, so a toggle renders nothing of the board.
  */
@@ -70,7 +73,9 @@ export function SidePanel({
 }) {
   const bodyId = useId();
   const chosen = useSidePanelOpen(side);
+  const forcedHidden = useDetailsForcedHidden();
   const open = forceOpen || chosen;
+  const tabShown = forceOpen || side !== 'details' || !forcedHidden;
   return (
     <div data-side-panel={side} data-open={open} data-testid={testId} className={WRAPPER[side]}>
       <div className={CLIP[side]}>
@@ -78,18 +83,20 @@ export function SidePanel({
           {children}
         </div>
       </div>
-      <PullTab
-        edge={side === 'details' ? 'left' : 'right'}
-        attached={open}
-        aria-label={tabLabel}
-        aria-expanded={open}
-        aria-controls={bodyId}
-        data-testid={`${testId}-tab`}
-        onClick={() => sidePanelStore.set(side, !open)}
-        className={TAB[side]}
-      >
-        {tabIcon}
-      </PullTab>
+      {tabShown && (
+        <PullTab
+          edge={side === 'details' ? 'left' : 'right'}
+          attached={open}
+          aria-label={tabLabel}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          data-testid={`${testId}-tab`}
+          onClick={() => sidePanelStore.set(side, !open)}
+          className={TAB[side]}
+        >
+          {tabIcon}
+        </PullTab>
+      )}
     </div>
   );
 }

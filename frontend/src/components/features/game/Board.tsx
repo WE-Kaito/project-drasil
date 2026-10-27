@@ -29,7 +29,8 @@ import { useMemoryRowAnchor } from './side/useMemoryRowAnchor';
 
 /**
  * The board-scoped card details dialog, only while no details column shows the selection:
- * outside compact while the column is closed; in compact below 1280 px (from there the column is
+ * outside compact while the column is closed (incl. forced closed below 1180 px, or below
+ * 1180 px + the log / chat width while that is open); in compact below 1280 px (from there the column is
  * always open); never while a compact sheet hosts its own. Its own component, so the open-state
  * subscriptions render only this.
  */

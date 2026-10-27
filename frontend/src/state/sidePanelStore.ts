@@ -7,6 +7,11 @@ import { useMediaQuery } from './useMediaQuery';
  * log / chat open from 1700 px. A manual toggle of a side is remembered in `localStorage`
  * (`drasil.sidePanel.details` / `drasil.sidePanel.comms`) and wins over the default from then on.
  * External store: only the side panels themselves (and the details dialog switch) read it.
+ *
+ * Forced hide (human 2026-10-27): below `DETAILS_MIN_WIDTH` the card details column cannot be
+ * open (no tab; a card tap opens the dialog), and while log / chat is open that breakpoint moves
+ * up by the log / chat column's width, min(14.5rem, 16vw). The remembered manual choice stays
+ * in storage and applies again once the window is wide enough.
  */
 export type SidePanelSide = 'details' | 'comms';
 
@@ -14,6 +19,33 @@ export const SIDE_PANEL_DEFAULT_QUERY: Record<SidePanelSide, string> = {
   details: '(min-width: 1280px)',
   comms: '(min-width: 1700px)',
 };
+
+/** Below this viewport width the card details column is forced closed. */
+export const DETAILS_MIN_WIDTH = 1180;
+/** Log / chat column width, `min(14.5rem, 16vw)` (keep in sync with `SidePanel`). */
+const COMMS_REM = 14.5;
+const COMMS_VW = 0.16;
+
+/**
+ * The viewport width from which the card details may be open while log / chat is open: the
+ * smallest `w` with `w >= 1180 + min(14.5rem, 16vw)`, in CSS px (≈ 1404.76 px at a 16 px root
+ * font: there 16vw ≈ 224.8 px is below the 14.5rem = 232 px cap, so `w = 1180 / 0.84`).
+ */
+export function detailsMinWidthWithComms(remPx: number): number {
+  const cap = COMMS_REM * remPx;
+  const capped = DETAILS_MIN_WIDTH + cap;
+  return COMMS_VW * capped >= cap ? capped : DETAILS_MIN_WIDTH / (1 - COMMS_VW);
+}
+
+let withCommsQuery: string | null = null;
+/** Computed once from the root font size (`rem` in the column width follows the root). */
+function detailsWithCommsQuery(): string {
+  if (withCommsQuery === null) {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    withCommsQuery = `(min-width: ${detailsMinWidthWithComms(rem)}px)`;
+  }
+  return withCommsQuery;
+}
 
 const key = (side: SidePanelSide) => `drasil.sidePanel.${side}`;
 
@@ -51,12 +83,33 @@ export const sidePanelStore = {
   },
 };
 
-/** Whether a side column is open: the manual choice, else the width default. */
-export function useSidePanelOpen(side: SidePanelSide): boolean {
+/** The chosen state of a side column: the manual choice, else the width default. */
+function useSidePanelChoice(side: SidePanelSide): boolean {
   const choice = useSyncExternalStore(
     sidePanelStore.subscribe,
     () => sidePanelStore.getSnapshot()[side],
   );
   const byWidth = useMediaQuery(SIDE_PANEL_DEFAULT_QUERY[side]);
   return choice ?? byWidth;
+}
+
+/**
+ * Whether the card details column is forced closed (outside compact): below 1180 px, or below
+ * 1180 px + the log / chat width while log / chat is open. Re-renders only when that flips.
+ */
+export function useDetailsForcedHidden(): boolean {
+  const wide = useMediaQuery(`(min-width: ${DETAILS_MIN_WIDTH}px)`);
+  const wideWithComms = useMediaQuery(detailsWithCommsQuery());
+  const commsOpen = useSidePanelChoice('comms');
+  return !wide || (commsOpen && !wideWithComms);
+}
+
+/**
+ * Whether a side column is open: the manual choice, else the width default; the card details
+ * additionally never while forced hidden (`useDetailsForcedHidden`).
+ */
+export function useSidePanelOpen(side: SidePanelSide): boolean {
+  const chosen = useSidePanelChoice(side);
+  const forced = useDetailsForcedHidden();
+  return chosen && !(side === 'details' && forced);
 }
