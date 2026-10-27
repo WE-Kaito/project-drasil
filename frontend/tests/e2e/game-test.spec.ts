@@ -52,18 +52,15 @@ const bottom = (b: Box) => b.y + b.height;
  * The human's sketch, revision 5 (+ 2026-10-24, 2026-10-25), own half: left column breeding (as
  * tall as the battle area), the battle area, right column the security turned sideways at the
  * normal card size (one card height wide, human 2026-10-25), and the bottom row (one card high)
- * egg deck | hand | trash | deck tools (vertical, from md) | deck | avatar (below the security
- * column, as wide as it). No reveal cell (overlay).
+ * egg deck | hand | trash | deck | avatar (below the security column, as wide as it); no deck tools
+ * column (human 2026-10-27: the reveal button sits on the deck). No reveal cell (overlay).
  */
 async function expectSketchLayout(page: Page) {
   const cell = async (name: string) => (await page.locator(`[data-cell="${name}"]`).boundingBox())!;
   const names = ['avatar', 'breeding', 'egg', 'battle', 'trash', 'deck', 'security', 'hand'];
-  const phone = page.viewportSize()!.width < 768;
   const [avatar, breeding, egg, battle, trash, deck, security, hand] = await Promise.all(
     names.map(cell),
   );
-  // phones have no deck tools column (hidden: no box)
-  const tools = phone ? null : await cell('deck-tools');
   const card = (await handCards(page).first().locator('img').boundingBox())!;
   // upper part: breeding | battle | security, all as tall as the battle area
   await expect(page.locator('[data-cell="reveal"]')).toHaveCount(0);
@@ -79,7 +76,7 @@ async function expectSketchLayout(page: Page) {
   expect(security.width - card.height).toBeLessThanOrEqual(16);
   await expectSecurityColumn(page, card);
   await expectPhaseInBreedingColumn(page);
-  // bottom row: egg | hand | trash | (tools) | deck | avatar, one card high, below the upper part
+  // bottom row: egg | hand | trash | deck | avatar, one card high, below the upper part
   for (const b of [egg, hand, trash, deck, avatar]) {
     expect(b.y).toBeGreaterThanOrEqual(bottom(battle));
     expect(b.height).toBeGreaterThanOrEqual(card.height);
@@ -92,47 +89,21 @@ async function expectSketchLayout(page: Page) {
   // the avatar right below the security column, exactly as wide
   expect(Math.abs(avatar.x - security.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(avatar.width - security.width)).toBeLessThanOrEqual(1);
-  if (phone) {
-    // phones: no deck tools column (the deck menu has the actions); the trash reaches the deck
-    await expect(page.locator('[data-cell="deck-tools"]')).toBeHidden();
-    expect(deck.x - right(trash)).toBeLessThanOrEqual(8);
-  } else {
-    // deck tools: a narrow column in the bottom row between trash and deck, buttons stacked
-    expect(right(trash)).toBeLessThanOrEqual(tools!.x + 1);
-    expect(right(tools!)).toBeLessThanOrEqual(deck.x + 1);
-    expect(tools!.y).toBeGreaterThanOrEqual(bottom(battle));
-    expect(tools!.width).toBeLessThanOrEqual(30);
-    const buttons = await page
-      .getByRole('group', { name: 'Deck tools' })
-      .getByRole('button')
-      .evaluateAll((els) =>
-        els.map((e) => e.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y, h: b.height })),
-      );
-    // only Reveal and Mill (human 2026-10-26), spread evenly over the column
-    expect(
-      await page
-        .getByRole('group', { name: 'Deck tools' })
-        .getByRole('button')
-        .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))),
-    ).toEqual(['Reveal top card', 'Top card to trash']);
-    expect(buttons).toHaveLength(2);
-    expect(Math.abs(buttons[1]!.x - buttons[0]!.x)).toBeLessThanOrEqual(1);
-    expect(buttons[1]!.y).toBeGreaterThan(buttons[0]!.y);
-    const gaps = [
-      buttons[0]!.y - tools!.y,
-      buttons[1]!.y - (buttons[0]!.y + buttons[0]!.h),
-      bottom(tools!) - (buttons[1]!.y + buttons[1]!.h),
-    ];
-    for (const g of gaps) expect(Math.abs(g - gaps[0]!)).toBeLessThanOrEqual(1.5);
-    for (const b of await page
-      .getByRole('group', { name: 'Deck tools' })
-      .getByRole('button')
-      .all()) {
-      const r = (await b.boundingBox())!;
-      expect(r.y).toBeGreaterThanOrEqual(tools!.y - 0.5);
-      expect(r.y + r.height).toBeLessThanOrEqual(bottom(tools!) + 0.5);
-    }
-  }
+  // no deck tools column (human 2026-10-27): trash right next to the hand, the deck right next to
+  // the trash, the same gap as between the other cells
+  await expect(page.locator('[data-cell="deck-tools"]')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Deck tools' })).toHaveCount(0);
+  const gap = trash.x - right(hand);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(8);
+  expect(Math.abs(deck.x - right(trash) - gap)).toBeLessThanOrEqual(1);
+  expect(Math.abs(avatar.x - right(deck) - gap)).toBeLessThanOrEqual(1);
+  expect(Math.abs(hand.x - right(egg) - gap)).toBeLessThanOrEqual(1);
+  // the hand fills the rest of the row: battle area's span minus trash and deck
+  expect(Math.abs(right(deck) - right(battle))).toBeLessThanOrEqual(1);
+  // no Mill button anywhere; the reveal button sits on the deck (own side only)
+  await expect(page.getByRole('button', { name: 'Top card to trash' })).toHaveCount(0);
+  await expect(page.getByTestId('deck-reveal')).toHaveCount(1);
   // the avatar has no tile: no border, no glass background, no name; the own sprite is NOT
   // mirrored (2026-10-25) and fills its cell
   const avatarStyle = await page.locator('[data-cell="avatar"]').evaluate((el) => {
@@ -305,7 +276,7 @@ async function expectMirroredLayout(page: Page) {
   const [avatar, breeding, egg, battle, trash, deck, security, hand] = await Promise.all(
     names.map(cell),
   );
-  // top row, left → right: egg | hand | trash | (tools) | deck | avatar
+  // top row, left → right: egg | hand | trash | deck | avatar
   expect(right(egg)).toBeLessThanOrEqual(hand.x + 1);
   expect(right(hand)).toBeLessThanOrEqual(trash.x + 1);
   expect(right(deck)).toBeLessThanOrEqual(avatar.x + 1);
@@ -337,15 +308,13 @@ async function expectMirroredLayout(page: Page) {
     expect(Math.abs(r.h - card.width)).toBeLessThanOrEqual(1);
   }
   if (imgs.length > 1) for (const r of imgs.slice(0, -1)) expect(r.y).toBeLessThan(imgs.at(-1)!.y);
-  // their deck tools column (empty) between their trash and deck; none on phones
-  if (page.viewportSize()!.width >= 768) {
-    const tools = (await page.locator('[data-opp-cell="deck-tools"]').boundingBox())!;
-    expect(right(trash)).toBeLessThanOrEqual(tools.x + 1);
-    expect(right(tools)).toBeLessThanOrEqual(deck.x + 1);
-  } else {
-    await expect(page.locator('[data-opp-cell="deck-tools"]')).toBeHidden();
-    expect(deck.x - right(trash)).toBeLessThanOrEqual(8);
-  }
+  // no deck tools column (human 2026-10-27): their trash right next to their hand, the deck right
+  // next to the trash, the same columns as ours
+  await expect(page.locator('[data-opp-cell="deck-tools"]')).toHaveCount(0);
+  const gap = trash.x - right(hand);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(8);
+  expect(Math.abs(deck.x - right(trash) - gap)).toBeLessThanOrEqual(1);
   // the opponent's avatar is not mirrored (human 2026-10-25), no name; the test-mode opponent
   // shows the "elizamon" sprite
   const oppSprite = page.getByTestId('opp-badge').locator('img');
@@ -1062,7 +1031,7 @@ test.describe('revision 2', () => {
         `Object.fromEntries([...document.querySelectorAll('[data-cell]')].map((el) => { const r = el.getBoundingClientRect(); return [el.dataset.cell, [r.x, r.y, r.width, r.height].map((n) => n.toFixed(1)).join(',')]; }))`,
       );
     const before = await cells();
-    expect(Object.keys(before)).toHaveLength(9);
+    expect(Object.keys(before)).toHaveLength(8);
     const s = await dev(page);
     for (const c of s.deck.slice(0, 20))
       await send(page, {
@@ -1322,7 +1291,7 @@ test.describe('revision 2', () => {
     expect(Math.abs(boardCx - 960)).toBeGreaterThan(20);
     // no reveal zone: the overlay only exists while cards are revealed
     await expect(page.getByTestId('reveal')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Reveal top card' }).click();
+    await page.getByRole('button', { name: 'Reveal top deck card' }).click();
     const flight = page.getByTestId('reveal-flight');
     await expect(flight).toBeVisible();
     await expect(flight).toHaveAttribute('data-source', 'deck');
@@ -1341,7 +1310,7 @@ test.describe('revision 2', () => {
     await expect(revealed).not.toHaveClass(/invisible/);
     await expect(revealed).toBeVisible();
 
-    await page.getByRole('button', { name: 'Reveal top card' }).click();
+    await page.getByRole('button', { name: 'Reveal top deck card' }).click();
     await expect(flight).toHaveCount(0, { timeout: 3000 });
     // side by side, centred on the board, over the control row between the halves
     await expect(revealed).toHaveCount(2);
@@ -1566,7 +1535,7 @@ test.describe('security reveal button (human 2026-10-26)', () => {
         timeout: 5000,
       });
       await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 5000 });
-      await page.getByRole('button', { name: 'Reveal top card' }).click();
+      await page.getByRole('button', { name: 'Reveal top deck card' }).click();
       await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 5000 });
       // the revealed cards centre on the memory bar's axis (both padded right from 1600 px)
       const imgs = await page
@@ -1599,6 +1568,102 @@ test.describe('security reveal button (human 2026-10-26)', () => {
   });
 });
 
+test.describe('deck reveal button on the deck (human 2026-10-27)', () => {
+  for (const [w, h] of [
+    [1920, 1080],
+    [1366, 768],
+    [768, 1024],
+  ] as const)
+    test(`${w}×${h}: bottom-left of the own deck, reveals the top card with the flight; drops, draw and menu unchanged; hidden when empty`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await startGame(page, 'own');
+      const deck = page.getByTestId('deck');
+      const button = page.getByRole('button', { name: 'Reveal top deck card' });
+      await expect(button).toBeVisible();
+      await expect(button).toHaveAttribute('title', /top card of your deck/i);
+      // only on the own side; no Mill button
+      await expect(page.getByTestId('deck-reveal')).toHaveCount(1);
+      await expect(page.getByRole('button', { name: 'Top card to trash' })).toHaveCount(0);
+      // bottom-left corner of the deck card, inside it, as big as the security shield button
+      const card = (await deck.boundingBox())!;
+      const b = (await button.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(card.x);
+      expect(b.x - card.x).toBeLessThanOrEqual(8);
+      expect(bottom(b)).toBeLessThanOrEqual(bottom(card));
+      expect(bottom(card) - bottom(b)).toBeLessThanOrEqual(8);
+      expect(right(b)).toBeLessThanOrEqual(card.x + card.width * 0.6);
+      const shield = (await page.getByTestId('security-reveal').boundingBox())!;
+      expect(Math.abs(shield.width - b.width)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(shield.height - b.height)).toBeLessThanOrEqual(0.5);
+      // not over the count badge
+      const badge = (await page.getByTestId('deck-count').boundingBox())!;
+      expect(right(b)).toBeLessThanOrEqual(badge.x);
+      if (w !== 768) {
+        await page.waitForTimeout(250);
+        await page
+          .locator('[data-cell="deck"]')
+          .screenshot({ path: `${SHOTS}/k-deck-${w}x${h}.png` });
+      }
+
+      // drops on the deck top and bottom still land
+      const state = () => dev(page);
+      const deckN = (await state()).deck.length;
+      let uid = await handCards(page).first().getAttribute('data-uid');
+      await drag(page, handCards(page).first(), deck, { x: card.width / 2, y: 10 });
+      await expect(page.getByTestId('deck-count')).toHaveText(String(deckN + 1));
+      expect((await state()).deck[0]!.uid).toBe(uid);
+      uid = await handCards(page).first().getAttribute('data-uid');
+      await drag(page, handCards(page).first(), page.getByTestId('deck-bottom'));
+      await expect(page.getByTestId('deck-count')).toHaveText(String(deckN + 2));
+      expect((await state()).deck.at(-1)!.uid).toBe(uid);
+
+      // a click reveals the top card with the deck flight (no draw)
+      const hand = await handCards(page).count();
+      const top = (await state()).deck[0]!.uid;
+      await button.click();
+      await expect(page.getByTestId('reveal-flight')).toHaveAttribute('data-source', 'deck');
+      await expect(page.getByTestId('deck-count')).toHaveText(String(deckN + 1));
+      await expect(page.getByTestId('reveal').locator(`[data-uid="${top}"]`)).toHaveCount(1, {
+        timeout: 5000,
+      });
+      await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 5000 });
+      await expect(handCards(page)).toHaveCount(hand);
+
+      // a click on the deck card still draws
+      await deck.click({ position: { x: card.width / 2, y: card.height / 3 } });
+      await expect(handCards(page)).toHaveCount(hand + 1);
+
+      // the deck menu (also from the button's corner) keeps Mill: top card → trash
+      const trashN = Number(await page.getByTestId('trash-count').textContent());
+      await button.click({ button: 'right' });
+      const menu = page.getByRole('menu', { name: 'Deck' });
+      await expect(menu.getByRole('menuitem', { name: 'Top Card to Trash' })).toBeVisible();
+      await menu.getByRole('menuitem', { name: 'Top Card to Trash' }).click();
+      await expect(page.getByTestId('trash-count')).toHaveText(String(trashN + 1));
+      await expect(page.getByTestId('deck-count')).toHaveText(String(deckN - 1));
+      await expect(page.getByTestId('reveal').locator('[data-uid]')).toHaveCount(1);
+
+      // hidden while the deck is empty
+      await page.evaluate((n) => {
+        const g = (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame;
+        for (let i = 0; i < n; i++) g.sendAction({ type: 'deckTopToTrash', seat: 0 });
+      }, deckN - 1);
+      await expect(page.getByTestId('deck-count')).toHaveText('0');
+      await expect(button).toHaveCount(0);
+    });
+
+  test('compact 667×375: no deck reveal button', async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await loggedIn(page);
+    await startGame(page, 'own');
+    await expect(page.getByTestId('security-count')).toHaveText('5');
+    await expect(page.getByRole('button', { name: 'Reveal top deck card' })).toBeHidden();
+  });
+});
+
 test('security reveal: animation around the big card, 0.5 s longer than a deck reveal', async ({
   page,
 }) => {
@@ -1607,7 +1672,7 @@ test('security reveal: animation around the big card, 0.5 s longer than a deck r
   await startGame(page);
   const flight = page.getByTestId('reveal-flight');
   const deck = await revealDuration(page, () =>
-    page.getByRole('button', { name: 'Reveal top card' }).click(),
+    page.getByRole('button', { name: 'Reveal top deck card' }).click(),
   );
   const security = await revealDuration(page, async () => {
     await revealSecurityTop(page);
@@ -1651,7 +1716,7 @@ test.describe('reveal flip on the memory bar axis (human 2026-10-26)', () => {
         }
         await expect(flight).toHaveCount(0, { timeout: 5000 });
       };
-      await page.getByRole('button', { name: 'Reveal top card' }).click();
+      await page.getByRole('button', { name: 'Reveal top deck card' }).click();
       await check('deck', 'l-reveal-deck-flip-1920.png');
       await revealSecurityTop(page);
       await check('security', 'l-reveal-security-flip-1920.png');
@@ -2228,9 +2293,10 @@ for (const [w, h] of [
     // the hand arches hang off the edges (human 2026-10-25): thin strips below / above the fields
     expect(h - bottom(field)).toBeGreaterThanOrEqual(30);
     expect(h - bottom(field)).toBeLessThanOrEqual(48);
-    // no bottom row, no deck tools
+    // no bottom row, no deck tools, no reveal button on the deck
     await expect(page.getByTestId('bottom-row')).toHaveCount(0);
     await expect(page.getByRole('group', { name: 'Deck tools' })).toBeHidden();
+    await expect(page.getByTestId('deck-reveal')).toBeHidden();
     // own field: breeding over the small egg deck | battle | ONE right column as wide as the
     // breeding column: sideways security over trash | deck (human 2026-10-25)
     const box = async (name: string) =>

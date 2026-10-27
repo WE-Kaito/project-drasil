@@ -469,6 +469,7 @@
 - New (human): only "Reveal top card" and "Top card to trash" (mill), spread over the column's height (`justify-content: space-evenly`). "Top card to security" stays reachable through the deck's context menu ("Top Card to Security (face down)"), in every layout.
 - Kind: intentional change (human)
 - Approved by human: yes (human 2026-10-26)
+- Revised 2026-10-27 (human): the deck tools column is gone (own and opponent half, from md). Reveal is a small glass icon button (`faBookOpen`, "Reveal top deck card", `data-testid="deck-reveal"`) in the deck pile's bottom-left corner, styled and placed like the security shield button (outside compact, hidden while the deck is empty, disabled while the opponent reveals; not a drop zone, so deck top / bottom drops, the draw click and the deck menu are unchanged). The Mill button is removed; mill stays in the deck's context menu ("Top Card to Trash"). The bottom row is egg | hand | trash | deck | avatar with the normal cell gap, the hand takes the freed width (+34 px from md). Compact unchanged. Kind: intentional change (human). Approved by human: yes (human 2026-10-27).
 
 ### #64 Linked cards: smaller peek, zones from the main stack only, travel only with a whole-stack drag — 2026-10-26
 

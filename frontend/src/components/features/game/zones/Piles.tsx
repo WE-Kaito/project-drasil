@@ -1,9 +1,4 @@
-import {
-  faEye,
-  faShieldHalved,
-  faTrashCan,
-  faTrashArrowUp,
-} from '@fortawesome/free-solid-svg-icons';
+import { faBookOpen, faEye, faShieldHalved, faTrashCan } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { cn } from '@/lib/utils';
 import { eggSleeveUrl, sleeveUrl } from '../../../../data/sleeves';
@@ -65,10 +60,19 @@ function UnderZone({ zone }: { zone: 'deck' | 'eggDeck' }) {
   );
 }
 
-/** Legacy PlayerDeck: click draws; deck top / bottom drops. The utility buttons are `DeckTools`. */
+/**
+ * Legacy PlayerDeck: click draws; deck top / bottom drops. Outside compact a small glass button in
+ * the pile's bottom-left corner reveals the top card (legacy DeckUtilButtons' reveal; human
+ * 2026-10-27: moved onto the deck, the tools column is gone, mill stays in the deck menu). Not a
+ * drop zone and not inside the draw button, so drops (rect collisions), the draw click and the
+ * deck menu are unaffected.
+ */
 export function DeckPile() {
   const count = useGameStore((s) => s.deck.length);
   const seat = useGameStore((s) => s.seat);
+  const opponentRevealing = useGameStore(
+    (s) => s.game.players[s.seat === 0 ? 1 : 0].reveal.length > 0,
+  );
   const started = useStarted();
   const sleeve = useGameSession((s) => s.mainSleeveId);
   const { sendAction } = useGameRelay();
@@ -96,55 +100,20 @@ export function DeckPile() {
       </DropZone>
       <UnderZone zone="deck" />
       <CountBadge testId="deck-count" count={count} />
-    </div>
-  );
-}
-
-const toolClass =
-  'size-[22px] text-[10px] max-sm:min-h-[22px] max-sm:min-w-[22px] sm:size-6 sm:text-xs md:size-7';
-
-/**
- * Legacy DeckUtilButtons as a narrow vertical column between trash and deck (human 2026-10-24):
- * reveal the top card and mill (top card → trash), spread evenly over the column (human
- * 2026-10-26: "top card → security" dropped here, it stays in the deck's context menu).
- */
-export function DeckTools() {
-  const count = useGameStore((s) => s.deck.length);
-  const seat = useGameStore((s) => s.seat);
-  const opponentRevealing = useGameStore(
-    (s) => s.game.players[s.seat === 0 ? 1 : 0].reveal.length > 0,
-  );
-  const started = useStarted();
-  const { sendAction } = useGameRelay();
-  const off = !started || count === 0;
-  return (
-    <div
-      role="group"
-      aria-label="Deck tools"
-      className="flex flex-col items-center justify-evenly self-stretch"
-    >
-      <GlassButton
-        blur={false}
-        size="icon"
-        className={toolClass}
-        aria-label="Reveal top card"
-        title="Reveal the top card of your deck"
-        disabled={off || opponentRevealing}
-        onClick={() => sendAction({ type: 'revealFromDeck', seat, position: 'top' })}
-      >
-        <FontAwesomeIcon icon={faEye} />
-      </GlassButton>
-      <GlassButton
-        blur={false}
-        size="icon"
-        className={toolClass}
-        aria-label="Top card to trash"
-        title="Send top card from your deck to Trash"
-        disabled={off}
-        onClick={() => sendAction({ type: 'deckTopToTrash', seat })}
-      >
-        <FontAwesomeIcon icon={faTrashArrowUp} />
-      </GlassButton>
+      {count > 0 && (
+        <GlassButton
+          blur={false}
+          size="icon"
+          aria-label="Reveal top deck card"
+          title="Reveal the top card of your deck"
+          data-testid="deck-reveal"
+          disabled={!started || opponentRevealing}
+          className="absolute bottom-1 left-1 z-10 size-6 text-[11px] max-sm:min-h-6 max-sm:min-w-6 md:size-7 md:text-xs compact:hidden"
+          onClick={() => sendAction({ type: 'revealFromDeck', seat, position: 'top' })}
+        >
+          <FontAwesomeIcon icon={faBookOpen} />
+        </GlassButton>
+      )}
     </div>
   );
 }
