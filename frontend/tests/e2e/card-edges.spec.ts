@@ -4,9 +4,10 @@ import { loggedIn, SHOTS, startGame, type DevGame } from './gameFixtures';
 /**
  * Field card shadow + under edge (human 2026-10-27): every field card casts a short dark shadow
  * toward the screen bottom; a card with cards under it (`data-has-under`) shows a 1 px black line
- * flush on the outermost pixel row of its screen-bottom side (`.under-edge`, game.css): the bottom when upright, bottom +
- * right (corner-weighted) when suspended, the card's right side on the own sideways security and
- * its left side on the opponent's. Page-side code goes in as strings or untyped callbacks.
+ * flush on the outermost pixel row of its screen-bottom side (`.under-edge`, game.css): the
+ * bottom when upright, bottom + right (corner-weighted) when suspended, the card's right side on
+ * the own sideways security, and on the opponent's (−90°) also its right side: the screen top,
+ * where its under cards peek out. Page-side code goes in as strings or untyped callbacks.
  */
 
 type Win = { __drasilGame: DevGame & { relay: { commit: (a: unknown) => boolean } } };
@@ -184,7 +185,8 @@ test.describe('field card edges 1920×1080', () => {
       backgroundPosition: '100% 50%',
     });
 
-    // opponent: stacks like the own, security (−90°) on the card's left side, piles
+    // opponent: stacks like the own, security (−90°) on the card's right side = the screen top,
+    // where its under cards peek out (human 2026-10-27), piles
     const oppWrap = (uid: string) => wrapperOf(page, uid);
     await expect(oppWrap(ids.oppTokenTop)).toHaveAttribute('data-has-under', 'true');
     expect(await edgeStyle(oppWrap(ids.oppTokenTop))).toMatchObject(NORMAL);
@@ -197,7 +199,7 @@ test.describe('field card edges 1920×1080', () => {
     const oppSec = page.getByTestId('opp-security').locator('[data-has-under]').last();
     expect(await edgeStyle(oppSec)).toMatchObject({
       backgroundSize: '1px 100%',
-      backgroundPosition: '0% 50%',
+      backgroundPosition: '100% 50%',
     });
     for (const zone of ['deck', 'eggDeck', 'trash'])
       await expect(page.getByTestId(`opp-${zone}`)).toHaveAttribute('data-has-under', 'true');

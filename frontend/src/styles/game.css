@@ -185,13 +185,15 @@ html[data-dragging='true'] {
 /*
  * Under edge (human 2026-10-27): a field card with cards under it (`data-has-under`; stacks, the
  * deck / egg / trash piles with more than one card, security cards above the lowest) shows a
- * static 1 px black line on the image's outermost pixel row of its screen-bottom side (flush with
+ * static 1 px black line on the image's outermost pixel row of its screen-bottom side (opponent
+ * security: the overlap side) (flush with
  * the edge, inside the card; human 2026-10-27), fading out toward the corners. An
  * own element (`UnderEdge`) rather than a wrapper pseudo-element, which the effect beam owns. It
  * is card-sized and card-local, so the side follows the rotated ancestor:
  * upright (both seats' stacks and piles): the bottom side;
  * suspended (30° clockwise): bottom + right, weighted to the bottom-right corner (a rounded L);
- * own security (90° clockwise): the card's right side; opponent security (−90°): its left side.
+ * own security (90° clockwise): the card's right side; opponent security (−90°): also its right
+ * side, the screen top where its under cards peek out (the overlap; human 2026-10-27).
  */
 .under-edge {
   position: absolute;
@@ -206,14 +208,14 @@ html[data-dragging='true'] {
   background: linear-gradient(to right, transparent, #000 30%, #000 70%, transparent) bottom / 100%
     1px no-repeat;
 }
-.security-turn > .under-edge {
+/* own security: right = screen bottom; opponent security (−90°): right = screen top, the side its
+   under cards peek out (human 2026-10-27) */
+.security-turn > .under-edge,
+.security-turn-opp > .under-edge {
   background: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent) right / 1px
     100% no-repeat;
 }
-.security-turn-opp > .under-edge {
-  background: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent) left / 1px
-    100% no-repeat;
-}
+
 .stack-tilted > .under-edge {
   background: none;
   border: 0 solid #000;
