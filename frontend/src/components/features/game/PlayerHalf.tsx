@@ -1,5 +1,8 @@
+import { zoneMarkerId, type MarkerZone } from '@drasil/shared';
 import type { ComponentType, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { registerCardRef } from '../../../state/cardRegistry';
+import { useGameStore } from '../../../state/gameStore';
 import { GlassTile } from '../../atoms/GlassTile';
 import { BattleArea, BreedingArea } from './zones/BattleArea';
 import { Hand } from './zones/Hand';
@@ -109,6 +112,10 @@ export function PlayerHalf({
   breedingTop?: ReactNode;
 }) {
   const z = mirrored ? THEIRS : MINE;
+  // Whole-zone indicator targets (ADR-049): the cell registers under the zone's marker id.
+  const ownSeat = useGameStore((s) => s.seat);
+  const seat = mirrored ? (ownSeat === 0 ? 1 : 0) : ownSeat;
+  const marker = (zone: MarkerZone) => registerCardRef(zoneMarkerId(seat, zone));
   // Test hooks: the own half's cells are `data-cell`, the opponent's `data-opp-cell`.
   const cell = (name: string) => (mirrored ? { 'data-opp-cell': name } : { 'data-cell': name });
   return (
@@ -134,7 +141,11 @@ export function PlayerHalf({
             <z.Breeding />
           </div>
         </div>
-        <div {...cell('battle')} className="min-h-0 min-w-0 overflow-hidden [grid-area:battle]">
+        <div
+          {...cell('battle')}
+          ref={marker('battleArea')}
+          className="min-h-0 min-w-0 overflow-hidden [grid-area:battle]"
+        >
           <z.Battle />
         </div>
         {/* The bottom row's trash, between the hand and the deck (human 2026-10-25, 2026-10-27);
@@ -142,6 +153,7 @@ export function PlayerHalf({
         <GlassTile
           tone="neutral"
           {...cell('trash')}
+          ref={marker('trash')}
           className={cn(
             pileCell,
             'pile-cards [grid-area:trash]',
@@ -160,6 +172,7 @@ export function PlayerHalf({
         <GlassTile
           tone="neutral"
           {...cell('security')}
+          ref={marker('security')}
           className="security-side min-h-0 min-w-0 overflow-hidden [grid-area:security]"
         >
           <z.Security />

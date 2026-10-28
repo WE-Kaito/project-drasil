@@ -239,7 +239,7 @@ describe('describeAction (structured log entries)', () => {
     });
   });
 
-  it('effect / target highlights: hand cards named, face-down security hidden', () => {
+  it('effect highlights: hand cards named, face-down security hidden', () => {
     const uid = p.hand[0]!.uid;
     expect(on(s, { type: 'addHighlight', seat: 0, cardId: uid, kind: 'effect' })).toEqual({
       kind: 'highlight',
@@ -249,13 +249,13 @@ describe('describeAction (structured log entries)', () => {
       highlight: 'effect',
     });
     const sec = p.security[0]!.uid;
-    expect(on(s, { type: 'addHighlight', seat: 0, cardId: sec, kind: 'target' })).toMatchObject({
+    expect(on(s, { type: 'addHighlight', seat: 0, cardId: sec, kind: 'effect' })).toMatchObject({
       card: hidden(sec),
       at: { zone: 'security', end: 'top' },
-      highlight: 'target',
+      highlight: 'effect',
     });
     // a card of the other seat is not found among the actor's cards: no line
-    expect(on(s, { type: 'addHighlight', seat: 0, cardId: 'nope', kind: 'target' })).toBeNull();
+    expect(on(s, { type: 'addHighlight', seat: 0, cardId: 'nope', kind: 'effect' })).toBeNull();
   });
 
   it('token and mulligan', () => {
@@ -354,5 +354,79 @@ describe('describeAction (structured log entries)', () => {
     expect(on(s, { type: 'unsuspendAll', seat: 0 })).toBeNull();
     expect(on(s, { type: 'nextPhase', seat: 0 })).toBeNull();
     expect(on(createInitialState(), setup())).toBeNull();
+  });
+});
+
+describe('describeAction: attack / effect indicators (human 2026-10-27)', () => {
+  // Seat 0: Guilmon (u-hand[0]) in the battle area; seat 1: a hand, security and one battle card.
+  const base = play(
+    [setup(1), { type: 'dealStartingHand', seat: 1 }, { type: 'dealSecurity', seat: 1 }],
+    booted(),
+  );
+  const mine = base.players[0].hand[0]!.uid;
+  const theirs = base.players[1].hand[0]!.uid;
+  const s = play(
+    [
+      { type: 'moveCard', seat: 0, uid: mine, to: { kind: 'newStack' } },
+      { type: 'moveCard', seat: 1, uid: theirs, to: { kind: 'newStack' } },
+    ],
+    base,
+  );
+  const add = (toCardId: string, kind: 'attack' | 'effect', fromCardId = mine): Action => ({
+    type: 'addIndicator',
+    seat: 0,
+    id: 'i1',
+    fromCardId,
+    toCardId,
+    kind,
+  });
+  const source = named(mine, 'D1', 'Guilmon');
+
+  it('attack on an opponent Digimon names both cards', () => {
+    const t = s.players[1].battleArea[0]!.cards[0]!;
+    expect(on(s, add(t.uid, 'attack'))).toEqual({
+      kind: 'indicator',
+      seat: 0,
+      indicator: 'attack',
+      source,
+      target: { card: { uid: t.uid, cardId: t.cardId, name: 'Guilmon', owner: 1, hidden: false } },
+    });
+  });
+
+  it('attack on the security stack as a whole', () => {
+    expect(on(s, add('zone:1:security', 'attack'))).toEqual({
+      kind: 'indicator',
+      seat: 0,
+      indicator: 'attack',
+      source,
+      target: { zone: 'security', owner: 1 },
+    });
+  });
+
+  it('effect on a trash or a battle area as a whole, either seat', () => {
+    expect(on(s, add('zone:0:trash', 'effect'))).toMatchObject({
+      indicator: 'effect',
+      target: { zone: 'trash', owner: 0 },
+    });
+    expect(on(s, add('zone:1:battleArea', 'effect'))).toMatchObject({
+      target: { zone: 'battleArea', owner: 1 },
+    });
+  });
+
+  it('face-down targets are hidden with their owner (opponent hand, own security)', () => {
+    const oppHand = s.players[1].hand[0]!.uid;
+    expect(on(s, add(oppHand, 'effect'))).toMatchObject({
+      target: { card: { uid: oppHand, owner: 1, hidden: true } },
+    });
+    const sec = s.players[0].security[0]!.uid;
+    expect(on(s, add(sec, 'effect'))).toMatchObject({ target: { card: hidden(sec) } });
+  });
+
+  it('unknown source or target: no line; clears are not logged', () => {
+    expect(on(s, add('zone:1:security', 'attack', 'nope'))).toBeNull();
+    expect(on(s, add('nope', 'effect'))).toBeNull();
+    const withOne = play([add('zone:1:security', 'attack')], s);
+    expect(on(withOne, { type: 'clearIndicator', seat: 0, id: 'i1' })).toBeNull();
+    expect(on(withOne, { type: 'clearIndicators', seat: 0 })).toBeNull();
   });
 });

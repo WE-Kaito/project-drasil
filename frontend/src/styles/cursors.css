@@ -36,6 +36,23 @@
   html[data-dragging='true'] * {
     cursor: url('/cursors/grabbing.cur'), grabbing !important;
   }
+
+  /* Attack / effect targeting mode (`useTargeting` sets `data-targeting` on <html>, human
+     2026-10-27): the crosshair everywhere, red for an attack, blue for an effect. The files embed
+     a hotspot at the bottom edge, so the centre (16 16) is given explicitly; `crosshair` is the
+     fallback (Safari ignores `.cur`). */
+  html[data-targeting='attack'],
+  html[data-targeting='attack'] * {
+    cursor:
+      url('/cursors/crosshair-red.cur') 16 16,
+      crosshair !important;
+  }
+  html[data-targeting='effect'],
+  html[data-targeting='effect'] * {
+    cursor:
+      url('/cursors/crosshair-blue.cur') 16 16,
+      crosshair !important;
+  }
 }
 
 /* Neon select cursor for clickable non-buttons (deck stack cards, divergence #14). */

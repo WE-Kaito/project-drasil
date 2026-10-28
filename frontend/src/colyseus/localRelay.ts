@@ -4,7 +4,7 @@
  * the action (uids via `randomId` — `crypto.randomUUID` with a fallback for insecure contexts —, Fisher–Yates orders via `crypto.getRandomValues`),
  * applies the shared reducer, drops rejected actions, assigns `seq` and broadcasts. It also owns
  * every game timer: phase automations (`suggestedAutomation` + `automationDelayMs`), the timed
- * clears from shared `timedClearFor` (indicator 3.5 s, effect highlight 2.6 s, target 3.5 s; keyed,
+ * clears from shared `timedClearFor` (indicator 3.5 s, effect highlight 2.6 s; keyed,
  * so a re-trigger cancels the pending clear and restarts the full duration), and the solo
  * opponent on seat 1 (it passes straight back, see ADR-037). At every start the solo opponent gets
  * the player's deck, set up like a normal start (own shuffle, 5 hand cards, 5 security, egg deck;
@@ -32,11 +32,7 @@ import {
 import type { ClientAction, GameRelay, RelayStartOptions } from './relayTypes';
 import { randomId } from '../lib/uuid';
 
-export {
-  EFFECT_HIGHLIGHT_CLEAR_MS,
-  INDICATOR_CLEAR_MS,
-  TARGET_HIGHLIGHT_CLEAR_MS,
-} from '@drasil/shared';
+export { EFFECT_HIGHLIGHT_CLEAR_MS, INDICATOR_CLEAR_MS } from '@drasil/shared';
 /** Pause between the solo opponent's phase steps, so the phase indicator visibly cycles. */
 export const SOLO_STEP_MS = 250;
 /** Memory the solo opponent leaves when it passes (rule: a voluntary pass sets 3 on the other side). */

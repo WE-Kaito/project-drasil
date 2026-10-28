@@ -84,7 +84,7 @@ export function GlassDialog({
         child.inert = true;
       }
     }
-    overlay.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    overlay.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
     return () => {
       const left = (openOverlays.get(container) ?? 1) - 1;
       openOverlays.set(container, left);
@@ -95,7 +95,7 @@ export function GlassDialog({
           }
         }
       }
-      if (previous?.isConnected) previous.focus();
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, [scoped, open, container]);
 
@@ -150,10 +150,10 @@ export function GlassDialog({
       const last = items.at(-1)!;
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
-        last.focus();
+        last.focus({ preventScroll: true });
       } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
-        first.focus();
+        first.focus({ preventScroll: true });
       }
     };
     return createPortal(

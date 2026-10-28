@@ -317,6 +317,7 @@
 - New: target highlight as before; if an effect highlight is active on another card (its "Activate Effect" ran in the last 2.6 s), an effect indicator from that card to the target is added and cleared by the relay after 3.5 s.
 - Kind: new behaviour (proves the indicator layer in test mode, per brief)
 - Approved by human: yes
+- Removed 2026-10-27 (human, #71): "Target Card" and this effect arrow are gone; effect arrows come from "Use effect on…" (#70).
 
 ### #45 Security pile: no hover preview; opened / closed log lines are local — 2026-10-20
 
@@ -491,6 +492,7 @@
 - New (human): a very fast (0.75 s per lap), strongly glowing light-blue border beam (Lightswind border-beam look, `#38bdf8` → `#7dd3fc` → white head, blurred halo, steady edge glow) runs around the card's border for the highlight's existing 2.6 s, then disappears. It sits on the highlighted card itself in every zone and on both seats (hand, reveal, security, linked cards, opponent cards); a card inside a stack beams on that stack's top card. Follows tapped / suspended, sideways and tilted (compact table) cards. `prefers-reduced-motion`: a static bright border with a static glow. The target highlight (red stack glow, 3.5 s) is unchanged.
 - Kind: intentional change (human)
 - Approved by human: yes (human 2026-10-26)
+- 2026-10-27: the target highlight and its stack glow were removed (#71).
 
 ### #67 Game log and chat: structured log beside the board, chat, pull tabs, bottom sheets — 2026-10-26
 
@@ -512,5 +514,26 @@
 
 - Old (legacy: one `cardIdWithEffect` / `cardIdWithTarget` each, reset by a timeout after 2.6 s / 3.5 s; this rebuild so far: the relay's clear timer per kind was replaced on a re-trigger, but its `clearHighlight` removed every highlight of the card, so an effect's 2.6 s clear also removed a target set on the same card afterwards; a re-trigger on a card that was already lit did not restart the beam or the stack glow, and once the glow's three pulses had ended a re-trigger showed nothing new): a second highlight could be cut short by the first one's timer and its animation did not start over.
 - New (human): every `addHighlight` cancels the pending clear of that card + kind and starts a fresh full duration (effect 2.6 s, target 3.5 s); the timed clear removes only that card + kind and is skipped when it is no longer there, so a clear scheduled for an earlier highlight never removes a later one; effect and target highlights run concurrently, each on its own timer; a new game cancels every pending clear. The effect beam and the target stack glow restart from their first frame on every re-trigger (also after the glow's pulses ended). A card revealed again while its previous reveal flight is still running starts a fresh flight, and the earlier flight's end no longer ends the later one.
+- Kind: bug fix (human)
+- Approved by human: yes (human 2026-10-27)
+
+### #70 Attack / effect arrows by targeting from the card's menu — 2026-10-27
+
+- Old (legacy code for attacks / arrows not provided; this rebuild so far: indicators only as the "Target Card" side effect of #44, no way to show an attack or aim an effect at an opponent card or a zone).
+- New (human): own battle-area top cards have "Attack…" and "Use effect on…" in their menu. The choice enters a targeting mode: crosshair cursor (red for an attack, blue for an effect, the legacy `.cur` files), valid targets ringed (stronger ring + glow on hover; whole zones a dashed inset ring), a "choose a target ×" pill at the top of the board; drags, menus and card clicks are suspended. Attack targets: an opponent battle-area top card or the opponent's security as a whole; effect targets: any card of either seat on the board (stack cards incl. those under the top, linked, security, hand — the opponent's stay face down —, reveal), either trash or either battle area as a whole; never the deck / egg deck or the source. A click / tap on a target adds the indicator both seats see (curved link, one meteor run ≤ 1.2 s, then static; cleared after 3.5 s); Escape, right-click, a click / tap anywhere else (the source card, the pill's ×, empty space) cancels without side effects. While the indicator lasts the source card shows the border beam (red for an attack, the light-blue effect beam for an effect) and the target a short ring pulse in the same colour, both restarted on a re-trigger. Logged (human 2026-10-27): one line per attack / effect from the acting seat, "⚔️ <source> ➟ <target>" / "✨ <source> ➟ <target>", the target a card reference (hoverable / selectable like every log card; a face-down target is "❔" for the other seat and shown to its owner with the hidden marker) or a zone with its side ("Opp Security", "Your Trash", "Opp Battle Area"); clears are not logged. Invalid areas are not dimmed during targeting (human 2026-10-27). The existing attack-phase state (`attackPhase`, `setAttackPhase`) is not touched or used (human: discarded for now).
+- Kind: new behaviour (human)
+- Approved by human: yes (human 2026-10-27)
+
+### #71 "Target Card" removed — 2026-10-27
+
+- Old (legacy "Target Card": a 3.5 s red pulse on the targeted card's stack, `cardIdWithTarget`; this rebuild also drew an effect arrow from a card whose effect was active, #44): own battle / breeding stack cards, linked cards and the stack dialog had "Target Card".
+- New (human): "Target Card" is gone completely — the menu entries (field, linked, stack dialog), the `target` highlight dispatch, the effect arrow of #44, the red stack glow (`data-highlight`, `board-highlight` in `game.css`), the target clear timer (`TARGET_HIGHLIGHT_CLEAR_MS`) and the "💥 TARGETED 💥" log line. Aiming at a card is now "Use effect on…" / "Attack…" (#70). `addHighlight` only carries `effect`; the approved `Highlight.kind` in `state.ts` keeps its now unused `target` member (a shape cleanup needs its own ADR).
+- Kind: intentional change (human)
+- Approved by human: yes (human 2026-10-27)
+
+### #72 Compact hand: taps and focus never scroll the screen — 2026-10-27
+
+- Old (this rebuild): on compact touch screens, closing the card details dialog opened from a hand card (and further taps on hand cards) shifted the whole board up: the dialog returned focus to the hand card with a plain `focus()`, and the browser scrolled the card into view inside the page's `main`, which is `overflow: hidden` in compact and so still programmatically scrollable (measured: `main.scrollTop` 30 px after one open / close at 667×375 and 844×390).
+- New (human): the hand stays clipped at the bottom edge and nothing moves, by any route. The compact `main` is `overflow: clip` (no scroll container, so neither focus nor scroll-into-view can scroll it), the locked game page's body is `overflow: clip` as well, and the glass dialogs / bottom sheets move focus with `preventScroll: true` (initial focus, focus return, Tab-trap wrap).
 - Kind: bug fix (human)
 - Approved by human: yes (human 2026-10-27)

@@ -17,6 +17,7 @@ import type { CardInstance, GameState, Seat } from '../types/state';
 import { memoryOf } from '../reducers/applyAction';
 import { resolveCard, type ReducerContext } from '../reducers/context';
 import { findCard, type Found } from '../reducers/zones';
+import { parseZoneMarker, type MarkerZone } from '../automations/indicatorTargets';
 
 /** A zone as the log names it (legacy `convertForLog`); `link` = attached sideways to a stack. */
 export type LogZone =
@@ -68,7 +69,17 @@ export type LogEvent =
   | { kind: 'token'; card: LogCard }
   /** Memory from the acting seat's perspective, before and after. */
   | { kind: 'memory'; from: number; to: number }
-  | { kind: 'highlight'; card: LogCard; at: LogPlace; highlight: 'effect' | 'target' }
+  | { kind: 'highlight'; card: LogCard; at: LogPlace; highlight: 'effect' }
+  /**
+   * "Attack…" / "Use effect on…" (human 2026-10-27): the source card and its target — a card
+   * (either seat; `hidden` while it is face down) or a whole zone of `owner`.
+   */
+  | {
+      kind: 'indicator';
+      indicator: 'attack' | 'effect';
+      source: LogCard;
+      target: { card: LogCard } | { zone: MarkerZone; owner: Seat };
+    }
   /** Client-only line of the "Look at stack" toggle (no action is sent). */
   | { kind: 'securityPeek'; open: boolean };
 
@@ -262,6 +273,23 @@ function describeEvent(
         at: placeOf(found),
         highlight: action.kind,
       };
+    }
+    case 'addIndicator': {
+      const find = (uid: string) =>
+        findCard(prev.players[0], uid) ?? findCard(prev.players[1], uid);
+      // Face down for the other seat (an own hand card not shown, a face-down security card, …).
+      const ref = (c: CardInstance) => named(c, !c.faceUp);
+      const source = find(action.fromCardId);
+      if (!source) return null;
+      const marker = parseZoneMarker(action.toCardId);
+      let target: { card: LogCard } | { zone: MarkerZone; owner: Seat };
+      if (marker) target = { zone: marker.zone, owner: marker.seat };
+      else {
+        const found = find(action.toCardId);
+        if (!found) return null;
+        target = { card: ref(found.card) };
+      }
+      return { kind: 'indicator', indicator: action.kind, source: ref(source.card), target };
     }
     default:
       return null;

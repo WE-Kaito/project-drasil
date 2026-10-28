@@ -25,6 +25,7 @@ import { CardPreview } from './log/CardPreview';
 import { CommsColumn } from './side/CommsColumn';
 import { CompactCommsButtons, CompactCommsSheets } from './side/CompactComms';
 import { SidePanel } from './side/SidePanel';
+import { TargetingChip } from './targeting/TargetingChip';
 import { useMemoryRowAnchor } from './side/useMemoryRowAnchor';
 
 /**
@@ -152,6 +153,7 @@ export function Board() {
               {/* Revealed cards: a centred overlay over the board, only while a seat reveals. */}
               <RevealOverlay />
               <Indicators boardRef={boardRef} />
+              <TargetingChip />
               {/* Scoped to the board: its overlay is a child of `.game-board` (card size tokens). */}
               <MulliganDialog />
               {compact && <CompactCommsButtons />}

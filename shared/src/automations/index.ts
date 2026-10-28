@@ -19,7 +19,6 @@ export { DRAW_AUTOMATION_DELAY_MS, automationDelayMs, suggestedAutomation } from
 export {
   EFFECT_HIGHLIGHT_CLEAR_MS,
   INDICATOR_CLEAR_MS,
-  TARGET_HIGHLIGHT_CLEAR_MS,
   timedClearApplies,
   timedClearFor,
 } from './timedClears';
@@ -31,3 +30,13 @@ export {
   resetsModifiers,
 } from './zoneRules';
 export type { ZoneKind } from './zoneRules';
+export {
+  attackTargets,
+  effectTargets,
+  indicatorTargets,
+  isBattleTopCard,
+  isZoneMarker,
+  parseZoneMarker,
+  zoneMarkerId,
+} from './indicatorTargets';
+export type { MarkerZone } from './indicatorTargets';

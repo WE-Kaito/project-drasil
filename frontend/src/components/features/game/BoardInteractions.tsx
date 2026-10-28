@@ -8,6 +8,7 @@ import { hoverStore } from '../../../state/hoverStore';
 import { GlassMenu } from '../../atoms/GlassMenu';
 import { localCard } from './cardFace';
 import { menuEntries, type MenuKind, type MenuTarget } from './menus/menuEntries';
+import { useTargeting } from './targeting/targeting';
 import { useGameRelay } from './useGameRelay';
 
 /** Legacy double-click window; a single tap on a stack card waits this long before selecting. */
@@ -50,6 +51,8 @@ function select(host: HTMLElement) {
  */
 export function BoardInteractions({ children }: { children: ReactNode }) {
   const { sendAction } = useGameRelay();
+  // Attack / effect targeting: captures input on the document while it runs (no menus, drags).
+  useTargeting(sendAction);
   // No context menu while a card drag runs (a held finger mid-drag is not a long press); a drag
   // start also drops a pending long press.
   const { menu, close, cancelPress, handlers } = useContextMenu(

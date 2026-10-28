@@ -1,4 +1,4 @@
-import type { GameState, Highlight } from '@drasil/shared';
+import { isZoneMarker, type GameState, type Highlight, type Indicator } from '@drasil/shared';
 import { useEffect } from 'react';
 import { cardRegistry } from '../../../state/cardRegistry';
 import { useGameStore } from '../../../state/gameStore';
@@ -38,6 +38,26 @@ export function restartAttributeAnimation(el: Element, attr: string) {
   el.setAttribute(attr, value);
 }
 
+/** The beam colour per beaming uid: effect highlights and effect-indicator sources light blue, attack-indicator sources red (attack wins). */
+export function beamKinds(game: GameState): Map<string, BeamKind> {
+  const out = new Map<string, BeamKind>();
+  for (const uid of effectBeamUids(game)) out.set(uid, 'effect');
+  for (const i of game.indicators) {
+    const uid = beamUidOf(game, i.fromCardId);
+    if (i.kind === 'attack' || !out.has(uid)) out.set(uid, i.kind);
+  }
+  return out;
+}
+
+export type BeamKind = Indicator['kind'];
+
+/** The element an indicator's target ring goes on: a zone's own element, a card's wrapper. */
+function aimHost(id: string): HTMLElement | undefined {
+  const el = cardRegistry.get(id);
+  if (!el) return undefined;
+  return isZoneMarker(id) ? el : (el.parentElement ?? undefined);
+}
+
 /**
  * Effect beam (human 2026-10-26): a light-blue beam running around the highlighted card's border
  * while its `effect` highlight lasts. Outside React: the hook subscribes to the store and the card
@@ -45,41 +65,69 @@ export function restartAttributeAnimation(el: Element, attr: string) {
  * same box, which carries the card's rotation / tilt); the beam itself is pure CSS on that
  * wrapper's pseudo-elements (`game.css`). No component renders, so no `Card` commits.
  *
- * Re-triggers: every `addHighlight` puts a new `Highlight` object into the state (the relay also
- * restarts its clear timer). A new effect highlight whose card already beams restarts the beam; a
- * new target highlight restarts the stack glow (`data-highlight`, set by `StackView`) of the
- * card's stack, which may already be lit or finished its three pulses.
+ * Indicators (human 2026-10-27, ADR-050): the beam is also derived from the indicators — the
+ * source card of every active indicator beams while it exists, light blue for an effect, red for
+ * an attack (`data-beam-kind="attack"`; attack wins when a card is both). Their target (a card
+ * wrapper or a whole zone element) gets a short ring pulse in the indicator's colour
+ * (`data-aimed="attack|effect"`), restarted for every new indicator on it.
+ *
+ * Re-triggers: every `addHighlight` / `addIndicator` puts a new object into the state (the relay
+ * also restarts / starts its clear timer). A new effect highlight or indicator whose card already
+ * beams restarts the beam. (The target highlight and its stack glow went with "Target Card",
+ * human 2026-10-27.)
  */
 export function useEffectBeams() {
   useEffect(() => {
     let marked = new Set<HTMLElement>();
-    let seen = new Set<Highlight>(useGameStore.getState().game.highlights);
+    let aimed = new Set<HTMLElement>();
+    const initial = useGameStore.getState().game;
+    let seen = new Set<Highlight>(initial.highlights);
+    let seenIndicators = new Set<Indicator>(initial.indicators);
     let frame = 0;
     const apply = () => {
       frame = 0;
       const game = useGameStore.getState().game;
-      const next = new Set<HTMLElement>();
-      for (const uid of effectBeamUids(game)) {
+      const next = new Map<HTMLElement, BeamKind>();
+      for (const [uid, kind] of beamKinds(game)) {
         const host = cardRegistry.get(uid)?.parentElement;
-        if (host) next.add(host);
+        if (host) next.set(host, kind);
       }
-      for (const el of marked) if (!next.has(el)) delete el.dataset.effectBeam;
-      // A static wrapper (opponent stack cards) becomes the pseudo-elements' containing block.
-      for (const el of next)
+      for (const el of marked)
+        if (!next.has(el)) {
+          delete el.dataset.effectBeam;
+          delete el.dataset.beamKind;
+        }
+      for (const [el, kind] of next) {
+        // A static wrapper (opponent stack cards) becomes the pseudo-elements' containing block.
         if (!marked.has(el))
           el.dataset.effectBeam = getComputedStyle(el).position === 'static' ? 'static' : '';
+        if (kind === 'attack') el.dataset.beamKind = 'attack';
+        else delete el.dataset.beamKind;
+      }
+      const nextAimed = new Map<HTMLElement, BeamKind>();
+      for (const i of game.indicators) {
+        const host = aimHost(i.toCardId);
+        if (host && (i.kind === 'attack' || !nextAimed.has(host))) nextAimed.set(host, i.kind);
+      }
+      for (const el of aimed) if (!nextAimed.has(el)) delete el.dataset.aimed;
+      for (const [el, kind] of nextAimed) el.dataset.aimed = kind;
+
       for (const h of game.highlights) {
-        if (seen.has(h)) continue;
-        if (h.kind === 'effect') {
-          const host = cardRegistry.get(beamUidOf(game, h.cardId))?.parentElement;
-          if (host && marked.has(host)) restartAttributeAnimation(host, 'data-effect-beam');
-        } else {
-          const stack = cardRegistry.get(h.cardId)?.closest('[data-highlight]');
-          if (stack) restartAttributeAnimation(stack, 'data-highlight');
-        }
+        if (seen.has(h) || h.kind !== 'effect') continue;
+        const host = cardRegistry.get(beamUidOf(game, h.cardId))?.parentElement;
+        if (host && marked.has(host)) restartAttributeAnimation(host, 'data-effect-beam');
+      }
+      for (const i of game.indicators) {
+        if (seenIndicators.has(i)) continue;
+        const host = cardRegistry.get(beamUidOf(game, i.fromCardId))?.parentElement;
+        if (host && marked.has(host)) restartAttributeAnimation(host, 'data-effect-beam');
+        const target = aimHost(i.toCardId);
+        if (target && aimed.has(target)) restartAttributeAnimation(target, 'data-aimed');
       }
       seen = new Set(game.highlights);
-      marked = next;
+      seenIndicators = new Set(game.indicators);
+      marked = new Set(next.keys());
+      aimed = new Set(nextAimed.keys());
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(apply);
@@ -93,7 +141,11 @@ export function useEffectBeams() {
       cancelAnimationFrame(frame);
       offStore();
       offRegistry();
-      for (const el of marked) delete el.dataset.effectBeam;
+      for (const el of marked) {
+        delete el.dataset.effectBeam;
+        delete el.dataset.beamKind;
+      }
+      for (const el of aimed) delete el.dataset.aimed;
     };
   }, []);
 }

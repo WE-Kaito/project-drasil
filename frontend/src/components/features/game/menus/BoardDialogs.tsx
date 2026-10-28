@@ -12,7 +12,7 @@ import { localCard } from '../cardFace';
 import { useGameRelay } from '../useGameRelay';
 import { colorEmoji } from '../zones/TopBadges';
 import { CardListDialog } from './CardListDialog';
-import { activateEffect, moveEntries, targetCard } from './menuEntries';
+import { activateEffect, moveEntries } from './menuEntries';
 
 /** Legacy trash dialog: every trash card; move it on from its menu. */
 function TrashDialog() {
@@ -68,11 +68,6 @@ function StackDialog() {
           id: 'effect',
           label: 'Activate Effect',
           onSelect: () => activateEffect(sendAction, seat, card.uid),
-        },
-        {
-          id: 'target',
-          label: 'Target Card',
-          onSelect: () => targetCard(sendAction, seat, card.uid),
         },
         {
           id: 'flip',

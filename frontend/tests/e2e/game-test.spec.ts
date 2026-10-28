@@ -9,9 +9,13 @@ async function drag(page: Page, from: Locator, to: Locator, target?: { x: number
   await from.scrollIntoViewIfNeeded();
   const a = (await from.boundingBox())!;
   const b = (await to.boundingBox())!;
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  // Grab inside the viewport: the compact hand arch is clipped at the bottom edge and the page
+  // never scrolls it into view (divergence #72).
+  const vh = page.viewportSize()!.height;
+  const ay = Math.min(a.y + a.height / 2, vh - 8);
+  await page.mouse.move(a.x + a.width / 2, ay);
   await page.mouse.down();
-  await page.mouse.move(a.x + a.width / 2 + 10, a.y + a.height / 2 + 10, { steps: 4 });
+  await page.mouse.move(a.x + a.width / 2 + 10, ay - 10, { steps: 4 });
   const x = target ? b.x + target.x : b.x + b.width / 2;
   const y = target ? b.y + target.y : b.y + b.height / 2;
   await page.mouse.move(x, y, { steps: 12 });
@@ -592,14 +596,15 @@ test.describe('desktop', () => {
     await page.getByRole('dialog').getByRole('button').filter({ hasText: 'Amon' }).first().click();
     await expect(stacks(page)).toHaveCount(2);
 
-    // activate effect on the Guilmon, then target the token → effect arrow
+    // activate effect on the Guilmon, then "Use effect on…" the token → effect arrow
     const guilmonCard = page.locator(`[data-testid="battle-area"] [data-uid="${guilmon.uid}"]`);
     await guilmonCard.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Activate Effect' }).click();
     // effect highlight = border beam on the card's wrapper (human 2026-10-26)
     await expect(guilmonCard).toHaveAttribute('data-effect-beam', '');
-    await stacks(page).nth(1).locator('[data-uid]').first().click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Target Card' }).click();
+    await guilmonCard.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Use effect on…' }).click();
+    await stacks(page).nth(1).locator('[data-uid]').first().click();
     const path = page.getByTestId('indicator-path');
     await expect(path).toHaveCount(1);
     await expect(path).toHaveAttribute('d', /^M[\d.]+,[\d.]+ C/);
@@ -625,8 +630,12 @@ test.describe('narrow touch 600×960', () => {
   }) => {
     // the document never scrolls or overscrolls (no rubber-banding / pull-to-refresh)
     await expect(page.locator('html')).toHaveAttribute('data-game-lock', 'true');
-    for (const sel of ['html', 'body']) {
-      await expect(page.locator(sel)).toHaveCSS('overflow', 'hidden');
+    // body: `clip` (no scroll container at all, divergence #72); html: `hidden` (the viewport)
+    for (const [sel, overflow] of [
+      ['html', 'hidden'],
+      ['body', 'clip'],
+    ] as const) {
+      await expect(page.locator(sel)).toHaveCSS('overflow', overflow);
       await expect(page.locator(sel)).toHaveCSS('overscroll-behavior', 'none');
     }
     // scroll containers keep scrolling, overscroll contained

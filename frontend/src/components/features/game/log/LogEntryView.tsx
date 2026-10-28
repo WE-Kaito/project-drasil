@@ -1,6 +1,12 @@
-import type { LogEntry, Seat } from '@drasil/shared';
+import type { LogEntry, MarkerZone, Seat } from '@drasil/shared';
 import { CardRef } from './CardRef';
 import { fromLabel, plainText, toLabel } from './logText';
+
+const ZONE_LABEL: Record<MarkerZone, string> = {
+  security: 'Security',
+  trash: 'Trash',
+  battleArea: 'Battle Area',
+};
 
 /** The body of one log entry: wording close to the legacy lines, card names as `CardRef`s. */
 function Body({ entry, mine, viewer }: { entry: LogEntry; mine: boolean; viewer: Seat }) {
@@ -38,8 +44,22 @@ function Body({ entry, mine, viewer }: { entry: LogEntry; mine: boolean; viewer:
     case 'highlight':
       return (
         <>
-          <CardRef card={entry.card} viewer={viewer} /> at {fromLabel(entry.at)}{' '}
-          {entry.highlight === 'effect' ? '✨ EFFECT ✨' : '💥 TARGETED 💥'}
+          <CardRef card={entry.card} viewer={viewer} /> at {fromLabel(entry.at)} ✨ EFFECT ✨
+        </>
+      );
+    case 'indicator':
+      // "⚔️ Guilmon ➟ Opp Security" / "✨ Guilmon ➟ Gabumon" (human 2026-10-27).
+      return (
+        <>
+          <span aria-label={entry.indicator === 'attack' ? 'Attack' : 'Effect'}>
+            {entry.indicator === 'attack' ? '⚔️' : '✨'}
+          </span>{' '}
+          <CardRef card={entry.source} viewer={viewer} /> ➟{' '}
+          {'card' in entry.target ? (
+            <CardRef card={entry.target.card} viewer={viewer} />
+          ) : (
+            `${entry.target.owner === viewer ? 'Your' : 'Opp'} ${ZONE_LABEL[entry.target.zone]}`
+          )}
         </>
       );
     default:

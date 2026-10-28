@@ -74,8 +74,6 @@ test.describe('effect beam 1920×1080', () => {
     await expect(hostOf(page, suspended)).toHaveCount(1);
     await expect(beams(page)).toHaveCount(1);
     expect(await afterAnimation(page, suspended)).toBe('effect-beam');
-    // the target glow is untouched: no stack highlight for an effect
-    await expect(page.locator('[data-highlight]')).toHaveCount(0);
     await page.mouse.move(5, 5);
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${SHOTS}/e-desktop-suspended.png` });
@@ -220,50 +218,5 @@ test.describe('highlight re-trigger 1920×1080', () => {
     const lasted = Date.now() - second;
     expect(lasted).toBeGreaterThan(2300);
     expect(lasted).toBeLessThan(3300);
-  });
-
-  test('target twice: the glow lasts 3.5 s from the second and restarts, also after its pulses ended', async ({
-    page,
-  }) => {
-    const { single } = await setupField(page);
-    const add = { type: 'addHighlight', seat: 0, cardId: single, kind: 'target' };
-    const stack = `[data-testid="board-stack"]:has(img[data-card-uid="${single}"])`;
-    const lit = page.locator(`${stack}[data-highlight="target"]`);
-    await send(page, add);
-    const first = Date.now();
-    await expect(lit).toHaveCount(1);
-    await page.waitForTimeout(1000 - (Date.now() - first));
-    expect((await ages(page, stack, 'board-highlight'))[0]).toBeGreaterThan(700);
-    await send(page, add);
-    await page.waitForTimeout(100);
-    const restarted = await ages(page, stack, 'board-highlight');
-    expect(restarted).toHaveLength(1);
-    expect(restarted[0]).toBeLessThan(400);
-    // its three pulses (1.95 s) end before the highlight; a re-trigger then plays them again
-    await page.waitForTimeout(2300);
-    expect(await ages(page, stack, 'board-highlight')).toHaveLength(0);
-    await expect(lit).toHaveCount(1);
-    await send(page, add);
-    const third = Date.now();
-    await page.waitForTimeout(100);
-    const again = await ages(page, stack, 'board-highlight');
-    expect(again).toHaveLength(1);
-    expect(again[0]).toBeLessThan(400);
-    await page.waitForTimeout(3300 - (Date.now() - third));
-    await expect(lit).toHaveCount(1);
-    await expect(lit).toHaveCount(0, { timeout: 2000 });
-    expect(Date.now() - third).toBeLessThan(4300);
-  });
-
-  test("an effect's clear never cuts the card's later target highlight", async ({ page }) => {
-    const { single } = await setupField(page);
-    const stack = `[data-testid="board-stack"]:has(img[data-card-uid="${single}"])`;
-    await send(page, { type: 'addHighlight', seat: 0, cardId: single, kind: 'effect' });
-    const first = Date.now();
-    await page.waitForTimeout(1000);
-    await send(page, { type: 'addHighlight', seat: 0, cardId: single, kind: 'target' });
-    await page.waitForTimeout(2800 - (Date.now() - first));
-    await expect(beams(page)).toHaveCount(0);
-    await expect(page.locator(`${stack}[data-highlight="target"]`)).toHaveCount(1);
   });
 });

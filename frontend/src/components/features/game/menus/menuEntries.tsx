@@ -3,8 +3,8 @@ import {
   faArrowDown,
   faArrowUp,
   faBolt,
+  faBurst,
   faCircleDot,
-  faCrosshairs,
   faDumbbell,
   faEraser,
   faEye,
@@ -17,6 +17,7 @@ import {
   faShuffle,
   faSliders,
   faTrashCan,
+  faWandMagicSparkles,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { GlassMenuEntry } from '../../../atoms/GlassMenu';
@@ -24,6 +25,7 @@ import type { ClientAction } from '../../../../colyseus/relayTypes';
 import { useGameStore } from '../../../../state/gameStore';
 import { boardUi, useBoardUi } from '../boardUiStore';
 import { cardMove, pileTarget } from '../dnd/dropModel';
+import { targetingStore } from '../targeting/targeting';
 
 export type MenuKind =
   | 'hand'
@@ -52,18 +54,6 @@ const icon = (i: Parameters<typeof FontAwesomeIcon>[0]['icon']) => <FontAwesomeI
 export const activateEffect = (send: Send, seat: Seat, uid: string) => {
   // TODO(sounds): playActivateEffectSfx
   send({ type: 'addHighlight', seat, cardId: uid, kind: 'effect' });
-};
-
-/**
- * Legacy "Target Card": target highlight (3.5 s). When an effect is active (a card was just
- * activated), an effect arrow from that card to the target is added too (indicator, 3.5 s).
- */
-export const targetCard = (send: Send, seat: Seat, uid: string) => {
-  const source = useGameStore.getState().highlights.findLast((h) => h.kind === 'effect')?.cardId;
-  // TODO(sounds): playTargetCardSfx
-  send({ type: 'addHighlight', seat, cardId: uid, kind: 'target' });
-  if (source && source !== uid)
-    send({ type: 'addIndicator', seat, fromCardId: source, toCardId: uid, kind: 'effect' });
 };
 
 export function moveEntries(
@@ -346,12 +336,6 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           onSelect: () => activateEffect(send, seat, card.uid),
         },
         {
-          id: 'target',
-          label: 'Target Card',
-          icon: icon(faCrosshairs),
-          onSelect: () => targetCard(send, seat, card.uid),
-        },
-        {
           id: 'flip',
           label: 'Flip Card',
           icon: icon(faEye),
@@ -376,13 +360,25 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           icon: icon(faFire),
           onSelect: () => activateEffect(send, seat, card.uid),
         },
-        {
-          id: 'target',
-          label: 'Target Card',
-          icon: icon(faCrosshairs),
-          onSelect: () => targetCard(send, seat, card.uid),
-        },
       ];
+      // Attack / effect arrows (human 2026-10-27): only from the top card of an own battle stack.
+      const top = p.battleArea.find((x) => x.id === stackId)?.cards.at(-1)?.uid === card.uid;
+      if (top)
+        entries.push(
+          {
+            id: 'attack',
+            label: 'Attack…',
+            icon: icon(faBurst),
+            separatorBefore: true,
+            onSelect: () => targetingStore.start('attack', card.uid),
+          },
+          {
+            id: 'effect-on',
+            label: 'Use effect on…',
+            icon: icon(faWandMagicSparkles),
+            onSelect: () => targetingStore.start('effect', card.uid),
+          },
+        );
       if (isTamer)
         entries.push({
           id: 'stun',

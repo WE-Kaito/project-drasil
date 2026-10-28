@@ -82,7 +82,8 @@ export type Action =
   | (Base<'addIndicator'> & Indicator)
   | (Base<'clearIndicator'> & { id: string })
   | Base<'clearIndicators'>
-  | (Base<'addHighlight'> & { cardId: string; kind: 'effect' | 'target' })
+  /** Only `effect` is sent ("Target Card" was removed, human 2026-10-27; `Highlight.kind` keeps the unused `target`). */
+  | (Base<'addHighlight'> & { cardId: string; kind: 'effect' })
   /** `kind` set: only that highlight of the card (the relay's timed clear); omitted: all of the card's. */
   | (Base<'clearHighlight'> & { cardId: string; kind?: 'effect' | 'target' });
 

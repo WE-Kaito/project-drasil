@@ -224,29 +224,6 @@ html[data-dragging='true'] {
   mask-image: radial-gradient(farthest-corner at 100% 100%, #000 15%, transparent 65%);
 }
 
-/* Target highlight: a short glow on the stack, no infinite loop (legacy Lottie pulse). */
-@keyframes board-highlight {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 0 transparent);
-  }
-  50% {
-    filter: drop-shadow(0 0 10px var(--hl));
-  }
-}
-.board-stack[data-highlight] {
-  animation: board-highlight 0.65s ease-in-out 3;
-}
-.board-stack[data-highlight='target'] {
-  --hl: #ff1744;
-}
-@media (prefers-reduced-motion: reduce) {
-  .board-stack[data-highlight] {
-    animation: none;
-    filter: drop-shadow(0 0 6px var(--hl));
-  }
-}
-
 /*
  * Effect highlight: a fast light-blue border beam (Lightswind border-beam look, re-done in CSS;
  * human 2026-10-26). `effectBeams.ts` sets `data-effect-beam` on the highlighted card's wrapper
@@ -316,6 +293,105 @@ html[data-dragging='true'] {
   [data-effect-beam]::before {
     opacity: 0.6;
   }
+}
+
+/* Attack beam (human 2026-10-27): the same beam in red on the source of an attack indicator. */
+[data-effect-beam][data-beam-kind='attack'] {
+  box-shadow:
+    0 0 0 1px rgba(253, 164, 175, 0.75),
+    0 0 16px 4px rgba(244, 63, 94, 0.6);
+}
+[data-effect-beam][data-beam-kind='attack']::before,
+[data-effect-beam][data-beam-kind='attack']::after {
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0% 58%,
+    rgba(225, 29, 72, 0.6) 74%,
+    #f43f5e 86%,
+    #fda4af 94%,
+    #ffffff 99%,
+    transparent 99.5%
+  );
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-effect-beam][data-beam-kind='attack']::before,
+  [data-effect-beam][data-beam-kind='attack']::after {
+    background: #fda4af;
+  }
+}
+
+/*
+ * Indicator target (human 2026-10-27): a short ring pulse in the indicator's colour on the aimed
+ * card wrapper or zone element (`data-aimed`, set by `effectBeams.ts`), three pulses then a
+ * steady thin ring while the indicator lasts.
+ */
+@keyframes aimed-pulse {
+  0%,
+  100% {
+    outline-offset: 2px;
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    outline-offset: 4px;
+    box-shadow: 0 0 14px 3px var(--aim);
+  }
+}
+[data-aimed] {
+  --aim: rgba(56, 189, 248, 0.75);
+  outline: 2px solid var(--aim);
+  outline-offset: 2px;
+  animation: aimed-pulse 0.6s ease-in-out 3;
+}
+[data-aimed='attack'] {
+  --aim: rgba(244, 63, 94, 0.8);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-aimed] {
+    animation: none;
+  }
+}
+
+/*
+ * Targeting mode (human 2026-10-27; `targeting/targeting.ts`): valid targets carry
+ * `data-target-id`; cards (their wrapper) get a ring, whole zones a dashed inset ring; the hovered
+ * target a stronger ring and glow. A zone does not light up as hovered while a card target inside
+ * it is hovered. Invalid areas stay unchanged. Pure CSS: no React render.
+ */
+html[data-targeting] {
+  --tg: rgba(125, 211, 252, 0.85);
+  --tg-glow: rgba(56, 189, 248, 0.55);
+}
+html[data-targeting='attack'] {
+  --tg: rgba(251, 113, 133, 0.9);
+  --tg-glow: rgba(244, 63, 94, 0.55);
+}
+[data-target-id] {
+  outline: 2px solid var(--tg);
+  outline-offset: 1px;
+  /* Click-through cells (compact: the opponent's hand strip) still take the target clicks. */
+  pointer-events: auto;
+}
+[data-target-id]:not([data-target-zone]):hover {
+  outline-width: 3px;
+  outline-color: #fff;
+  box-shadow: 0 0 14px 4px var(--tg-glow);
+}
+[data-target-id][data-target-zone] {
+  outline-style: dashed;
+  outline-offset: -3px;
+}
+[data-target-id][data-target-zone]:hover:not(
+    :has([data-target-id]:hover, [data-target-source]:hover)
+  ) {
+  outline-style: solid;
+  outline-width: 3px;
+  box-shadow:
+    inset 0 0 28px var(--tg-glow),
+    0 0 12px 2px var(--tg-glow);
+}
+[data-target-source] {
+  outline: 2px dotted var(--tg);
+  outline-offset: 2px;
 }
 
 /* Drop hints (only while a drag is active: `data-drop` is set then). */

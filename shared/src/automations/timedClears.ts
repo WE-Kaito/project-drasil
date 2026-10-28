@@ -1,7 +1,7 @@
 /**
  * Timed clears of transient game state (legacy timeouts): an indicator disappears 3.5 s after it
- * was added, an effect highlight after 2.6 s (`cardIdWithEffect`), a target highlight after 3.5 s
- * (`cardIdWithTarget`). The relay (local today, `GameRoom` later) owns the clock: after each
+ * was added, an effect highlight after 2.6 s (`cardIdWithEffect`; the target highlight went with
+ * "Target Card", human 2026-10-27). The relay (local today, `GameRoom` later) owns the clock: after each
  * applied action it asks `timedClearFor` and schedules the returned clear under `key`, replacing
  * any pending timer with the same key. So re-triggering a highlight cancels its old clear and
  * starts a fresh full-length one. When the timer fires it commits the clear only if
@@ -13,7 +13,6 @@ import type { GameState } from '../types/state';
 
 export const INDICATOR_CLEAR_MS = 3500;
 export const EFFECT_HIGHLIGHT_CLEAR_MS = 2600;
-export const TARGET_HIGHLIGHT_CLEAR_MS = 3500;
 
 export interface TimedClear {
   /** Timer key: one pending clear per key; a new one replaces (cancels) the old. */
@@ -34,7 +33,7 @@ export function timedClearFor(action: Action): TimedClear | null {
     case 'addHighlight':
       return {
         key: `highlight:${action.kind}:${action.cardId}`,
-        delayMs: action.kind === 'effect' ? EFFECT_HIGHLIGHT_CLEAR_MS : TARGET_HIGHLIGHT_CLEAR_MS,
+        delayMs: EFFECT_HIGHLIGHT_CLEAR_MS,
         action: {
           type: 'clearHighlight',
           seat: action.seat,
