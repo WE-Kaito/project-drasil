@@ -9,7 +9,7 @@
 - [ ] F5 — process + /health + PresenceRoom done, GameRoom pending (F4 reducer ready)
 - [x] F6 — Neon + Drizzle: schema and migration `0000_auth_tables` committed (regenerated for Arctic) and applied to Neon by the human (2026-10-17)
 - [x] F7 — Arctic + own sessions (Discord, scope `identify`), `/api/auth/*`, `/api/me`, login/logout UI. Migration `0000_auth_tables` (`users`, `sessions`) applied
-- [ ] F8
+- [ ] F8 — deploy pipeline prepared (2026-10-29): `deploy.yml` (on-demand, branch/tag, target), `frontend/vercel.json`, backend production install fixes, `docs/deployment.md`; Node 26 LTS (ADR-054); human steps (Railway, Vercel, GitHub Environment; production reuses the existing Neon DB for now) done by the human 2026-10-29, first run pending; production on platform URLs with the interim Vercel `/api` proxy (ADR-055), custom domain at the user-facing release
 - [ ] F9
 
 ## Features

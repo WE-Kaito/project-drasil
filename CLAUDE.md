@@ -16,7 +16,7 @@ Browser-based, fan-made **manual** simulator for the Digimon Card Game (web + in
 
 ## Stack (fixed — do not substitute)
 
-Node 25 · TypeScript strict · npm workspaces `shared/` `backend/` `frontend/` · Colyseus (rooms) · Hono (REST) · Arctic (Discord OAuth2) + own cookie sessions · Neon Postgres + Drizzle (`pg` driver) · React 19.2 + React Compiler + Vite · Zustand · TanStack Query + native `fetch` · dnd-kit · Tailwind CSS v4 (sole styling) · Lightswind UI (source-first via CLI) · Font Awesome · Vitest / Colyseus test utils / Playwright · Prettier · Vercel (frontend) + Railway (backend).
+Node 26 · TypeScript strict · npm workspaces `shared/` `backend/` `frontend/` · Colyseus (rooms) · Hono (REST) · Arctic (Discord OAuth2) + own cookie sessions · Neon Postgres + Drizzle (`pg` driver) · React 19.2 + React Compiler + Vite · Zustand · TanStack Query + native `fetch` · dnd-kit · Tailwind CSS v4 (sole styling) · Lightswind UI (source-first via CLI) · Font Awesome · Vitest / Colyseus test utils / Playwright · Prettier · Vercel (frontend) + Railway (backend).
 Not used: Emotion, Axios, react-arrows, react-awesome-reveal, tsParticles, contexify, Lottie (unless an old asset is ported).
 
 ## Architecture rules
@@ -87,3 +87,5 @@ Hover sweep over 50 cards: no Long Task > 50 ms, zero React commits in the `Card
 ## Env variables (names are fixed)
 
 Backend: `PORT` `NODE_ENV` `DATABASE_URL` `DATABASE_URL_UNPOOLED` `BACKEND_ORIGIN` `FRONTEND_ORIGIN` `COOKIE_DOMAIN` `DISCORD_CLIENT_ID` `DISCORD_CLIENT_SECRET` `ADMIN_DISCORD_IDS`. Frontend: `VITE_API_URL` `VITE_WS_URL`. Keep `.env.example` at the root current whenever one is added.
+
+Deployment: see `docs/deployment.md`; until the custom domain exists, Vercel proxies `/api/*` to Railway (interim, ADR-055: empty `VITE_API_URL`, `BACKEND_ORIGIN` = the Vercel URL).

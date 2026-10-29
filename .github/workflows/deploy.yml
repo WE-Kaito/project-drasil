@@ -1,0 +1,157 @@
+# On-demand production deploy (docs/deployment.md, ADR-053).
+# Actions → deploy → Run workflow: pick the branch or tag under "Use workflow from" and the target.
+# The chosen ref must contain this file; tags created before it existed cannot be chosen.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to deploy
+        type: choice
+        options: [both, frontend, backend]
+        default: both
+
+# One production deploy at a time; a second run waits instead of cancelling the first.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VERCEL_CLI: vercel@64.5.0
+  RAILWAY_CLI: '@railway/cli@5.69.0'
+
+jobs:
+  verify:
+    name: verify (${{ github.ref_name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  frontend:
+    name: frontend → Vercel
+    needs: verify
+    if: inputs.target == 'both' || inputs.target == 'frontend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      BACKEND_URL: ${{ vars.BACKEND_URL }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # Interim /api proxy (ADR-055): Vercel forwards /api/* to the Railway backend so REST and the
+      # session cookie are same-origin on the platform URLs. The committed vercel.json holds a
+      # placeholder; the backend URL comes from the environment variable BACKEND_URL.
+      - name: Point the /api proxy at the backend
+        run: |
+          node - <<'JS'
+          const fs = require('node:fs');
+          const file = 'frontend/vercel.json';
+          const placeholder = '__DRASIL_BACKEND_URL__';
+          const url = process.env.BACKEND_URL ?? '';
+          if (!/^https:\/\/[^\s/]+$/.test(url)) {
+            console.log(`::error::BACKEND_URL must be https://<host> without a path or trailing slash (got "${url}"). Settings → Environments → production → variables.`);
+            process.exit(1);
+          }
+          const patched = fs.readFileSync(file, 'utf8').split(placeholder).join(url);
+          const config = JSON.parse(patched);
+          const api = config.rewrites?.find((r) => r.source === '/api/:path*');
+          if (api?.destination !== `${url}/api/:path*`) {
+            console.log(`::error::${file} has no /api/:path* rewrite with the ${placeholder} placeholder.`);
+            process.exit(1);
+          }
+          fs.writeFileSync(file, patched);
+          console.log(`/api/:path* → ${api.destination}`);
+          JS
+      # Run from the repo root: the Vercel project's Root Directory (frontend) is applied by the CLI.
+      # `pull` fetches project settings and the Production env (VITE_WS_URL).
+      - run: npx --yes "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
+      # VITE_API_URL is forced to the empty string (same-origin /api through the proxy). The CLI
+      # loads the pulled env file without overriding the process env, so this value wins.
+      - run: VITE_API_URL='' npx --yes "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
+      - id: deploy
+        run: |
+          url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed $GITHUB_REF_NAME ($GITHUB_SHA) to $url" >> "$GITHUB_STEP_SUMMARY"
+
+  backend:
+    name: backend → Railway
+    needs: verify
+    if: inputs.target == 'both' || inputs.target == 'backend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: production
+      url: ${{ vars.BACKEND_URL }}
+    env:
+      # Project token, scoped to the Railway project's production environment.
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      RAILWAY_SERVICE: ${{ vars.RAILWAY_SERVICE }}
+      BACKEND_URL: ${{ vars.BACKEND_URL }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # Without a token the CLI would start an interactive login instead of failing.
+      - name: Check configuration
+        run: |
+          missing=0
+          for name in RAILWAY_TOKEN RAILWAY_SERVICE BACKEND_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set (Settings → Environments → production)."
+              missing=1
+            fi
+          done
+          exit "$missing"
+      # Uploads the checked-out repo root (respecting .gitignore); Railway builds it with Railpack,
+      # runs the pre-deploy migration and switches traffic after its /health check. In --ci mode
+      # the CLI streams the build logs and then waits for this deployment's verdict: exit 0 on
+      # SUCCESS, 1 on FAILED / CRASHED (pinned CLI, src/commands/up.rs).
+      - name: Deploy and wait for the new deployment
+        timeout-minutes: 30
+        run: npx --yes "$RAILWAY_CLI" up --ci --service "$RAILWAY_SERVICE" --message "$GITHUB_REF_NAME $GITHUB_SHA"
+      # Independent check from outside Railway's network: the public URL answers.
+      - name: Health check
+        timeout-minutes: 6
+        run: |
+          health="$BACKEND_URL/health"
+          for attempt in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$health" || true)
+            if [ "$code" = "200" ]; then
+              echo "$health → 200 (attempt $attempt)"
+              exit 0
+            fi
+            echo "$health → $code (attempt $attempt), retrying in 10 s"
+            sleep 10
+          done
+          echo "::error::$health did not answer 200 within 5 minutes."
+          exit 1
+      - run: echo "Deployed $GITHUB_REF_NAME ($GITHUB_SHA) to Railway service $RAILWAY_SERVICE, $BACKEND_URL/health → 200" >> "$GITHUB_STEP_SUMMARY"

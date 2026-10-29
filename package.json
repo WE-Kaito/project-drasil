@@ -2,7 +2,7 @@
   "name": "project-drasil",
   "private": true,
   "engines": {
-    "node": ">=25"
+    "node": "26"
   },
   "workspaces": [
     "shared",
@@ -21,7 +21,6 @@
     "@playwright/test": "^1.64.1",
     "@types/node": "^22.20.2",
     "prettier": "^3.9.6",
-    "tsx": "^4.23.13",
     "typescript": "^6.0.3",
     "vitest": "^4.1.11"
   }
