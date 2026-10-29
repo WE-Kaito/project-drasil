@@ -322,6 +322,24 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
         move(state, seat, action.uid, action.to, action.faceUp, ctx)
       );
 
+    case 'moveCards': {
+      // Choose mode (ADR-052): exactly the single moves in sequence, all or nothing.
+      const { uids, to, faceUp } = action;
+      if (uids.length === 0) return reject(state, 'no-cards');
+      if (new Set(uids).size !== uids.length) return reject(state, 'duplicate-uid');
+      let next = state;
+      for (const uid of uids) {
+        const r = applyAction(
+          next,
+          { type: 'moveCard', seat, uid, to, ...(faceUp === undefined ? {} : { faceUp }) },
+          ctx,
+        );
+        if (r.rejected) return reject(state, r.rejected);
+        next = r.state;
+      }
+      return { state: next };
+    }
+
     case 'moveStack': {
       const hit = findStack(me, action.stackId);
       if (!hit) return reject(state, 'unknown-stack');
@@ -433,6 +451,18 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
           cardWith(me, action.uid, (c) => ({ ...c, faceUp: !c.faceUp })),
         ),
       };
+    }
+
+    case 'flipCards': {
+      const { uids } = action;
+      if (uids.length === 0) return reject(state, 'no-cards');
+      if (new Set(uids).size !== uids.length) return reject(state, 'duplicate-uid');
+      let player = me;
+      for (const uid of uids) {
+        if (!findCard(player, uid)) return reject(state, 'unknown-card');
+        player = cardWith(player, uid, (c) => ({ ...c, faceUp: !c.faceUp }));
+      }
+      return { state: withPlayer(state, seat, player) };
     }
 
     case 'setModifiers': {

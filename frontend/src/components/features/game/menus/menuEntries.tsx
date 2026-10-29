@@ -5,6 +5,7 @@ import {
   faBolt,
   faBurst,
   faCircleDot,
+  faCrosshairs,
   faDumbbell,
   faEraser,
   faEye,
@@ -24,7 +25,7 @@ import type { GlassMenuEntry } from '../../../atoms/GlassMenu';
 import type { ClientAction } from '../../../../colyseus/relayTypes';
 import { useGameStore } from '../../../../state/gameStore';
 import { boardUi, useBoardUi } from '../boardUiStore';
-import { cardMove, pileTarget } from '../dnd/dropModel';
+import { cardMove, cardsMove, pileTarget } from '../dnd/dropModel';
 import { targetingStore } from '../targeting/targeting';
 
 export type MenuKind =
@@ -102,6 +103,142 @@ export function moveEntries(
   );
   return out;
 }
+
+/**
+ * Legacy "Target Card": a 3.5 s target highlight (red glow on the card's stack or trash pile).
+ * Only in the card-list dialogs (human 2026-10-29, divergence #77); the board menus keep it removed.
+ */
+export const targetCard = (send: Send, seat: Seat, uid: string) =>
+  send({ type: 'addHighlight', seat, cardId: uid, kind: 'target' });
+
+/**
+ * The card menu inside the card-list dialogs (human 2026-10-29, divergence #77): Activate Effect
+ * and Target Card, plus Flip Card in the stack dialog. Moves are in choose mode.
+ */
+export function dialogCardEntries(
+  send: Send,
+  seat: Seat,
+  uid: string,
+  options: { flip?: boolean } = {},
+): GlassMenuEntry[] {
+  const out: GlassMenuEntry[] = [
+    {
+      id: 'effect',
+      label: 'Activate Effect',
+      icon: icon(faFire),
+      onSelect: () => activateEffect(send, seat, uid),
+    },
+    {
+      id: 'target',
+      label: 'Target Card',
+      icon: icon(faCrosshairs),
+      onSelect: () => targetCard(send, seat, uid),
+    },
+  ];
+  if (options.flip)
+    out.push({
+      id: 'flip',
+      label: 'Flip Card',
+      icon: icon(faEye),
+      separatorBefore: true,
+      onSelect: () => send({ type: 'flip', seat, uid }),
+    });
+  return out;
+}
+
+/**
+ * A choose-mode bar action (ADR-052): a menu entry plus the short target word the bar shows
+ * before the icon (human 2026-10-29); `label` stays the full accessible name.
+ */
+export interface BatchEntry extends GlassMenuEntry {
+  label: string;
+  short: string;
+}
+
+/**
+ * Choose mode of the card-list dialogs (ADR-052): the move entries of `moveEntries` for several
+ * cards (`selected` in selection order), each one `moveCards`. Same ids, labels and icons.
+ */
+export function batchMoveEntries(
+  send: Send,
+  seat: Seat,
+  selected: readonly string[],
+  options: { battle?: boolean; trash?: boolean } = {},
+): BatchEntry[] {
+  const go = (to: Parameters<typeof cardsMove>[2]) => send(cardsMove(selected, seat, to));
+  const out: BatchEntry[] = [
+    {
+      id: 'to-hand',
+      label: 'To Hand',
+      short: 'Hand',
+      icon: icon(faHandBackFist),
+      onSelect: () => go(pileTarget('hand', 'top')),
+    },
+  ];
+  if (options.battle)
+    out.push({
+      id: 'to-battle',
+      label: 'To Battle Area',
+      short: 'BA',
+      icon: icon(faLayerGroup),
+      onSelect: () => go({ kind: 'newStack' }),
+    });
+  out.push(
+    {
+      id: 'to-deck-top',
+      label: 'To Deck Top',
+      short: 'Deck',
+      icon: icon(faArrowUp),
+      onSelect: () => go(pileTarget('deck', 'top')),
+    },
+    {
+      id: 'to-deck-bottom',
+      label: 'To Deck Bottom',
+      short: 'Deck',
+      icon: icon(faArrowDown),
+      onSelect: () => go(pileTarget('deck', 'bottom')),
+    },
+  );
+  // Human 2026-10-29: security top / bottom, face down like every other security move.
+  out.push(
+    {
+      id: 'sec-top',
+      label: 'To Security Top',
+      short: 'SS',
+      icon: icon(faArrowUp),
+      onSelect: () => send(cardsMove(selected, seat, pileTarget('security', 'top'), false)),
+    },
+    {
+      id: 'sec-bottom',
+      label: 'To Security Bottom',
+      short: 'SS',
+      icon: icon(faArrowDown),
+      onSelect: () => send(cardsMove(selected, seat, pileTarget('security', 'bottom'), false)),
+    },
+  );
+  if (options.trash !== false)
+    out.push({
+      id: 'to-trash',
+      label: 'To Trash',
+      short: 'Trash',
+      icon: icon(faTrashCan),
+      onSelect: () => go(pileTarget('trash', 'top')),
+    });
+  return out;
+}
+
+/** Choose mode: "Flip Card" for several cards, one `flipCards`. */
+export const batchFlipEntry = (
+  send: Send,
+  seat: Seat,
+  selected: readonly string[],
+): BatchEntry => ({
+  id: 'flip',
+  label: 'Flip Card',
+  short: 'Flip',
+  icon: icon(faEye),
+  onSelect: () => send({ type: 'flipCards', seat, uids: [...selected] }),
+});
 
 /** Menu entries per target (legacy ContextMenus.tsx), built from the current store state. */
 export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenuEntry[] {

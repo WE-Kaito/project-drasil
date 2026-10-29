@@ -164,9 +164,17 @@ export function EggPile() {
 /** Legacy PlayerTrash: top card (draggable), count badge; click opens the trash dialog. */
 export function TrashPile() {
   const trash = useGameStore((s) => s.trash);
+  // "Target Card" on a trash card (dialog only, divergence #77) glows on the pile.
+  const targeted = useGameStore((s) =>
+    s.highlights.some((h) => h.kind === 'target' && s.trash.some((c) => c.uid === h.cardId)),
+  );
   const top = trash.at(-1);
   return (
-    <div data-menu="trash" className="relative">
+    <div
+      data-menu="trash"
+      data-highlight={targeted ? 'target' : undefined}
+      className="trash-pile relative"
+    >
       <DropZone
         target={{ kind: 'pile', zone: 'trash', position: 'top' }}
         data-testid="trash"

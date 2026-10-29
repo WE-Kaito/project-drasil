@@ -74,6 +74,12 @@ export function soundForAction(
       const from = findCard(prev.players[action.seat], action.uid)?.zone ?? null;
       return moveSound(from, action.to, own);
     }
+    case 'moveCards': {
+      // Choose mode (ADR-052): one sound for the whole batch, the one its first card would play.
+      const first = action.uids[0];
+      const from = first ? (findCard(prev.players[action.seat], first)?.zone ?? null) : null;
+      return moveSound(from, action.to, own);
+    }
     case 'moveStack': {
       const from = findStack(prev.players[action.seat], action.stackId)?.zone ?? null;
       return moveSound(from, action.to, own);
@@ -100,6 +106,15 @@ export function soundForAction(
         ? 'security-reveal'
         : null;
     }
+    case 'flipCards':
+      // Once for the batch: a security reveal if any of its flips is one (like `flip`), else silent.
+      return action.uids.some((uid) => {
+        const before = findCard(prev.players[action.seat], uid);
+        const after = findCard(next.players[action.seat], uid);
+        return before?.zone === 'security' && !before.card.faceUp && after?.card.faceUp;
+      })
+        ? 'security-reveal'
+        : null;
     case 'training':
       return null;
 
@@ -120,6 +135,8 @@ export function soundForAction(
     case 'addIndicator':
       return action.kind === 'attack' ? 'attack' : 'effect-attack';
     case 'addHighlight':
+      // "Target Card" (dialogs only, divergence #77): the legacy `effect-target` sound, both seats.
+      if (action.kind === 'target') return 'effect-target';
       return own ? 'activate-effect' : null;
     case 'clearIndicator':
     case 'clearIndicators':

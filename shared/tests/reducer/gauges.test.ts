@@ -148,6 +148,21 @@ describe('highlights', () => {
       { cardId: 'b', kind: 'effect' },
     ]);
   });
+  it('a target highlight ("Target Card", dialogs only, #77) replaces only the target slot', () => {
+    const s = ok(
+      at({
+        highlights: [
+          { cardId: 'a', kind: 'effect' },
+          { cardId: 't', kind: 'target' },
+        ],
+      }),
+      { type: 'addHighlight', seat: 0, cardId: 'u', kind: 'target' },
+    );
+    expect(s.highlights).toEqual([
+      { cardId: 'a', kind: 'effect' },
+      { cardId: 'u', kind: 'target' },
+    ]);
+  });
   it('clearHighlight removes the card highlights', () => {
     const s = ok(
       at({

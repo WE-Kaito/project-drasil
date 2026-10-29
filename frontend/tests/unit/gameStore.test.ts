@@ -119,6 +119,32 @@ describe('gameStore per-zone slices', () => {
   });
 });
 
+describe('gameStore: choose mode batch (ADR-052)', () => {
+  beforeEach(boot);
+  it('one moveCards → one log line naming every card, hand and trash slices replaced', () => {
+    const uids = store()
+      .hand.slice(0, 3)
+      .map((c) => c.uid);
+    const n = store().log.length;
+    const deck = store().deck;
+    store().applyServerAction(
+      seq(
+        {
+          type: 'moveCards',
+          seat: 0,
+          uids,
+          to: { kind: 'pile', zone: 'trash', position: 'top' },
+        },
+        5,
+      ),
+    );
+    expect(store().log).toHaveLength(n + 1);
+    expect(store().log.at(-1)).toMatchObject({ seq: 5, entry: { kind: 'moveMany' } });
+    expect(store().trash.map((c) => c.uid)).toEqual(uids);
+    expect(store().deck).toBe(deck);
+  });
+});
+
 describe('changedSlices', () => {
   it('is empty for an unchanged state', () => {
     const s = play([setupAction()]);

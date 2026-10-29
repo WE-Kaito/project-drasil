@@ -32,7 +32,11 @@ import {
 import type { ClientAction, GameRelay, RelayStartOptions } from './relayTypes';
 import { randomId } from '../lib/uuid';
 
-export { EFFECT_HIGHLIGHT_CLEAR_MS, INDICATOR_CLEAR_MS } from '@drasil/shared';
+export {
+  EFFECT_HIGHLIGHT_CLEAR_MS,
+  INDICATOR_CLEAR_MS,
+  TARGET_HIGHLIGHT_CLEAR_MS,
+} from '@drasil/shared';
 /** Pause between the solo opponent's phase steps, so the phase indicator visibly cycles. */
 export const SOLO_STEP_MS = 250;
 /** Memory the solo opponent leaves when it passes (rule: a voluntary pass sets 3 on the other side). */

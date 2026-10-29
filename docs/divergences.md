@@ -530,6 +530,7 @@
 - New (human): "Target Card" is gone completely — the menu entries (field, linked, stack dialog), the `target` highlight dispatch, the effect arrow of #44, the red stack glow (`data-highlight`, `board-highlight` in `game.css`), the target clear timer (`TARGET_HIGHLIGHT_CLEAR_MS`) and the "💥 TARGETED 💥" log line. Aiming at a card is now "Use effect on…" / "Attack…" (#70). `addHighlight` only carries `effect`; the approved `Highlight.kind` in `state.ts` keeps its now unused `target` member (a shape cleanup needs its own ADR).
 - Kind: intentional change (human)
 - Approved by human: yes (human 2026-10-27)
+- Revised 2026-10-29 (human, #77): "Target Card" is back **in the card-list dialogs only** (trash and stack dialog card menus); the board menus keep it removed. Restored from the rebuild's own history (commit before 52bccb2): `addHighlight` with `kind: 'target'`, the 3.5 s clear (`TARGET_HIGHLIGHT_CLEAR_MS`, keyed per card + kind), the "💥 TARGETED 💥" log line and the red three-pulse glow (`board-highlight`, `data-highlight="target"`) on the card's stack, restarted on re-target. New with it: a targeted trash card glows on its owner's trash pile (it has no board element of its own), and it plays the legacy `effect-target` sound for both seats (the earlier rebuild had no sound for it). Not restored: the #44 effect arrow from an active effect card (arrows come from "Use effect on…", #70). Approved by human: yes (human 2026-10-29).
 
 ### #72 Compact hand: taps and focus never scroll the screen — 2026-10-27
 
@@ -566,4 +567,11 @@
 - Old (legacy `useSound`): `sfxEnabled = localStorage.sfxEnabled === "true"`, so without a stored value SFX were off until the player turned them on.
 - New (human): on by default; only an explicitly stored `drasil.sfxEnabled = "false"` (the switch turned off) mutes. A blocked storage counts as on.
 - Kind: intentional change (human)
+- Approved by human: yes (human 2026-10-29)
+
+### #77 Choose mode in the card-list dialogs (multi-select batch actions) — 2026-10-29
+
+- Old (legacy): the trash and stack dialogs offered only the per-card menu, moves included; several cards had to be moved one at a time.
+- New (human feature request and follow-ups 2026-10-29): both dialogs (trash, stack) have a phone-gallery choose mode. "Move cards…" in the header turns taps into selection toggles with numbered badges ("Cancel" leaves, Select All / None beside it); a footer bar shows each target as a short word before its icon (trash: Hand / BA / Deck ↑ / Deck ↓ / SS ↑ / SS ↓; stack: Flip / Hand / Deck ↑ / Deck ↓ / SS ↑ / SS ↓ / Trash; full accessible names "To Deck Top", "To Security Bottom", …). One action (`moveCards` / `flipCards`) applies to every selected card, logs one grouped line, plays one sound, then the dialog closes. Security targets are face down like every other security move. Selection order decides placement: the first selected card ends highest in the moved block (onto a deck / security / trash top it is placed last); "BA" makes one new stack per card. Escape and "Cancel" leave choose mode before Escape closes the dialog. The per-card menus inside these dialogs are exactly: stack dialog (every card: top, under, linked) Activate Effect, Target Card, Flip Card; trash dialog Activate Effect, Target Card. No moves (choose mode), no Attack… / Use effect on…, no modifiers / suspend / training there. "Target Card" is restored for these dialogs only (#71 revision). Board menus outside the dialogs are unchanged. No long-press gesture for choose mode (a long press keeps its previous meaning), no Ctrl / Shift selection.
+- Kind: new feature (human)
 - Approved by human: yes (human 2026-10-29)

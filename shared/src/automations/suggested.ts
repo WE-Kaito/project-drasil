@@ -21,14 +21,14 @@ function leftBreeding(prev: GameState, action: Action): boolean {
   if (!breeding) return false;
   if (action.type === 'moveStack')
     return action.stackId === breeding.id && action.to.kind !== 'breeding';
-  if (action.type === 'moveCard') {
+  if (action.type === 'moveCard' || action.type === 'moveCards') {
     if (
       action.to.kind === 'breeding' ||
       (action.to.kind === 'stack' && action.to.stackId === breeding.id)
     )
       return false;
-    const found = findCard(prev.players[action.seat], action.uid);
-    return found?.zone === 'breedingArea';
+    const uids = action.type === 'moveCard' ? [action.uid] : action.uids;
+    return uids.some((uid) => findCard(prev.players[action.seat], uid)?.zone === 'breedingArea');
   }
   return false;
 }
@@ -56,6 +56,7 @@ export function suggestedAutomation(
     case 'hatch':
       return myTurn && state.phase === 'BREEDING' ? next : null;
     case 'moveCard':
+    case 'moveCards':
     case 'moveStack':
       return myTurn && state.phase === 'BREEDING' && leftBreeding(prev, lastAction) ? next : null;
     case 'unsuspendAll':

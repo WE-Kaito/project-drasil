@@ -62,6 +62,11 @@ export type Action =
   | Base<'securityTopToReveal'>
   // ---- cards and stacks ----
   | (Base<'moveCard'> & { uid: string; to: MoveTarget; faceUp?: boolean })
+  /**
+   * Choose mode of the card-list dialogs (human 2026-10-29, ADR-052): one `moveCard` per uid, in
+   * this order, all or nothing (non-empty, no duplicates). `newStack` = one new stack per card.
+   */
+  | (Base<'moveCards'> & { uids: string[]; to: MoveTarget; faceUp?: boolean })
   /** Moves `cards[0..sliceIndex]` of the stack (the card at `sliceIndex` and everything under it, legacy `stackSliceIndex`). */
   | (Base<'moveStack'> & { stackId: string; sliceIndex: number; to: MoveTarget; faceUp?: boolean })
   | (Base<'attachLinked'> & { uid: string; stackId: string })
@@ -69,6 +74,8 @@ export type Action =
   | (Base<'toggleSuspend'> & { stackId: string })
   | Base<'unsuspendAll'>
   | (Base<'flip'> & { uid: string })
+  /** Choose mode: one `flip` per uid, all or nothing (non-empty, no duplicates). */
+  | (Base<'flipCards'> & { uids: string[] })
   | (Base<'setModifiers'> & { uid: string; modifiers: Modifiers })
   | (Base<'clearModifiers'> & { uid: string })
   | (Base<'createToken'> & { tokenId: string; uid: string })
@@ -82,8 +89,11 @@ export type Action =
   | (Base<'addIndicator'> & Indicator)
   | (Base<'clearIndicator'> & { id: string })
   | Base<'clearIndicators'>
-  /** Only `effect` is sent ("Target Card" was removed, human 2026-10-27; `Highlight.kind` keeps the unused `target`). */
-  | (Base<'addHighlight'> & { cardId: string; kind: 'effect' })
+  /**
+   * `effect` (Activate Effect) or `target` ("Target Card": removed from the board menus 2026-10-27,
+   * back in the card-list dialogs only, human 2026-10-29, divergence #77).
+   */
+  | (Base<'addHighlight'> & { cardId: string; kind: 'effect' | 'target' })
   /** `kind` set: only that highlight of the card (the relay's timed clear); omitted: all of the card's. */
   | (Base<'clearHighlight'> & { cardId: string; kind?: 'effect' | 'target' });
 

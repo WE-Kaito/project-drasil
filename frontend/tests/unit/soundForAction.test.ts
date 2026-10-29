@@ -243,6 +243,45 @@ describe('soundForAction', () => {
     });
   });
 
+  describe('choose mode batches (ADR-052): one sound per batch', () => {
+    const trash: MoveTarget = { kind: 'pile', zone: 'trash', position: 'top' };
+    const hand: MoveTarget = { kind: 'pile', zone: 'hand', position: 'top' };
+    it('moveCards to the trash → trash-card once, for both', () => {
+      const uids = [handUid(s, 0, 0), handUid(s, 0, 1), handUid(s, 0, 2)];
+      expect(both(s, { type: 'moveCards', seat: 0, uids, to: trash })).toEqual([
+        'trash-card',
+        'trash-card',
+      ]);
+    });
+    it('moveCards trash → hand: card-to-hand for the actor, silent for the other seat', () => {
+      const uids = [handUid(s, 0, 0), handUid(s, 0, 1)];
+      const t = hear(s, { type: 'moveCards', seat: 0, uids, to: trash }).next;
+      expect(both(t, { type: 'moveCards', seat: 0, uids, to: hand })).toEqual([
+        'card-to-hand',
+        null,
+      ]);
+    });
+    it('moveCards into the battle area → place-card / opponent-place-card', () => {
+      const uids = [handUid(s, 0, 0), handUid(s, 0, 1)];
+      expect(both(s, { type: 'moveCards', seat: 0, uids, to: { kind: 'newStack' } })).toEqual([
+        'place-card',
+        'opponent-place-card',
+      ]);
+    });
+    it('flipCards: silent like single flips outside security', () => {
+      const { state, stackId } = withStack(s, 0);
+      const top = state.players[0].battleArea.find((x) => x.id === stackId)!.cards[0]!.uid;
+      expect(both(state, { type: 'flipCards', seat: 0, uids: [top] })).toEqual([null, null]);
+    });
+    it('flipCards turning a face-down security card up → security-reveal once', () => {
+      const sec = s.players[0].security.slice(0, 2).map((c) => c.uid);
+      expect(both(s, { type: 'flipCards', seat: 0, uids: sec })).toEqual([
+        'security-reveal',
+        'security-reveal',
+      ]);
+    });
+  });
+
   describe('stacks, tokens, modifiers', () => {
     it('toggleSuspend → suspend, then unsuspend, for both', () => {
       const { state, stackId } = withStack(s, 0);
@@ -378,6 +417,14 @@ describe('soundForAction', () => {
           kind: 'effect',
         }),
       ).toEqual(['effect-attack', 'effect-attack']);
+    });
+
+    it('addHighlight target ("Target Card", dialogs only, #77) → effect-target for both', () => {
+      const uid = handUid(s, 0);
+      expect(both(s, { type: 'addHighlight', seat: 0, cardId: uid, kind: 'target' })).toEqual([
+        'effect-target',
+        'effect-target',
+      ]);
     });
 
     it('addHighlight effect → activate-effect locally only; clears are silent', () => {

@@ -31,6 +31,13 @@ export interface GlassDialogProps {
    * while the element is not mounted yet (nothing renders). Omit for app dialogs.
    */
   container?: HTMLElement | null;
+  /** Fixed row under the scrolling content, inside the same panel (e.g. an action bar). */
+  footer?: ReactNode;
+  /**
+   * Escape goes here first: return `true` when it was handled (e.g. a mode was left) and the
+   * dialog stays open; `false` lets it close as usual.
+   */
+  onEscape?: () => boolean;
   children: ReactNode;
 }
 
@@ -58,6 +65,8 @@ export function GlassDialog({
   size = 'md',
   dismissible = true,
   container,
+  footer,
+  onEscape,
   children,
 }: GlassDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -130,6 +139,7 @@ export function GlassDialog({
           <div className="mr-auto min-w-0">{header}</div>
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3">{children}</div>
+        {footer && <div className="shrink-0 border-t border-white/15 px-3 py-2">{footer}</div>}
       </div>
     </GlassPanel>
   );
@@ -139,6 +149,7 @@ export function GlassDialog({
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
+        if (onEscape?.()) return;
         if (dismissible) onClose();
         return;
       }
@@ -199,7 +210,9 @@ export function GlassDialog({
         }
         onClose();
       }}
-      onCancel={(event) => !dismissible && event.preventDefault()}
+      onCancel={(event) => {
+        if (!dismissible || onEscape?.()) event.preventDefault();
+      }}
       // A click on the dialog element itself (not its content) is a click on the backdrop.
       onClick={(event) => dismissible && event.target === event.currentTarget && onClose()}
       className={cn(

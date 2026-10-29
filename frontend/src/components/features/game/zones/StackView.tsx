@@ -57,6 +57,17 @@ function StackCard({
 }
 
 /**
+ * Target highlight on any card of the stack (legacy target pulse, now a short CSS glow). The
+ * effect highlight is the border beam on the card itself (`effectBeams.ts`, human 2026-10-26).
+ */
+function highlightOf(stack: BoardStack | null, highlights: { cardId: string; kind: string }[]) {
+  if (!stack || highlights.length === 0) return null;
+  const has = (uid: string) =>
+    stack.cards.some((c) => c.uid === uid) || stack.linked.some((c) => c.uid === uid);
+  return highlights.findLast((h) => h.kind === 'target' && has(h.cardId))?.kind ?? null;
+}
+
+/**
  * One stack (battle area or breeding): cards bottom → top fanned upwards (flex column-reverse with
  * negative margins; the top card paints last) at a constant offset in the battle area (the cell
  * scrolls for tall fans) and a fitting one in breeding (`game.css`), linked cards rotated −90°
@@ -76,6 +87,7 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
       : (s.battleArea.find((x) => x.id === stackId) ?? null),
   );
   const info = useGameStore((s) => s.stackInfo[stackId] ?? null);
+  const highlight = useGameStore((s) => highlightOf(stack, s.highlights));
   if (!stack) return null;
   const n = stack.cards.length;
   return (
@@ -85,6 +97,7 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
       data-count={n}
       data-suspended={stack.suspended}
       data-linked={stack.linked.length > 0}
+      data-highlight={highlight ?? undefined}
       // `--n`: card count, for the breeding fit (`game.css`).
       style={{ '--n': Math.max(n, 1) } as CSSProperties}
       className="board-stack relative isolate flex shrink-0 snap-start flex-col-reverse items-start data-[linked=true]:pr-(--link-peek)"

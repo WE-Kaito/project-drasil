@@ -258,6 +258,21 @@ describe('describeAction (structured log entries)', () => {
     expect(on(s, { type: 'addHighlight', seat: 0, cardId: 'nope', kind: 'effect' })).toBeNull();
   });
 
+  it('target highlights ("Target Card", dialogs only, #77): a trash card named, its place', () => {
+    const uid = p.hand[0]!.uid;
+    const t = play(
+      [{ type: 'moveCard', seat: 0, uid, to: { kind: 'pile', zone: 'trash', position: 'top' } }],
+      s,
+    );
+    expect(on(t, { type: 'addHighlight', seat: 0, cardId: uid, kind: 'target' })).toEqual({
+      kind: 'highlight',
+      seat: 0,
+      card: named(uid, 'D1', 'Guilmon'),
+      at: { zone: 'trash' },
+      highlight: 'target',
+    });
+  });
+
   it('token and mulligan', () => {
     expect(
       on(s, { type: 'createToken', seat: 0, tokenId: 'BT14-018-Amon-TOKEN', uid: 't1' }),
@@ -354,6 +369,82 @@ describe('describeAction (structured log entries)', () => {
     expect(on(s, { type: 'unsuspendAll', seat: 0 })).toBeNull();
     expect(on(s, { type: 'nextPhase', seat: 0 })).toBeNull();
     expect(on(createInitialState(), setup())).toBeNull();
+  });
+});
+
+describe('describeAction: choose mode batches (ADR-052)', () => {
+  const s = booted();
+  const p = s.players[0];
+
+  it('moveCards: one entry, every card with its origin in the applied order, viewer-aware', () => {
+    const [h0, h1] = [p.hand[0]!.uid, p.hand[1]!.uid];
+    const toTrash = play(
+      [
+        {
+          type: 'moveCards',
+          seat: 0,
+          uids: [h0, h1],
+          to: { kind: 'pile', zone: 'trash', position: 'top' },
+        },
+      ],
+      s,
+    );
+    // Trash → deck bottom: the cards were face up before, so they stay named.
+    expect(
+      on(toTrash, {
+        type: 'moveCards',
+        seat: 0,
+        uids: [h1, h0],
+        to: { kind: 'pile', zone: 'deck', position: 'bottom' },
+      }),
+    ).toEqual({
+      kind: 'moveMany',
+      seat: 0,
+      cards: [
+        { card: named(h1, p.hand[1]!.cardId, expect.any(String)), from: { zone: 'trash' } },
+        { card: named(h0, p.hand[0]!.cardId, expect.any(String)), from: { zone: 'trash' } },
+      ],
+      to: { zone: 'deck', end: 'bottom' },
+    });
+    // Hand → deck bottom: face down before and after, hidden from the other seat.
+    expect(
+      on(s, {
+        type: 'moveCards',
+        seat: 0,
+        uids: [h0, h1],
+        to: { kind: 'pile', zone: 'deck', position: 'bottom' },
+      }),
+    ).toMatchObject({
+      kind: 'moveMany',
+      cards: [
+        { card: hidden(h0), from: { zone: 'hand' } },
+        { card: hidden(h1), from: { zone: 'hand' } },
+      ],
+    });
+  });
+
+  it('flipCards: one entry with each card, its place and new face', () => {
+    const [h0, h1] = [p.hand[0]!.uid, p.hand[1]!.uid];
+    const field = play(
+      [
+        { type: 'moveCard', seat: 0, uid: h0, to: { kind: 'newStack' } },
+        { type: 'moveCard', seat: 0, uid: h1, to: { kind: 'newStack' } },
+        { type: 'flip', seat: 0, uid: h1 },
+      ],
+      s,
+    );
+    expect(on(field, { type: 'flipCards', seat: 0, uids: [h0, h1] })).toMatchObject({
+      kind: 'flipMany',
+      seat: 0,
+      cards: [
+        { card: { uid: h0, hidden: false }, at: { zone: 'battleArea' }, faceUp: false },
+        { card: { uid: h1, hidden: false }, at: { zone: 'battleArea' }, faceUp: true },
+      ],
+    });
+  });
+
+  it('unknown uid: no line', () => {
+    expect(describeAction(s, { type: 'flipCards', seat: 0, uids: ['nope'] }, s, ctx)).toBeNull();
   });
 });
 

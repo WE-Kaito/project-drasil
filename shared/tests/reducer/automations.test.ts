@@ -155,6 +155,34 @@ describe('suggestedAutomation', () => {
       seat: 0,
     });
   });
+  it('choose mode: moving breeding cards out with moveCards in BREEDING → one nextPhase', () => {
+    const prev = board(
+      { breedingArea: stack('b', [up('e', 'EGG'), up('r')]) },
+      { phase: 'BREEDING' },
+    );
+    expect(
+      after(prev, {
+        type: 'moveCards',
+        seat: 0,
+        uids: ['r', 'e'],
+        to: { kind: 'pile', zone: 'trash', position: 'top' },
+      }),
+    ).toEqual({ type: 'nextPhase', seat: 0 });
+  });
+  it('choose mode: moveCards without a breeding card → nothing', () => {
+    const prev = board(
+      { trash: [up('t')], breedingArea: stack('b', [up('e', 'EGG')]) },
+      { phase: 'BREEDING' },
+    );
+    expect(
+      after(prev, {
+        type: 'moveCards',
+        seat: 0,
+        uids: ['t'],
+        to: { kind: 'pile', zone: 'hand', position: 'top' },
+      }),
+    ).toBeNull();
+  });
   it('moving the breeding stack out in BREEDING → nextPhase', () => {
     const prev = board(
       { breedingArea: stack('b', [up('e', 'EGG'), up('r')]) },

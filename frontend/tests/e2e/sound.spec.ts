@@ -133,6 +133,30 @@ test.describe('sound effects', () => {
     expect(sounds).toContain('memory-plus');
   });
 
+  test('choose mode (ADR-052): a batch from the trash dialog plays its sound once, no clicks', async ({
+    page,
+  }) => {
+    await enableSfx(page);
+    await startGame(page, 'own');
+    const hand = (await dev(page)).hand.slice(0, 3).map((c) => c.uid);
+    await send(page, {
+      type: 'moveCards',
+      seat: 0,
+      uids: hand,
+      to: { kind: 'pile', zone: 'trash', position: 'top' },
+    });
+    await expect.poll(() => played(page)).toEqual(['trash-card']);
+    await page.getByTestId('trash').click();
+    await page.getByRole('button', { name: 'Move cards…' }).click();
+    const bar = page.getByRole('toolbar', { name: 'Actions for the selected cards' });
+    await page.getByRole('button', { name: 'Select All' }).click();
+    await clearPlayed(page);
+    await bar.getByRole('button', { name: 'To Hand' }).click();
+    await expect(page.getByTestId('trash-count')).toHaveText('0');
+    await page.waitForTimeout(100);
+    expect(await played(page)).toEqual(['card-to-hand']);
+  });
+
   test('mute silences and is remembered across reloads', async ({ page }) => {
     await enableSfx(page);
     await startGame(page, 'own');

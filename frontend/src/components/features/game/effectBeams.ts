@@ -1,4 +1,10 @@
-import { isZoneMarker, type GameState, type Highlight, type Indicator } from '@drasil/shared';
+import {
+  isZoneMarker,
+  zoneMarkerId,
+  type GameState,
+  type Highlight,
+  type Indicator,
+} from '@drasil/shared';
 import { useEffect } from 'react';
 import { cardRegistry } from '../../../state/cardRegistry';
 import { useGameStore } from '../../../state/gameStore';
@@ -51,6 +57,18 @@ export function beamKinds(game: GameState): Map<string, BeamKind> {
 
 export type BeamKind = Indicator['kind'];
 
+/** The element carrying a target highlight's glow: the card's stack, or its owner's trash pile. */
+function targetGlowOf(game: GameState, cardId: string): Element | null {
+  const own = cardRegistry.get(cardId)?.closest('[data-highlight]');
+  if (own) return own;
+  for (const seat of [0, 1] as const)
+    if (game.players[seat].trash.some((c) => c.uid === cardId))
+      return (
+        cardRegistry.get(zoneMarkerId(seat, 'trash'))?.querySelector('[data-highlight]') ?? null
+      );
+  return null;
+}
+
 /** The element an indicator's target ring goes on: a zone's own element, a card's wrapper. */
 function aimHost(id: string): HTMLElement | undefined {
   const el = cardRegistry.get(id);
@@ -73,8 +91,8 @@ function aimHost(id: string): HTMLElement | undefined {
  *
  * Re-triggers: every `addHighlight` / `addIndicator` puts a new object into the state (the relay
  * also restarts / starts its clear timer). A new effect highlight or indicator whose card already
- * beams restarts the beam. (The target highlight and its stack glow went with "Target Card",
- * human 2026-10-27.)
+ * beams restarts the beam; a new target highlight ("Target Card", card-list dialogs only,
+ * divergence #77) restarts the red glow of its stack or trash pile (`data-highlight`).
  */
 export function useEffectBeams() {
   useEffect(() => {
@@ -113,9 +131,15 @@ export function useEffectBeams() {
       for (const [el, kind] of nextAimed) el.dataset.aimed = kind;
 
       for (const h of game.highlights) {
-        if (seen.has(h) || h.kind !== 'effect') continue;
-        const host = cardRegistry.get(beamUidOf(game, h.cardId))?.parentElement;
-        if (host && marked.has(host)) restartAttributeAnimation(host, 'data-effect-beam');
+        if (seen.has(h)) continue;
+        if (h.kind === 'effect') {
+          const host = cardRegistry.get(beamUidOf(game, h.cardId))?.parentElement;
+          if (host && marked.has(host)) restartAttributeAnimation(host, 'data-effect-beam');
+        } else {
+          // A re-targeted card restarts the glow of its stack (or trash pile, divergence #77).
+          const glow = targetGlowOf(game, h.cardId);
+          if (glow) restartAttributeAnimation(glow, 'data-highlight');
+        }
       }
       for (const i of game.indicators) {
         if (seenIndicators.has(i)) continue;

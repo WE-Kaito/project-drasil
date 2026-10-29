@@ -9,6 +9,7 @@ import {
   EFFECT_HIGHLIGHT_CLEAR_MS,
   INDICATOR_CLEAR_MS,
   LocalRelay,
+  TARGET_HIGHLIGHT_CLEAR_MS,
   shuffledOrder,
 } from '../../src/colyseus/localRelay';
 import { CATALOG, setupAction } from './helpers';
@@ -102,6 +103,25 @@ describe('LocalRelay', () => {
     expect(log).toHaveLength(n);
   });
 
+  it('a choose-mode batch is one sequenced broadcast; a bad batch none', () => {
+    const { relay, log } = started();
+    relay.decideMulligan(false);
+    const hand = relay.getSnapshot().state.players[0].hand.map((c) => c.uid);
+    const n = log.length;
+    const lastSeq = log.at(-1)!.seq;
+    relay.sendAction({
+      type: 'moveCards',
+      seat: 0,
+      uids: hand.slice(0, 3),
+      to: { kind: 'pile', zone: 'trash', position: 'top' },
+    });
+    expect(log).toHaveLength(n + 1);
+    expect(log.at(-1)).toMatchObject({ type: 'moveCards', seq: lastSeq + 1 });
+    expect(relay.getSnapshot().state.players[0].trash).toHaveLength(3);
+    relay.sendAction({ type: 'flipCards', seat: 0, uids: [hand[3]!, 'nope'] });
+    expect(log).toHaveLength(n + 1);
+  });
+
   it('draw in DRAW → nextPhase after 920 ms', () => {
     const { relay, log } = started();
     relay.decideMulligan(false);
@@ -136,6 +156,18 @@ describe('LocalRelay', () => {
     expect(relay.getSnapshot().state.indicators).toHaveLength(1);
     vi.advanceTimersByTime(INDICATOR_CLEAR_MS - EFFECT_HIGHLIGHT_CLEAR_MS);
     expect(relay.getSnapshot().state.indicators).toHaveLength(0);
+  });
+
+  it('a target highlight ("Target Card", #77) clears after 3.5 s, the effect one keeps its own timer', () => {
+    const { relay } = started();
+    relay.decideMulligan(false);
+    const [a, b] = relay.getSnapshot().state.players[0].hand;
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'target' });
+    relay.sendAction({ type: 'addHighlight', seat: 0, cardId: b!.uid, kind: 'effect' });
+    vi.advanceTimersByTime(EFFECT_HIGHLIGHT_CLEAR_MS);
+    expect(relay.getSnapshot().state.highlights).toEqual([{ cardId: a!.uid, kind: 'target' }]);
+    vi.advanceTimersByTime(TARGET_HIGHLIGHT_CLEAR_MS - EFFECT_HIGHLIGHT_CLEAR_MS);
+    expect(relay.getSnapshot().state.highlights).toEqual([]);
   });
 
   it('re-triggering an effect at 1.5 s restarts its full 2.6 s; the first timer clears nothing', () => {

@@ -47,6 +47,26 @@ export function cardMove(
   return source.linked ? { type: 'detachLinked', ...base } : { type: 'moveCard', ...base };
 }
 
+/**
+ * Choose mode (ADR-052, human 2026-10-29): several cards in selection order to one target as one
+ * `moveCards`. The first selected card ends up highest in the moved block: onto the top of a deck /
+ * egg deck / security / trash the cards are placed last-selected first; to a bottom, the hand and
+ * the battle area (one new stack per card) they are placed in selection order.
+ */
+export function cardsMove(
+  selected: readonly string[],
+  seat: Seat,
+  to: MoveTarget,
+  faceUp?: boolean,
+): ClientAction {
+  const ontoTop = to.kind === 'pile' && to.position === 'top' && STACKED_PILES.includes(to.zone);
+  const uids = ontoTop ? [...selected].reverse() : [...selected];
+  return { type: 'moveCards', seat, uids, to, ...(faceUp === undefined ? {} : { faceUp }) };
+}
+
+/** Piles whose top the next placed card covers (hand / reveal append side by side instead). */
+const STACKED_PILES: readonly string[] = ['deck', 'eggDeck', 'security', 'trash'];
+
 export function pileTarget(zone: PileZone, position: 'top' | 'bottom', index?: number): MoveTarget {
   return index === undefined
     ? { kind: 'pile', zone, position }

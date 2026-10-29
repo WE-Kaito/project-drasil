@@ -21,6 +21,47 @@ function Body({ entry, mine, viewer }: { entry: LogEntry; mine: boolean; viewer:
           {fromLabel(entry.from)} ➟ {toLabel(entry.to, entry.faceUp)}
         </>
       );
+    case 'moveMany': {
+      // Choose mode (ADR-052): "A, B, C Trash ➟ Hand"; each card's origin only when they differ.
+      const from = fromLabel(entry.cards[0]!.from);
+      const same = entry.cards.every((c) => fromLabel(c.from) === from);
+      return (
+        <>
+          {entry.cards.map((c, i) => (
+            <span key={c.card.uid}>
+              {i > 0 && ', '}
+              <CardRef card={c.card} viewer={viewer} />
+              {!same && <span className="text-white/60"> ({fromLabel(c.from)})</span>}
+            </span>
+          ))}{' '}
+          {same && `${from} `}➟ {toLabel(entry.to, entry.faceUp)}
+        </>
+      );
+    }
+    case 'flipMany': {
+      // "A, B at Battle Area ➟ Face Up"; place and face per card only when they differ.
+      const first = entry.cards[0]!;
+      const at = fromLabel(first.at);
+      const same = entry.cards.every((c) => fromLabel(c.at) === at && c.faceUp === first.faceUp);
+      const face = (up: boolean) => (up ? 'Face Up' : 'Face Down');
+      return (
+        <>
+          {entry.cards.map((c, i) => (
+            <span key={c.card.uid}>
+              {i > 0 && ', '}
+              <CardRef card={c.card} viewer={viewer} />
+              {!same && (
+                <span className="text-white/60">
+                  {' '}
+                  ({fromLabel(c.at)} ➟ {face(c.faceUp)})
+                </span>
+              )}
+            </span>
+          ))}
+          {same && ` at ${at} ➟ ${face(first.faceUp)}`}
+        </>
+      );
+    }
     case 'flip':
       return (
         <>
@@ -44,7 +85,8 @@ function Body({ entry, mine, viewer }: { entry: LogEntry; mine: boolean; viewer:
     case 'highlight':
       return (
         <>
-          <CardRef card={entry.card} viewer={viewer} /> at {fromLabel(entry.at)} ✨ EFFECT ✨
+          <CardRef card={entry.card} viewer={viewer} /> at {fromLabel(entry.at)}{' '}
+          {entry.highlight === 'effect' ? '✨ EFFECT ✨' : '💥 TARGETED 💥'}
         </>
       );
     case 'indicator':

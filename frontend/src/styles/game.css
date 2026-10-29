@@ -225,6 +225,36 @@ html[data-dragging='true'] {
 }
 
 /*
+ * Target highlight ("Target Card", card-list dialogs only since 2026-10-29, divergence #77): a
+ * short glow on the stack, or on the trash pile for a trash card, no infinite loop (legacy Lottie
+ * pulse).
+ */
+@keyframes board-highlight {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  50% {
+    filter: drop-shadow(0 0 10px var(--hl));
+  }
+}
+.board-stack[data-highlight],
+.trash-pile[data-highlight] {
+  animation: board-highlight 0.65s ease-in-out 3;
+}
+.board-stack[data-highlight='target'],
+.trash-pile[data-highlight='target'] {
+  --hl: #ff1744;
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-stack[data-highlight],
+  .trash-pile[data-highlight] {
+    animation: none;
+    filter: drop-shadow(0 0 6px var(--hl));
+  }
+}
+
+/*
  * Effect highlight: a fast light-blue border beam (Lightswind border-beam look, re-done in CSS;
  * human 2026-10-26). `effectBeams.ts` sets `data-effect-beam` on the highlighted card's wrapper
  * while the highlight lasts; ::before is the blurred halo behind the card, ::after the sharp

@@ -60,16 +60,28 @@ export type LogEvent =
       to: LogPlace;
       faceUp?: boolean;
     }
+  /**
+   * Choose mode (ADR-052): several cards moved by one `moveCards`, in the applied order, each with
+   * where it was.
+   */
+  | {
+      kind: 'moveMany';
+      cards: { card: LogCard; from: LogPlace }[];
+      to: LogPlace;
+      faceUp?: boolean;
+    }
   /** Legacy "Top Deck Card ➟ Security Top": the card is never named. */
   | { kind: 'deckTopToSecurity' }
   | { kind: 'shuffle'; zone: 'deck' | 'security' | 'eggDeck' }
   /** `faceUp` is the new face (#40). */
   | { kind: 'flip'; card: LogCard; at: LogPlace; faceUp: boolean }
+  /** Choose mode (ADR-052): one `flipCards`, each card with its place and new face. */
+  | { kind: 'flipMany'; cards: { card: LogCard; at: LogPlace; faceUp: boolean }[] }
   | { kind: 'training'; card: LogCard }
   | { kind: 'token'; card: LogCard }
   /** Memory from the acting seat's perspective, before and after. */
   | { kind: 'memory'; from: number; to: number }
-  | { kind: 'highlight'; card: LogCard; at: LogPlace; highlight: 'effect' }
+  | { kind: 'highlight'; card: LogCard; at: LogPlace; highlight: 'effect' | 'target' }
   /**
    * "Attack…" / "Use effect on…" (human 2026-10-27): the source card and its target — a card
    * (either seat; `hidden` while it is face down) or a whole zone of `owner`.
@@ -217,6 +229,20 @@ function describeEvent(
         ...(action.faceUp === undefined ? {} : { faceUp: action.faceUp }),
       };
     }
+    case 'moveCards': {
+      const cards: { card: LogCard; from: LogPlace }[] = [];
+      for (const uid of action.uids) {
+        const found = findCard(me, uid);
+        if (!found) return null;
+        cards.push({ card: seen(found), from: placeOf(found) });
+      }
+      return {
+        kind: 'moveMany',
+        cards,
+        to: targetPlace(action.to, prev, seat),
+        ...(action.faceUp === undefined ? {} : { faceUp: action.faceUp }),
+      };
+    }
     case 'moveStack': {
       const stack =
         me.battleArea.find((s) => s.id === action.stackId) ??
@@ -244,6 +270,15 @@ function describeEvent(
       return found
         ? { kind: 'flip', card: named(found.card), at: placeOf(found), faceUp: !found.card.faceUp }
         : null;
+    }
+    case 'flipCards': {
+      const cards: { card: LogCard; at: LogPlace; faceUp: boolean }[] = [];
+      for (const uid of action.uids) {
+        const found = findCard(me, uid);
+        if (!found) return null;
+        cards.push({ card: named(found.card), at: placeOf(found), faceUp: !found.card.faceUp });
+      }
+      return { kind: 'flipMany', cards };
     }
     case 'training': {
       const top = me.battleArea.find((s) => s.id === action.stackId)?.cards.at(-1);

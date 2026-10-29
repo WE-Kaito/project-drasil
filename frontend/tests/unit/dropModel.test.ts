@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cardsMove,
   dropToAction,
   insertIndex,
   type DragSource,
@@ -110,5 +111,49 @@ describe('insertIndex', () => {
     expect(insertIndex([10, 50, 90], 60)).toBe(2);
     expect(insertIndex([10, 50, 90], 0)).toBe(0);
     expect(insertIndex([10, 50, 90], 100, 0)).toBe(2);
+  });
+});
+
+describe('cardsMove (choose mode, ADR-052): the first selected card ends highest', () => {
+  const sel = ['a', 'b', 'c'];
+  const pile = (zone: 'deck' | 'trash' | 'hand' | 'security', position: 'top' | 'bottom') =>
+    ({ kind: 'pile', zone, position }) as const;
+  it.each([
+    ['deck', 'top', ['c', 'b', 'a']],
+    ['security', 'top', ['c', 'b', 'a']],
+    ['trash', 'top', ['c', 'b', 'a']],
+    ['deck', 'bottom', ['a', 'b', 'c']],
+    ['trash', 'bottom', ['a', 'b', 'c']],
+    ['hand', 'top', ['a', 'b', 'c']],
+  ] as const)('%s %s → placed as %j', (zone, position, uids) => {
+    expect(cardsMove(sel, 0, pile(zone, position))).toEqual({
+      type: 'moveCards',
+      seat: 0,
+      uids,
+      to: pile(zone, position),
+    });
+  });
+  it('security bottom face down: selection order', () => {
+    expect(cardsMove(sel, 0, pile('security', 'bottom'), false)).toEqual({
+      type: 'moveCards',
+      seat: 0,
+      uids: ['a', 'b', 'c'],
+      to: pile('security', 'bottom'),
+      faceUp: false,
+    });
+  });
+  it('battle area: one new stack per card in selection order; faceUp passed', () => {
+    expect(cardsMove(sel, 0, { kind: 'newStack' }, true)).toEqual({
+      type: 'moveCards',
+      seat: 0,
+      uids: ['a', 'b', 'c'],
+      to: { kind: 'newStack' },
+      faceUp: true,
+    });
+  });
+  it('does not mutate the selection', () => {
+    const s = ['x', 'y'];
+    cardsMove(s, 0, pile('deck', 'top'));
+    expect(s).toEqual(['x', 'y']);
   });
 });

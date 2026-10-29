@@ -12,9 +12,12 @@ import { localCard } from '../cardFace';
 import { useGameRelay } from '../useGameRelay';
 import { colorEmoji } from '../zones/TopBadges';
 import { CardListDialog } from './CardListDialog';
-import { activateEffect, moveEntries } from './menuEntries';
+import { batchFlipEntry, batchMoveEntries, dialogCardEntries } from './menuEntries';
 
-/** Legacy trash dialog: every trash card; move it on from its menu. */
+/**
+ * Legacy trash dialog: every trash card. Card menu: Activate Effect, Target Card; cards move
+ * through choose mode (human 2026-10-29, divergence #77).
+ */
 function TrashDialog() {
   const open = useBoardUi((s) => s.trashOpen);
   const trash = useGameStore((s) => s.trash);
@@ -27,21 +30,18 @@ function TrashDialog() {
       title="Trash"
       testId="trash-list"
       cards={[...trash].reverse()}
-      entriesFor={(card) => [
-        {
-          id: 'effect',
-          label: 'Activate Effect',
-          onSelect: () => activateEffect(sendAction, seat, card.uid),
-        },
-        ...moveEntries(sendAction, seat, { uid: card.uid, zone: 'trash' }, { battle: true }).filter(
-          (e) => e.id !== 'to-trash',
-        ),
-      ]}
+      entriesFor={(card) => dialogCardEntries(sendAction, seat, card.uid)}
+      batchEntries={(selected) =>
+        batchMoveEntries(sendAction, seat, selected, { battle: true, trash: false })
+      }
     />
   );
 }
 
-/** Legacy StackDialog: one stack's cards top first, with the field actions. */
+/**
+ * Legacy StackDialog: one stack's cards top first. Card menu (every card): Activate Effect, Target
+ * Card, Flip Card; cards move through choose mode (human 2026-10-29, divergence #77).
+ */
 function StackDialog() {
   const stackId = useBoardUi((s) => s.stackDialog);
   const stack = useGameStore((s) =>
@@ -53,8 +53,6 @@ function StackDialog() {
   const seat = useGameStore((s) => s.seat);
   const { sendAction } = useGameRelay();
   const cards: CardInstance[] = stack ? [...stack.cards].reverse().concat(stack.linked) : [];
-  const zone =
-    stack && useGameStore.getState().breedingArea?.id === stack.id ? 'breedingArea' : 'battleArea';
   return (
     <CardListDialog
       open={stack !== null && cards.length > 0}
@@ -63,23 +61,10 @@ function StackDialog() {
       testId="stack-list"
       faceUp={false}
       cards={cards}
-      entriesFor={(card) => [
-        {
-          id: 'effect',
-          label: 'Activate Effect',
-          onSelect: () => activateEffect(sendAction, seat, card.uid),
-        },
-        {
-          id: 'flip',
-          label: 'Flip Card',
-          separatorBefore: true,
-          onSelect: () => sendAction({ type: 'flip', seat, uid: card.uid }),
-        },
-        ...moveEntries(sendAction, seat, {
-          uid: card.uid,
-          zone,
-          linked: stack?.linked.some((c) => c.uid === card.uid) ?? false,
-        }),
+      entriesFor={(card) => dialogCardEntries(sendAction, seat, card.uid, { flip: true })}
+      batchEntries={(selected) => [
+        batchFlipEntry(sendAction, seat, selected),
+        ...batchMoveEntries(sendAction, seat, selected),
       ]}
     />
   );
