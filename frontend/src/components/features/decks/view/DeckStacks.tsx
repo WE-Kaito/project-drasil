@@ -49,7 +49,6 @@ export function DeckStacks({
           }
         />
       ))}
-      {/* Sounds (place-card / trash-card) are deferred with the sound feature. */}
     </div>
   );
 }

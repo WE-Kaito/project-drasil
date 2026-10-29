@@ -146,7 +146,6 @@ function run(t: Targeting, send: (action: ClientAction) => void): () => void {
     if (id && valid.has(id) && !el?.closest('[data-target-source]')) {
       const seat = useGameStore.getState().seat;
       targetingStore.cancel();
-      // TODO(sounds): attack / effect sfx
       send({ type: 'addIndicator', seat, fromCardId: t.sourceUid, toCardId: id, kind: t.kind });
       return;
     }

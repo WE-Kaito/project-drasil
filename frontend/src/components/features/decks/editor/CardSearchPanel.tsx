@@ -15,6 +15,7 @@ import { LoadingView } from '../../../molecules/LoadingView';
 import { GlassWindow } from '../../../organisms/GlassWindow';
 import { CardSearchForm } from './CardSearchForm';
 import { SearchResults } from './SearchResults';
+import { playSfx } from '../../../../sound/sfx';
 
 /**
  * Old empty state, no text: Gatchmon alone before the first filter and at 2000+ results; with a
@@ -77,7 +78,11 @@ export function CardSearchPanel({ index }: { index: CardIndex }) {
             <SearchResults
               cards={shown}
               byId={index.byId}
-              onAdd={(card) => useDeckEditor.getState().add(card, index)}
+              onAdd={(card) => {
+                // Legacy: the place sound plays even when the add is rejected.
+                playSfx('place-card');
+                useDeckEditor.getState().add(card, index);
+              }}
             />
           ) : (
             <NothingToShow nothingFound={results?.length === 0} />

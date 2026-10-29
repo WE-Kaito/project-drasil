@@ -127,7 +127,6 @@ export function PhaseIndicator() {
       disabled={!started}
       onClick={() => {
         if (!myTurn || passBlocked) return;
-        // TODO(sounds): playNextPhaseSfx / playPassTurnSfx
         sendAction({ type: 'nextPhase', seat });
       }}
       className={[
@@ -164,7 +163,6 @@ export function UnsuspendAllButton() {
       // anchored right above the phase button (absolute, so the phase button never moves).
       className="order-2 font-sakana leading-tight compact:absolute compact:bottom-full compact:left-1/2 compact:mb-1.5 compact:h-auto compact:min-h-0 compact:w-[28px] compact:-translate-x-1/2 compact:px-0 compact:py-2 compact:text-[12px] compact:whitespace-nowrap compact:[writing-mode:vertical-rl]"
       onClick={() => {
-        // TODO(sounds): playUnsuspendSfx
         sendAction({ type: 'unsuspendAll', seat });
       }}
     >

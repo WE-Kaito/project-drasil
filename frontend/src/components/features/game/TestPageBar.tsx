@@ -9,6 +9,7 @@ import { useStarterDecks } from '../../../data/useStarterDecks';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassDropdown, type GlassDropdownOption } from '../../molecules/GlassDropdown';
 import { PageBar } from '../shell/PageBar';
+import { SfxToggle } from '../sound/SfxToggle';
 import { boardUi } from './boardUiStore';
 import { useGameRelay, type SessionDeck } from './useGameRelay';
 
@@ -132,6 +133,7 @@ export function TestPageBar() {
           {failed === 'cards' ? 'Card data is unavailable' : 'Could not start the game'}
         </span>
       )}
+      <SfxToggle className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
       <GlassButton
         blur={false}
         size="sm"

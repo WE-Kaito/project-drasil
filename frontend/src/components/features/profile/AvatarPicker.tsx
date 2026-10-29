@@ -5,8 +5,7 @@ import { useUpdateMe } from '../../../data/useUpdateMe';
 export type AvatarPickerProps = { selectedId: string };
 
 /**
- * Grid of every avatar sprite (no panel of its own; ProfilePage puts it in a GlassAccordion). A click saves immediately, as in the old app (its click sound is
- * ported with the sound feature later). Artist credit shows as the native tooltip.
+ * Grid of every avatar sprite (no panel of its own; ProfilePage puts it in a GlassAccordion). A click saves immediately and plays the click sound, as in the old app. Artist credit shows as the native tooltip.
  */
 export function AvatarPicker({ selectedId }: AvatarPickerProps) {
   const update = useUpdateMe();

@@ -153,6 +153,8 @@ export function DeckPanel({
           type="button"
           aria-label={actionLabel}
           title={actionLabel}
+          // Plays its own sound (deck open → draw-card), not the UI click.
+          data-sfx="own"
           onClick={onAction}
           className="z-[1] col-[7] row-[1/3] flex h-[80%] w-[92%] translate-x-[10px] -translate-y-[11px] cursor-pointer items-center justify-center rounded-[0_10px_0_3px] bg-[linear-gradient(135deg,rgba(87,171,255,0.125)_0%,rgba(93,159,236,0.125)_70%,rgba(94,187,245,0.125)_98%,rgba(94,187,245,0.1)_100%)] shadow-[inset_5px_5px_30px_5px_rgba(255,255,255,0.05)] drop-shadow-[0_0_1px_rgba(0,0,0,0.5)] hover:bg-[linear-gradient(135deg,rgba(87,171,255,0.14)_0%,rgba(93,159,236,0.13)_70%,rgba(94,187,245,0.125)_98%,rgba(94,187,245,0.1)_100%)] hover:text-[#508dd3] active:text-[#3184e3] [&:active_svg]:scale-95"
         >

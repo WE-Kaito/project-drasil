@@ -39,6 +39,8 @@ export interface GlassMenuProps {
   entries: readonly GlassMenuEntry[];
   /** Portal root (an open modal `<dialog>` when the menu belongs to it). */
   root?: HTMLElement | null;
+  /** Rendered as `data-scope` on the menu panel (e.g. "board": the UI click sound skips it). */
+  scope?: string;
 }
 
 export type GlassMenuItemProps = ComponentProps<'button'> & { icon?: ReactNode; active?: boolean };
@@ -68,7 +70,7 @@ export function GlassMenuItem({ icon, active, className, children, ...props }: G
  * (flip / shift keep it on screen; taller than the free space it scrolls), rendered in a portal. Arrow keys move, Enter / Space select,
  * Escape and outside clicks close; focus moves into the menu and back on close.
  */
-export function GlassMenu({ open, x, y, onClose, label, entries, root }: GlassMenuProps) {
+export function GlassMenu({ open, x, y, onClose, label, entries, root, scope }: GlassMenuProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const listRef = useRef<(HTMLElement | null)[]>([]);
   const { refs, floatingStyles, context } = useFloating({
@@ -117,6 +119,7 @@ export function GlassMenu({ open, x, y, onClose, label, entries, root }: GlassMe
           ref={refs.setFloating}
           style={floatingStyles}
           aria-label={label}
+          data-scope={scope}
           className="z-50 flex outline-none"
           {...getFloatingProps()}
         >

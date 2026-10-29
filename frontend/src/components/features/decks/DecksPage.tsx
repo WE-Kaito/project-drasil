@@ -10,6 +10,7 @@ import { ViewToggle } from '../../molecules/ViewToggle';
 import { PageBar } from '../shell/PageBar';
 import { DeckPanel } from './DeckPanel';
 import { NewDeckTile } from './NewDeckTile';
+import { playSfx } from '../../../sound/sfx';
 
 type View = 'own' | 'starter';
 
@@ -80,7 +81,11 @@ export function DecksPage() {
                 statistics={deck.statistics}
                 actionIcon={faPen}
                 actionLabel={`Open ${deck.name}`}
-                onAction={() => void navigate(`/decks/${deck.id}`)}
+                onAction={() => {
+                  // Legacy deck panel: opening a deck played the draw sound.
+                  playSfx('draw-card');
+                  void navigate(`/decks/${deck.id}`);
+                }}
               />
             ))}
             <NewDeckTile quota={quota.data} onClick={() => void navigate('/decks/new')} />
@@ -99,7 +104,11 @@ export function DecksPage() {
                 statistics={deck.statistics}
                 actionIcon={faScroll}
                 actionLabel={`Use ${deck.name}`}
-                onAction={() => void navigate(`/decks/${deck.id}`)}
+                onAction={() => {
+                  // Legacy deck panel: opening a deck played the draw sound.
+                  playSfx('draw-card');
+                  void navigate(`/decks/${deck.id}`);
+                }}
               />
             ))}
           </section>

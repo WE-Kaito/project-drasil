@@ -287,7 +287,6 @@ export function BoardDnd({ children }: { children: ReactNode }) {
     });
     if (!result) return;
     if (result.kind === 'action') {
-      // TODO(sounds): playPlaceCardSfx / playTrashCardSfx / playDrawCardSfx by target
       sendAction(result.action);
     } else {
       console.debug('[board] drop not accepted', result.reason);

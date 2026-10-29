@@ -104,6 +104,7 @@ export function CardListDialog({
           y={menu.y}
           root={menu.root}
           label="Card actions"
+          scope="board"
           onClose={() => setMenu(null)}
           entries={entriesFor(menu.card)}
         />

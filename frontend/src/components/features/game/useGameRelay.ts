@@ -9,6 +9,8 @@ import { LocalRelay } from '../../../colyseus/localRelay';
 import type { ClientAction } from '../../../colyseus/relayTypes';
 import { useChatStore } from '../../../state/chatStore';
 import { useGameStore } from '../../../state/gameStore';
+import { playSfx, silenced } from '../../../sound/sfx';
+import { soundForAction } from '../../../sound/soundForAction';
 import { boardUi } from './boardUiStore';
 
 export interface SessionDeck {
@@ -53,9 +55,12 @@ function startGame(deck: SessionDeck, index: CardIndex) {
   useGameStore.getState().init({ seat: 0, ctx, describe: describeAction });
   const apply = useGameStore.getState().applyServerAction;
   unsubscribe = relay.onAction((action) => {
-    const { reveal: before, security: securityBefore } = useGameStore.getState();
+    const { reveal: before, security: securityBefore, game: prevGame } = useGameStore.getState();
     apply(action);
-    const after = useGameStore.getState().reveal;
+    const { reveal: after, game: nextGame, seat } = useGameStore.getState();
+    // Sounds (ADR-051): the one place game sounds come from, per applied action.
+    const sound = soundForAction(prevGame, action, nextGame, seat);
+    if (sound) playSfx(sound);
     // Reveal flight: a card that just entered the own reveal area flips big in the centre first.
     if (after !== before && after.length > before.length) {
       const known = new Set(before.map((c) => c.uid));
@@ -76,7 +81,8 @@ function startGame(deck: SessionDeck, index: CardIndex) {
     eggSleeveId: deck.eggSleeveId,
     opponentAvatarId: TEST_OPPONENT_AVATAR,
   });
-  relay.start({ seat: 0, deck: deck.main, egg: deck.egg, catalog });
+  // The start burst (setup, deals, solo opponent, starting player) is silent.
+  silenced(() => relay.start({ seat: 0, deck: deck.main, egg: deck.egg, catalog }));
 }
 
 function endGame() {

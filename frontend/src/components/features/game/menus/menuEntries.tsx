@@ -52,7 +52,6 @@ const icon = (i: Parameters<typeof FontAwesomeIcon>[0]['icon']) => <FontAwesomeI
 
 /** Legacy "Activate Effect": effect highlight (2.6 s, cleared by the relay) + log line. */
 export const activateEffect = (send: Send, seat: Seat, uid: string) => {
-  // TODO(sounds): playActivateEffectSfx
   send({ type: 'addHighlight', seat, cardId: uid, kind: 'effect' });
 };
 
@@ -169,7 +168,6 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           icon: icon(faShuffle),
           separatorBefore: true,
           disabled: p.deck.length < 2,
-          // TODO(sounds): playShuffleDeckSfx
           onSelect: () => send({ type: 'shuffle', seat, zone: 'deck' }),
         },
       ];
@@ -183,7 +181,6 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           label: 'Shuffle',
           icon: icon(faShuffle),
           disabled: p.security.length < 2,
-          // TODO(sounds): playShuffleDeckSfx
           onSelect: () => send({ type: 'shuffle', seat, zone: 'security' }),
         },
         {

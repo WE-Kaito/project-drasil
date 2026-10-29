@@ -12,6 +12,7 @@ import { DeckAssetsRow } from './DeckAssetsRow';
 import { DeckNameInput } from './DeckNameInput';
 import { DeleteDeckButton } from './DeleteDeckButton';
 import { SaveDeckButton } from './SaveDeckButton';
+import { playSfx } from '../../../../sound/sfx';
 
 export type DeckEditorProps =
   | { mode: 'new'; index: CardIndex; deck?: undefined }
@@ -65,8 +66,12 @@ export function DeckEditor(props: DeckEditorProps) {
   const editing = {
     canAdd: (card: Card) =>
       card.cardNumber !== FALLBACK_CARD_NUMBER && canAddCard({ main, egg }, card, index).ok,
-    onAdd: (card: Card) => useDeckEditor.getState().add(card, index),
+    onAdd: (card: Card) => {
+      playSfx('place-card');
+      useDeckEditor.getState().add(card, index);
+    },
     onRemove: (stackKey: string) => {
+      playSfx('trash-card');
       const state = useDeckEditor.getState();
       const id = stackKey === FALLBACK_CARD_NUMBER ? lastUnknownId(state, index) : stackKey;
       if (id !== undefined) state.removeOne(id, index);

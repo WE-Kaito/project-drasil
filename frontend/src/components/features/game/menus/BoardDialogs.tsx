@@ -112,7 +112,6 @@ function TokenDialog() {
               type="button"
               onClick={() => {
                 boardUi.set({ tokenOpen: false });
-                // TODO(sounds): playPlaceCardSfx
                 sendAction({ type: 'createToken', seat, tokenId: t.uniqueCardNumber });
               }}
               className="flex w-full cursor-pointer flex-col items-center gap-1 rounded-lg p-1 text-xs hover:bg-white/10"
@@ -208,7 +207,6 @@ function ModifierForm({ uid, initial }: { uid: string; initial: Modifiers }) {
         e.preventDefault();
         if (!changed || m.colors.length === 0) return;
         boardUi.set({ modifierUid: null });
-        // TODO(sounds): playModifyCardSfx
         sendAction({ type: 'setModifiers', seat, uid, modifiers: m });
       }}
     >

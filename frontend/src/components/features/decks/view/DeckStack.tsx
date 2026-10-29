@@ -70,6 +70,7 @@ export function DeckStack({
           <button
             type="button"
             aria-label={`Remove ${name}`}
+            data-sfx="own"
             onClick={editing.onRemove}
             className={cn(STEP, 'bg-[#721b39]')}
           >
@@ -84,6 +85,7 @@ export function DeckStack({
             type="button"
             aria-label={`Add ${name}`}
             disabled={!editing.canAdd}
+            data-sfx="own"
             onClick={editing.onAdd}
             className={cn(STEP, 'bg-[#1d6c63]')}
           >

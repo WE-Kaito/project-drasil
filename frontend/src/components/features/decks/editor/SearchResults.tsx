@@ -29,7 +29,6 @@ const badgeColor = (card: Card) =>
  * the hovered card to the selection store, left click adds the card to the deck, right click pins
  * it in the details (the context menu is suppressed in the whole grid). Each tile skips rendering
  * off-screen (`content-visibility: auto`). Below md one row, scrolled horizontally. Badges: "Restricted to 1" and "Banned"/"Unreleased".
- * The old place-card sound (played even for rejected clicks) is deferred with the sound feature.
  */
 export function SearchResults({
   cards,

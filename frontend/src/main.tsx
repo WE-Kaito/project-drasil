@@ -14,8 +14,12 @@ import { AppShell } from './components/features/shell/AppShell';
 import { SessionLayout } from './components/features/session/SessionLayout';
 import { TestPage } from './components/features/game/TestPage';
 import './index.css';
+import { installUiClickSfx } from './sound/uiClicks';
 
 const queryClient = new QueryClient();
+
+// Button clicks outside the board (sound rule 6, ADR-051).
+installUiClickSfx();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

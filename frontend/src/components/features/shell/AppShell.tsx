@@ -8,6 +8,7 @@ import { meQueryKey, useMe } from '../../../data/useMe';
 import { Avatar } from '../../atoms/Avatar';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassNav } from '../../atoms/GlassNav';
+import { SfxToggle } from '../sound/SfxToggle';
 
 /**
  * Layout for the protected pages: full-width glass header and page outlet (presence lives in the
@@ -63,6 +64,7 @@ export function AppShell({ variant = 'default' }: AppShellProps) {
                 {me.displayName}
               </span>
             </Link>
+            <SfxToggle />
             <GlassButton blur={false} size="icon" aria-label="Notifications">
               <FontAwesomeIcon icon={faBell} />
             </GlassButton>

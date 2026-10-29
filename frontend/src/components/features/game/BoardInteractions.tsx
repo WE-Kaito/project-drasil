@@ -102,7 +102,6 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
       if (repeat) {
         if (pending) clearTimeout(pending.timer);
         tap.current = null;
-        // TODO(sounds): playSuspendSfx / playUnsuspendSfx
         sendAction({ type: 'toggleSuspend', seat: useGameStore.getState().seat, stackId });
         return;
       }
@@ -131,6 +130,7 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
           x={menu.x}
           y={menu.y}
           label={MENU_LABEL[menu.target.kind]}
+          scope="board"
           onClose={close}
           entries={menuEntries(menu.target, sendAction, appendLog)}
         />
