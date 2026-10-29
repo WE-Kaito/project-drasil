@@ -2564,12 +2564,22 @@ test.describe('compact landscape 667×375', () => {
       const own = handCards(page);
       expect(await angle(own.first())).toBeLessThan(-1);
       expect(await angle(own.last())).toBeGreaterThan(1);
-      // the cell lets pointers through beside the cards (the battle area is underneath)
+      // the cell lets pointers through beside the cards (the battle area is underneath): probe the
+      // first spot near the cell's top edge outside every card's box (2026-10-29: the cards sit
+      // 15 px higher, so a fixed spot may hit one)
       await expect(page.getByTestId('hand')).toHaveCSS('pointer-events', 'none');
       await expect(own.first()).toHaveCSS('pointer-events', 'auto');
+      const probeY = cell.y + 3;
+      let probeX = cell.x + 10; // the battle area starts a few px inside the cell
+      while (
+        probeX < right(cell) &&
+        cards.some((c) => probeX >= c.x - 1 && probeX <= right(c) + 1 && probeY >= c.y - 1)
+      )
+        probeX += 2;
+      expect(probeX).toBeLessThan(right(cell));
       expect(
         await page.evaluate<string | null>(
-          `document.elementFromPoint(${cell.x + cell.width * 0.15}, ${cell.y + 3})?.closest('[data-testid="battle-area"]')?.getAttribute('data-testid') ?? null`,
+          `document.elementFromPoint(${probeX}, ${probeY})?.closest('[data-testid="battle-area"]')?.getAttribute('data-testid') ?? null`,
         ),
       ).toBe('battle-area');
       await page.screenshot({ path: `${SHOTS}/compact-667x375-hand-${n}.png` });

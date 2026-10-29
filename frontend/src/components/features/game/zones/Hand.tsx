@@ -75,8 +75,8 @@ export function Hand() {
           </BoardCard>
         ))}
         {hand.length === 0 && (
-          // Compact: a small pill at the bottom edge, still a drop spot for the empty hand.
-          <span className="m-auto text-xs text-white/40 compact:pointer-events-auto compact:mx-auto compact:mb-1 compact:rounded-full compact:bg-black/50 compact:px-6 compact:py-2">
+          // Compact: plain text at the bottom edge (no backdrop, human 2026-10-29), still a drop spot.
+          <span className="m-auto text-xs text-white/40 compact:pointer-events-auto compact:mx-auto compact:mb-1 compact:px-6 compact:py-2">
             Hand
           </span>
         )}

@@ -592,12 +592,12 @@ html[data-targeting='attack'] {
     --far-battle-edge: calc(var(--far-side-edge) + (var(--col-w) + 4px) * var(--far-scale));
     /*
      * Hand arch: the centre card sinks `--hand-sink` below the board bottom (human 2026-10-25:
-     * 30 % of the card + 15 px, about half of it stays visible, plus `--hand-lift` clear of the
-     * iOS home indicator), a card at the arch's end sinks `--hand-sag` more and turns
-     * `--hand-turn`.
+     * 30 % of the card, 2026-10-29: 15 px higher than the earlier + 15 px; about half of it
+     * stays visible, plus `--hand-lift` clear of the iOS home indicator), a card at the arch's
+     * end sinks `--hand-sag` more and turns `--hand-turn`.
      */
     --hand-lift: max(0px, env(safe-area-inset-bottom));
-    --hand-sink: calc(var(--card-h) * 0.3 + 15px);
+    --hand-sink: calc(var(--card-h) * 0.3);
     --hand-sag: calc(var(--card-h) * 0.3);
     --hand-turn: 9deg;
     /* the opponent's hand: a tiny straight row inside its strip at the top edge */
