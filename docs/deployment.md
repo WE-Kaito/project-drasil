@@ -48,6 +48,15 @@ These are deploy credentials, not app environment variables; they never go into 
 
 There is **no `railway.json`**: Railway's Config as Code (`railway.json` / `railway.toml`) is deprecated, new services cannot opt into it and existing files stop being read on 2026-12-01 (Railway docs, _Infrastructure as Code_). The service settings are therefore set once in the Railway dashboard (step 4 below) and recorded here.
 
+## PWA (installable app, ADR-056)
+
+The frontend build emits `manifest.webmanifest`, `sw.js` and `workbox-<hash>.js` (vite-plugin-pwa). Online-only: the service worker precaches the app shell (JS, CSS, `index.html`, `public/fonts`, `public/pwa`, ≈ 2 MB) and caches static media / card images on first use; `/api/*` and Colyseus traffic are never cached, and navigations to `/api/*` always reach the network (the Vercel proxy).
+
+- **Cache headers** (`frontend/vercel.json`): `/sw.js`, `/workbox-:hash.js` and `/manifest.webmanifest` are served with `Cache-Control: public, max-age=0, must-revalidate` (the manifest as `application/manifest+json`), so a deploy is seen on the next check. They are static files, so the SPA rewrite never touches them (checked with an offline `vercel build`). Hashed `/assets/*` keep Vercel's defaults.
+- **How updates reach users:** after a deploy, an open tab finds the new worker on its next navigation / reload or the hourly check (while visible); the new worker waits and the app shows "New version available" with **Reload** (activates it and reloads) and **Later**. Nothing switches silently, so a running game is never reloaded behind the player's back. A tab closed and reopened later loads the new shell after one more start (the old worker serves the shell once, then the toast appears).
+- **Icons are placeholders:** `frontend/public/pwa/icon-192.png` (192×192), `icon-512.png` (512×512), `maskable-512.png` (512×512, logo inside the central 80 % circle), `apple-touch-icon.png` (180×180, opaque) and `favicon.svg`. Replace them with the real logo **under the same file names and sizes**; nothing else needs to change (installed apps pick up new icons when the browser next refreshes the manifest, iOS only on re-adding to the Home Screen).
+- **Check after a deploy:** DevTools → Application → Manifest (no errors, installable) and Service workers (`sw.js` activated); Network → `sw.js` response header `cache-control: public, max-age=0, must-revalidate`; Chrome / Edge offer "Install", iOS Safari → Share → "Add to Home Screen" opens standalone.
+
 ## Human step-by-step guide
 
 Click paths marked _(approx.)_ follow the platforms' docs but could not be checked against the live dashboards; labels may differ slightly.

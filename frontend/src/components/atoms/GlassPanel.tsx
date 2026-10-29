@@ -10,7 +10,8 @@ export type GlassPanelProps = ComponentProps<typeof LiquidGlassCard> & {
   blur?: boolean;
   /**
    * Surface gradient: `blue` (`--glass-gradient`, default), colourless `neutral`
-   * (`--glass-gradient-neutral`) or black `dark` (`--glass-gradient-dark`, card details dialog only).
+   * (`--glass-gradient-neutral`) or black `dark` (`--glass-gradient-dark`, card details dialog
+   * and the update toast only).
    */
   tone?: 'blue' | 'neutral' | 'dark';
   /**

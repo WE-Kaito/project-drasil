@@ -14,6 +14,7 @@ import { AppShell } from './components/features/shell/AppShell';
 import { SessionLayout } from './components/features/session/SessionLayout';
 import { TestPage } from './components/features/game/TestPage';
 import './index.css';
+import { UpdatePrompt } from './pwa/UpdatePrompt';
 import { installUiClickSfx } from './sound/uiClicks';
 
 const queryClient = new QueryClient();
@@ -24,6 +25,7 @@ installUiClickSfx();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AsciiWaveBackground />
+    <UpdatePrompt />
     <QueryClientProvider client={queryClient}>
       <div className="relative z-10">
         <BrowserRouter>
