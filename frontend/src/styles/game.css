@@ -3,8 +3,9 @@
  * deck view's table (61×85 … 100×140, StackCard), fixed per breakpoint: no zoom logic. The three
  * desktop tiers (human 2026-10-25) are those sizes × 0.9, 7:10 kept: 100×140 → 90×126 (from
  * 1000 px wide), 90×126 → 81×113 (from 768 px wide, ≤ 953 px high), 70×98 → 63×88 (from 768 px
- * wide, ≤ 819 px high). Phones and compact keep 61×85 / 70×98 / 80×112. One big-screen tier
- * (136×190, > 1920 px wide and ≥ 1200 px high) follows the height steps below.
+ * wide, ≤ 819 px high). Phones and compact keep 61×85 / 70×98 / 80×112. Two big-screen tiers
+ * (> 1920 px wide: 100×140 from 1080 px high, 112×157 from 1200 px high) follow the height steps
+ * below.
  */
 .game-board {
   --card-w: 61px;
@@ -74,15 +75,27 @@
   }
 }
 /*
+ * Big screens, intermediate step (human 2026-10-30): above Full HD and at least 1080 px high,
+ * 100×140 (the deck view's largest size) between 90×126 and 112×157. Budget: 4.8 × 140 + 280 =
+ * 952 px ≤ 1080.
+ */
+@media (min-width: 1921px) and (min-height: 1080px) {
+  .game-board {
+    --card-w: 100px;
+    --card-h: 140px;
+  }
+}
+/*
  * Big screens (human 2026-10-30): above Full HD with the side columns pinned (`min-width: 1921px`,
  * the `PANELS_PINNED_QUERY` threshold) and at least 1200 px high, one bigger tier. Same budget:
- * h ≤ (1200 − 280) / 4.8 = 191.6; the largest 7:10 size (h = round(w × 1.4)) under it is
- * 136×190 (4.8 × 190 + 280 = 1192 px). Everything else derives from `--card-w` / `--card-h`.
+ * h ≤ (1200 − 280) / 4.8 = 191.6; the largest 7:10 size (h = round(w × 1.4)) under it would be
+ * 136×190, kept smaller by eye to 112×157 so the step up from 90×126 stays moderate (human 2026-10-30). Everything else derives
+ * from `--card-w` / `--card-h`.
  */
 @media (min-width: 1921px) and (min-height: 1200px) {
   .game-board {
-    --card-w: 136px;
-    --card-h: 190px;
+    --card-w: 112px;
+    --card-h: 157px;
   }
 }
 /*

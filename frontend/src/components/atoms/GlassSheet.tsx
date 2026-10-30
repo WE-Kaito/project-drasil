@@ -1,9 +1,10 @@
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { GlassButton } from './GlassButton';
+import { sheetKeyDown, useSheetFocus } from './sheetFocus';
 
 export interface GlassSheetProps {
   open: boolean;
@@ -18,9 +19,6 @@ export interface GlassSheetProps {
   /** Fills the sheet below the top row (a flex column); children scroll themselves. */
   children: ReactNode;
 }
-
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * Bottom sheet (phones, compact landscape): slides up from the screen's bottom edge (transform
@@ -41,51 +39,8 @@ export function GlassSheet({
   children,
 }: GlassSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const sheet = sheetRef.current;
-    if (!open || !sheet) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const first =
-      sheet.querySelector<HTMLElement>('[data-autofocus]') ??
-      sheet.querySelector<HTMLElement>(FOCUSABLE);
-    first?.focus({ preventScroll: true });
-    const vv = window.visualViewport;
-    const fit = () => {
-      const visible = vv ? vv.height : window.innerHeight;
-      const keyboard = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
-      sheet.style.setProperty('--kb', `${Math.round(keyboard)}px`);
-      sheet.style.setProperty('--vvh', `${Math.round(visible)}px`);
-    };
-    fit();
-    vv?.addEventListener('resize', fit);
-    vv?.addEventListener('scroll', fit);
-    return () => {
-      vv?.removeEventListener('resize', fit);
-      vv?.removeEventListener('scroll', fit);
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
-    };
-  }, [open]);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
-    if (items.length === 0) return;
-    const first = items[0]!;
-    const last = items.at(-1)!;
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus({ preventScroll: true });
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus({ preventScroll: true });
-    }
-  };
+  useSheetFocus(sheetRef, open);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => sheetKeyDown(event, onClose);
 
   return createPortal(
     <div

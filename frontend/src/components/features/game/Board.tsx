@@ -23,7 +23,7 @@ import { RevealFlight } from './zones/RevealFlight';
 import { RevealOverlay } from './zones/RevealOverlay';
 import { CardPreview } from './log/CardPreview';
 import { CommsColumn } from './side/CommsColumn';
-import { CompactCommsButtons, CompactCommsSheets } from './side/CompactComms';
+import { CompactChatHandle, CompactCommsSheets, CompactLogTab } from './side/CompactComms';
 import { SidePanel } from './side/SidePanel';
 import { TargetingChip } from './targeting/TargetingChip';
 import { useMemoryRowAnchor } from './side/useMemoryRowAnchor';
@@ -156,7 +156,10 @@ export function Board() {
               <TargetingChip />
               {/* Scoped to the board: its overlay is a child of `.game-board` (card size tokens). */}
               <MulliganDialog />
-              {compact && <CompactCommsButtons />}
+              {/* Compact: the chat drawer's handle in the bottom-left corner, the log tab at the
+                  right edge below the page bar's tab (human 2026-10-30). */}
+              {compact && <CompactChatHandle />}
+              {compact && <CompactLogTab />}
             </div>
           </BoardInteractions>
         </BoardDnd>

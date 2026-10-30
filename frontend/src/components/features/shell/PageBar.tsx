@@ -1,4 +1,4 @@
-import { faArrowLeft } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft, faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
@@ -28,6 +28,14 @@ export interface PageBarProps {
 }
 
 /**
+ * The side tab's left edge (human 2026-10-30, 3): a soft glass border (`--glass-border`) plus a
+ * faint vertical highlight, so the edge reads clean against the board. Only the left side; the
+ * surface itself stays the bar's (`barSurface`).
+ */
+const TAB_EDGE =
+  'group-data-[scrolled=true]:border-l group-data-[scrolled=true]:border-l-[color:var(--glass-border)] before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-linear-to-b before:from-white/0 before:via-white/35 before:to-white/0';
+
+/**
  * Sticky page bar below the app header: back button, page title, page actions. At the top it is a
  * floating glass pill in the content column; once the page scrolls (the header is then off-screen)
  * it morphs into a full-bleed bar with the header's look, and back on return. "Scrolled" comes
@@ -55,8 +63,9 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
     return () => observer.disconnect();
   }, [pinned]);
 
-  // Compact landscape (ADR-041): a pinned bar hides above the viewport behind a small handle; a
-  // tap or a swipe down on the handle shows it, a tap elsewhere or a swipe up hides it again.
+  // Compact landscape (ADR-041, side tab: human 2026-10-30): a pinned bar hides beyond the right
+  // edge behind a small pull tab at the top right; a tap or a swipe left on the tab slides it in,
+  // a tap elsewhere or a swipe right (on the tab or the bar) slides it out again.
   const collapsible = useCompact() && pinned;
   const [revealed, setRevealed] = useState(false);
   const swipeStart = useRef<number | null>(null);
@@ -80,16 +89,16 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
   const swipe = {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       if (!ownTarget(event)) return;
-      swipeStart.current = event.clientY;
+      swipeStart.current = event.clientX;
       swiped.current = false;
-      // Keep receiving the moves when the finger leaves the 16 px handle / the hidden bar.
+      // Keep receiving the moves when the finger leaves the 28 px tab / the hidden bar.
       if (event.target instanceof Element) event.target.setPointerCapture(event.pointerId);
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => {
       if (!collapsible || swipeStart.current === null) return;
-      const dy = event.clientY - swipeStart.current;
-      if (Math.abs(dy) < 20) return;
-      setRevealed(dy > 0);
+      const dx = event.clientX - swipeStart.current;
+      if (Math.abs(dx) < 20) return;
+      setRevealed(dx < 0);
       swiped.current = true;
       swipeStart.current = null;
     },
@@ -99,6 +108,18 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
   };
 
   const morph = 'duration-300 ease-out motion-reduce:transition-none';
+  const barSurface = [
+    'pointer-events-auto mx-auto h-11 w-[calc(100%_-_2rem)] max-w-[46rem] translate-y-3 rounded-full',
+    `transition-[translate,width,max-width,border-radius] ${morph}`,
+    // full-bleed: the header's look (bottom border only, same drop shadow)
+    'group-data-[scrolled=true]:w-full group-data-[scrolled=true]:max-w-full group-data-[scrolled=true]:translate-y-0 group-data-[scrolled=true]:rounded-none',
+    'group-data-[scrolled=true]:border-0 group-data-[scrolled=true]:border-b group-data-[scrolled=true]:border-[color:var(--glass-border)] group-data-[scrolled=true]:dark:border-[color:var(--glass-border)]',
+    'group-data-[scrolled=true]:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)] group-data-[scrolled=true]:dark:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)]',
+    // pinned (game shell): the app header's place and height, no morph
+    pinned && 'h-full pt-[env(safe-area-inset-top)] transition-none',
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
     <>
       {/* 1px tall, pulled back by -1px margin: adds no height. */}
@@ -112,39 +133,43 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
         {...(collapsible ? swipe : {})}
         className={[
           'group pointer-events-none sticky top-0 z-20 h-14 data-[pinned=true]:h-[calc(3.5rem+env(safe-area-inset-top))]',
-          // compact: out of the flow, above the viewport until revealed; z above board-scoped
-          // dialog overlays (z-50), so handle and bar stay usable while one is open
-          'data-[compact=true]:fixed data-[compact=true]:inset-x-0 data-[compact=true]:z-[55] data-[compact=true]:-translate-y-full data-[compact=true]:transition-transform data-[compact=true]:duration-200 data-[revealed=true]:translate-y-0',
+          // compact: out of the flow, beyond the right edge until revealed (it leaves the tab's
+          // 28 px at the left, where the tab then sits); z above board-scoped dialog overlays
+          // (z-50), so tab and bar stay usable while one is open; horizontal swipes are ours;
+          // `w-auto` beats the shell's `*:w-full`, so left / right set the width
+          'data-[compact=true]:fixed data-[compact=true]:right-0 data-[compact=true]:left-7 data-[compact=true]:w-auto data-[compact=true]:z-[55] data-[compact=true]:touch-none data-[compact=true]:translate-x-full data-[compact=true]:transition-transform data-[compact=true]:duration-200 data-[revealed=true]:translate-x-0',
         ].join(' ')}
       >
         {collapsible && (
-          <button
-            type="button"
-            aria-label={revealed ? 'Hide page bar' : 'Show page bar'}
-            aria-expanded={revealed}
-            data-testid="page-bar-handle"
-            onClick={() => {
-              if (!swiped.current) setRevealed(!revealed);
-              swiped.current = false;
-            }}
-            className="pointer-events-auto absolute top-full left-1/2 grid h-4 w-14 -translate-x-1/2 touch-none place-items-center rounded-b-lg border border-t-0 border-[color:var(--glass-border)] bg-[#0b1220]/70 bg-[image:var(--glass-gradient)]"
+          // The side tab (human 2026-10-30, 2): the bar's own surface — the same `GlassPanel`
+          // classes, height and bottom border, only 28 px wide — hanging on the bar's left edge,
+          // so it reads as the visible end of the header (at the screen's right edge while
+          // hidden, at its left edge while shown). Beside the bar, never over it: one glass layer.
+          <GlassPanel
+            glare={false}
+            data-testid="page-bar-tab"
+            className={`${barSurface} absolute top-0 right-full mx-0 group-data-[scrolled=true]:w-7 group-data-[scrolled=true]:max-w-7 ${TAB_EDGE}`}
           >
-            <span aria-hidden className="h-1 w-6 rounded-full bg-white/60" />
-          </button>
+            <button
+              type="button"
+              aria-label={revealed ? 'Hide page bar' : 'Show page bar'}
+              aria-expanded={revealed}
+              data-testid="page-bar-handle"
+              onClick={() => {
+                if (!swiped.current) setRevealed(!revealed);
+                swiped.current = false;
+              }}
+              className="grid size-full cursor-pointer touch-none place-items-center text-sky-100 outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-inset"
+            >
+              <FontAwesomeIcon
+                icon={revealed ? faChevronRight : faChevronLeft}
+                data-testid="page-bar-tab-icon"
+                className="text-xs"
+              />
+            </button>
+          </GlassPanel>
         )}
-        <GlassPanel
-          glare={false}
-          className={[
-            'pointer-events-auto mx-auto h-11 w-[calc(100%_-_2rem)] max-w-[46rem] translate-y-3 rounded-full',
-            `transition-[translate,width,max-width,border-radius] ${morph}`,
-            // full-bleed: the header's look (bottom border only, same drop shadow)
-            'group-data-[scrolled=true]:w-full group-data-[scrolled=true]:max-w-full group-data-[scrolled=true]:translate-y-0 group-data-[scrolled=true]:rounded-none',
-            'group-data-[scrolled=true]:border-0 group-data-[scrolled=true]:border-b group-data-[scrolled=true]:border-[color:var(--glass-border)] group-data-[scrolled=true]:dark:border-[color:var(--glass-border)]',
-            'group-data-[scrolled=true]:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)] group-data-[scrolled=true]:dark:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)]',
-            // pinned (game shell): the app header's place and height, no morph
-            pinned && 'h-full pt-[env(safe-area-inset-top)] transition-none',
-          ].join(' ')}
-        >
+        <GlassPanel glare={false} className={barSurface}>
           <div
             className={[
               `mx-auto grid h-full w-full grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 px-3 transition-[padding] group-data-[scrolled=true]:px-4 ${morph}`,

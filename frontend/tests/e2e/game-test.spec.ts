@@ -1195,12 +1195,15 @@ test.describe('revision 2', () => {
     [1600, 900, 81, 113],
     [1366, 768, 63, 88],
     // big-screen tier (human 2026-10-30): > 1920 px wide (side columns pinned) and ≥ 1200 px high
-    [2560, 1440, 136, 190],
-    [1921, 1200, 136, 190],
-    [3440, 1440, 136, 190],
-    // just outside it: the 90×126 tier stays
+    [2560, 1440, 112, 157],
+    [1921, 1200, 112, 157],
+    [3440, 1440, 112, 157],
+    // intermediate big-screen step: > 1920 px wide and 1080–1199 px high
+    [2560, 1199, 100, 140],
+    [1921, 1080, 100, 140],
+    // just outside both: the 90×126 tier stays
     [1920, 1200, 90, 126],
-    [2560, 1199, 90, 126],
+    [2560, 1079, 90, 126],
   ] as const)
     test(`${w}×${h}: both halves fit with ${cw}×${ch} cards, no page scroll`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
@@ -2490,9 +2493,12 @@ test.describe('compact landscape 667×375', () => {
     ).toBeLessThanOrEqual(0);
     const nav = page.getByRole('navigation', { name: 'Page' });
     const handle = page.getByTestId('page-bar-handle');
-    expect((await nav.boundingBox())!.y).toBeLessThanOrEqual(-50);
+    // hidden beyond the right edge; its side tab at the top right (human 2026-10-30)
+    expect((await nav.boundingBox())!.x).toBeGreaterThanOrEqual(667);
     await expect(handle).toHaveAttribute('aria-expanded', 'false');
-    expect((await handle.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    const hb = (await handle.boundingBox())!;
+    expect(hb.y).toBeGreaterThanOrEqual(0);
+    expect(Math.round(hb.x + hb.width)).toBe(667);
     for (const name of ['deck', 'hand', 'security', 'egg', 'trash', 'avatar', 'breeding', 'battle'])
       await expect(page.locator(`[data-opp-cell="${name}"]`)).toBeAttached();
     await expect(page.locator('[data-half="opponent"]')).toHaveCSS('display', 'contents');
@@ -2514,15 +2520,15 @@ test.describe('compact landscape 667×375', () => {
       await expect(menu.getByRole('menuitem', { name, exact: true })).toBeEnabled();
   });
 
-  test('header: tap and swipe reveal it, a tap elsewhere and a swipe up hide it', async ({
+  test('header: tap and swipe left reveal it, a tap elsewhere and a swipe right hide it', async ({
     page,
   }) => {
     const nav = page.getByRole('navigation', { name: 'Page' });
     const handle = page.getByTestId('page-bar-handle');
     await handle.click();
     await expect(handle).toHaveAttribute('aria-expanded', 'true');
-    await expect.poll(async () => (await nav.boundingBox())!.y).toBe(0);
-    await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
+    await expect.poll(async () => Math.round((await nav.boundingBox())!.x)).toBe(28);
+    await expect(page.getByRole('button', { name: 'New game' })).toBeInViewport();
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${SHOTS}/compact-667x375-header.png` });
     const battle = (await page.locator('[data-cell="battle"]').boundingBox())!;
@@ -2531,12 +2537,12 @@ test.describe('compact landscape 667×375', () => {
     const hb = (await handle.boundingBox())!;
     await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
     await page.mouse.down();
-    await page.mouse.move(hb.x + hb.width / 2, hb.y + 40, { steps: 4 });
+    await page.mouse.move(hb.x - 40, hb.y + hb.height / 2, { steps: 4 });
     await page.mouse.up();
     await expect(handle).toHaveAttribute('aria-expanded', 'true');
     await page.mouse.move(300, 30);
     await page.mouse.down();
-    await page.mouse.move(300, 4, { steps: 4 });
+    await page.mouse.move(340, 30, { steps: 4 });
     await page.mouse.up();
     await expect(handle).toHaveAttribute('aria-expanded', 'false');
   });

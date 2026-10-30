@@ -16,7 +16,7 @@ export function ChatList({ className }: { className?: string }) {
   const messages = useChatStore((s) => s.messages);
   const seat = useGameStore((s) => s.seat);
   const ref = useRef<HTMLDivElement>(null);
-  const onScroll = useStickToBottom(ref, messages.length);
+  const onScroll = useStickToBottom(ref, messages.length, true);
   return (
     <div
       ref={ref}

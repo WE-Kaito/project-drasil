@@ -500,74 +500,458 @@ test('toggling a column or crossing the forced-hide breakpoints commits no GameC
   expect(await renders()).toBe(before);
 });
 
-test.describe('compact 667×375', () => {
-  test.use({ viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true });
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const handCards = (page: Page) => page.getByTestId('hand').locator(':scope > [data-uid]');
 
-  test.beforeEach(async ({ page }) => {
-    await loggedIn(page);
-    await startGame(page, 'own');
+/** Board areas the compact handles must keep clear of (own and opponent side). */
+async function tappableAreas(page: Page): Promise<[string, Box][]> {
+  const areas: [string, Box][] = [];
+  for (const sel of [
+    '[data-cell="egg"]',
+    '[data-cell="deck"]',
+    '[data-cell="trash"]',
+    '[data-cell="security"]',
+    '[data-cell="avatar"]',
+    '[data-opp-cell="avatar"]',
+    '[data-opp-cell="deck"]',
+    '[data-opp-cell="trash"]',
+    '[data-opp-cell="security"]',
+    '[data-opp-cell="egg"]',
+    '[data-testid="phase"]',
+    '[role="group"][aria-label="Memory"]',
+  ]) {
+    const b = await page.locator(sel).first().boundingBox();
+    if (b) areas.push([sel, b]);
+  }
+  const cards = handCards(page);
+  for (let i = 0; i < (await cards.count()); i++)
+    areas.push([`hand card ${i}`, (await cards.nth(i).boundingBox())!]);
+  return areas;
+}
+
+/** Bottom-left / bottom-right corner radii of an element (by test id). */
+const corners = (page: Page, testId: string) =>
+  page.evaluate<string[]>(
+    `(() => { const c = getComputedStyle(document.querySelector('[data-testid="${testId}"]')); return [c.borderBottomLeftRadius, c.borderBottomRightRadius]; })()`,
+  );
+
+/** A slow vertical mouse drag (10 px every 30 ms: below the fling speed); `release` lifts. */
+async function dragSlowly(page: Page, x: number, from: number, to: number, release = true) {
+  await page.mouse.move(x, from);
+  await page.mouse.down();
+  const step = from > to ? -10 : 10;
+  for (let y = from + step; step < 0 ? y >= to : y <= to; y += step) {
+    await page.mouse.move(x, y);
+    await page.waitForTimeout(30);
+  }
+  await page.mouse.move(x, to);
+  await page.waitForTimeout(120);
+  await page.mouse.move(x, to);
+  if (release) await page.mouse.up();
+}
+
+/** Waits until a transform transition has settled (two equal reads). */
+async function settled(page: Page, testId: string) {
+  let last = '';
+  await expect
+    .poll(async () => {
+      const b = JSON.stringify(await page.getByTestId(testId).boundingBox());
+      const same = b === last;
+      last = b;
+      await page.waitForTimeout(60);
+      return same;
+    })
+    .toBe(true);
+  return (await page.getByTestId(testId).boundingBox())!;
+}
+
+/*
+ * Compact landscape (human 2026-10-30): the page bar is a side tab at the top right, the log tab
+ * directly below it at the right edge, the chat a near-full-screen drawer from the left with its
+ * handle in the bottom-left corner (below the egg deck, left of the hand).
+ */
+for (const [w, h] of [
+  [844, 390],
+  [667, 375],
+] as const)
+  test.describe(`compact ${w}×${h}`, () => {
+    test.use({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
+
+    test.beforeEach(async ({ page }) => {
+      await loggedIn(page);
+      await startGame(page, 'own');
+    });
+
+    test('header tab top right, log tab below it, chat handle bottom left; nothing overlaps', async ({
+      page,
+    }) => {
+      await expect(page.getByTestId('comms-side')).toHaveCount(0);
+      const header = (await page.getByTestId('page-bar-handle').boundingBox())!;
+      const log = (await page.getByTestId('log-tab').boundingBox())!;
+      const chat = (await page.getByTestId('chat-handle').boundingBox())!;
+      // header tab: at the right edge, near the top
+      expect(Math.round(header.x + header.width)).toBe(w);
+      expect(header.y).toBeLessThan(10);
+      // log tab: same right edge, directly below the header tab
+      expect(Math.round(log.x + log.width)).toBe(w);
+      expect(log.y).toBeGreaterThanOrEqual(header.y + header.height);
+      expect(log.y - (header.y + header.height)).toBeLessThanOrEqual(12);
+      // chat handle: bottom-left, below the egg deck, right of the memory bar, left of the hand
+      const egg = (await page.locator('[data-cell="egg"]').boundingBox())!;
+      const memory = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
+      const hand = (await page.locator('[data-cell="hand"]').boundingBox())!;
+      // flush with the bottom edge (hit area and visible tab), square bottom corners
+      expect(Math.round(chat.y + chat.height)).toBe(h);
+      const chatTab = (await page.getByTestId('chat-handle-tab').boundingBox())!;
+      expect(Math.round(chatTab.y + chatTab.height)).toBe(h);
+      expect(await corners(page, 'chat-handle-tab')).toEqual(['0px', '0px']);
+      expect(chat.y).toBeGreaterThanOrEqual(egg.y + egg.height);
+      expect(chat.x).toBeGreaterThanOrEqual(memory.x + memory.width);
+      expect(chat.x + chat.width).toBeLessThanOrEqual(hand.x);
+      for (const [name, area] of await tappableAreas(page))
+        for (const [handle, b] of [
+          ['header', header],
+          ['log', log],
+          ['chat', chat],
+        ] as const)
+          expect(overlaps(area, b), `${handle} handle over ${name}`).toBe(false);
+      expect(
+        await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth'),
+      ).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `${SHOTS}/c-${w}x${h}-handles.png` });
+    });
+
+    test('a full hand (12) and UNSUSPEND ALL stay clear of the handles', async ({ page }) => {
+      // a suspended stack, then through the phases to the own UNSUSPEND (the button shows)
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: (await state(page)).hand[0]!.uid,
+        to: { kind: 'newStack' },
+      });
+      await send(page, {
+        type: 'toggleSuspend',
+        seat: 0,
+        stackId: (await state(page)).battleArea[0]!.id,
+      });
+      // to MAIN, pass the turn (memory on the opponent's side): back in the own UNSUSPEND
+      const phase = page.getByTestId('phase');
+      for (let i = 0; i < 8 && !(await phase.textContent())!.includes('MAIN'); i++) {
+        await phase.click();
+        await page.waitForTimeout(150);
+      }
+      await send(page, { type: 'setMemory', seat: 0, value: -2 });
+      await phase.click();
+      const unsuspendAll = page.getByTestId('unsuspend-all');
+      await expect(unsuspendAll).toBeVisible({ timeout: 5000 });
+      const s = await state(page);
+      for (const c of s.deck.slice(0, 12 - s.hand.length))
+        await send(page, {
+          type: 'moveCard',
+          seat: 0,
+          uid: c.uid,
+          to: { kind: 'pile', zone: 'hand', position: 'top' },
+        });
+      await expect(handCards(page)).toHaveCount(12);
+      const handles = [
+        (await page.getByTestId('page-bar-handle').boundingBox())!,
+        (await page.getByTestId('log-tab').boundingBox())!,
+        (await page.getByTestId('chat-handle').boundingBox())!,
+      ];
+      const areas = await tappableAreas(page);
+      const unsuspend = await page.getByTestId('unsuspend-all').boundingBox();
+      if (unsuspend) areas.push(['unsuspend-all', unsuspend]);
+      for (const [name, area] of areas)
+        for (const b of handles) expect(overlaps(area, b), name).toBe(false);
+    });
+
+    test('header tab: tap and swipe left reveal the bar, a swipe right hides it', async ({
+      page,
+    }) => {
+      const tab = page.getByTestId('page-bar-handle');
+      const nav = page.getByRole('navigation', { name: 'Page' });
+      expect((await nav.boundingBox())!.x).toBeGreaterThanOrEqual(w);
+      // the tab is a slice of the bar itself: same height and the same surface
+      const surface = (testId: string | null) =>
+        page.evaluate<string[]>(
+          `(() => { const el = ${testId ? `document.querySelector('[data-testid="${testId}"]')` : `document.querySelector('nav[aria-label="Page"] > div:not([data-testid])')`}; const c = getComputedStyle(el); return [String(el.getBoundingClientRect().height), c.backgroundColor, c.backgroundImage, c.backdropFilter, c.borderBottomWidth, c.borderBottomColor, c.borderTopWidth, c.borderRadius, c.boxShadow]; })()`,
+        );
+      const barSurface = await surface(null);
+      expect(await surface('page-bar-tab')).toEqual(barSurface);
+      expect(Number(barSurface[0])).toBe(56);
+      // a soft glass border on its left edge (the bar has none there)
+      const leftEdge = await page.evaluate<string[]>(
+        `(() => { const c = getComputedStyle(document.querySelector('[data-testid="page-bar-tab"]')); return [c.borderLeftWidth, c.borderLeftStyle]; })()`,
+      );
+      expect(leftEdge).toEqual(['1px', 'solid']);
+      // chevron: left while collapsed, right while expanded
+      const icon = page.getByTestId('page-bar-tab-icon');
+      await expect(icon).toHaveAttribute('data-icon', 'chevron-left');
+      await tab.tap();
+      await expect(icon).toHaveAttribute('data-icon', 'chevron-right');
+      await expect(tab).toHaveAttribute('aria-expanded', 'true');
+      await expect.poll(async () => Math.round((await nav.boundingBox())!.x)).toBe(28);
+      await expect(page.getByRole('button', { name: 'New game' })).toBeInViewport();
+      // the log tab stays reachable below the shown bar
+      const bar = (await nav.boundingBox())!;
+      expect((await page.getByTestId('log-tab').boundingBox())!.y).toBeGreaterThanOrEqual(
+        bar.y + bar.height,
+      );
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${SHOTS}/c-${w}x${h}-header-open.png` });
+      await page.mouse.move(w / 2, 30);
+      await page.mouse.down();
+      await page.mouse.move(w / 2 + 60, 30, { steps: 4 });
+      await page.mouse.up();
+      await expect(tab).toHaveAttribute('aria-expanded', 'false');
+      await expect.poll(async () => (await nav.boundingBox())!.x).toBeGreaterThanOrEqual(w);
+      const t = (await tab.boundingBox())!;
+      await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(t.x - 50, t.y + t.height / 2, { steps: 4 });
+      await page.mouse.up();
+      await expect(tab).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    test('log tab opens the log bottom sheet; card references open the details on top', async ({
+      page,
+    }) => {
+      await seedLog(page);
+      await page.getByRole('button', { name: 'Log', exact: true }).tap();
+      const sheet = page.getByTestId('log-sheet');
+      await expect
+        .poll(async () => {
+          const b = (await sheet.boundingBox())!;
+          return Math.round(b.y + b.height);
+        })
+        .toBe(h);
+      expect((await sheet.boundingBox())!.height).toBeLessThanOrEqual(h * 0.7 + 1);
+      await expect(sheet.getByRole('log', { name: 'Game log' })).toContainText(
+        'Hand ➟ Battle Area',
+      );
+      await page.screenshot({ path: `${SHOTS}/c-${w}x${h}-log-sheet.png` });
+      await sheet.locator('[data-log-card]').first().tap();
+      const dialogBox = page.getByTestId('dialog-details-box');
+      await expect(dialogBox).toBeVisible();
+      await page
+        .locator('dialog')
+        .filter({ has: dialogBox })
+        .getByRole('button', { name: 'Close' })
+        .tap();
+      await expect(dialogBox).toBeHidden();
+      await expect(sheet).toBeInViewport();
+      await page.getByTestId('log-sheet-backdrop').tap({ position: { x: 20, y: 20 } });
+      await expect.poll(async () => (await sheet.boundingBox())!.y).toBeGreaterThanOrEqual(h);
+    });
+
+    test('chat drawer: a tap does not open it; a slow drag up follows the finger and opens it near full screen', async ({
+      page,
+    }) => {
+      const handle = page.getByTestId('chat-handle');
+      const drawer = page.getByTestId('chat-sheet');
+      expect((await drawer.boundingBox())!.y).toBeGreaterThanOrEqual(h);
+      // a tap (touch and mouse) does nothing
+      await handle.tap();
+      await handle.click();
+      await page.waitForTimeout(350);
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      expect((await drawer.boundingBox())!.y).toBeGreaterThanOrEqual(h);
+      // slow drag up: the panel's top edge stays under the finger
+      const b = (await handle.boundingBox())!;
+      const x = b.x + b.width / 2;
+      const y0 = b.y + b.height / 2;
+      const target = y0 - 200;
+      await dragSlowly(page, x, y0, target, false);
+      const mid = (await drawer.boundingBox())!;
+      expect(Math.abs(mid.y - target)).toBeLessThanOrEqual(2);
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      await page.screenshot({ path: `${SHOTS}/c-${w}x${h}-chat-mid-drag.png` });
+      await page.mouse.up();
+      await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      const open = await settled(page, 'chat-sheet');
+      // near full screen: small side / bottom margins, a board strip at the top (header tab free)
+      // larger: 0.5 rem under the top, beside (not under) the page bar's side tab; flush bottom
+      const tab = (await page.getByTestId('page-bar-tab').boundingBox())!;
+      expect(open.x + open.width).toBeLessThanOrEqual(tab.x);
+      expect(open.y).toBeLessThanOrEqual(10);
+      expect(Math.round(open.y + open.height)).toBe(h);
+      expect(await corners(page, 'chat-sheet')).toEqual(['0px', '0px']);
+      expect(open.x).toBeLessThanOrEqual(8);
+      expect(open.x + open.width).toBeGreaterThanOrEqual(w - 36);
+      const input = drawer.getByRole('textbox', { name: 'Chat message' });
+      await expect(input).toBeFocused();
+      await input.fill('hi from the phone');
+      await input.press('Enter');
+      await expect(drawer.getByTestId('chat-message')).toContainText('hi from the phone');
+      expect(
+        await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth'),
+      ).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `${SHOTS}/c-${w}x${h}-chat-open.png` });
+    });
+
+    test('chat drawer: a short slow drag springs back; a quick fling opens it', async ({
+      page,
+    }) => {
+      const handle = page.getByTestId('chat-handle');
+      const b = (await handle.boundingBox())!;
+      const x = b.x + b.width / 2;
+      const y0 = b.y + b.height / 2;
+      await dragSlowly(page, x, y0, y0 - 60);
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      expect((await settled(page, 'chat-sheet')).y).toBeGreaterThanOrEqual(h);
+      // fling: 50 px in two quick moves
+      await page.mouse.move(x, y0);
+      await page.mouse.down();
+      await page.mouse.move(x, y0 - 20);
+      await page.mouse.move(x, y0 - 50);
+      await page.mouse.up();
+      await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      expect((await settled(page, 'chat-sheet')).y).toBeLessThan(12);
+    });
+
+    test('chat drawer: drag down on the grab bar closes (short drag springs back), backdrop and Escape close, Enter opens', async ({
+      page,
+    }) => {
+      const handle = page.getByTestId('chat-handle');
+      // keyboard fallback
+      await handle.focus();
+      await page.keyboard.press('Enter');
+      await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      const open = await settled(page, 'chat-sheet');
+      const grab = (await page.getByTestId('chat-sheet-grab').boundingBox())!;
+      const gx = grab.x + grab.width / 2;
+      const gy = grab.y + 4;
+      // short slow drag down: follows, then springs back open
+      await dragSlowly(page, gx, gy, gy + 60, false);
+      expect(
+        Math.abs((await page.getByTestId('chat-sheet').boundingBox())!.y - (open.y + 60)),
+      ).toBeLessThanOrEqual(2);
+      await page.mouse.up();
+      await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      expect(Math.round((await settled(page, 'chat-sheet')).y)).toBe(Math.round(open.y));
+      // a long drag down closes
+      await dragSlowly(page, gx, gy, gy + 160);
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      expect((await settled(page, 'chat-sheet')).y).toBeGreaterThanOrEqual(h);
+      // backdrop (the board strip at the top)
+      await page.keyboard.press('Escape');
+      await handle.focus();
+      await page.keyboard.press('Enter');
+      await settled(page, 'chat-sheet');
+      // the board strip right of the drawer
+      await page.getByTestId('chat-sheet-backdrop').tap({ position: { x: w - 14, y: h / 2 } });
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      // Escape
+      await handle.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('textbox', { name: 'Chat message' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      expect((await settled(page, 'chat-sheet')).y).toBeGreaterThanOrEqual(h);
+    });
+
+    test('chat drawer: an on-screen keyboard (visual viewport) keeps it fully above, input and newest message visible', async ({
+      page,
+    }) => {
+      // Fake `visualViewport` (Playwright cannot open a keyboard): the drawer reads it on open.
+      await page.evaluate(`(() => {
+        const vv = new EventTarget();
+        vv.height = innerHeight; vv.width = innerWidth; vv.offsetTop = 0; vv.offsetLeft = 0;
+        Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => vv });
+        window.__kb = (height, offsetTop) => {
+          vv.height = height; vv.offsetTop = offsetTop;
+          vv.dispatchEvent(new Event('resize')); vv.dispatchEvent(new Event('scroll'));
+        };
+      })()`);
+      const handle = page.getByTestId('chat-handle');
+      await handle.focus();
+      await page.keyboard.press('Enter');
+      const drawer = page.getByTestId('chat-sheet');
+      await settled(page, 'chat-sheet');
+      const input = drawer.getByRole('textbox', { name: 'Chat message' });
+      await expect(input).toBeFocused();
+      for (let i = 1; i <= 12; i++) {
+        await input.fill(`message ${i}`);
+        await input.press('Enter');
+      }
+      const last = drawer.getByTestId('chat-message').last();
+      await expect(last).toContainText('message 12');
+      const inside = async (top: number, bottom: number) => {
+        const d = (await drawer.boundingBox())!;
+        const i = (await input.boundingBox())!;
+        const m = (await last.boundingBox())!;
+        expect(d.y).toBeGreaterThanOrEqual(top - 1);
+        expect(d.y + d.height).toBeLessThanOrEqual(bottom + 1);
+        expect(Math.round(d.y + d.height)).toBe(Math.round(bottom));
+        for (const b of [i, m]) {
+          expect(b.y).toBeGreaterThanOrEqual(d.y);
+          expect(b.y + b.height).toBeLessThanOrEqual(bottom + 1);
+        }
+      };
+      await inside(0, h);
+      // keyboard like Android Chrome (layout viewport unchanged): 55 % of the height
+      const kb = Math.round(h * 0.55);
+      await page.evaluate(`window.__kb(${h - kb}, 0)`);
+      await page.waitForTimeout(100);
+      await inside(0, h - kb);
+      await page.screenshot({ path: `${SHOTS}/c-${w}x${h}-chat-keyboard.png` });
+      // iOS: the visual viewport is also panned down by 40 px
+      await page.evaluate(`window.__kb(${h - kb}, 40)`);
+      await page.waitForTimeout(100);
+      await inside(40, 40 + h - kb);
+      // no minimum: a tiny visible area still keeps the input visible (the title row gives way)
+      await page.evaluate(`window.__kb(90, 0)`);
+      await page.waitForTimeout(100);
+      await expect(input).toBeInViewport();
+      expect(
+        (await input.boundingBox())!.y + (await input.boundingBox())!.height,
+      ).toBeLessThanOrEqual(91);
+      // keyboard closed again: flush on the screen bottom
+      await page.evaluate(`window.__kb(${h}, 0)`);
+      await page.waitForTimeout(100);
+      await inside(0, h);
+      expect(await page.evaluate<number>('document.scrollingElement.scrollTop')).toBe(0);
+    });
+
+    test('chat drawer: a shorter layout viewport (resizes-content keyboard) shrinks it, input visible', async ({
+      page,
+    }) => {
+      const handle = page.getByTestId('chat-handle');
+      await handle.focus();
+      await page.keyboard.press('Enter');
+      const input = page.getByTestId('chat-sheet').getByRole('textbox', { name: 'Chat message' });
+      await expect(input).toBeFocused();
+      await page.setViewportSize({ width: w, height: 180 });
+      await page.waitForTimeout(400);
+      const d = (await page.getByTestId('chat-sheet').boundingBox())!;
+      expect(Math.round(d.y + d.height)).toBe(180);
+      await expect(input).toBeInViewport();
+      expect(await page.evaluate<number>('document.scrollingElement.scrollTop')).toBe(0);
+    });
   });
 
-  test('corner buttons beside the opponent avatar; log and chat bottom sheets', async ({
+/** Portrait phones show the rotate screen (no board): no compact tabs, the plain pinned bar. */
+for (const [w, h] of [
+  [390, 844],
+  [375, 667],
+] as const)
+  test(`portrait ${w}×${h}: rotate screen, no compact tabs, no horizontal overflow`, async ({
     page,
   }) => {
-    await seedLog(page);
-    await expect(page.getByTestId('comms-side')).toHaveCount(0);
-    const logButton = page.getByRole('button', { name: 'Log', exact: true });
-    const chatButton = page.getByRole('button', { name: 'Chat', exact: true });
-    const lb = (await logButton.boundingBox())!;
-    const cb = (await chatButton.boundingBox())!;
-    const avatar = (await page.locator('[data-opp-cell="avatar"]').boundingBox())!;
-    // top-right corner, right of the opponent avatar, inside the viewport
-    expect(lb.y).toBeLessThan(10);
-    expect(lb.x).toBeGreaterThanOrEqual(avatar.x + avatar.width);
-    expect(cb.x + cb.width).toBeLessThanOrEqual(667);
-    // above the phase button column
-    const phase = (await page.getByTestId('phase').boundingBox())!;
-    expect(cb.y + cb.height).toBeLessThan(phase.y);
-    await page.screenshot({ path: `${SHOTS}/c-667x375-buttons.png` });
-
-    await logButton.tap();
-    const sheet = page.getByTestId('log-sheet');
-    await expect
-      .poll(async () => {
-        const b = (await sheet.boundingBox())!;
-        return Math.round(b.y + b.height);
-      })
-      .toBe(375);
-    expect((await sheet.boundingBox())!.height).toBeLessThanOrEqual(375 * 0.7 + 1);
-    await expect(sheet.getByRole('log', { name: 'Game log' })).toContainText('Hand ➟ Battle Area');
-    await page.screenshot({ path: `${SHOTS}/c-667x375-log-sheet.png` });
-    // a card reference opens the details on top of the sheet; closing returns to the log
-    await sheet.locator('[data-log-card]').first().tap();
-    const dialogBox = page.getByTestId('dialog-details-box');
-    await expect(dialogBox).toBeVisible();
-    await page.screenshot({ path: `${SHOTS}/c-667x375-log-details.png` });
-    await page
-      .locator('dialog')
-      .filter({ has: dialogBox })
-      .getByRole('button', { name: 'Close' })
-      .tap();
-    await expect(dialogBox).toBeHidden();
-    await expect(sheet).toBeInViewport();
-    // the backdrop closes the sheet
-    await page.getByTestId('log-sheet-backdrop').tap({ position: { x: 20, y: 20 } });
-    await expect.poll(async () => (await sheet.boundingBox())!.y).toBeGreaterThanOrEqual(375);
-
-    await chatButton.tap();
-    const chat = page.getByTestId('chat-sheet');
-    await expect.poll(async () => (await chat.boundingBox())!.y).toBeLessThan(375);
-    const input = chat.getByRole('textbox', { name: 'Chat message' });
-    await expect(input).toBeFocused();
-    await input.fill('hi from the phone');
-    await input.press('Enter');
-    await expect(chat.getByTestId('chat-message')).toContainText('hi from the phone');
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: `${SHOTS}/c-667x375-chat-sheet.png` });
-    await page.keyboard.press('Escape');
-    await expect.poll(async () => (await chat.boundingBox())!.y).toBeGreaterThanOrEqual(375);
+    await page.setViewportSize({ width: w, height: h });
+    await loggedIn(page);
+    await page.goto('/test');
+    await expect(page.getByTestId('game-board')).toHaveCount(0);
+    for (const id of ['page-bar-handle', 'log-tab', 'chat-handle'])
+      await expect(page.getByTestId(id)).toHaveCount(0);
+    expect((await page.getByRole('navigation', { name: 'Page' }).boundingBox())!.y).toBe(0);
+    expect(
+      await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth'),
+    ).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `${SHOTS}/c-${w}x${h}-portrait.png` });
   });
-});
 
 test('perf: hovering log card references commits no GameCard', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -597,32 +981,6 @@ test('perf: hovering log card references commits no GameCard', async ({ page }) 
   await page.mouse.move(960, 30);
   await page.waitForTimeout(200);
   expect(await renders()).toBe(before);
-});
-
-test.describe('compact 844×390', () => {
-  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
-
-  test('corner buttons clear of the opponent avatar, the piles and the phase button', async ({
-    page,
-  }) => {
-    await loggedIn(page);
-    await startGame(page, 'own');
-    const buttons = (await page.getByTestId('compact-comms').boundingBox())!;
-    const overlaps = (b: { x: number; y: number; width: number; height: number }) =>
-      b.x < buttons.x + buttons.width &&
-      buttons.x < b.x + b.width &&
-      b.y < buttons.y + buttons.height &&
-      buttons.y < b.y + b.height;
-    for (const sel of [
-      '[data-opp-cell="avatar"]',
-      '[data-opp-cell="deck"]',
-      '[data-opp-cell="trash"]',
-      '[data-testid="phase"]',
-    ])
-      expect(overlaps((await page.locator(sel).boundingBox())!), sel).toBe(false);
-    expect(buttons.x + buttons.width).toBeLessThanOrEqual(844);
-    await page.screenshot({ path: `${SHOTS}/c-844x390-buttons.png` });
-  });
 });
 
 test.describe('above Full HD: both columns pinned open, the board fills the gap up to 2560 px', () => {
