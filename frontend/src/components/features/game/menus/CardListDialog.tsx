@@ -1,5 +1,6 @@
 import type { CardInstance } from '@drasil/shared';
-import { useId, useState, type MouseEvent } from 'react';
+import { useId, useState } from 'react';
+import { useContextMenu } from '../../../../hooks/useContextMenu';
 import { showCardBackOnError } from '../../../../data/sleeves';
 import { cardSelectionStore } from '../../../../state/cardSelectionStore';
 import { GameCard } from '../../../atoms/GameCard';
@@ -27,8 +28,10 @@ export interface CardListDialogProps {
 }
 
 /**
- * Modal list of a zone's cards (legacy CardDialog / StackDialog / opened security). A click on a
- * card opens its menu inside the dialog (the menu portals into the `<dialog>` top layer).
+ * Modal list of a zone's cards (legacy CardDialog / StackDialog / opened security). Like on the
+ * board, a click / tap on a visible card selects it for the details view (details column, or the
+ * board's details dialog) and right-click / long press opens its menu inside the dialog (the menu
+ * portals into the `<dialog>` top layer), through the shared `useContextMenu`.
  *
  * Choose mode (human 2026-10-29, ADR-052, divergence #77), like a phone gallery: "Move cards…" in
  * the header turns taps into selection toggles (Select All / None beside "Cancel"). Selected cards
@@ -49,13 +52,25 @@ export function CardListDialog({
   const face = useCardFace();
   const titleId = useId();
   const host = useBoardDialogHost();
-  const [menu, setMenu] = useState<{
-    card: CardInstance;
-    x: number;
-    y: number;
-    root: HTMLElement | null;
-  } | null>(null);
   const [choosing, setChoosing] = useState(false);
+  /**
+   * Right-click / long press (no menu in choose mode). Resolves the card button; the card also
+   * becomes the hovered card so the details column shows it while its menu is open.
+   */
+  const {
+    menu,
+    close: closeMenu,
+    handlers,
+  } = useContextMenu(
+    (el) => {
+      const button = el.closest<HTMLElement>('[data-list-uid]');
+      const card = button && cards.find((c) => c.uid === button.dataset.listUid);
+      if (!button || !card) return null;
+      cardSelectionStore.setHovered(card.cardId);
+      return { card, root: button.closest('dialog') };
+    },
+    () => choosing,
+  );
   /** Selected uids in selection order (may hold cards that left the zone; filtered below). */
   const [picked, setPicked] = useState<string[]>([]);
   const [wasOpen, setWasOpen] = useState(open);
@@ -64,7 +79,7 @@ export function CardListDialog({
     if (!open) {
       setChoosing(false);
       setPicked([]);
-      setMenu(null);
+      closeMenu();
     }
   }
 
@@ -78,34 +93,22 @@ export function CardListDialog({
     setPicked([]);
   };
   const close = () => {
-    setMenu(null);
+    closeMenu();
     leave();
     onClose();
   };
   const enter = () => {
-    setMenu(null);
+    closeMenu();
     setChoosing(true);
     setPicked([]);
   };
   const toggle = (uid: string) =>
     setPicked(selected.includes(uid) ? selected.filter((x) => x !== uid) : [...selected, uid]);
 
-  const openMenu = (card: CardInstance, event: MouseEvent<HTMLElement>) => {
-    event.preventDefault();
-    cardSelectionStore.setHovered(card.cardId);
-    setMenu({
-      card,
-      x: event.clientX,
-      y: event.clientY,
-      root: event.currentTarget.closest('dialog'),
-    });
-  };
-  /** Click and `contextmenu`: a selection toggle in choose mode, else the card menu. */
-  const onPick = (card: CardInstance, event: MouseEvent<HTMLElement>) => {
-    if (choosing) {
-      event.preventDefault();
-      toggle(card.uid);
-    } else openMenu(card, event);
+  /** A plain click / tap: a selection toggle in choose mode, else the details view (board click). */
+  const onPick = (card: CardInstance, shown: boolean) => {
+    if (choosing) toggle(card.uid);
+    else if (shown) cardSelectionStore.setSelected(card.cardId);
   };
 
   const entries = choosing && batchEntries ? batchEntries(selected) : [];
@@ -194,6 +197,7 @@ export function CardListDialog({
       <ul
         data-testid={testId}
         data-choosing={choosing}
+        {...handlers}
         className="flex flex-wrap justify-center gap-2 py-1 [--card-h:112px] [--card-w:80px]"
       >
         {cards.map((card) => {
@@ -205,12 +209,12 @@ export function CardListDialog({
             <li key={card.uid}>
               <button
                 type="button"
+                data-list-uid={card.uid}
                 aria-label={shown ? f.name : 'Face-down card'}
                 aria-pressed={choosing ? isPicked : undefined}
                 data-dim={choosing && !isPicked}
                 className="group relative cursor-pointer rounded-[5px]"
-                onClick={(e) => onPick(card, e)}
-                onContextMenu={(e) => onPick(card, e)}
+                onClick={() => onPick(card, shown)}
               >
                 <GameCard
                   uid={card.uid}
@@ -243,11 +247,11 @@ export function CardListDialog({
           open
           x={menu.x}
           y={menu.y}
-          root={menu.root}
+          root={menu.target.root}
           label="Card actions"
           scope="board"
-          onClose={() => setMenu(null)}
-          entries={entriesFor(menu.card)}
+          onClose={closeMenu}
+          entries={entriesFor(menu.target.card)}
         />
       )}
     </GlassDialog>

@@ -20,7 +20,10 @@ export function LogList({ className }: { className?: string }) {
       role="log"
       aria-label="Game log"
       onScroll={onScroll}
-      className={cn('min-h-0 overflow-y-auto overscroll-contain p-1.5 text-[13px]', className)}
+      className={cn(
+        'scrollbar-glass min-h-0 overflow-y-auto overscroll-contain p-1.5 text-[13px]',
+        className,
+      )}
     >
       {log.length === 0 ? (
         <p className="px-1 text-white/40">Nothing yet.</p>

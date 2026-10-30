@@ -730,3 +730,33 @@ html[data-targeting='attack'] {
     --u: 1;
   }
 }
+
+/*
+ * Thin, rounded glass scrollbar (log / chat lists): ~4 px blue translucent thumb, transparent
+ * track, stronger on hover. WebKit / Blink use the pseudo-elements; the standard properties only
+ * apply where those do not exist (Firefox), because Chrome ≥ 121 ignores the pseudo-elements once
+ * `scrollbar-width` / `scrollbar-color` are set and would draw its wider "thin" bar.
+ */
+@utility scrollbar-glass {
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--glass-scrollbar-thumb) transparent;
+    &:hover {
+      scrollbar-color: var(--glass-scrollbar-thumb-hover) transparent;
+    }
+  }
+  &::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: var(--glass-scrollbar-thumb);
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--glass-scrollbar-thumb-hover);
+  }
+}

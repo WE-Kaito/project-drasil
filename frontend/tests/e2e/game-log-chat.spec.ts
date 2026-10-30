@@ -624,3 +624,55 @@ test.describe('compact 844×390', () => {
     await page.screenshot({ path: `${SHOTS}/c-844x390-buttons.png` });
   });
 });
+
+test.describe('above Full HD: both columns pinned open, the board fills the gap up to 2560 px', () => {
+  test.beforeEach(async ({ page }) => {
+    // a remembered "closed" choice for both sides must be ignored above 1920 px
+    await page.addInitScript(() => {
+      localStorage.setItem('drasil.sidePanel.details', 'closed');
+      localStorage.setItem('drasil.sidePanel.comms', 'closed');
+    });
+  });
+
+  for (const [w, h] of [
+    [2560, 1440],
+    [3440, 1440],
+  ] as const)
+    test(`${w}×${h}: no tabs, log as wide as details, board between them`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await startGame(page);
+      await seedLog(page);
+      await expect(tabOf(page, 'details')).toHaveCount(0);
+      await expect(tabOf(page, 'comms')).toHaveCount(0);
+      await expect(gameLog(page)).toBeVisible();
+      await expect(page.getByRole('complementary', { name: 'Card details' })).toBeVisible();
+      const details = await box(page, 'details-side');
+      const comms = await box(page, 'comms-side');
+      const board = await box(page, 'game-board');
+      expect(Math.abs(comms.width - details.width)).toBeLessThanOrEqual(1);
+      // min(22rem, 24vw) = 352 px + 12 px gap
+      expect(Math.round(details.width)).toBe(364);
+      // the board takes everything between the columns; the page (columns included) caps at 2560 px
+      expect(Math.abs(details.x + details.width - board.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(comms.x - (board.x + board.width))).toBeLessThanOrEqual(1);
+      expect(board.width).toBeGreaterThanOrEqual(Math.min(w, 2560) - 2 * 364 - 32 - 1);
+      expect(comms.x + comms.width - details.x).toBeLessThanOrEqual(2560);
+      expect(await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth')).toBe(
+        0,
+      );
+      await page.screenshot({ path: `${SHOTS}/g-${w}x${h}-pinned.png` });
+    });
+
+  test('back at 1920 px the remembered choice and the tabs apply again', async ({ page }) => {
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await loggedIn(page);
+    await startGame(page);
+    await expect(tabOf(page, 'details')).toHaveCount(0);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await expectOpen(page, 'details', false);
+    await expectOpen(page, 'comms', false);
+    // both collapsed: the (capped) board spans the whole 1920 px main minus its padding
+    expect(Math.round((await box(page, 'game-board')).width)).toBe(1888);
+  });
+});

@@ -86,13 +86,20 @@ test.describe('desktop', () => {
     await expect(page.locator('[data-testid="log-entry"][data-kind="moveMany"]')).toContainText(
       'Trash ➟ Deck',
     );
-    // the dialog closed; reopened it is out of choose mode and a click opens the card menu again
+    // the dialog closed; reopened it is out of choose mode: a click selects the card for the
+    // details column (no menu), a right-click opens the card menu (as on the board)
     await expect(page.getByTestId('trash-list')).toHaveCount(0);
     await page.getByTestId('trash').click();
     await expect(trashList(page)).toHaveCount(1);
     await expect(selectButton(page)).toBeVisible();
     await expect(page.getByTestId('choose-badge')).toHaveCount(0);
+    const name = (await trashList(page).first().getAttribute('aria-label'))!;
     await trashList(page).first().click();
+    await expect(page.getByRole('menu', { name: 'Card actions' })).toHaveCount(0);
+    await expect(
+      page.getByRole('complementary', { name: 'Card details' }).getByRole('img', { name }),
+    ).toBeVisible();
+    await trashList(page).first().click({ button: 'right' });
     await expect(page.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem')).toHaveText(
       ['Activate Effect', 'Target Card'],
     );
@@ -147,12 +154,12 @@ test.describe('desktop', () => {
 
     // every card in the dialog (top and under): Activate Effect, Target Card, Flip Card
     const dialogMenu = page.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem');
-    await list.nth(1).click();
+    await list.nth(1).click({ button: 'right' });
     await expect(dialogMenu).toHaveText(['Activate Effect', 'Target Card', 'Flip Card']);
     await page.keyboard.press('Escape');
     if ((await page.getByTestId('stack-list').count()) === 0)
       await reopenStack(page, stackId, b!.uid);
-    await list.first().click();
+    await list.first().click({ button: 'right' });
     await expect(dialogMenu).toHaveText(['Activate Effect', 'Target Card', 'Flip Card']);
     // Target Card: the stack glows red (3.5 s target highlight), the log says TARGETED
     await dialogMenu.filter({ hasText: 'Target Card' }).click();
@@ -234,10 +241,25 @@ test.describe('compact touch 667×375', () => {
     expect((await state(page)).hand).toHaveLength(hand + 2);
   });
 
-  test('a tap outside choose mode opens the reduced card menu', async ({ page }) => {
+  test('a tap outside choose mode shows the details; a long press opens the reduced card menu', async ({
+    page,
+  }) => {
     await seedTrash(page);
     await page.getByTestId('trash').tap();
+    // a tap selects the card: the board's card details dialog opens, no card menu
     await trashList(page).first().tap();
+    await expect(page.getByTestId('dialog-details-box')).toBeVisible();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.getByTestId('dialog-details-box').press('Escape');
+    await expect(page.getByTestId('dialog-details-box')).toHaveCount(0);
+    await expect(trashList(page)).toHaveCount(3);
+    // a long press (500 ms, finger still) opens the card menu
+    const b = (await trashList(page).first().boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const point = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await page.waitForTimeout(700);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(page.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem')).toHaveText(
       ['Activate Effect', 'Target Card'],
     );

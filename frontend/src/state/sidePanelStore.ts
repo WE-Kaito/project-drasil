@@ -12,6 +12,10 @@ import { useMediaQuery } from './useMediaQuery';
  * open (no tab; a card tap opens the dialog), and while log / chat is open that breakpoint moves
  * up by the log / chat column's width, min(14.5rem, 16vw). The remembered manual choice stays
  * in storage and applies again once the window is wide enough.
+ *
+ * Pinned (human 2026-10-30): above Full HD (`PANELS_PINNED_QUERY`, from 1921 px) both columns are
+ * always open and have no tab; the remembered choice is ignored there (not cleared) and applies
+ * again at 1920 px and below.
  */
 export type SidePanelSide = 'details' | 'comms';
 
@@ -19,6 +23,14 @@ export const SIDE_PANEL_DEFAULT_QUERY: Record<SidePanelSide, string> = {
   details: '(min-width: 1280px)',
   comms: '(min-width: 1700px)',
 };
+
+/** From this viewport width both side columns are always open (no tabs). */
+export const PANELS_PINNED_QUERY = '(min-width: 1921px)';
+
+/** Whether the side columns are pinned open (above Full HD, outside compact by width). */
+export function useSidePanelsPinned(): boolean {
+  return useMediaQuery(PANELS_PINNED_QUERY);
+}
 
 /** Below this viewport width the card details column is forced closed. */
 export const DETAILS_MIN_WIDTH = 1180;
@@ -105,11 +117,13 @@ export function useDetailsForcedHidden(): boolean {
 }
 
 /**
- * Whether a side column is open: the manual choice, else the width default; the card details
- * additionally never while forced hidden (`useDetailsForcedHidden`).
+ * Whether a side column is open: always while pinned (above Full HD), else the manual choice or
+ * the width default; the card details additionally never while forced hidden
+ * (`useDetailsForcedHidden`).
  */
 export function useSidePanelOpen(side: SidePanelSide): boolean {
+  const pinned = useSidePanelsPinned();
   const chosen = useSidePanelChoice(side);
   const forced = useDetailsForcedHidden();
-  return chosen && !(side === 'details' && forced);
+  return pinned || (chosen && !(side === 'details' && forced));
 }
