@@ -18,6 +18,11 @@ import { memoryOf } from '../reducers/applyAction';
 import { resolveCard, type ReducerContext } from '../reducers/context';
 import { findCard, type Found } from '../reducers/zones';
 import { parseZoneMarker, type MarkerZone } from '../automations/indicatorTargets';
+import {
+  battleAreaClearTargets,
+  battleAreaModifierTargets,
+  type MarkerChanges,
+} from '../automations/modifiers';
 
 /** A zone as the log names it (legacy `convertForLog`); `link` = attached sideways to a stack. */
 export type LogZone =
@@ -77,6 +82,19 @@ export type LogEvent =
   | { kind: 'flip'; card: LogCard; at: LogPlace; faceUp: boolean }
   /** Choose mode (ADR-052): one `flipCards`, each card with its place and new face. */
   | { kind: 'flipMany'; cards: { card: LogCard; at: LogPlace; faceUp: boolean }[] }
+  /**
+   * Battle-area "Set Modifiers" (divergence #78): every card it changed (battle-area order), the
+   * added DP / security-attack values and the marker changes (true = marked, false = unmarked).
+   */
+  | {
+      kind: 'modifyMany';
+      cards: LogCard[];
+      plusDp: number;
+      plusSecurityAttacks: number;
+      markers: MarkerChanges;
+    }
+  /** Battle-area "Clear Modifiers" (divergence #78): every card it reset, battle-area order. */
+  | { kind: 'clearMany'; cards: LogCard[] }
   | { kind: 'training'; card: LogCard }
   | { kind: 'token'; card: LogCard }
   /** Memory from the acting seat's perspective, before and after. */
@@ -279,6 +297,23 @@ function describeEvent(
         cards.push({ card: named(found.card), at: placeOf(found), faceUp: !found.card.faceUp });
       }
       return { kind: 'flipMany', cards };
+    }
+    case 'modifyBattleArea': {
+      const targets = battleAreaModifierTargets(me, (id) => resolveCard(ctx, id));
+      if (targets.length === 0) return null;
+      return {
+        kind: 'modifyMany',
+        cards: targets.map((c) => named(c)),
+        plusDp: action.plusDp,
+        plusSecurityAttacks: action.plusSecurityAttacks,
+        markers: { ...action.markers },
+      };
+    }
+    case 'clearBattleAreaModifiers': {
+      const targets = battleAreaClearTargets(me, (id) => resolveCard(ctx, id));
+      return targets.length === 0
+        ? null
+        : { kind: 'clearMany', cards: targets.map((c) => named(c)) };
     }
     case 'training': {
       const top = me.battleArea.find((s) => s.id === action.stackId)?.cards.at(-1);

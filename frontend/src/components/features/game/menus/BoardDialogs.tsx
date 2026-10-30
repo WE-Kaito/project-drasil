@@ -1,4 +1,13 @@
-import { TOKENS, type CardInstance, type Modifiers } from '@drasil/shared';
+import {
+  TOKENS,
+  battleAreaModifierTargets,
+  detectStackKeywords,
+  resolveGameCard,
+  type CardInstance,
+  type MarkerChanges,
+  type MarkerKeyword,
+  type Modifiers,
+} from '@drasil/shared';
 import { faMinus, faPlus } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId, useState } from 'react';
@@ -147,7 +156,64 @@ const BATTLE_KEYWORDS = [
 const COLORS = ['Red', 'Green', 'Blue', 'Yellow', 'Purple', 'White', 'Black'];
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-function ModifierForm({ uid, initial }: { uid: string; initial: Modifiers }) {
+/** The DP / security-attack row of the modifier dialogs: label, minus, value, plus. */
+function ModifierStepper({
+  label,
+  value,
+  onMinus,
+  onPlus,
+}: {
+  label: string;
+  value: string;
+  onMinus: () => void;
+  onPlus: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-32 text-sm">{label}</span>
+      <GlassButton
+        blur={false}
+        size="icon"
+        // The glass button defaults to a submit button: a step must never save the form.
+        type="button"
+        aria-label={`${label} minus`}
+        className="size-8 text-[#ff5e70] max-sm:min-h-9 max-sm:min-w-9"
+        onClick={onMinus}
+      >
+        <FontAwesomeIcon icon={faMinus} />
+      </GlassButton>
+      <output className="w-14 text-center font-awsum">{value}</output>
+      <GlassButton
+        blur={false}
+        size="icon"
+        type="button"
+        aria-label={`${label} plus`}
+        className="size-8 text-[#49fcbd] max-sm:min-h-9 max-sm:min-w-9"
+        onClick={onPlus}
+      >
+        <FontAwesomeIcon icon={faPlus} />
+      </GlassButton>
+    </div>
+  );
+}
+
+/** The three marker toggles, legacy labels and order. */
+const MARKERS: { key: MarkerKeyword; label: string }[] = [
+  { key: 'SICK', label: '(Un)Mark as sick / stunned 💫' },
+  { key: 'TAUNT', label: '(Un)Mark as taunted 💢' },
+  { key: 'IMMUNE', label: '(Un)Mark as immune' },
+];
+
+function ModifierForm({
+  uid,
+  initial,
+  auto,
+}: {
+  uid: string;
+  initial: Modifiers;
+  /** Keywords the board already shows by itself on this card; not offered as tags (human 2026-10-30). */
+  auto: readonly string[];
+}) {
   const seat = useGameStore((s) => s.seat);
   const { sendAction } = useGameRelay();
   const [m, setM] = useState<Modifiers>(initial);
@@ -161,30 +227,6 @@ function ModifierForm({ uid, initial }: { uid: string; initial: Modifiers }) {
     m.plusSecurityAttacks !== initial.plusSecurityAttacks ||
     m.keywords.join('|') !== initial.keywords.join('|') ||
     m.colors.join('|') !== initial.colors.join('|');
-  const stepper = (label: string, value: string, minus: () => void, plus: () => void) => (
-    <div className="flex items-center gap-2">
-      <span className="w-32 text-sm">{label}</span>
-      <GlassButton
-        blur={false}
-        size="icon"
-        aria-label={`${label} minus`}
-        className="size-8 text-[#ff5e70] max-sm:min-h-9 max-sm:min-w-9"
-        onClick={minus}
-      >
-        <FontAwesomeIcon icon={faMinus} />
-      </GlassButton>
-      <output className="w-14 text-center font-awsum">{value}</output>
-      <GlassButton
-        blur={false}
-        size="icon"
-        aria-label={`${label} plus`}
-        className="size-8 text-[#49fcbd] max-sm:min-h-9 max-sm:min-w-9"
-        onClick={plus}
-      >
-        <FontAwesomeIcon icon={faPlus} />
-      </GlassButton>
-    </div>
-  );
   return (
     <form
       className="flex flex-col gap-3 px-1"
@@ -195,18 +237,18 @@ function ModifierForm({ uid, initial }: { uid: string; initial: Modifiers }) {
         sendAction({ type: 'setModifiers', seat, uid, modifiers: m });
       }}
     >
-      {stepper(
-        'DP',
-        signed(m.plusDp),
-        () => setM({ ...m, plusDp: m.plusDp - 1000 }),
-        () => setM({ ...m, plusDp: m.plusDp + 1000 }),
-      )}
-      {stepper(
-        'Security Attack',
-        signed(m.plusSecurityAttacks),
-        () => setM({ ...m, plusSecurityAttacks: m.plusSecurityAttacks - 1 }),
-        () => setM({ ...m, plusSecurityAttacks: m.plusSecurityAttacks + 1 }),
-      )}
+      <ModifierStepper
+        label="DP"
+        value={signed(m.plusDp)}
+        onMinus={() => setM({ ...m, plusDp: m.plusDp - 1000 })}
+        onPlus={() => setM({ ...m, plusDp: m.plusDp + 1000 })}
+      />
+      <ModifierStepper
+        label="Security Attack"
+        value={signed(m.plusSecurityAttacks)}
+        onMinus={() => setM({ ...m, plusSecurityAttacks: m.plusSecurityAttacks - 1 })}
+        onPlus={() => setM({ ...m, plusSecurityAttacks: m.plusSecurityAttacks + 1 })}
+      />
       <div className="flex flex-wrap items-center gap-1">
         <span className="w-32 text-sm">Treated as:</span>
         {COLORS.map((c) => (
@@ -231,6 +273,7 @@ function ModifierForm({ uid, initial }: { uid: string; initial: Modifiers }) {
           </button>
         ))}
       </div>
+      {/* Stored tags stay removable, also one the card now shows by itself (human 2026-10-30). */}
       <div className="flex flex-wrap gap-1" aria-label="Active keywords">
         {m.keywords
           .filter((k) => k !== 'SICK' && k !== 'TAUNT' && k !== 'IMMUNE')
@@ -246,25 +289,18 @@ function ModifierForm({ uid, initial }: { uid: string; initial: Modifiers }) {
             </button>
           ))}
       </div>
-      <GlassCheckbox
-        label="(Un)Mark as sick / stunned 💫"
-        checked={m.keywords.includes('SICK')}
-        onChange={() => toggleMarker('SICK')}
-      />
-      <GlassCheckbox
-        label="(Un)Mark as taunted 💢"
-        checked={m.keywords.includes('TAUNT')}
-        onChange={() => toggleMarker('TAUNT')}
-      />
-      <GlassCheckbox
-        label="(Un)Mark as immune"
-        checked={m.keywords.includes('IMMUNE')}
-        onChange={() => toggleMarker('IMMUNE')}
-      />
+      {MARKERS.map(({ key, label }) => (
+        <GlassCheckbox
+          key={key}
+          label={label}
+          checked={m.keywords.includes(key)}
+          onChange={() => toggleMarker(key)}
+        />
+      ))}
       <fieldset className="rounded-lg border border-white/15 p-2">
         <legend className="px-1 text-xs text-white/70">Add Keyword Tag</legend>
         <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
-          {BATTLE_KEYWORDS.filter((k) => !m.keywords.includes(k)).map((k) => (
+          {BATTLE_KEYWORDS.filter((k) => !m.keywords.includes(k) && !auto.includes(k)).map((k) => (
             <button
               key={k}
               type="button"
@@ -285,6 +321,19 @@ function ModifierForm({ uid, initial }: { uid: string; initial: Modifiers }) {
   );
 }
 
+/**
+ * Keywords the board shows by itself on `uid` (`detectStackKeywords`, the same source as the
+ * badges): only a stack's top card has them. Non-React, read when the dialog opens.
+ */
+function autoKeywords(uid: string): string[] {
+  const { game, seat, ctx } = useGameStore.getState();
+  if (!ctx) return [];
+  const p = game.players[seat];
+  const stacks = p.breedingArea ? [...p.battleArea, p.breedingArea] : p.battleArea;
+  const stack = stacks.find((x) => x.cards.at(-1)?.uid === uid);
+  return stack ? detectStackKeywords(stack.cards, (id) => resolveGameCard(ctx, id)) : [];
+}
+
 /** Legacy "Set Modifiers" submenu as a dialog (DP, sec. attack, colours, keyword tags, markers). */
 function ModifierDialog() {
   const uid = useBoardUi((s) => s.modifierUid);
@@ -303,7 +352,119 @@ function ModifierDialog() {
         </h2>
       }
     >
-      {found && uid && <ModifierForm key={uid} uid={uid} initial={found.card.modifiers} />}
+      {found && uid && (
+        <ModifierForm key={uid} uid={uid} initial={found.card.modifiers} auto={autoKeywords(uid)} />
+      )}
+    </GlassDialog>
+  );
+}
+
+const MARKER_CHOICES: { value: boolean | undefined; label: string }[] = [
+  { value: undefined, label: 'Leave' },
+  { value: true, label: 'Mark' },
+  { value: false, label: 'Unmark' },
+];
+
+/**
+ * Battle-area "Set Modifiers" (human 2026-10-30, divergence #78): DP and security-attack values
+ * added to every eligible top card, markers leave / mark / unmark; one `modifyBattleArea`.
+ */
+function BattleModifierForm() {
+  const seat = useGameStore((s) => s.seat);
+  const count = useGameStore((s) => {
+    const ctx = s.ctx;
+    if (!ctx) return 0;
+    return battleAreaModifierTargets(s, (id) => resolveGameCard(ctx, id)).length;
+  });
+  const { sendAction } = useGameRelay();
+  const [plusDp, setPlusDp] = useState(0);
+  const [plusSec, setPlusSec] = useState(0);
+  const [markers, setMarkers] = useState<MarkerChanges>({});
+  const changed =
+    plusDp !== 0 || plusSec !== 0 || Object.values(markers).some((v) => v !== undefined);
+  const choose = (key: MarkerKeyword, value: boolean | undefined) => {
+    const next = { ...markers };
+    if (value === undefined) delete next[key];
+    else next[key] = value;
+    setMarkers(next);
+  };
+  return (
+    <form
+      className="flex flex-col gap-3 px-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!changed || count === 0) return;
+        boardUi.set({ battleModifiersOpen: false });
+        sendAction({
+          type: 'modifyBattleArea',
+          seat,
+          plusDp,
+          plusSecurityAttacks: plusSec,
+          markers,
+        });
+      }}
+    >
+      <p className="text-xs text-white/70" data-testid="battle-mods-count">
+        Added to each of {count} {count === 1 ? 'card' : 'cards'}: the top Digimon of every stack
+        and tamers with DP.
+      </p>
+      <ModifierStepper
+        label="DP"
+        value={signed(plusDp)}
+        onMinus={() => setPlusDp(plusDp - 1000)}
+        onPlus={() => setPlusDp(plusDp + 1000)}
+      />
+      <ModifierStepper
+        label="Security Attack"
+        value={signed(plusSec)}
+        onMinus={() => setPlusSec(plusSec - 1)}
+        onPlus={() => setPlusSec(plusSec + 1)}
+      />
+      {MARKERS.map(({ key, label }) => (
+        <div
+          key={key}
+          role="group"
+          aria-label={label}
+          className="flex flex-wrap items-center gap-1"
+        >
+          <span className="w-52 text-sm">{label}</span>
+          {MARKER_CHOICES.map((c) => (
+            <button
+              key={c.label}
+              type="button"
+              aria-pressed={markers[key] === c.value}
+              onClick={() => choose(key, c.value)}
+              className="cursor-pointer rounded-full border border-white/15 px-2 py-0.5 text-xs opacity-60 hover:bg-white/10 aria-pressed:bg-white/15 aria-pressed:opacity-100"
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      ))}
+      <GlassButton blur={false} type="submit" disabled={!changed || count === 0}>
+        SAVE VALUES
+      </GlassButton>
+    </form>
+  );
+}
+
+function BattleModifierDialog() {
+  const open = useBoardUi((s) => s.battleModifiersOpen);
+  const titleId = useId();
+  const host = useBoardDialogHost();
+  return (
+    <GlassDialog
+      container={host}
+      open={open}
+      onClose={() => boardUi.set({ battleModifiersOpen: false })}
+      labelledBy={titleId}
+      header={
+        <h2 id={titleId} className="pl-2 text-base font-semibold">
+          Modifiers for all digimon in Battle Area
+        </h2>
+      }
+    >
+      {open && <BattleModifierForm />}
     </GlassDialog>
   );
 }
@@ -316,6 +477,7 @@ export function BoardDialogs() {
       <StackDialog />
       <TokenDialog />
       <ModifierDialog />
+      <BattleModifierDialog />
     </>
   );
 }

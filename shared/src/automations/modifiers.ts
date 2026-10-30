@@ -1,4 +1,6 @@
-import type { CardInstance, Modifiers } from '../types/state';
+import type { Card } from '../types/card';
+import type { CardInstance, Modifiers, PlayerState } from '../types/state';
+import { hasModifierMenu } from '../effects/fieldKeywords';
 
 /** Legacy modifier menu: at most 6 keyword tags, at most 3 colours. */
 export const MAX_KEYWORDS = 6;
@@ -51,4 +53,77 @@ export function inheritModifiers(
     },
     prevTop: { ...prevTop, modifiers: defaultModifiers(prevTopPrinted) },
   };
+}
+
+/** A marker of the SICK / TAUNT / IMMUNE toggles. */
+export type MarkerKeyword = 'SICK' | 'TAUNT' | 'IMMUNE';
+
+/**
+ * Marker changes of the battle-area "Set Modifiers" (human 2026-10-30, divergence #78):
+ * `true` = mark, `false` = unmark, absent = leave as it is.
+ */
+export type MarkerChanges = Partial<Record<MarkerKeyword, boolean>>;
+
+/**
+ * Cards the battle-area "Set Modifiers" applies to (human 2026-10-30, divergence #78): the face-up
+ * top card of every own battle-area stack whose card has the single-card "Set Modifiers…" menu
+ * (`hasModifierMenu`: Digimon / Digimon-Option types and the tamers with DP). Sources, linked
+ * cards, face-down tops and the breeding area are left out. Battle-area order.
+ */
+export function battleAreaModifierTargets(
+  player: Pick<PlayerState, 'battleArea'>,
+  catalog: (cardId: string) => Pick<Card, 'cardType' | 'cardNumber'> | undefined,
+): CardInstance[] {
+  return player.battleArea.flatMap((stack) => {
+    const top = stack.cards.at(-1);
+    if (!top || !top.faceUp) return [];
+    const card = catalog(top.cardId);
+    return card && hasModifierMenu(card) ? [top] : [];
+  });
+}
+
+/**
+ * One card's modifiers after the battle-area "Set Modifiers": DP and security-attack values are
+ * added to the card's own, markers set / removed / left; keyword tags and colours stay.
+ */
+export function addModifiers(
+  m: Modifiers,
+  change: { plusDp: number; plusSecurityAttacks: number; markers: MarkerChanges },
+): Modifiers {
+  let keywords = m.keywords;
+  for (const k of MARKER_KEYWORDS as readonly MarkerKeyword[]) {
+    const set = change.markers[k];
+    if (set === true && !keywords.includes(k)) keywords = [...keywords, k];
+    if (set === false && keywords.includes(k)) keywords = keywords.filter((x) => x !== k);
+  }
+  return {
+    plusDp: m.plusDp + change.plusDp,
+    plusSecurityAttacks: m.plusSecurityAttacks + change.plusSecurityAttacks,
+    keywords: keywords === m.keywords ? [...m.keywords] : keywords,
+    colors: [...m.colors],
+  };
+}
+
+/** True when `m` equals the defaults for these printed colours (nothing for a clear to reset). */
+export function isDefaultModifiers(m: Modifiers, printedColors: readonly string[]): boolean {
+  return (
+    m.plusDp === 0 &&
+    m.plusSecurityAttacks === 0 &&
+    m.keywords.length === 0 &&
+    m.colors.length === printedColors.length &&
+    m.colors.every((c, i) => c === printedColors[i])
+  );
+}
+
+/**
+ * Cards the battle-area "Clear Modifiers" resets (human 2026-10-30, divergence #78): the
+ * `battleAreaModifierTargets` whose modifiers differ from the defaults (printed colours).
+ */
+export function battleAreaClearTargets(
+  player: Pick<PlayerState, 'battleArea'>,
+  catalog: (cardId: string) => Pick<Card, 'cardType' | 'cardNumber' | 'color'> | undefined,
+): CardInstance[] {
+  return battleAreaModifierTargets(player, catalog).filter(
+    (c) => !isDefaultModifiers(c.modifiers, catalog(c.cardId)?.color ?? []),
+  );
 }

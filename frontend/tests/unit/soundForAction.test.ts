@@ -318,6 +318,22 @@ describe('soundForAction', () => {
       ]);
     });
 
+    it('modifyBattleArea → one modify-card locally only (divergence #78)', () => {
+      const { state } = withStack(withStack(s, 0).state, 0);
+      const action: Action = {
+        type: 'modifyBattleArea',
+        seat: 0,
+        plusDp: 1000,
+        plusSecurityAttacks: 0,
+        markers: { SICK: true },
+      };
+      expect(both(state, action)).toEqual(['modify-card', null]);
+      expect(both(play([action], state), { type: 'clearBattleAreaModifiers', seat: 0 })).toEqual([
+        'modify-card',
+        null,
+      ]);
+    });
+
     it('createToken → place-card / opponent-place-card', () => {
       expect(
         both(s, { type: 'createToken', seat: 0, tokenId: BLANK_TOKEN_ID, uid: 'tok' }),

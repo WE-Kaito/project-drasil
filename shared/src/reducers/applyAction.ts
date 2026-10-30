@@ -6,7 +6,14 @@
  */
 import type { Action, MoveTarget } from '../types/actions';
 import type { CardInstance, GameState, Highlight, Phase, PlayerState, Seat } from '../types/state';
-import { defaultModifiers, validateModifiers } from '../automations/modifiers';
+import {
+  MARKER_KEYWORDS,
+  addModifiers,
+  battleAreaClearTargets,
+  battleAreaModifierTargets,
+  defaultModifiers,
+  validateModifiers,
+} from '../automations/modifiers';
 import { makeStackId, unsuspendStacks } from '../automations/stacks';
 import { printedColors, resolveCard, tokenLookup, type ReducerContext } from './context';
 import {
@@ -497,6 +504,39 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
           })),
         ),
       };
+    }
+
+    case 'modifyBattleArea': {
+      const { plusDp, plusSecurityAttacks, markers } = action;
+      if (!Number.isFinite(plusDp) || !Number.isFinite(plusSecurityAttacks))
+        return reject(state, 'bad-modifier-value');
+      const keys = Object.keys(markers);
+      if (keys.some((k) => !MARKER_KEYWORDS.includes(k))) return reject(state, 'bad-marker');
+      const marked = keys.filter((k) => typeof markers[k as keyof typeof markers] === 'boolean');
+      if (plusDp === 0 && plusSecurityAttacks === 0 && marked.length === 0)
+        return reject(state, 'no-change');
+      const targets = battleAreaModifierTargets(me, (id) => resolveCard(ctx, id));
+      if (targets.length === 0) return reject(state, 'no-eligible-cards');
+      // Tags and colours stay as they are, so no limit can be crossed: no per-card validation.
+      let player = me;
+      for (const t of targets) {
+        const modifiers = addModifiers(t.modifiers, { plusDp, plusSecurityAttacks, markers });
+        player = cardWith(player, t.uid, (c) => ({ ...c, modifiers }));
+      }
+      return { state: withPlayer(state, seat, player) };
+    }
+
+    case 'clearBattleAreaModifiers': {
+      // Same reset as the single-card `clearModifiers`: defaults with the printed colours.
+      const targets = battleAreaClearTargets(me, (id) => resolveCard(ctx, id));
+      if (targets.length === 0) return reject(state, 'no-change');
+      let player = me;
+      for (const t of targets)
+        player = cardWith(player, t.uid, (c) => ({
+          ...c,
+          modifiers: defaultModifiers(printedColors(ctx, c.cardId)),
+        }));
+      return { state: withPlayer(state, seat, player) };
     }
 
     case 'createToken': {

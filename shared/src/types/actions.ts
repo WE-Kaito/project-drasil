@@ -78,6 +78,21 @@ export type Action =
   | (Base<'flipCards'> & { uids: string[] })
   | (Base<'setModifiers'> & { uid: string; modifiers: Modifiers })
   | (Base<'clearModifiers'> & { uid: string })
+  /**
+   * Battle-area "Set Modifiers" (human 2026-10-30, divergence #78, ADR-058): on every eligible top
+   * card (`battleAreaModifierTargets`) at once, all or nothing. `plusDp` / `plusSecurityAttacks`
+   * are added to each card's own values; `markers`: true = mark, false = unmark, absent = leave.
+   */
+  | (Base<'modifyBattleArea'> & {
+      plusDp: number;
+      plusSecurityAttacks: number;
+      markers: Partial<Record<'SICK' | 'TAUNT' | 'IMMUNE', boolean>>;
+    })
+  /**
+   * Battle-area "Clear Modifiers" (human 2026-10-30, divergence #78, ADR-058): `clearModifiers` on
+   * every `battleAreaClearTargets` card at once (eligible tops with non-default modifiers).
+   */
+  | Base<'clearBattleAreaModifiers'>
   | (Base<'createToken'> & { tokenId: string; uid: string })
   | (Base<'training'> & { stackId: string })
   // ---- shared gauges ----

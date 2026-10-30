@@ -15,6 +15,8 @@ export {
   TAMERS_WITH_DP,
   detectEffectKeywords,
   detectSecurityAttacks,
+  detectStackKeywords,
+  faceUpSourceCards,
   extractStandaloneEffectKeywords,
   extractStandaloneSecurityAttackModifier,
   hasModifierMenu,

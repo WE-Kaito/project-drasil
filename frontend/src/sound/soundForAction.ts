@@ -95,6 +95,9 @@ export function soundForAction(
       return own ? 'unsuspend' : null;
     case 'setModifiers':
     case 'clearModifiers':
+    // Battle-area "Set Modifiers" (divergence #78): one modify-card sound for the whole batch.
+    case 'modifyBattleArea':
+    case 'clearBattleAreaModifiers':
       return own ? 'modify-card' : null;
     case 'createToken':
       return own ? 'place-card' : 'opponent-place-card';

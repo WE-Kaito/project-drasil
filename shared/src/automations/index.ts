@@ -3,10 +3,15 @@ export {
   MARKER_KEYWORDS,
   MAX_COLORS,
   MAX_KEYWORDS,
+  addModifiers,
+  battleAreaClearTargets,
+  battleAreaModifierTargets,
   defaultModifiers,
+  isDefaultModifiers,
   inheritModifiers,
   validateModifiers,
 } from './modifiers';
+export type { MarkerChanges, MarkerKeyword } from './modifiers';
 export {
   anySuspended,
   isEmptyStack,

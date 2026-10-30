@@ -7,6 +7,7 @@
  * tags are summed as a modifier instead of shown as a keyword.
  */
 import type { Card } from '../types/card';
+import type { CardInstance } from '../types/state';
 
 /** Legacy `numbersWithModifiers`: tamers that have DP and take modifiers like Digimon. */
 export const TAMERS_WITH_DP: readonly string[] = [
@@ -103,4 +104,27 @@ export function detectSecurityAttacks(card: Card, sources: readonly Card[] = [])
     extractStandaloneSecurityAttackModifier(card.mainEffect) +
     sources.reduce((sum, s) => sum + extractStandaloneSecurityAttackModifier(s.inheritedEffect), 0)
   );
+}
+
+type Lookup = (cardId: string) => Card | undefined;
+
+/** Catalog cards of the face-up cards under a stack's top card (inherited effects count). */
+export function faceUpSourceCards(cards: readonly CardInstance[], catalog: Lookup): Card[] {
+  return cards
+    .slice(0, -1)
+    .filter((c) => c.faceUp)
+    .flatMap((c) => catalog(c.cardId) ?? []);
+}
+
+/**
+ * Keywords the board shows by itself on a stack's top card (#41): `detectEffectKeywords` of the
+ * face-up top with the face-up sources. Empty for a face-down or unknown top and for a stack
+ * without cards. The one source of the automatic keyword badges and of the modifier dialog's
+ * "already applied" filter (human 2026-10-30).
+ */
+export function detectStackKeywords(cards: readonly CardInstance[], catalog: Lookup): string[] {
+  const top = cards.at(-1);
+  if (!top || !top.faceUp) return [];
+  const card = catalog(top.cardId);
+  return card ? detectEffectKeywords(card, faceUpSourceCards(cards, catalog)) : [];
 }

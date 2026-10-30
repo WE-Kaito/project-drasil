@@ -2,6 +2,22 @@ import type { LogEntry, MarkerZone, Seat } from '@drasil/shared';
 import { CardRef } from './CardRef';
 import { fromLabel, plainText, toLabel } from './logText';
 
+const MARKER_LABEL = { SICK: 'Sick 💫', TAUNT: 'Taunt 💢', IMMUNE: 'Immune' } as const;
+const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+
+/** "DP +1000, Security Attack +1, Mark Sick 💫, Unmark Taunt 💢" (divergence #78). */
+function modifierChanges(entry: Extract<LogEntry, { kind: 'modifyMany' }>): string {
+  const parts: string[] = [];
+  if (entry.plusDp !== 0) parts.push(`DP ${signed(entry.plusDp)}`);
+  if (entry.plusSecurityAttacks !== 0)
+    parts.push(`Security Attack ${signed(entry.plusSecurityAttacks)}`);
+  for (const k of ['SICK', 'TAUNT', 'IMMUNE'] as const) {
+    const set = entry.markers[k];
+    if (set !== undefined) parts.push(`${set ? 'Mark' : 'Unmark'} ${MARKER_LABEL[k]}`);
+  }
+  return parts.join(', ');
+}
+
 const ZONE_LABEL: Record<MarkerZone, string> = {
   security: 'Security',
   trash: 'Trash',
@@ -62,6 +78,31 @@ function Body({ entry, mine, viewer }: { entry: LogEntry; mine: boolean; viewer:
         </>
       );
     }
+    case 'modifyMany':
+      // Battle-area "Set Modifiers" (divergence #78): "A, B at Battle Area ➟ DP +1000, Mark Sick 💫".
+      return (
+        <>
+          {entry.cards.map((c, i) => (
+            <span key={c.uid}>
+              {i > 0 && ', '}
+              <CardRef card={c} viewer={viewer} />
+            </span>
+          ))}{' '}
+          at Battle Area ➟ {modifierChanges(entry)}
+        </>
+      );
+    case 'clearMany':
+      return (
+        <>
+          {entry.cards.map((c, i) => (
+            <span key={c.uid}>
+              {i > 0 && ', '}
+              <CardRef card={c} viewer={viewer} />
+            </span>
+          ))}{' '}
+          at Battle Area ➟ Clear Modifiers
+        </>
+      );
     case 'flip':
       return (
         <>

@@ -1,7 +1,8 @@
 import {
   MARKER_KEYWORDS,
-  detectEffectKeywords,
   detectSecurityAttacks,
+  detectStackKeywords,
+  faceUpSourceCards,
   isTamerWithDp,
   type BoardStack,
   type Card,
@@ -80,11 +81,8 @@ function compute(
   const modifiable =
     zone === 'battleArea' && card !== undefined && (card.cardType.includes('Digimon') || tamerDp);
   // Detected from the main effect + the face-up sources' inherited effects (#41, legacy utils).
-  const sources = stack.cards
-    .slice(0, -1)
-    .filter((c) => c.faceUp)
-    .flatMap((c) => catalog(c.cardId) ?? []);
-  const detected = card ? detectEffectKeywords(card, sources) : [];
+  const sources = faceUpSourceCards(stack.cards, catalog);
+  const detected = detectStackKeywords(stack.cards, catalog);
   const detectedSecAtk = card ? detectSecurityAttacks(card, sources) : 0;
   const linkDp = stack.linked.reduce((sum, c) => sum + (catalog(c.cardId)?.linkDP ?? 0), 0);
   const printed = card?.dp ?? null;

@@ -1,4 +1,11 @@
-import { hasModifierMenu, resolveGameCard, type LogEvent, type Seat } from '@drasil/shared';
+import {
+  battleAreaClearTargets,
+  battleAreaModifierTargets,
+  hasModifierMenu,
+  resolveGameCard,
+  type LogEvent,
+  type Seat,
+} from '@drasil/shared';
 import {
   faArrowDown,
   faArrowUp,
@@ -267,6 +274,28 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           icon: icon(faCircleDot),
           disabled: s.bootStage !== 3,
           onSelect: () => boardUi.set({ tokenOpen: true }),
+        },
+        {
+          // Human 2026-10-30 (divergence #78): DP / security attack / markers for every eligible
+          // top card at once; disabled while there is none.
+          id: 'battle-mods',
+          label: 'Set Modifiers…',
+          icon: icon(faSliders),
+          separatorBefore: true,
+          disabled:
+            !s.ctx ||
+            battleAreaModifierTargets(p, (id) => resolveGameCard(s.ctx!, id)).length === 0,
+          onSelect: () => boardUi.set({ battleModifiersOpen: true }),
+        },
+        {
+          // Human 2026-10-30: the single-card clear on every eligible top card; no confirmation
+          // (the single-card clear has none), disabled while none of them has a modifier.
+          id: 'battle-clear-mods',
+          label: 'Clear Modifiers',
+          icon: icon(faEraser),
+          disabled:
+            !s.ctx || battleAreaClearTargets(p, (id) => resolveGameCard(s.ctx!, id)).length === 0,
+          onSelect: () => send({ type: 'clearBattleAreaModifiers', seat }),
         },
       ];
     case 'deck':

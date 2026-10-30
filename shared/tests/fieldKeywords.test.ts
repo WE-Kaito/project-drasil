@@ -3,12 +3,15 @@ import {
   FALLBACK_CARD,
   detectEffectKeywords,
   detectSecurityAttacks,
+  detectStackKeywords,
+  faceUpSourceCards,
   extractStandaloneEffectKeywords,
   extractStandaloneSecurityAttackModifier,
   hasModifierMenu,
   isTamerWithDp,
   supportsAutoDetectedEffectKeywords,
   type Card,
+  type CardInstance,
 } from '../src/index';
 
 const card = (over: Partial<Card>): Card => ({ ...FALLBACK_CARD, cardType: 'Digimon', ...over });
@@ -68,6 +71,36 @@ describe('detectEffectKeywords / detectSecurityAttacks', () => {
     const tamer = card({ cardType: 'Tamer', mainEffect: '＜Blocker＞' });
     expect(detectEffectKeywords(tamer, [src])).toEqual([]);
     expect(detectSecurityAttacks(tamer, [src])).toBe(0);
+  });
+});
+
+describe('detectStackKeywords / faceUpSourceCards (board badges + modifier dialog filter)', () => {
+  const CAT: Record<string, Card> = {
+    TOP: card({ mainEffect: '＜Blocker＞' }),
+    SRC: card({ inheritedEffect: '＜Jamming＞' }),
+    SRC2: card({ inheritedEffect: '＜Reboot＞' }),
+    TAMER: card({ cardType: 'Tamer', mainEffect: '＜Blocker＞' }),
+  };
+  const lookup = (id: string) => CAT[id];
+  const inst = (uid: string, cardId: string, faceUp = true): CardInstance => ({
+    uid,
+    cardId,
+    faceUp,
+    owner: 0,
+    modifiers: { plusDp: 0, plusSecurityAttacks: 0, keywords: [], colors: [] },
+  });
+
+  it("the face-up top's keywords plus the face-up sources' inherited ones", () => {
+    const cards = [inst('a', 'SRC'), inst('b', 'SRC2', false), inst('c', 'TOP')];
+    expect(faceUpSourceCards(cards, lookup)).toEqual([CAT.SRC]);
+    expect(detectStackKeywords(cards, lookup)).toEqual(['Blocker', 'Jamming']);
+  });
+
+  it('nothing for a face-down, unknown or non-Digimon top, or no cards', () => {
+    expect(detectStackKeywords([inst('a', 'SRC'), inst('c', 'TOP', false)], lookup)).toEqual([]);
+    expect(detectStackKeywords([inst('c', 'NOPE')], lookup)).toEqual([]);
+    expect(detectStackKeywords([inst('a', 'SRC'), inst('c', 'TAMER')], lookup)).toEqual([]);
+    expect(detectStackKeywords([], lookup)).toEqual([]);
   });
 });
 

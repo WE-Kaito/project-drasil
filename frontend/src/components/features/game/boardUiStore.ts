@@ -14,6 +14,8 @@ export interface BoardUi {
   tokenOpen: boolean;
   /** Card whose modifiers are being edited. */
   modifierUid: string | null;
+  /** Battle-area "Set Modifiers…" dialog (all eligible top cards, divergence #78). */
+  battleModifiersOpen: boolean;
   /** Compact landscape: the open bottom sheet. */
   sheet: 'log' | 'chat' | null;
   /**
@@ -31,6 +33,7 @@ export const useBoardUi = create<BoardUi>()(() => ({
   securityPeek: false,
   tokenOpen: false,
   modifierUid: null,
+  battleModifiersOpen: false,
   sheet: null,
   revealing: null,
 }));
@@ -44,6 +47,7 @@ export const boardUi = {
       securityPeek: false,
       tokenOpen: false,
       modifierUid: null,
+      battleModifiersOpen: false,
       sheet: null,
       revealing: null,
     }),
