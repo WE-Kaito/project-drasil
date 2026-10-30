@@ -1194,6 +1194,13 @@ test.describe('revision 2', () => {
     [1920, 1080, 90, 126],
     [1600, 900, 81, 113],
     [1366, 768, 63, 88],
+    // big-screen tier (human 2026-10-30): > 1920 px wide (side columns pinned) and ≥ 1200 px high
+    [2560, 1440, 136, 190],
+    [1921, 1200, 136, 190],
+    [3440, 1440, 136, 190],
+    // just outside it: the 90×126 tier stays
+    [1920, 1200, 90, 126],
+    [2560, 1199, 90, 126],
   ] as const)
     test(`${w}×${h}: both halves fit with ${cw}×${ch} cards, no page scroll`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
@@ -1203,6 +1210,20 @@ test.describe('revision 2', () => {
       await expectSketchLayout(page);
       await expectMirroredLayout(page);
       await expectNoPageScroll(page);
+      if (w > 1920) {
+        // the game main never scrolls; the board sits between the pinned columns
+        const main = page.locator('main');
+        expect(await main.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(
+          0,
+        );
+        const board = (await page.getByTestId('game-board').boundingBox())!;
+        for (const side of ['details-side', 'comms-side']) {
+          const b = (await page.getByTestId(side).boundingBox())!;
+          expect(b.x + b.width <= board.x + 1 || b.x >= board.x + board.width - 1).toBe(true);
+        }
+        await page.screenshot({ path: `${SHOTS}/game-tier-${w}x${h}.png` });
+        await expectHandFits(page, 12);
+      }
     });
 
   test('only the top card tilts; inside the battle cell; breeding overflows visibly at full size', async ({
