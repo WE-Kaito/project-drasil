@@ -35,7 +35,7 @@ export interface CardListDialogProps {
  *
  * Choose mode (human 2026-10-29, ADR-052, divergence #77), like a phone gallery: "Move cards…" in
  * the header turns taps into selection toggles (Select All / None beside "Cancel"). Selected cards
- * carry their selection number; the footer bar offers the batch moves / flip (target word before
+ * carry their selection number; the footer bar offers the batch moves (target word before
  * the icon), which apply to all selected cards at once and then close the dialog. Escape and
  * "Cancel" leave choose mode first; the selection is UI state of this dialog only.
  */

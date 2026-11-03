@@ -891,10 +891,41 @@ for (const [w, h] of [
         }
       };
       await inside(0, h);
+      // no focus zoom: ≥ 16 px text on a touch screen; the message list contains its overscroll
+      const fieldStyle = await input.evaluate((el) => {
+        const c = (
+          globalThis as unknown as { getComputedStyle: (e: unknown) => Record<string, string> }
+        ).getComputedStyle(el);
+        return {
+          size: parseFloat(c.fontSize!),
+          coarse: (
+            globalThis as unknown as { matchMedia: (q: string) => { matches: boolean } }
+          ).matchMedia('(pointer: coarse)').matches,
+        };
+      });
+      expect(fieldStyle.coarse).toBe(true);
+      expect(fieldStyle.size).toBeGreaterThanOrEqual(16);
+      await expect(drawer.getByRole('log', { name: 'Chat messages' })).toHaveCSS(
+        'overscroll-behavior-y',
+        'contain',
+      );
+      // the title, the messages and the input share one left edge
+      const titleX = (await drawer.getByRole('heading', { name: 'Chat' }).boundingBox())!.x;
+      expect(Math.abs((await input.boundingBox())!.x - titleX)).toBeLessThanOrEqual(1);
+      // a scroll of the document (as a browser may do for a focused field) snaps back
+      await page.evaluate('window.scrollTo(0, 120)');
+      await page.waitForTimeout(50);
+      expect(await page.evaluate<number>('document.scrollingElement.scrollTop')).toBe(0);
       // keyboard like Android Chrome (layout viewport unchanged): 55 % of the height
       const kb = Math.round(h * 0.55);
       await page.evaluate(`window.__kb(${h - kb}, 0)`);
       await page.waitForTimeout(100);
+      await inside(0, h - kb);
+      // the title row still shows above the shrunk list
+      const title = (await drawer.getByRole('heading', { name: 'Chat' }).boundingBox())!;
+      expect(title.y).toBeGreaterThanOrEqual((await drawer.boundingBox())!.y);
+      await input.fill('typing with the keyboard open');
+      expect(await page.evaluate<number>('document.scrollingElement.scrollTop')).toBe(0);
       await inside(0, h - kb);
       await page.screenshot({ path: `${SHOTS}/c-${w}x${h}-chat-keyboard.png` });
       // iOS: the visual viewport is also panned down by 40 px

@@ -4,6 +4,7 @@ import {
   hasModifierMenu,
   resolveGameCard,
   type LogEvent,
+  type MoveTarget,
   type Seat,
 } from '@drasil/shared';
 import {
@@ -79,52 +80,111 @@ export const moveToMenu = (
   children: destinations,
 });
 
+/** One move destination of the card menus' "Move to…" submenu and the choose-mode bar. */
+export type MoveDestinationId =
+  | 'to-hand'
+  | 'to-battle'
+  | 'to-deck-top'
+  | 'to-deck-bottom'
+  | 'sec-top'
+  | 'sec-bottom'
+  | 'to-trash';
+
+interface MoveDestination {
+  id: MoveDestinationId;
+  /** Full name: the menu row and the bar button's accessible name. */
+  label: string;
+  /** The choose-mode bar's target word before the icon (human 2026-10-29). */
+  short: string;
+  icon: Parameters<typeof FontAwesomeIcon>[0]['icon'];
+  to: MoveTarget;
+  /** Security is face down like every other security move; elsewhere the reducer decides. */
+  faceUp?: false;
+  separatorBefore?: boolean;
+}
+
+/**
+ * The one destination list (human 2026-11-03) shared by the board card menus' "Move to…"
+ * submenu (`moveEntries`, one card) and the card-list dialogs' choose-mode bar
+ * (`batchMoveEntries`, several cards): same ids, labels, icons, order and face.
+ */
+const MOVE_DESTINATIONS: readonly MoveDestination[] = [
+  {
+    id: 'to-hand',
+    label: 'To Hand',
+    short: 'Hand',
+    icon: faHandBackFist,
+    to: pileTarget('hand', 'top'),
+  },
+  {
+    id: 'to-battle',
+    label: 'To Battle Area',
+    short: 'BA',
+    icon: faLayerGroup,
+    to: { kind: 'newStack' },
+  },
+  {
+    id: 'to-deck-top',
+    label: 'To Deck Top',
+    short: 'Deck',
+    icon: faArrowUp,
+    to: pileTarget('deck', 'top'),
+    separatorBefore: true,
+  },
+  {
+    id: 'to-deck-bottom',
+    label: 'To Deck Bottom',
+    short: 'Deck',
+    icon: faArrowDown,
+    to: pileTarget('deck', 'bottom'),
+  },
+  {
+    id: 'sec-top',
+    label: 'To Security Top',
+    short: 'SS',
+    icon: faArrowUp,
+    to: pileTarget('security', 'top'),
+    faceUp: false,
+    separatorBefore: true,
+  },
+  {
+    id: 'sec-bottom',
+    label: 'To Security Bottom',
+    short: 'SS',
+    icon: faArrowDown,
+    to: pileTarget('security', 'bottom'),
+    faceUp: false,
+  },
+  {
+    id: 'to-trash',
+    label: 'To Trash',
+    short: 'Trash',
+    icon: faTrashCan,
+    to: pileTarget('trash', 'top'),
+    separatorBefore: true,
+  },
+];
+
+const destinations = (omit: readonly MoveDestinationId[]) =>
+  MOVE_DESTINATIONS.filter((d) => !omit.includes(d.id));
+
+/**
+ * The "Move to…" destinations of one card (`moveCard`, or `detachLinked` for a linked card),
+ * minus `omit` (the card's own place where moving there is a no-op).
+ */
 export function moveEntries(
   send: Send,
   seat: Seat,
   source: { uid: string; zone: string; linked?: boolean },
-  options: { hand?: boolean; battle?: boolean } = {},
+  omit: readonly MoveDestinationId[] = [],
 ): GlassMenuAction[] {
-  const go = (to: Parameters<typeof cardMove>[2], faceUp?: boolean) =>
-    send(cardMove({ kind: 'card', ...source }, seat, to, faceUp));
-  const out: GlassMenuAction[] = [];
-  if (options.hand !== false)
-    out.push({
-      id: 'to-hand',
-      label: 'To Hand',
-      icon: icon(faHandBackFist),
-      onSelect: () => go(pileTarget('hand', 'top')),
-      separatorBefore: true,
-    });
-  if (options.battle)
-    out.push({
-      id: 'to-battle',
-      label: 'To Battle Area',
-      icon: icon(faLayerGroup),
-      onSelect: () => go({ kind: 'newStack' }),
-    });
-  out.push(
-    {
-      id: 'to-deck-top',
-      label: 'To Deck Top',
-      icon: icon(faArrowUp),
-      onSelect: () => go(pileTarget('deck', 'top')),
-      separatorBefore: options.hand === false,
-    },
-    {
-      id: 'to-deck-bottom',
-      label: 'To Deck Bottom',
-      icon: icon(faArrowDown),
-      onSelect: () => go(pileTarget('deck', 'bottom')),
-    },
-    {
-      id: 'to-trash',
-      label: 'To Trash',
-      icon: icon(faTrashCan),
-      onSelect: () => go(pileTarget('trash', 'top')),
-    },
-  );
-  return out;
+  return destinations(omit).map((d) => ({
+    id: d.id,
+    label: d.label,
+    icon: icon(d.icon),
+    separatorBefore: d.separatorBefore,
+    onSelect: () => send(cardMove({ kind: 'card', ...source }, seat, d.to, d.faceUp)),
+  }));
 }
 
 /**
@@ -179,89 +239,23 @@ export interface BatchEntry extends GlassMenuAction {
 }
 
 /**
- * Choose mode of the card-list dialogs (ADR-052): the move entries of `moveEntries` for several
- * cards (`selected` in selection order), each one `moveCards`. Same ids, labels and icons.
+ * Choose mode of the card-list dialogs (ADR-052): the same destinations as `moveEntries` for
+ * several cards (`selected` in selection order), each one `moveCards`, minus `omit`.
  */
 export function batchMoveEntries(
   send: Send,
   seat: Seat,
   selected: readonly string[],
-  options: { battle?: boolean; trash?: boolean } = {},
+  omit: readonly MoveDestinationId[] = [],
 ): BatchEntry[] {
-  const go = (to: Parameters<typeof cardsMove>[2]) => send(cardsMove(selected, seat, to));
-  const out: BatchEntry[] = [
-    {
-      id: 'to-hand',
-      label: 'To Hand',
-      short: 'Hand',
-      icon: icon(faHandBackFist),
-      onSelect: () => go(pileTarget('hand', 'top')),
-    },
-  ];
-  if (options.battle)
-    out.push({
-      id: 'to-battle',
-      label: 'To Battle Area',
-      short: 'BA',
-      icon: icon(faLayerGroup),
-      onSelect: () => go({ kind: 'newStack' }),
-    });
-  out.push(
-    {
-      id: 'to-deck-top',
-      label: 'To Deck Top',
-      short: 'Deck',
-      icon: icon(faArrowUp),
-      onSelect: () => go(pileTarget('deck', 'top')),
-    },
-    {
-      id: 'to-deck-bottom',
-      label: 'To Deck Bottom',
-      short: 'Deck',
-      icon: icon(faArrowDown),
-      onSelect: () => go(pileTarget('deck', 'bottom')),
-    },
-  );
-  // Human 2026-10-29: security top / bottom, face down like every other security move.
-  out.push(
-    {
-      id: 'sec-top',
-      label: 'To Security Top',
-      short: 'SS',
-      icon: icon(faArrowUp),
-      onSelect: () => send(cardsMove(selected, seat, pileTarget('security', 'top'), false)),
-    },
-    {
-      id: 'sec-bottom',
-      label: 'To Security Bottom',
-      short: 'SS',
-      icon: icon(faArrowDown),
-      onSelect: () => send(cardsMove(selected, seat, pileTarget('security', 'bottom'), false)),
-    },
-  );
-  if (options.trash !== false)
-    out.push({
-      id: 'to-trash',
-      label: 'To Trash',
-      short: 'Trash',
-      icon: icon(faTrashCan),
-      onSelect: () => go(pileTarget('trash', 'top')),
-    });
-  return out;
+  return destinations(omit).map((d) => ({
+    id: d.id,
+    label: d.label,
+    short: d.short,
+    icon: icon(d.icon),
+    onSelect: () => send(cardsMove(selected, seat, d.to, d.faceUp)),
+  }));
 }
-
-/** Choose mode: "Flip Card" for several cards, one `flipCards`. */
-export const batchFlipEntry = (
-  send: Send,
-  seat: Seat,
-  selected: readonly string[],
-): BatchEntry => ({
-  id: 'flip',
-  label: 'Flip Card',
-  short: 'Flip',
-  icon: icon(faEye),
-  onSelect: () => send({ type: 'flipCards', seat, uids: [...selected] }),
-});
 
 /** Menu entries per target (legacy ContextMenus.tsx), built from the current store state. */
 export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenuEntry[] {
@@ -382,66 +376,16 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
     case 'securityCard': {
       const c = target.uid ? p.security.find((x) => x.uid === target.uid) : undefined;
       if (!c) return [];
-      const go = (
-        to: Parameters<typeof pileTarget>[0],
-        position: 'top' | 'bottom',
-        faceUp?: boolean,
-      ) =>
-        send({
-          type: 'moveCard',
-          seat,
-          uid: c.uid,
-          to: pileTarget(to, position),
-          ...(faceUp === undefined ? {} : { faceUp }),
-        });
       return [
-        { id: 'reveal', label: 'Reveal', icon: icon(faEye), onSelect: () => go('reveal', 'top') },
-        moveToMenu([
-          {
-            id: 'to-hand',
-            label: 'To Hand',
-            icon: icon(faHandBackFist),
-            onSelect: () => go('hand', 'top'),
-          },
-          {
-            id: 'to-battle',
-            label: 'To Battle Area',
-            icon: icon(faLayerGroup),
-            onSelect: () => send({ type: 'moveCard', seat, uid: c.uid, to: { kind: 'newStack' } }),
-          },
-          {
-            id: 'to-trash',
-            label: 'To Trash',
-            icon: icon(faTrashCan),
-            onSelect: () => go('trash', 'top'),
-          },
-          {
-            id: 'sec-top',
-            label: 'To Security Top',
-            icon: icon(faArrowUp),
-            separatorBefore: true,
-            onSelect: () => go('security', 'top', false),
-          },
-          {
-            id: 'sec-bottom',
-            label: 'To Security Bottom',
-            icon: icon(faArrowDown),
-            onSelect: () => go('security', 'bottom', false),
-          },
-          {
-            id: 'to-deck-top',
-            label: 'To Deck Top',
-            icon: icon(faArrowUp),
-            separatorBefore: true,
-            onSelect: () => go('deck', 'top'),
-          },
-          {
-            id: 'to-deck-bottom',
-            label: 'To Deck Bottom',
-            icon: icon(faArrowDown),
-            onSelect: () => go('deck', 'bottom'),
-          },
-        ]),
+        {
+          id: 'reveal',
+          label: 'Reveal',
+          icon: icon(faEye),
+          onSelect: () =>
+            send({ type: 'moveCard', seat, uid: c.uid, to: pileTarget('reveal', 'top') }),
+        },
+        // Security Top / Bottom stay: for a security card they are reorder moves.
+        moveToMenu(moveEntries(send, seat, { uid: c.uid, zone: 'security' })),
         {
           id: 'flip',
           label: 'Flip Card',
@@ -478,25 +422,7 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           separatorBefore: true,
           onSelect: () => send({ type: 'flip', seat, uid: card.uid }),
         },
-        moveToMenu(
-          [
-            ...moveEntries(send, seat, { uid: card.uid, zone: 'hand' }, { hand: false }),
-            {
-              id: 'to-security',
-              label: 'To Security Top (face down)',
-              icon: icon(faShield),
-              onSelect: () =>
-                send({
-                  type: 'moveCard',
-                  seat,
-                  uid: card.uid,
-                  to: pileTarget('security', 'top'),
-                  faceUp: false,
-                }),
-            },
-          ],
-          true,
-        ),
+        moveToMenu(moveEntries(send, seat, { uid: card.uid, zone: 'hand' }, ['to-hand']), true),
       ];
     }
 
@@ -509,10 +435,7 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           icon: icon(faFire),
           onSelect: () => activateEffect(send, seat, card.uid),
         },
-        moveToMenu(
-          moveEntries(send, seat, { uid: card.uid, zone: 'reveal' }, { battle: true }),
-          true,
-        ),
+        moveToMenu(moveEntries(send, seat, { uid: card.uid, zone: 'reveal' }), true),
       ];
 
     case 'linked':
@@ -554,7 +477,9 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
         },
       ];
       // Attack / effect arrows (human 2026-10-27): only from the top card of an own battle stack.
-      const top = p.battleArea.find((x) => x.id === stackId)?.cards.at(-1)?.uid === card.uid;
+      const battleStack = p.battleArea.find((x) => x.id === stackId);
+      const top = battleStack?.cards.at(-1)?.uid === card.uid;
+      const lone = battleStack?.cards.length === 1;
       if (top)
         entries.push(
           {
@@ -631,10 +556,13 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           onSelect: () => boardUi.set({ stackDialog: stackId }),
         },
         moveToMenu(
-          moveEntries(send, seat, {
-            uid: card.uid,
-            zone: inBreeding ? 'breedingArea' : 'battleArea',
-          }),
+          moveEntries(
+            send,
+            seat,
+            { uid: card.uid, zone: inBreeding ? 'breedingArea' : 'battleArea' },
+            // The lone card of a battle-area stack is already its own stack there.
+            lone ? ['to-battle'] : [],
+          ),
           true,
         ),
       );

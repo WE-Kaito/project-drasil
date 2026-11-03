@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { loggedIn, startGame, type DevGame } from './gameFixtures';
+import { APPMON, loggedIn, startGame, type DevGame } from './gameFixtures';
 
 /*
  * Card menus: the move destinations sit under one "Move to…" row (human 2026-11-03). Desktop: a
@@ -9,10 +9,47 @@ import { loggedIn, startGame, type DevGame } from './gameFixtures';
 
 const handCards = (page: Page) => page.getByTestId('hand').locator(':scope > [data-uid]');
 const stacks = (page: Page) => page.getByTestId('battle-row').locator(':scope > [data-stack-id]');
-const HAND_MOVES = ['To Deck Top', 'To Deck Bottom', 'To Trash', 'To Security Top (face down)'];
+/** Human 2026-11-03: every card menu offers the choose-mode bar's destinations, same order. */
+const ALL_MOVES = [
+  'To Hand',
+  'To Battle Area',
+  'To Deck Top',
+  'To Deck Bottom',
+  'To Security Top',
+  'To Security Bottom',
+  'To Trash',
+];
+const HAND_MOVES = ALL_MOVES.filter((m) => m !== 'To Hand');
+
+type Uid = { uid: string; cardId: string; faceUp: boolean };
+type Dev = Omit<DevGame, 'getState'> & {
+  getState: () => Omit<ReturnType<DevGame['getState']>, 'battleArea' | 'deck'> & {
+    battleArea: { id: string; cards: Uid[]; linked: Uid[] }[];
+    deck: Uid[];
+    security: Uid[];
+    reveal: Uid[];
+  };
+};
 
 const dev = (page: Page) =>
-  page.evaluate(() => (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame.getState());
+  page.evaluate(() => (globalThis as unknown as { __drasilGame: Dev }).__drasilGame.getState());
+const send = (page: Page, action: Record<string, unknown>) =>
+  page.evaluate((a) => {
+    (globalThis as unknown as { __drasilGame: Dev }).__drasilGame.sendAction(a);
+  }, action);
+
+/** Open `card`'s menu `name`, then its "Move to…" submenu; returns the submenu. */
+async function openMoveTo(
+  page: Page,
+  card: Locator,
+  name: string,
+  position?: { x: number; y: number },
+) {
+  await card.click({ button: 'right', position });
+  const menu = page.getByRole('menu', { name });
+  await menu.getByRole('menuitem', { name: 'Move to…' }).click();
+  return page.getByRole('menu', { name: 'Move to…' });
+}
 
 /** The first-level rows (the flyout's rows are excluded). */
 const firstLevel = (menu: Locator) => menu.locator('[data-menu-panel] [role="menuitem"]');
@@ -72,14 +109,16 @@ test.describe('desktop flyout', () => {
     const menu = page.getByRole('menu', { name: 'Hand card' });
     const moveTo = menu.getByRole('menuitem', { name: 'Move to…' });
     const sub = page.getByRole('menu', { name: 'Move to…' });
+    // the menu pane takes focus once open; keys before that go to the board
+    await expect(menu).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(menu.getByRole('menuitem', { name: 'Activate Effect' })).toBeFocused();
     await page.keyboard.press('ArrowUp'); // loops to the last row
     await expect(moveTo).toBeFocused();
     await page.keyboard.press('ArrowRight');
-    await expect(sub.getByRole('menuitem', { name: 'To Deck Top' })).toBeFocused();
+    await expect(sub.getByRole('menuitem', { name: 'To Battle Area' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(sub.getByRole('menuitem', { name: 'To Deck Bottom' })).toBeFocused();
+    await expect(sub.getByRole('menuitem', { name: 'To Deck Top' })).toBeFocused();
     await page.keyboard.press('ArrowLeft');
     await expect(sub).toBeHidden();
     await expect(moveTo).toBeFocused();
@@ -90,9 +129,8 @@ test.describe('desktop flyout', () => {
     await expect(menu).toBeVisible();
     await expect(moveTo).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(sub.getByRole('menuitem', { name: 'To Deck Top' })).toBeFocused();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
+    await expect(sub.getByRole('menuitem', { name: 'To Battle Area' })).toBeFocused();
+    for (let i = 0; i < HAND_MOVES.length - 1; i++) await page.keyboard.press('ArrowDown');
     await expect(sub.getByRole('menuitem', { name: 'To Trash' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(menu).toBeHidden();
@@ -128,12 +166,10 @@ test.describe('desktop flyout', () => {
     expect(rows.at(-1)).toBe('Move to…');
     expect(rows.filter((r) => r.startsWith('To '))).toEqual([]);
     await menu.getByRole('menuitem', { name: 'Move to…' }).click();
-    await expect(page.getByRole('menu', { name: 'Move to…' }).getByRole('menuitem')).toHaveText([
-      'To Hand',
-      'To Deck Top',
-      'To Deck Bottom',
-      'To Trash',
-    ]);
+    // the lone card of a battle-area stack: no "To Battle Area" (it already is its own stack)
+    await expect(page.getByRole('menu', { name: 'Move to…' }).getByRole('menuitem')).toHaveText(
+      ALL_MOVES.filter((m) => m !== 'To Battle Area'),
+    );
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
@@ -142,15 +178,87 @@ test.describe('desktop flyout', () => {
     menu = page.getByRole('menu', { name: 'Security card' });
     await expect(firstLevel(menu)).toHaveText(['Reveal', 'Move to…', 'Flip Card']);
     await menu.getByRole('menuitem', { name: 'Move to…' }).click();
-    await expect(page.getByRole('menu', { name: 'Move to…' }).getByRole('menuitem')).toHaveText([
-      'To Hand',
-      'To Battle Area',
-      'To Trash',
-      'To Security Top',
-      'To Security Bottom',
-      'To Deck Top',
-      'To Deck Bottom',
-    ]);
+    // security top / bottom stay: reorder moves for a security card
+    await expect(page.getByRole('menu', { name: 'Move to…' }).getByRole('menuitem')).toHaveText(
+      ALL_MOVES,
+    );
+  });
+
+  test('new destinations work: hand → Battle Area, field card → Security Bottom', async ({
+    page,
+  }) => {
+    const uid = (await dev(page)).hand[0]!.uid;
+    let sub = await openMoveTo(page, handCards(page).first(), 'Hand card');
+    await sub.getByRole('menuitem', { name: 'To Battle Area' }).click();
+    await expect(stacks(page)).toHaveCount(1);
+    let s = await dev(page);
+    expect(s.battleArea[0]!.cards.map((c) => c.uid)).toEqual([uid]);
+    expect(s.battleArea[0]!.cards[0]!.faceUp).toBe(true);
+    expect(s.log.at(-1)!.entry.kind).toBe('move');
+
+    // a second card on top: the top card of a two-card stack offers "To Battle Area" too
+    const second = s.hand[0]!.uid;
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: second,
+      to: { kind: 'stack', stackId: s.battleArea[0]!.id, position: 'top' },
+    });
+    const security = s.security.length;
+    sub = await openMoveTo(page, page.locator(`[data-uid="${second}"]`), 'Field card');
+    await expect(sub.getByRole('menuitem')).toHaveText(ALL_MOVES);
+    await sub.getByRole('menuitem', { name: 'To Security Bottom' }).click();
+    await expect(page.getByTestId('security-count')).toHaveText(String(security + 1));
+    s = await dev(page);
+    expect(s.security.at(-1)).toMatchObject({ uid: second, faceUp: false });
+    // only the chosen card moved; the card under it stays
+    expect(s.battleArea[0]!.cards.map((c) => c.uid)).toEqual([uid]);
+  });
+
+  test('revealed card: every destination', async ({ page }) => {
+    await send(page, { type: 'revealFromDeck', seat: 0, position: 'top' });
+    await expect.poll(async () => (await dev(page)).reveal.length).toBe(1);
+    const uid = (await dev(page)).reveal[0]!.uid;
+    await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 4000 });
+    const sub = await openMoveTo(
+      page,
+      page.locator(`[data-uid="${uid}"]`).first(),
+      'Revealed card',
+    );
+    await expect(sub.getByRole('menuitem')).toHaveText(ALL_MOVES);
+    await sub.getByRole('menuitem', { name: 'To Security Top' }).click();
+    await expect
+      .poll(async () => (await dev(page)).security[0])
+      .toMatchObject({ uid, faceUp: false });
+  });
+});
+
+test.describe('linked card', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('every destination; To Battle Area detaches it into a new stack', async ({ page }) => {
+    await loggedIn(page);
+    await startGame(page, 'own');
+    const s = await dev(page);
+    await send(page, { type: 'moveCard', seat: 0, uid: s.hand[0]!.uid, to: { kind: 'newStack' } });
+    await expect(stacks(page)).toHaveCount(1);
+    const stackId = (await dev(page)).battleArea[0]!.id;
+    const app = s.deck.find((c) => c.cardId === APPMON)!.uid;
+    await send(page, { type: 'attachLinked', seat: 0, uid: app, stackId });
+    await expect.poll(async () => (await dev(page)).battleArea[0]!.linked.length).toBe(1);
+    // the linked card peeks out right of the main card: right-click its visible edge
+    const slot = page.getByTestId('linked-card');
+    const box = (await slot.boundingBox())!;
+    const sub = await openMoveTo(page, slot, 'Linked card', {
+      x: box.width - 4,
+      y: box.height / 2,
+    });
+    await expect(sub.getByRole('menuitem')).toHaveText(ALL_MOVES);
+    await sub.getByRole('menuitem', { name: 'To Battle Area' }).click();
+    await expect(stacks(page)).toHaveCount(2);
+    const after = await dev(page);
+    expect(after.battleArea[0]!.linked).toEqual([]);
+    expect(after.battleArea[1]!.cards.map((c) => c.uid)).toEqual([app]);
   });
 });
 

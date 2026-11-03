@@ -30,7 +30,16 @@ export function useSheetFocus(ref: RefObject<HTMLElement | null>, open: boolean)
     fit();
     vv?.addEventListener('resize', fit);
     vv?.addEventListener('scroll', fit);
+    // The document must not scroll under the sheet (the game page locks it, but a focused field
+    // can still make a browser scroll the layout viewport): snap it back. The visual viewport's
+    // own pan (iOS) is followed through `--vvt` instead.
+    const pin = () => {
+      const root = document.scrollingElement;
+      if (root && (root.scrollTop !== 0 || root.scrollLeft !== 0)) window.scrollTo(0, 0);
+    };
+    window.addEventListener('scroll', pin, { passive: true });
     return () => {
+      window.removeEventListener('scroll', pin);
       vv?.removeEventListener('resize', fit);
       vv?.removeEventListener('scroll', fit);
       if (previous?.isConnected) previous.focus({ preventScroll: true });

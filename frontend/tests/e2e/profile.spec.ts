@@ -61,16 +61,16 @@ test('avatars render uncropped: no rounding, ring or background', async ({ page 
     await expect(img).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(img).toHaveCSS('object-fit', 'contain');
   }
-  await expect(page.getByTestId('avatar-edit-overlay')).toHaveCSS('border-top-left-radius', '0px');
 });
 
-test('hovering the header avatar reveals the pen overlay', async ({ page }) => {
+test('hovering the header profile link makes the name glow, no pen overlay', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/');
-  const overlay = page.getByTestId('avatar-edit-overlay');
-  await expect(overlay).toHaveCSS('opacity', '0');
+  await expect(page.getByTestId('avatar-edit-overlay')).toHaveCount(0);
+  const name = page.getByTestId('header-name');
+  await expect(name).toHaveCSS('text-shadow', 'none');
   await page.getByRole('banner').getByRole('img', { name: 'Tamer' }).hover();
-  await expect(overlay).toHaveCSS('opacity', '1');
+  await expect(name).not.toHaveCSS('text-shadow', 'none');
 });
 
 test('avatar accordion: collapsed on load, header toggles it, no sprite loaded while closed', async ({

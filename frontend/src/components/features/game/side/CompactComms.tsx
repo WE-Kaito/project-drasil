@@ -118,14 +118,21 @@ export function CompactCommsSheets({ cardsEnabled }: { cardsEnabled: boolean }) 
         labelledBy={chatId}
         panelRef={chatPanel}
         data-testid="chat-sheet"
+        footer={
+          // flush-bottom drawer: the row carries the bottom safe-area inset; left edge in line
+          // with the title and the messages (px-4)
+          <ChatInput
+            focusOnOpen
+            className="gap-2 border-t border-white/10 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          />
+        }
         header={
           <h2 id={chatId} className="text-base font-semibold">
             Chat
           </h2>
         }
       >
-        <ChatList className="flex-1 px-3" />
-        <ChatInput focusOnOpen />
+        <ChatList className="flex-1 px-4 pt-0 pb-2" />
       </GlassDrawer>
       <CardDetailsDialog
         query={COMPACT_QUERY}

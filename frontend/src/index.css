@@ -55,3 +55,16 @@
     content: '';
   }
 }
+
+/*
+ * No focus zoom (human 2026-11-03): iOS Safari zooms into a focused field whose text is smaller
+ * than 16 px. On touch screens every form field gets at least 16 px; pinch zoom stays available.
+ * Unlayered on purpose: it beats the `text-[13px]` utilities (layered) of the glass inputs.
+ */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}

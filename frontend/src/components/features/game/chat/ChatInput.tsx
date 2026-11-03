@@ -2,6 +2,7 @@ import { CHAT_MAX_LENGTH } from '@drasil/shared';
 import { faPaperPlane } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { cn } from '@/lib/utils';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { GlassTextarea } from '../../../atoms/GlassTextarea';
 import { useGameRelay } from '../useGameRelay';
@@ -12,7 +13,10 @@ import { useGameRelay } from '../useGameRelay';
  */
 export function ChatInput({
   focusOnOpen = false,
+  className,
 }: {
+  /** Extra classes for the row (padding in the compact drawer). */
+  className?: string;
   /** Marked `data-autofocus`: a bottom sheet focuses it when it opens. */
   focusOnOpen?: boolean;
 }) {
@@ -36,7 +40,7 @@ export function ChatInput({
   };
 
   return (
-    <form onSubmit={onSubmit} className="flex shrink-0 items-end gap-1.5 p-1.5">
+    <form onSubmit={onSubmit} className={cn('flex shrink-0 items-end gap-1.5 p-1.5', className)}>
       <GlassTextarea
         aria-label="Chat message"
         aria-describedby={hintId}

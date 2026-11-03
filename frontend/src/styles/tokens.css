@@ -21,7 +21,8 @@
     rgba(14, 16, 20, 0.28) 70%,
     rgba(20, 22, 26, 0.24) 100%
   );
-  /* black glass (GlassPanel tone="dark"): only the mobile card details dialog */
+  /* black glass (GlassPanel tone="dark"): only the mobile card details dialog; the dark tint also
+     backs the compact chat drawer (GlassDrawer) */
   --glass-tint-dark: transparent;
   --glass-gradient-dark: linear-gradient(
     135deg,

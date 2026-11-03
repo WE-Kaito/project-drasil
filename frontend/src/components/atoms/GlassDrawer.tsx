@@ -136,8 +136,10 @@ export interface GlassDrawerProps {
   header?: ReactNode;
   className?: string;
   'data-testid'?: string;
-  /** Fills the drawer below the top row (a flex column); children scroll themselves. */
+  /** The scrolling content below the top row (fills it; scrolls itself). */
   children: ReactNode;
+  /** Pinned under the content (e.g. an input row); never shrinks or scrolls away. */
+  footer?: ReactNode;
 }
 
 /**
@@ -160,6 +162,7 @@ export function GlassDrawer({
   className,
   'data-testid': testId,
   children,
+  footer,
 }: GlassDrawerProps) {
   const ownRef = useRef<HTMLDivElement>(null);
   const ref = panelRef ?? ownRef;
@@ -179,7 +182,8 @@ export function GlassDrawer({
         // A click, not a press: closing on pointerdown would let the same tap's click land on the
         // board beneath the closing drawer.
         onClick={onClose}
-        className="absolute inset-0 bg-black/50 opacity-0 transition-opacity duration-300 group-data-[open=true]:opacity-100"
+        // `touch-none`: a swipe on the board strip moves nothing underneath
+        className="absolute inset-0 touch-none bg-black/50 opacity-0 transition-opacity duration-300 group-data-[open=true]:opacity-100"
       />
       <div
         ref={ref}
@@ -194,9 +198,11 @@ export function GlassDrawer({
           // so the panel always sits fully above the keyboard and shrinks without a minimum;
           // `justify-end` + `overflow-hidden`: if it ever gets too small, the title row is cut,
           // never the input. Right edge 2 rem in: the page bar's side tab (28 px) stays clear.
-          'absolute top-[calc(var(--vvt,0px)+max(0.5rem,env(safe-area-inset-top)))] right-[calc(2rem+env(safe-area-inset-right))] bottom-(--kb,0px) left-[max(0.25rem,env(safe-area-inset-left))] flex flex-col justify-end overflow-hidden rounded-t-2xl rounded-b-none border border-b-0 border-[color:var(--glass-border)] pb-[env(safe-area-inset-bottom)] text-neutral-100',
+          'absolute top-[calc(var(--vvt,0px)+max(0.5rem,env(safe-area-inset-top)))] right-[calc(2rem+env(safe-area-inset-right))] bottom-(--kb,0px) left-[env(safe-area-inset-left)] flex flex-col justify-end overflow-hidden overscroll-none rounded-t-2xl rounded-b-none border border-b-0 border-[color:var(--glass-border)] text-neutral-100',
           'translate-y-[calc(100%+4rem+var(--kb,0px))] transition-[translate] duration-300 ease-out group-data-[open=true]:translate-y-0 data-[dragging=true]:transition-none motion-reduce:transition-none',
-          'bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient)] backdrop-blur-[var(--glass-blur)] saturate-[var(--glass-saturate)]',
+          // the dark tint under the blue sheen: on phones (blur 0) the board must not show through the
+          // text; transparent on desktop, where the blur does that
+          'bg-[color:var(--glass-tint-dark)] bg-[image:var(--glass-gradient)] backdrop-blur-[var(--glass-blur)] saturate-[var(--glass-saturate)]',
           'shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_-12px_30px_-12px_rgba(0,0,0,0.7)]',
           className,
         )}
@@ -205,13 +211,14 @@ export function GlassDrawer({
         <div
           data-testid={testId ? `${testId}-grab` : undefined}
           {...drag}
-          className="shrink-0 cursor-grab touch-none active:cursor-grabbing"
+          // shrinks (cut) only when the visible area is smaller than grab area + footer
+          className="min-h-0 shrink cursor-grab touch-none overflow-hidden active:cursor-grabbing"
         >
           <div
             aria-hidden="true"
             className="mx-auto mt-1.5 h-1 w-10 shrink-0 rounded-full bg-white/40"
           />
-          <div className="flex h-10 flex-row-reverse items-center justify-between gap-2 pr-2 pl-3">
+          <div className="flex h-10 flex-row-reverse items-center justify-between gap-2 px-4">
             <GlassButton
               blur={false}
               size="icon"
@@ -224,9 +231,14 @@ export function GlassDrawer({
             <div className="mr-auto min-w-0">{header}</div>
           </div>
         </div>
-        {/* no `min-h-0`: never smaller than the input row; on a tiny visible area the panel
-            overflows at its top (`justify-end`), clipping the title row, not the input */}
-        <div className="flex flex-1 flex-col">{children}</div>
+        {/* Content over footer: the content row may shrink to 0 (it scrolls), the footer never
+            does, so the panel's min-content is the footer alone; past that the grab area is cut,
+            never the input. */}
+        <div className="grid min-h-min flex-1 grid-rows-[minmax(0,1fr)_auto]">
+          {/* `contain-size`: the content adds nothing to the min-content height */}
+          <div className="flex min-h-0 flex-col contain-size">{children}</div>
+          {footer}
+        </div>
       </div>
     </div>,
     document.body,

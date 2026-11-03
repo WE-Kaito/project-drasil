@@ -21,7 +21,7 @@ import { localCard } from '../cardFace';
 import { useGameRelay } from '../useGameRelay';
 import { colorEmoji } from '../zones/TopBadges';
 import { CardListDialog } from './CardListDialog';
-import { batchFlipEntry, batchMoveEntries, dialogCardEntries } from './menuEntries';
+import { batchMoveEntries, dialogCardEntries } from './menuEntries';
 
 /**
  * Legacy trash dialog: every trash card. Card menu: Activate Effect, Target Card; cards move
@@ -40,16 +40,15 @@ function TrashDialog() {
       testId="trash-list"
       cards={[...trash].reverse()}
       entriesFor={(card) => dialogCardEntries(sendAction, seat, card.uid)}
-      batchEntries={(selected) =>
-        batchMoveEntries(sendAction, seat, selected, { battle: true, trash: false })
-      }
+      batchEntries={(selected) => batchMoveEntries(sendAction, seat, selected, ['to-trash'])}
     />
   );
 }
 
 /**
  * Legacy StackDialog: one stack's cards top first. Card menu (every card): Activate Effect, Target
- * Card, Flip Card; cards move through choose mode (human 2026-10-29, divergence #77).
+ * Card, Flip Card; cards move through choose mode (human 2026-10-29, divergence #77). Flipping
+ * stays a single-card action (human 2026-11-03): the choose-mode bar has no Flip.
  */
 function StackDialog() {
   const stackId = useBoardUi((s) => s.stackDialog);
@@ -71,10 +70,7 @@ function StackDialog() {
       faceUp={false}
       cards={cards}
       entriesFor={(card) => dialogCardEntries(sendAction, seat, card.uid, { flip: true })}
-      batchEntries={(selected) => [
-        batchFlipEntry(sendAction, seat, selected),
-        ...batchMoveEntries(sendAction, seat, selected),
-      ]}
+      batchEntries={(selected) => batchMoveEntries(sendAction, seat, selected, ['to-battle'])}
     />
   );
 }

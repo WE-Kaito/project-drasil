@@ -1,4 +1,4 @@
-import { faBell, faPen, faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
+import { faBell, faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate } from 'react-router';
@@ -50,17 +50,14 @@ export function AppShell({ variant = 'default' }: AppShellProps) {
               aria-label="Edit profile"
               className="group flex min-w-0 flex-1 items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >
-              <span className="relative shrink-0">
+              <span className="shrink-0">
                 <Avatar avatarId={me.avatarId} alt={me.displayName} />
-                <span
-                  aria-hidden
-                  data-testid="avatar-edit-overlay"
-                  className="absolute inset-0 grid place-items-center bg-black/50 text-xs opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-                >
-                  <FontAwesomeIcon icon={faPen} />
-                </span>
               </span>
-              <span className="hidden truncate text-lg font-semibold min-[400px]:block">
+              {/* Hover / focus: the name glows like the home menu rows (no pen overlay). */}
+              <span
+                data-testid="header-name"
+                className="hidden truncate text-lg font-semibold transition-[color,text-shadow] duration-200 ease-out group-hover:text-[color:var(--glass-border-glow)] group-hover:[text-shadow:0_0_10px_var(--glass-glow),0_0_2px_var(--glass-glow)] group-focus-visible:text-[color:var(--glass-border-glow)] group-focus-visible:[text-shadow:0_0_10px_var(--glass-glow),0_0_2px_var(--glass-glow)] motion-reduce:transition-none min-[400px]:block"
+              >
                 {me.displayName}
               </span>
             </Link>

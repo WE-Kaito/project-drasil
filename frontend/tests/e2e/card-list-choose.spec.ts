@@ -131,7 +131,7 @@ test.describe('desktop', () => {
     await expect(page.getByTestId('trash-list')).toHaveCount(0);
   });
 
-  test('stack dialog: batch Flip, then To Deck Bottom empties the stack and closes', async ({
+  test('stack dialog: no batch Flip; To Deck Bottom empties the stack and closes', async ({
     page,
   }) => {
     const [a, b] = (await state(page)).hand;
@@ -176,18 +176,21 @@ test.describe('desktop', () => {
       /.*/,
       { timeout: 6000 },
     );
+    // Human 2026-11-03: flipping is a single-card action only (the per-card menu above)
     await selectButton(page).click();
     await page.getByRole('button', { name: 'Select All' }).click();
-    await toolbar(page).getByRole('button', { name: 'Flip Card' }).click();
-    await expect
-      .poll(async () => (await state(page)).battleArea[0]!.cards.map((x) => x.faceUp))
-      .toEqual([false, false]);
-    expect((await state(page)).log.at(-1)!.entry.kind).toBe('flipMany');
-    await expect(page.getByTestId('stack-list')).toHaveCount(0);
+    await expect(toolbar(page).getByRole('button')).toHaveText([
+      'Hand',
+      'Deck',
+      'Deck',
+      'SS',
+      'SS',
+      'Trash',
+    ]);
+    await expect(toolbar(page).getByRole('button', { name: 'Flip Card' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Select None' }).click();
 
     const deck = (await state(page)).deck.length;
-    await reopenStack(page, stackId, b!.uid);
-    await selectButton(page).click();
     await list.nth(1).click();
     await list.nth(0).click();
     await toolbar(page).getByRole('button', { name: 'To Deck Bottom' }).click();
@@ -326,8 +329,8 @@ for (const [w, h] of [
       });
       await page.getByRole('menu', { name: 'Field card' }).getByText('Show Stack').click();
       await selectButton(page).click();
-      await fitsOneRow(page, ['Flip', 'Hand', 'Deck', 'Deck', 'SS', 'SS', 'Trash']);
-      await expect(toolbar(page).getByRole('button', { name: 'Flip Card' })).toHaveText('Flip');
+      await fitsOneRow(page, ['Hand', 'Deck', 'Deck', 'SS', 'SS', 'Trash']);
+      await expect(toolbar(page).getByRole('button', { name: 'Flip Card' })).toHaveCount(0);
       await page.screenshot({ path: `${SHOTS}/choose-bar-stack-${w}x${h}.png` });
     });
   });

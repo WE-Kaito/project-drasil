@@ -544,3 +544,10 @@
 - Changed: `frontend/src/components/features/home/HomePage.tsx` (two-column layout, `GlassRow` instead of `GlassPanel hoverEffect`, divider, Discord iframe; `allowtransparency` passed lowercase because React 19 no longer maps `allowTransparency`), `frontend/src/styles/tokens.css` (`--glass-blur-strong`, `--glass-tint-clear`, `--glass-gradient-clear`, `--glass-border-clear`, `--glass-glow`, `--glass-border-glow`; mobile: blur 0, translucent clear tint), `frontend/playwright.config.ts` (Chromium `--host-resolver-rules=MAP discord.com ~NOTFOUND` so every spec stays offline with the widget on the home page).
 - Checked: no Content-Security-Policy anywhere (`index.html`, `vercel.json`, backend), so no `frame-src` change; the service worker's `navigateFallback` only answers same-origin navigations and its runtime caching rules match same-origin media and `web-garage.takaotaku.de` only, never `discord.com` — no config change.
 - Assets copied: none. Divergences: #81.
+
+## 2026-11-03 — Full "Move to…" destinations, no batch Flip (human request)
+
+- Old code provided: none (follow-up to divergences #77 / #80).
+- Changed: `frontend/src/components/features/game/menus/menuEntries.tsx` (one `MOVE_DESTINATIONS` list with ids, labels, short bar words, icons, targets, face; `moveEntries(send, seat, source, omit)` and `batchMoveEntries(send, seat, selected, omit)` both map it; `batchFlipEntry` removed; hand / field / linked / reveal / security card menus use `moveEntries` with their no-op omissions), `menus/BoardDialogs.tsx` (trash bar omits Trash, stack bar omits BA, no Flip), `menus/CardListDialog.tsx` (comment), `frontend/tests/e2e/menu-submenu.spec.ts` (full lists per menu, hand → BA, field top card → SS bottom, revealed → SS top, linked → BA; keyboard test waits for the menu's focus before the first key), `frontend/tests/e2e/card-list-choose.spec.ts` (no Flip in the stack bar).
+- Shared: unchanged; `flipCards` stays (reducer, log, sound, tests) but nothing in the UI sends it.
+- Assets copied: none. Divergences: #80 revision, #77 updated; ADR-052 revision.
