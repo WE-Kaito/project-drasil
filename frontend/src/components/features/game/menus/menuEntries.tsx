@@ -9,6 +9,7 @@ import {
 import {
   faArrowDown,
   faArrowUp,
+  faArrowsUpDownLeftRight,
   faBolt,
   faBurst,
   faCircleDot,
@@ -28,7 +29,7 @@ import {
   faWandMagicSparkles,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { GlassMenuEntry } from '../../../atoms/GlassMenu';
+import type { GlassMenuAction, GlassMenuEntry } from '../../../atoms/GlassMenu';
 import type { ClientAction } from '../../../../colyseus/relayTypes';
 import { useGameStore } from '../../../../state/gameStore';
 import { boardUi, useBoardUi } from '../boardUiStore';
@@ -63,15 +64,30 @@ export const activateEffect = (send: Send, seat: Seat, uid: string) => {
   send({ type: 'addHighlight', seat, cardId: uid, kind: 'effect' });
 };
 
+/**
+ * Human 2026-11-03: a card menu's move destinations sit one level down, under one "Move to…" row
+ * in the place of the first destination (same entries, order and separators inside).
+ */
+export const moveToMenu = (
+  destinations: readonly GlassMenuAction[],
+  separatorBefore?: boolean,
+): GlassMenuEntry => ({
+  id: 'move-to',
+  label: 'Move to…',
+  icon: icon(faArrowsUpDownLeftRight),
+  separatorBefore,
+  children: destinations,
+});
+
 export function moveEntries(
   send: Send,
   seat: Seat,
   source: { uid: string; zone: string; linked?: boolean },
   options: { hand?: boolean; battle?: boolean } = {},
-): GlassMenuEntry[] {
+): GlassMenuAction[] {
   const go = (to: Parameters<typeof cardMove>[2], faceUp?: boolean) =>
     send(cardMove({ kind: 'card', ...source }, seat, to, faceUp));
-  const out: GlassMenuEntry[] = [];
+  const out: GlassMenuAction[] = [];
   if (options.hand !== false)
     out.push({
       id: 'to-hand',
@@ -127,8 +143,8 @@ export function dialogCardEntries(
   seat: Seat,
   uid: string,
   options: { flip?: boolean } = {},
-): GlassMenuEntry[] {
-  const out: GlassMenuEntry[] = [
+): GlassMenuAction[] {
+  const out: GlassMenuAction[] = [
     {
       id: 'effect',
       label: 'Activate Effect',
@@ -157,7 +173,7 @@ export function dialogCardEntries(
  * A choose-mode bar action (ADR-052): a menu entry plus the short target word the bar shows
  * before the icon (human 2026-10-29); `label` stays the full accessible name.
  */
-export interface BatchEntry extends GlassMenuEntry {
+export interface BatchEntry extends GlassMenuAction {
   label: string;
   short: string;
 }
@@ -380,50 +396,52 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
         });
       return [
         { id: 'reveal', label: 'Reveal', icon: icon(faEye), onSelect: () => go('reveal', 'top') },
-        {
-          id: 'to-hand',
-          label: 'To Hand',
-          icon: icon(faHandBackFist),
-          onSelect: () => go('hand', 'top'),
-        },
-        {
-          id: 'to-battle',
-          label: 'To Battle Area',
-          icon: icon(faLayerGroup),
-          onSelect: () => send({ type: 'moveCard', seat, uid: c.uid, to: { kind: 'newStack' } }),
-        },
-        {
-          id: 'to-trash',
-          label: 'To Trash',
-          icon: icon(faTrashCan),
-          onSelect: () => go('trash', 'top'),
-        },
-        {
-          id: 'sec-top',
-          label: 'To Security Top',
-          icon: icon(faArrowUp),
-          separatorBefore: true,
-          onSelect: () => go('security', 'top', false),
-        },
-        {
-          id: 'sec-bottom',
-          label: 'To Security Bottom',
-          icon: icon(faArrowDown),
-          onSelect: () => go('security', 'bottom', false),
-        },
-        {
-          id: 'to-deck-top',
-          label: 'To Deck Top',
-          icon: icon(faArrowUp),
-          separatorBefore: true,
-          onSelect: () => go('deck', 'top'),
-        },
-        {
-          id: 'to-deck-bottom',
-          label: 'To Deck Bottom',
-          icon: icon(faArrowDown),
-          onSelect: () => go('deck', 'bottom'),
-        },
+        moveToMenu([
+          {
+            id: 'to-hand',
+            label: 'To Hand',
+            icon: icon(faHandBackFist),
+            onSelect: () => go('hand', 'top'),
+          },
+          {
+            id: 'to-battle',
+            label: 'To Battle Area',
+            icon: icon(faLayerGroup),
+            onSelect: () => send({ type: 'moveCard', seat, uid: c.uid, to: { kind: 'newStack' } }),
+          },
+          {
+            id: 'to-trash',
+            label: 'To Trash',
+            icon: icon(faTrashCan),
+            onSelect: () => go('trash', 'top'),
+          },
+          {
+            id: 'sec-top',
+            label: 'To Security Top',
+            icon: icon(faArrowUp),
+            separatorBefore: true,
+            onSelect: () => go('security', 'top', false),
+          },
+          {
+            id: 'sec-bottom',
+            label: 'To Security Bottom',
+            icon: icon(faArrowDown),
+            onSelect: () => go('security', 'bottom', false),
+          },
+          {
+            id: 'to-deck-top',
+            label: 'To Deck Top',
+            icon: icon(faArrowUp),
+            separatorBefore: true,
+            onSelect: () => go('deck', 'top'),
+          },
+          {
+            id: 'to-deck-bottom',
+            label: 'To Deck Bottom',
+            icon: icon(faArrowDown),
+            onSelect: () => go('deck', 'bottom'),
+          },
+        ]),
         {
           id: 'flip',
           label: 'Flip Card',
@@ -460,20 +478,25 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           separatorBefore: true,
           onSelect: () => send({ type: 'flip', seat, uid: card.uid }),
         },
-        ...moveEntries(send, seat, { uid: card.uid, zone: 'hand' }, { hand: false }),
-        {
-          id: 'to-security',
-          label: 'To Security Top (face down)',
-          icon: icon(faShield),
-          onSelect: () =>
-            send({
-              type: 'moveCard',
-              seat,
-              uid: card.uid,
-              to: pileTarget('security', 'top'),
-              faceUp: false,
-            }),
-        },
+        moveToMenu(
+          [
+            ...moveEntries(send, seat, { uid: card.uid, zone: 'hand' }, { hand: false }),
+            {
+              id: 'to-security',
+              label: 'To Security Top (face down)',
+              icon: icon(faShield),
+              onSelect: () =>
+                send({
+                  type: 'moveCard',
+                  seat,
+                  uid: card.uid,
+                  to: pileTarget('security', 'top'),
+                  faceUp: false,
+                }),
+            },
+          ],
+          true,
+        ),
       ];
     }
 
@@ -486,7 +509,10 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           icon: icon(faFire),
           onSelect: () => activateEffect(send, seat, card.uid),
         },
-        ...moveEntries(send, seat, { uid: card.uid, zone: 'reveal' }, { battle: true }),
+        moveToMenu(
+          moveEntries(send, seat, { uid: card.uid, zone: 'reveal' }, { battle: true }),
+          true,
+        ),
       ];
 
     case 'linked':
@@ -505,7 +531,10 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           separatorBefore: true,
           onSelect: () => send({ type: 'flip', seat, uid: card.uid }),
         },
-        ...moveEntries(send, seat, { uid: card.uid, zone: 'battleArea', linked: true }),
+        moveToMenu(
+          moveEntries(send, seat, { uid: card.uid, zone: 'battleArea', linked: true }),
+          true,
+        ),
       ];
 
     case 'field': {
@@ -601,10 +630,13 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           separatorBefore: true,
           onSelect: () => boardUi.set({ stackDialog: stackId }),
         },
-        ...moveEntries(send, seat, {
-          uid: card.uid,
-          zone: inBreeding ? 'breedingArea' : 'battleArea',
-        }),
+        moveToMenu(
+          moveEntries(send, seat, {
+            uid: card.uid,
+            zone: inBreeding ? 'breedingArea' : 'battleArea',
+          }),
+          true,
+        ),
       );
       return entries;
     }

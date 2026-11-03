@@ -250,6 +250,7 @@ export function CardListDialog({
           root={menu.target.root}
           label="Card actions"
           scope="board"
+          drillDown={menu.touch}
           onClose={closeMenu}
           entries={entriesFor(menu.target.card)}
         />

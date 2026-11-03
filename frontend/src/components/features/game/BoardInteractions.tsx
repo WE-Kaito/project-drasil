@@ -2,6 +2,7 @@ import type { LogEvent } from '@drasil/shared';
 import { useDndMonitor } from '@dnd-kit/core';
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { useContextMenu } from '../../../hooks/useContextMenu';
+import { useCompact } from '../../../state/compact';
 import { cardSelectionStore } from '../../../state/cardSelectionStore';
 import { useGameStore } from '../../../state/gameStore';
 import { hoverStore } from '../../../state/hoverStore';
@@ -51,6 +52,8 @@ function select(host: HTMLElement) {
  */
 export function BoardInteractions({ children }: { children: ReactNode }) {
   const { sendAction } = useGameRelay();
+  // Submenus (Move to…) drill down on touch and on compact viewports.
+  const compact = useCompact();
   // Attack / effect targeting: captures input on the document while it runs (no menus, drags).
   useTargeting(sendAction);
   // No context menu while a card drag runs (a held finger mid-drag is not a long press); a drag
@@ -131,6 +134,7 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
           y={menu.y}
           label={MENU_LABEL[menu.target.kind]}
           scope="board"
+          drillDown={menu.touch || compact}
           onClose={close}
           entries={menuEntries(menu.target, sendAction, appendLog)}
         />

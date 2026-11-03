@@ -66,8 +66,8 @@ test.describe('sound effects', () => {
       .getByRole('button', { name: 'Keep' })
       .click();
     await expect(page.getByTestId('phase')).toContainText('BREEDING');
-    // The New game button is outside the board (rule 6); the setup itself stays silent.
-    expect(await played(page)).toEqual(['button-press-new']);
+    // The setup stays silent; the New game click sound (rule 6) is paused (human 2026-11-03).
+    expect(await played(page)).toEqual([]);
   });
 
   test('board interactions record the legacy sounds', async ({ page }) => {
@@ -175,7 +175,8 @@ test.describe('sound effects', () => {
     await expect(page.getByTestId('sfx-toggle')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('app header toggle and the back button click', async ({ page }) => {
+  // UI click sound paused (human 2026-11-03), see main.tsx.
+  test.skip('app header toggle and the back button click', async ({ page }) => {
     await enableSfx(page);
     await page.goto('/decks');
     await expect(page.getByTestId('sfx-toggle')).toHaveAttribute('aria-pressed', 'true');
@@ -184,7 +185,8 @@ test.describe('sound effects', () => {
     await expect.poll(() => played(page)).toEqual(['button-press-new']);
   });
 
-  test('rule 6: buttons outside the board click, board controls do not', async ({ page }) => {
+  // UI click sound paused (human 2026-11-03), see main.tsx.
+  test.skip('rule 6: buttons outside the board click, board controls do not', async ({ page }) => {
     await enableSfx(page);
     await startGame(page, 'own');
     expect(await played(page)).toEqual([]);
@@ -213,7 +215,8 @@ test.describe('sound effects', () => {
     await expect.poll(() => played(page)).toEqual(['button-press-new']);
   });
 
-  test('rule 6 on the other pages: header, home tiles, own-sound buttons only once', async ({
+  // UI click sound paused (human 2026-11-03), see main.tsx.
+  test.skip('rule 6 on the other pages: header, home tiles, own-sound buttons only once', async ({
     page,
   }) => {
     await enableSfx(page);

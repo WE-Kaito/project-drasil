@@ -536,3 +536,11 @@
 - Bug found and fixed on the way: the modifier dialog's +/− stepper buttons (`GlassButton` → Lightswind button without a `type`) were submit buttons, so the second step in the single-card dialog saved and closed it. The shared `ModifierStepper` sets `type="button"`; covered by the new spec.
 - Follow-up (same day): battle-area "Clear Modifiers" — `clearBattleAreaModifiers` action, `battleAreaClearTargets` / `isDefaultModifiers` helpers, `clearMany` log event; mirrors the single-card `clearModifiers` (`defaultModifiers` with the printed colours, no confirmation).
 - Assets copied: none. Divergences: #78, #79. ADR-058.
+
+## 2026-11-03 — Home page redesign (human request)
+
+- Old code provided: none (UI change on the rebuild's home page, divergence #81).
+- Created: `frontend/src/components/atoms/GlassRow.tsx` (dumb clear-glass row, glow on own hover and on an ancestor `.group` hover / focus-visible), `frontend/tests/e2e/home-layout.spec.ts` (two columns at 1440×900 with menu / divider / iframe order, iframe src / sandbox / size attributes, divider gradient, hover glow without transform or box change, keyboard focus glow, stacked at 390×844, no horizontal overflow at 390 and 375).
+- Changed: `frontend/src/components/features/home/HomePage.tsx` (two-column layout, `GlassRow` instead of `GlassPanel hoverEffect`, divider, Discord iframe; `allowtransparency` passed lowercase because React 19 no longer maps `allowTransparency`), `frontend/src/styles/tokens.css` (`--glass-blur-strong`, `--glass-tint-clear`, `--glass-gradient-clear`, `--glass-border-clear`, `--glass-glow`, `--glass-border-glow`; mobile: blur 0, translucent clear tint), `frontend/playwright.config.ts` (Chromium `--host-resolver-rules=MAP discord.com ~NOTFOUND` so every spec stays offline with the widget on the home page).
+- Checked: no Content-Security-Policy anywhere (`index.html`, `vercel.json`, backend), so no `frame-src` change; the service worker's `navigateFallback` only answers same-origin navigations and its runtime caching rules match same-origin media and `web-garage.takaotaku.de` only, never `discord.com` — no config change.
+- Assets copied: none. Divergences: #81.

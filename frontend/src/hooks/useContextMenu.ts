@@ -4,6 +4,8 @@ export interface MenuAt<T> {
   target: T;
   x: number;
   y: number;
+  /** Opened by touch (long press): submenus drill down instead of flying out. */
+  touch: boolean;
 }
 
 /** Long-press duration on touch (legacy `useLongPress`). */
@@ -59,7 +61,8 @@ export function useContextMenu<T>(
       event.preventDefault();
       // Android also fires `contextmenu` on a long press the timer already handled.
       if (performance.now() < swallowUntil.current) return;
-      setMenu({ target, x: event.clientX, y: event.clientY });
+      const touch = 'pointerType' in event.nativeEvent && event.nativeEvent.pointerType === 'touch';
+      setMenu({ target, x: event.clientX, y: event.clientY, touch });
     },
     onPointerDown(event: PointerEvent) {
       if (event.pointerType !== 'touch' || !inside(event) || !(event.target instanceof Element))
@@ -77,7 +80,7 @@ export function useContextMenu<T>(
           if (target === null) return;
           cancelActiveDrag();
           swallowUntil.current = performance.now() + 700;
-          setMenu({ target, x, y });
+          setMenu({ target, x, y, touch: true });
         }, LONG_PRESS_MS),
       };
     },
