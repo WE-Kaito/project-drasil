@@ -9,6 +9,7 @@ import { Avatar } from '../../atoms/Avatar';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassNav } from '../../atoms/GlassNav';
 import { SfxToggle } from '../sound/SfxToggle';
+import { PresenceIndicator } from './PresenceIndicator';
 
 /**
  * Layout for the protected pages: full-width glass header and page outlet (presence lives in the
@@ -61,6 +62,7 @@ export function AppShell({ variant = 'default' }: AppShellProps) {
                 {me.displayName}
               </span>
             </Link>
+            <PresenceIndicator />
             <SfxToggle />
             <GlassButton blur={false} size="icon" aria-label="Notifications">
               <FontAwesomeIcon icon={faBell} />

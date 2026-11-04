@@ -1,6 +1,6 @@
 import {
   faBookAtlas,
-  faUsers,
+  faGamepad,
   faVial,
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
@@ -11,7 +11,7 @@ import { GlassRow } from '../../atoms/GlassRow';
 const tiles: { to: string; label: string; icon: IconDefinition }[] = [
   { to: '/decks', label: 'Decks', icon: faBookAtlas },
   { to: '/test', label: 'Test', icon: faVial },
-  { to: '/lobby', label: 'Lobby', icon: faUsers },
+  { to: '/game', label: 'Game', icon: faGamepad },
 ];
 
 const DISCORD_WIDGET_SRC = 'https://discord.com/widget?id=1150647855426568224&theme=dark';

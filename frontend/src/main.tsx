@@ -7,8 +7,8 @@ import { LoginPage } from './components/features/auth/LoginPage';
 import { RequireAuth } from './components/features/auth/RequireAuth';
 import { DecksPage } from './components/features/decks/DecksPage';
 import { DeckDetailPage } from './components/features/decks/view/DeckDetailPage';
+import { GameLobbyPage } from './components/features/gameLobby/GameLobbyPage';
 import { HomePage } from './components/features/home/HomePage';
-import { LobbyPage } from './components/features/lobby/LobbyPage';
 import { ProfilePage } from './components/features/profile/ProfilePage';
 import { AppShell } from './components/features/shell/AppShell';
 import { SessionLayout } from './components/features/session/SessionLayout';
@@ -37,7 +37,9 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="/decks" element={<DecksPage />} />
                   <Route path="/decks/new" element={<DeckDetailPage />} />
                   <Route path="/decks/:id" element={<DeckDetailPage />} />
-                  <Route path="/lobby" element={<LobbyPage />} />
+                  <Route path="/game" element={<GameLobbyPage />} />
+                  {/* The former lobby route (renamed 2026-11-04). */}
+                  <Route path="/lobby" element={<Navigate to="/game" replace />} />
                   <Route path="/profile" element={<ProfilePage />} />
                   {/* The old placeholder route; the test board replaced it. */}
                   <Route path="/training" element={<Navigate to="/test" replace />} />

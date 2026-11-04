@@ -33,17 +33,17 @@ test('header shows the selected avatar sprite', async ({ page }) => {
   );
 });
 
-test('back button: absent on home, in the page bar on /lobby, goes to /', async ({ page }) => {
+test('back button: absent on home, in the page bar on /game, goes to /', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/');
   const banner = page.getByRole('banner');
   await expect(banner.getByRole('button', { name: 'Notifications' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Page' })).toHaveCount(0);
-  await page.goto('/lobby');
+  await page.goto('/game');
   await expect(banner.getByRole('button', { name: 'Back' })).toHaveCount(0);
   const bar = page.getByRole('navigation', { name: 'Page' });
-  await expect(bar.getByRole('heading', { level: 1, name: 'Lobby' })).toBeVisible();
+  await expect(bar.getByRole('heading', { level: 1, name: 'Game' })).toBeVisible();
   await bar.getByRole('button', { name: 'Back' }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0);
@@ -52,7 +52,7 @@ test('back button: absent on home, in the page bar on /lobby, goes to /', async 
 for (const [label, path] of [
   ['Decks', '/decks'],
   ['Test', '/test'],
-  ['Lobby', '/lobby'],
+  ['Game', '/game'],
 ] as const) {
   test(`home tile ${label} navigates to ${path}`, async ({ page }) => {
     await loggedIn(page);
@@ -77,12 +77,24 @@ test('/training redirects to the test board', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Test' })).toBeVisible();
 });
 
-test('/lobby renders icon, count and status without a backend', async ({ page }) => {
+test('/lobby redirects to /game', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/lobby');
-  await expect(page.getByRole('img', { name: 'Online users' })).toBeVisible();
-  await expect(page.getByTestId('online-count')).toHaveText('0');
-  await expect(page.getByRole('status')).toHaveText('Offline');
+  await expect(page).toHaveURL(/\/game$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Game' })).toBeVisible();
+});
+
+test('header shows the own presence status (offline without a backend), no players list', async ({
+  page,
+}) => {
+  await loggedIn(page);
+  await page.goto('/game');
+  const status = page.getByRole('banner').getByRole('status');
+  await expect(status).toHaveText('Offline');
+  await expect(status).toHaveAttribute('data-status', 'offline');
+  // The online players list and count are gone from the UI (human 2026-11-04).
+  await expect(page.getByRole('list', { name: 'Online users list' })).toHaveCount(0);
+  await expect(page.getByTestId('online-count')).toHaveCount(0);
 });
 
 // Runs in the page (the test tsconfig has no DOM lib, so getComputedStyle is reached via globalThis).
@@ -102,24 +114,24 @@ const style = (el: unknown) =>
 const tilePanes = (page: Page) =>
   page.getByRole('navigation', { name: 'Main' }).getByRole('link').locator('> div');
 
-test('desktop: header is static, tiles and lobby panel are blurred glass', async ({ page }) => {
+test('desktop: header is static, tiles and game lobby panels are blurred glass', async ({
+  page,
+}) => {
   await loggedIn(page);
   await page.goto('/');
   expect((await page.getByRole('banner').evaluate(style)).position).not.toBe('sticky');
   for (const pane of await tilePanes(page).all()) {
     expect((await pane.evaluate(style)).backdropFilter).toMatch(/blur\([1-9]/);
   }
-  await page.goto('/lobby');
-  const lobbyPane = page
-    .getByRole('list', { name: 'Online users list' })
-    .locator('xpath=ancestor::div[contains(@class,"rounded-3xl")][1]');
+  await page.goto('/game');
+  const lobbyPane = page.getByTestId('quick-play-column');
   expect((await lobbyPane.evaluate(style)).backdropFilter).toMatch(/blur\([1-9]/);
 });
 
 /** Header spans the viewport edge to edge, without rounded corners. */
 async function expectFullBleedHeader(page: Page, viewportWidth: number) {
   await loggedIn(page);
-  await page.goto('/lobby');
+  await page.goto('/game');
   const header = page.getByRole('banner');
   const box = await header.boundingBox();
   expect(box?.x).toBe(0);
@@ -167,9 +179,9 @@ test.describe('mobile 360: no backdrop blur', () => {
 test.describe('mobile 360x740', () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
-  test('home and lobby have no horizontal scroll', async ({ page }) => {
+  test('home and game lobby have no horizontal scroll', async ({ page }) => {
     await loggedIn(page);
-    for (const path of ['/', '/lobby']) {
+    for (const path of ['/', '/game', '/game?view=watch']) {
       await page.goto(path);
       await expect(page.getByRole('banner')).toBeVisible();
       const scrollWidth = await page.evaluate(

@@ -49,7 +49,7 @@ test.describe('desktop 1440x900', () => {
     const nav = page.getByRole('navigation', { name: 'Main' });
     const frame = page.getByTitle('Discord server');
     const divider = page.getByTestId('home-divider');
-    await expect(nav.getByRole('link')).toHaveText(['Decks', 'Test', 'Lobby']);
+    await expect(nav.getByRole('link')).toHaveText(['Decks', 'Test', 'Game']);
     await expect(frame).toHaveAttribute('src', WIDGET_SRC);
     await expect(frame).toHaveAttribute('sandbox', SANDBOX);
     await expect(frame).toHaveAttribute('width', '350');

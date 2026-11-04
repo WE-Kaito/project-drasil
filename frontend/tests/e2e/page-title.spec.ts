@@ -42,11 +42,11 @@ const PROBE = `(h1) => {
 }`;
 
 /**
- * Home first (the wave loads Digicode), then a client-side navigation to /lobby. A
+ * Home first (the wave loads Digicode), then a client-side navigation to /game. A
  * MutationObserver records the letter fonts and the title width in the first frame after the
  * page bar title appears. String expressions: the e2e tsconfig has no DOM lib.
  */
-async function openLobby(page: Page): Promise<Sample> {
+async function openGame(page: Page): Promise<Sample> {
   await loggedIn(page);
   await page.goto('/');
   await page.waitForFunction(`document.fonts.check("16px 'Digicode'")`);
@@ -61,7 +61,7 @@ async function openLobby(page: Page): Promise<Sample> {
       });
     }).observe(document.body, { childList: true, subtree: true });
   `);
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Lobby' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Game' }).click();
   await page.waitForFunction('window.__first !== null');
   return (await page.evaluate('window.__first')) as Sample;
 }
@@ -74,7 +74,7 @@ const settled = (page: Page) =>
 test('page title decodes from Digicode to League Spartan without moving the bar', async ({
   page,
 }) => {
-  const first = await openLobby(page);
+  const first = await openGame(page);
   await page.screenshot({
     path: `${SHOTS}/title-decode-early.png`,
     clip: { x: 0, y: 56, width: 1280, height: 70 },
@@ -82,13 +82,13 @@ test('page title decodes from Digicode to League Spartan without moving the bar'
   expect(first.shownGlyphFonts.length).toBeGreaterThan(0);
   for (const font of first.shownGlyphFonts) expect(font).toMatch(/^"?Digicode/);
   expect(first.hiddenFinals).toBeGreaterThan(0);
-  await expect(page.getByRole('heading', { level: 1, name: 'Lobby' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Game' })).toBeVisible();
 
   await page.waitForTimeout(1500);
   const end = await settled(page);
   expect(end.shownGlyphFonts).toEqual([]);
   expect(end.hiddenFinals).toBe(0);
-  expect(end.finalFonts).toHaveLength(5);
+  expect(end.finalFonts).toHaveLength(4);
   for (const font of end.finalFonts) expect(font).toMatch(/^"?League Spartan/);
   // Letters flip in place: same start position, same extent, same title width.
   expect(Math.abs(end.left - first.left)).toBeLessThanOrEqual(0.5);
@@ -98,7 +98,7 @@ test('page title decodes from Digicode to League Spartan without moving the bar'
 
 test('reduced motion: the title never shows Digicode', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const first = await openLobby(page);
+  const first = await openGame(page);
   expect(first.shownGlyphFonts).toEqual([]);
   expect(first.hiddenFinals).toBe(0);
   for (const font of first.finalFonts) expect(font).toMatch(/^"?League Spartan/);
