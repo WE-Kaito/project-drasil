@@ -92,7 +92,7 @@ const centerX = (el: Element) => {
   return r.left + r.width / 2;
 };
 
-/** Insert index from the pointer among the battle-area stacks / hand cards in the DOM (hand: right → left). */
+/** Insert index from the pointer among the battle-area stacks / hand cards in the DOM (compact hand: right → left). */
 function pointerIndex(
   target: DropTarget,
   source: DragSource,
@@ -118,13 +118,15 @@ function pointerIndex(
       source.kind === 'card' && source.zone === 'hand'
         ? els.findIndex((el) => el.getAttribute('data-uid') === source.uid)
         : -1;
-    // The hand runs right → left on screen (human 2026-11-05): count the cards right of the
-    // pointer (negated x), so the index stays a hand-array index.
-    return insertIndex(
-      els.map((el) => -centerX(el)),
-      -x,
-      self,
-    );
+    // Compact: the hand runs right → left on screen (human 2026-11-05): count the cards right of
+    // the pointer (negated x), so the index stays a hand-array index. Desktop: left → right.
+    if (window.matchMedia(COMPACT_QUERY).matches)
+      return insertIndex(
+        els.map((el) => -centerX(el)),
+        -x,
+        self,
+      );
+    return insertIndex(els.map(centerX), x, self);
   }
   return undefined;
 }

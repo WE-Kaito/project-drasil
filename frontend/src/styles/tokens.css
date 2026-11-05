@@ -60,6 +60,32 @@
   /* thin glass scrollbar (`scrollbar-glass` utility, game.css): translucent blue thumb */
   --glass-scrollbar-thumb: rgba(87, 171, 255, 0.35);
   --glass-scrollbar-thumb-hover: rgba(94, 187, 245, 0.6);
+  /* the trash panes (both seats, every layout; human 2026-11-05): a neon amethyst edge instead of
+     the blue inset shine, a little stronger, plus a soft outer glow. Static, no animation. */
+  --trash-neon: rgb(170 120 235);
+  --trash-border: rgb(170 120 235 / 0.6);
+  --trash-glow:
+    inset 0 0 4px 0 rgb(170 120 235 / 0.8), inset 0 0 14px rgb(170 120 235 / 0.24),
+    0 0 10px rgb(170 120 235 / 0.42), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+  /* the same treatment for the other zone panes (human 2026-11-06), each its own tone: */
+  /* deck + egg deck (both seats): frozen white with a baby-blue glow */
+  --ice-border: rgb(215 236 255 / 0.6);
+  --ice-glow:
+    inset 0 0 4px 0 rgb(215 236 255 / 0.75), inset 0 0 14px rgb(160 205 255 / 0.22),
+    0 0 10px rgb(160 205 255 / 0.42), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+  /* own security: cornflowerblue (#6495ed), brightened for the glow */
+  --security-own-border: rgb(120 165 245 / 0.6);
+  --security-own-glow:
+    inset 0 0 4px 0 rgb(120 165 245 / 0.8), inset 0 0 14px rgb(120 165 245 / 0.24),
+    0 0 10px rgb(120 165 245 / 0.42), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+  /* opponent security: soft neon rose */
+  --security-opp-border: rgb(255 110 150 / 0.6);
+  --security-opp-glow:
+    inset 0 0 4px 0 rgb(255 110 150 / 0.8), inset 0 0 14px rgb(255 110 150 / 0.24),
+    0 0 10px rgb(255 110 150 / 0.42), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+  /* breeding (both seats): the same frozen glow as deck + egg deck (human 2026-11-06) */
+  --breeding-border: var(--ice-border);
+  --breeding-glow: var(--ice-glow);
 }
 
 /*

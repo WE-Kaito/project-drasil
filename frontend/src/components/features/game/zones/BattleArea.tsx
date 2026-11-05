@@ -47,7 +47,7 @@ export function BattleArea() {
 export function BreedingArea() {
   const id = useGameStore((s) => s.breedingArea?.id ?? null);
   return (
-    <GlassTile tone="neutral" className="h-full overflow-visible">
+    <GlassTile tone="neutral" className="breeding-pane h-full overflow-visible">
       <DropZone
         target={{ kind: 'breeding' }}
         role="region"
@@ -55,11 +55,7 @@ export function BreedingArea() {
         data-testid="breeding-area"
         className="drop-hint fan-fit flex h-full min-h-0 min-w-0 flex-col items-center justify-end-safe overflow-visible rounded-lg p-1.5"
       >
-        {id ? (
-          <StackView stackId={id} zone="breedingArea" />
-        ) : (
-          <span className="pointer-events-none my-auto text-xs text-white/40">Breeding</span>
-        )}
+        {id && <StackView stackId={id} zone="breedingArea" />}
       </DropZone>
     </GlassTile>
   );

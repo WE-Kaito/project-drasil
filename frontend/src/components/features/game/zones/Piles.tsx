@@ -1,4 +1,10 @@
-import { faBookOpen, faEye, faShieldHalved, faTrashCan } from '@fortawesome/free-solid-svg-icons';
+import {
+  faBookOpen,
+  faEgg,
+  faEye,
+  faShieldHalved,
+  faTrashCan,
+} from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useRef } from 'react';
 import { cn } from '@/lib/utils';
@@ -109,7 +115,12 @@ export function DeckPile() {
           {count > 0 ? (
             <img src={sleeveUrl(sleeve)} alt="" draggable={false} className={pileImg} />
           ) : (
-            <span className="block h-(--card-h) w-(--card-w) rounded-[5px] border border-dashed border-white/20" />
+            <span
+              data-testid="egg-deck-empty"
+              className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-white/30"
+            >
+              <FontAwesomeIcon icon={faEgg} />
+            </span>
           )}
           {count > 1 && <UnderEdge />}
         </button>
@@ -166,7 +177,12 @@ export function EggPile() {
           {count > 0 ? (
             <img src={eggSleeveUrl(sleeve)} alt="" draggable={false} className={pileImg} />
           ) : (
-            <span className="block h-(--card-h) w-(--card-w) rounded-[5px] border border-dashed border-white/20" />
+            <span
+              data-testid="egg-deck-empty"
+              className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-white/30"
+            >
+              <FontAwesomeIcon icon={faEgg} />
+            </span>
           )}
           {count > 1 && <UnderEdge />}
         </button>
@@ -209,7 +225,10 @@ export function TrashPile() {
             under={trash.length > 1}
           />
         ) : (
-          <span className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-white/30">
+          <span
+            data-testid="trash-empty"
+            className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-white/30"
+          >
             <FontAwesomeIcon icon={faTrashCan} />
           </span>
         )}

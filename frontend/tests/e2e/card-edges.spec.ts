@@ -163,7 +163,7 @@ test.describe('field card edges 1920×1080', () => {
     });
     expect((await edgeStyle(wrap(ids.suspTop))).maskImage).toContain('at 100% 100%');
 
-    // hand cards: every card but the first (the rightmost) lies over its right neighbour
+    // hand cards: every card but the first lies over its predecessor
     // (human 2026-11-05; details in "hand card edges" below)
     const handN = await page.getByTestId('hand').locator(':scope > [data-uid]').count();
     await expect(page.getByTestId('hand').locator(':scope > [data-has-under]')).toHaveCount(
@@ -290,17 +290,18 @@ async function fillHands(page: Page, n: number) {
 }
 
 /**
- * Hand cards (human 2026-11-05): the rows run right → left and every card but the first (the
- * rightmost) lies over its right neighbour, so its under edge is on its RIGHT side (the overlap
- * side), flush with the card; own and opponent hand, desktop and the compact arch.
+ * Hand cards (human 2026-11-05): every card but the first lies over its predecessor, so its under
+ * edge is on that (overlap) side, flush with the card: desktop rows run left → right (the deck
+ * right of the hand) — the LEFT side; the compact arch runs right → left (the deck left of it) —
+ * the RIGHT side. Own and opponent hand.
  */
 test.describe('hand card edges on the overlap side (human 2026-11-05)', () => {
   test.use({ deviceScaleFactor: 3 });
-  for (const [w, h] of [
-    [1920, 1080],
-    [667, 375],
+  for (const [w, h, side] of [
+    [1920, 1080, 'left'],
+    [667, 375, 'right'],
   ] as const)
-    test(`${w}×${h}: own and opponent hand, the edge on each upper card's right side`, async ({
+    test(`${w}×${h}: own and opponent hand, the edge on each upper card's ${side} side`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: w, height: h });
@@ -317,7 +318,7 @@ test.describe('hand card edges on the overlap side (human 2026-11-05)', () => {
       ] as const) {
         const cards = page.getByTestId(rowId).locator(cardSel);
         await expect(cards).toHaveCount(12);
-        // DOM = hand order; the first card (rightmost on screen) has nothing under it
+        // DOM = hand order; the first card (at the far end from the deck) has nothing under it
         await expect(cards.first()).not.toHaveAttribute('data-has-under');
         await expect(cards.first().locator('.under-edge')).toHaveCount(0);
         for (let i = 1; i < 12; i++) {
@@ -325,9 +326,9 @@ test.describe('hand card edges on the overlap side (human 2026-11-05)', () => {
           await expect(card).toHaveAttribute('data-has-under', 'true');
           expect(await edgeStyle(card), `${rowId} ${i}`).toMatchObject({
             backgroundSize: '1px 100%',
-            backgroundPosition: '100% 50%',
+            backgroundPosition: side === 'left' ? '0% 50%' : '100% 50%',
           });
-          // flush with the card image (the card sits at its slot's right edge)
+          // flush with the card image (wherever the card sits in its slot)
           const [img, edge] = await Promise.all([
             card.locator('img').first().boundingBox(),
             card.locator(':scope > .under-edge').boundingBox(),
@@ -348,12 +349,13 @@ test.describe('hand card edges on the overlap side (human 2026-11-05)', () => {
         .nth(4)
         .boundingBox())!;
       const top = Math.max(0, Math.min(a.y, b.y) - 6);
+      const [l, r] = [Math.min(a.x, b.x), Math.max(a.x + a.width, b.x + b.width)];
       await page.screenshot({
         path: `${SHOTS}/g-zoom-hand-${w}x${h}.png`,
         clip: {
-          x: a.x - 6,
+          x: l - 6,
           y: top,
-          width: b.x + b.width - a.x + 12,
+          width: r - l + 12,
           height: Math.min(h - top, Math.max(a.height, b.height) + 12),
         },
       });

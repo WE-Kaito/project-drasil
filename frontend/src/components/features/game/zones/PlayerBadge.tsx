@@ -4,7 +4,8 @@ import { useGameSession } from '../useGameRelay';
 
 /**
  * The seat's player: the avatar sprite only (no name, no tile), scaled to fill its cell above the
- * trash. Not mirrored (human 2026-10-25); only the opponent's avatar is. A spectator sees the
+ * trash. Outside compact the sprite is flipped horizontally (human 2026-11-05: the avatars stand
+ * on the left side now), the image only. A spectator sees the
  * bottom seat's player instead of themselves.
  */
 export function PlayerBadge() {
@@ -14,14 +15,22 @@ export function PlayerBadge() {
   if (seatAvatar) {
     return (
       <div data-testid="player-badge" className="absolute inset-0">
-        <Avatar avatarId={seatAvatar} alt={seatName ?? ''} className="block size-full" />
+        <Avatar
+          avatarId={seatAvatar}
+          alt={seatName ?? ''}
+          className="block size-full -scale-x-100 compact:scale-none"
+        />
       </div>
     );
   }
   if (!me || me.banned) return null;
   return (
     <div data-testid="player-badge" className="absolute inset-0">
-      <Avatar avatarId={me.avatarId} alt={me.displayName} className="block size-full" />
+      <Avatar
+        avatarId={me.avatarId}
+        alt={me.displayName}
+        className="block size-full -scale-x-100 compact:scale-none"
+      />
     </div>
   );
 }

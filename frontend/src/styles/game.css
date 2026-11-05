@@ -256,15 +256,20 @@ html[data-dragging='true'] {
     100% no-repeat;
 }
 
-/* Hand cards (human 2026-11-05): the rows run right → left and every card but the first lies
-   over its right neighbour, so the edge sits on the card's right side. The card is anchored to
-   its slot's right edge (`HAND_STACK_SLOT`), so the edge is too. Own and opponent hand, also on
-   the compact arch (card-local, it turns with the card). */
+/* Hand cards (human 2026-11-05): every card but the first lies over its predecessor, so the
+   edge sits on that side: desktop (rows left → right, the card at its slot's left edge) the
+   card's left side; compact (rows right → left, the card at its slot's right edge,
+   `HAND_STACK_SLOT`) its right side, card-local on the arch. Own and opponent hand. */
 .hand-row > [data-has-under] > .under-edge {
-  left: auto;
-  right: 0;
-  background: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent) right / 1px
+  background: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent) left / 1px
     100% no-repeat;
+}
+@media (max-height: 599px) {
+  .hand-row > [data-has-under] > .under-edge {
+    left: auto;
+    right: 0;
+    background-position: right;
+  }
 }
 
 .stack-tilted > .under-edge {
@@ -580,6 +585,32 @@ html[data-targeting='attack'] {
   .indicator-meteor {
     animation: none;
   }
+}
+
+/* Zone pane tones (both seats, every layout; human 2026-11-05 / 2026-11-06): an edge, a stronger
+   inset shine and a soft outer glow per zone (tokens.css) instead of the tile's blue inset
+   shine — trash neon amethyst, deck + egg deck frozen baby blue, own security cornflowerblue,
+   opponent security rose, breeding a faint dark forest green. The same single glass layer; a
+   static box-shadow. */
+.trash-pane {
+  border-color: var(--trash-border);
+  box-shadow: var(--trash-glow);
+}
+.ice-pane {
+  border-color: var(--ice-border);
+  box-shadow: var(--ice-glow);
+}
+.security-pane-own {
+  border-color: var(--security-own-border);
+  box-shadow: var(--security-own-glow);
+}
+.security-pane-opp {
+  border-color: var(--security-opp-border);
+  box-shadow: var(--security-opp-glow);
+}
+.breeding-pane {
+  border-color: var(--breeding-border);
+  box-shadow: var(--breeding-glow);
 }
 
 /* Thin scrollbar on the battle row (the hands overlap instead of scrolling). */

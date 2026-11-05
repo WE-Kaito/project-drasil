@@ -12,12 +12,15 @@ import { BoardCard } from './BoardCard';
 export const HAND_SLOT = 'w-[calc(var(--card-w)+6px)] min-w-0 shrink';
 
 /**
- * Hand slot (human 2026-11-05, the deck moved left of the hand): the row runs right → left
- * (`flex-row-reverse`), so the newest card (the hand's last) sits on the deck's side and, painted
- * last, lies on top. Card + 6 px spacing on its LEFT, the card anchored to the slot's right edge;
- * every card but the newest may shrink, its card then slides under its left neighbour.
+ * Hand slot: card + 6 px spacing; every card but the newest (the hand's last, painted last, on
+ * top) may shrink. Desktop: the row runs left → right (the deck right of the hand), the card sits
+ * at the slot's left edge and slides under its RIGHT neighbour. Compact (human 2026-11-05, the
+ * deck left of the arch): the row runs right → left (`compact:flex-row-reverse`), the card sits
+ * at the slot's right edge and slides under its LEFT neighbour — the newest card always on the
+ * deck's side.
  */
-export const HAND_STACK_SLOT = 'flex w-[calc(var(--card-w)+6px)] min-w-0 shrink justify-end';
+export const HAND_STACK_SLOT =
+  'w-[calc(var(--card-w)+6px)] min-w-0 shrink compact:flex compact:justify-end';
 
 /**
  * A hand card's place on the compact arch (`data-arc`, game.css): −10 … 10 tenths from the
@@ -30,14 +33,14 @@ export function arcStep(i: number, n: number): number {
 }
 
 /**
- * Own hand: one row that never scrolls, mirrored toward the deck (human 2026-11-05, divergence
- * #86): the hand order runs right → left on screen, so a drawn card (appended to the hand) appears
- * at the LEFT end next to the deck. The hand array, its indices and the reducer are unchanged; the
- * DOM keeps the hand order and only `flex-row-reverse` mirrors it. Like the security row the cards
- * sit side by side while they fit; once the cell is full every slot but the newest shrinks
- * equally (flex shrink) and its card slides under its left neighbour, so the overlap grows with
- * the count and the newest (leftmost) card stays fully visible; while they fit, the row is
- * centred in the cell (human 2026-10-25). Hover lifts a card
+ * Own hand: one row that never scrolls; the newest card (appended to the hand) sits on the
+ * deck's side (human 2026-11-05, divergence #86): desktop left → right (the deck right of the
+ * hand), compact right → left (the deck left of the arch, `compact:flex-row-reverse`). The hand
+ * array, its indices and the reducer are unchanged; only the row direction differs. Like the
+ * security row the cards sit side by side while they fit; once the cell is full every slot but
+ * the newest shrinks equally (flex shrink) and its card slides under its neighbour toward the
+ * deck, so the overlap grows with the count and the newest card stays fully visible; while they
+ * fit, the row is centred in the cell (human 2026-10-25). Hover lifts a card
  * (z-index only, no layout change). Cards face up for the owner; the eye
  * marks cards shown to the opponent (legacy `isFaceUp` in hand). Drop target for cards; the
  * insert position follows the pointer.
@@ -66,7 +69,7 @@ export function Hand() {
         aria-label="Hand"
         data-testid="hand"
         data-mulligan={mulligan}
-        className="drop-hint hand-arc hand-row flex h-full flex-row-reverse min-h-0 flex-nowrap items-end justify-center overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible compact:overflow-visible compact:p-0"
+        className="drop-hint hand-arc hand-row flex h-full flex-row compact:flex-row-reverse min-h-0 flex-nowrap items-end justify-center overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible compact:overflow-visible compact:p-0"
       >
         {hand.map((card, i) => (
           <BoardCard
@@ -75,10 +78,10 @@ export function Hand() {
             source={{ kind: 'card', uid: card.uid, zone: 'hand' }}
             menu="hand"
             faceUp={spectator ? card.faceUp : true}
-            // the arch by screen position: the hand runs right → left
+            // the arch (compact only) by screen position: there the hand runs right → left
             arc={arcStep(hand.length - 1 - i, hand.length)}
-            // every card but the first lies over its right neighbour: the edge on its right side
-            // (`hand-row`, game.css)
+            // every card but the first lies over its predecessor: the edge on that side (desktop
+            // left, compact right; `hand-row`, game.css)
             under={i > 0}
             className={cn(
               i < hand.length - 1 && HAND_STACK_SLOT,

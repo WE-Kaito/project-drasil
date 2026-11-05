@@ -98,12 +98,12 @@ function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode 
 }
 
 /**
- * One board half after the human's sketch (revision 2026-10-25). Rows: the upper part (left column
- * breeding at the battle area's full height, the battle area, right column the security turned
- * sideways at normal card size, `--sec-col` = one card height wide) and the bottom row exactly one
- * card high: egg deck | deck | hand | trash | avatar (human 2026-11-05: the deck left of the
- * hand, the trash right of it; the avatar below the security
- * column, as wide as it). The reveal is a centred overlay (`RevealOverlay`). `mirrored` renders
+ * One board half after the human's sketch (revision 2026-10-25, sides swapped by the human
+ * 2026-11-05, divergence #86). Rows: the upper part (left column the security turned sideways at
+ * normal card size, `--sec-col` = one card height wide, the battle area, right column breeding at
+ * the battle area's full height with the phase button on top) and the bottom row exactly one card
+ * high: avatar | trash | hand | deck | egg deck (the avatar below the security column, as wide as
+ * it; the egg deck below the breeding column). The reveal is a centred overlay (`RevealOverlay`). `mirrored` renders
  * the other seat's half mirrored vertically only (human 2026-10-25: its bottom row on top, every
  * column on the same side as the own) with read-only zones. No deck tools column (human 2026-10-27: the deck's reveal button sits on the
  * deck, mill is in the deck menu), so the hand takes the width. Cells are sized by
@@ -132,8 +132,8 @@ export function PlayerHalf({
       className={cn(
         'relative grid min-w-0 gap-1.5 md:min-h-0 md:flex-1 [--pile-w:calc(var(--card-w)+0.75rem)] [--sec-col:calc(var(--card-h)+0.875rem)] compact:contents',
         mirrored
-          ? "grid-cols-[var(--pile-w)_var(--pile-w)_minmax(0,1fr)_var(--pile-w)_var(--sec-col)] grid-rows-[calc(var(--card-h)+0.875rem)_calc(var(--card-h)*1.6_+_3.625rem)] [grid-template-areas:'egg_deck_hand_trash_avatar''left_battle_battle_battle_security'] md:grid-rows-[calc(var(--card-h)+0.875rem)_minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)]"
-          : "grid-cols-[var(--pile-w)_var(--pile-w)_minmax(0,1fr)_var(--pile-w)_var(--sec-col)] grid-rows-[calc(var(--card-h)*1.6_+_3.625rem)_calc(var(--card-h)+0.875rem)] [grid-template-areas:'left_battle_battle_battle_security''egg_deck_hand_trash_avatar'] md:grid-rows-[minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)_calc(var(--card-h)+0.875rem)]",
+          ? "grid-cols-[var(--sec-col)_var(--pile-w)_minmax(0,1fr)_var(--pile-w)_var(--pile-w)] grid-rows-[calc(var(--card-h)+0.875rem)_calc(var(--card-h)*1.6_+_3.625rem)] [grid-template-areas:'avatar_trash_hand_deck_egg''security_battle_battle_battle_left'] md:grid-rows-[calc(var(--card-h)+0.875rem)_minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)]"
+          : "grid-cols-[var(--sec-col)_var(--pile-w)_minmax(0,1fr)_var(--pile-w)_var(--pile-w)] grid-rows-[calc(var(--card-h)*1.6_+_3.625rem)_calc(var(--card-h)+0.875rem)] [grid-template-areas:'security_battle_battle_battle_left''avatar_trash_hand_deck_egg'] md:grid-rows-[minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)_calc(var(--card-h)+0.875rem)]",
       )}
     >
       <Field mirrored={mirrored}>
@@ -166,7 +166,7 @@ export function PlayerHalf({
           ref={marker('trash')}
           className={cn(
             pileCell,
-            'trash-cards [grid-area:trash] compact:absolute compact:right-0 compact:h-(--trash-cell-h) compact:w-(--col-w) compact:[grid-area:auto]',
+            'trash-pane trash-cards [grid-area:trash] compact:absolute compact:right-0 compact:h-(--trash-cell-h) compact:w-(--col-w) compact:[grid-area:auto]',
             mirrored
               ? 'self-start compact:top-[calc(2px-var(--opp-hand-reserve))]'
               : 'self-end compact:bottom-[calc(2px-var(--pivot-bottom))]',
@@ -179,7 +179,7 @@ export function PlayerHalf({
         <GlassTile
           tone="neutral"
           {...cell('egg')}
-          className={cn(pileCell, compactPileCell, 'pile-cards [grid-area:egg]')}
+          className={cn(pileCell, compactPileCell, 'ice-pane pile-cards [grid-area:egg]')}
         >
           <z.Egg />
         </GlassTile>
@@ -189,6 +189,7 @@ export function PlayerHalf({
           ref={marker('security')}
           className={cn(
             'security-side min-h-0 min-w-0 overflow-hidden [grid-area:security]',
+            mirrored ? 'security-pane-opp' : 'security-pane-own',
             // compact: down to 4 px above the trash, which reaches into the strip beyond the field
             mirrored
               ? 'compact:mt-[calc(var(--trash-cell-h)-var(--opp-hand-reserve)+6px)]'
@@ -203,7 +204,7 @@ export function PlayerHalf({
           className={cn(
             pileCell,
             compactPileCell,
-            'pile-cards [grid-area:deck]',
+            'ice-pane pile-cards [grid-area:deck]',
             mirrored ? 'self-start' : 'self-end',
           )}
         >

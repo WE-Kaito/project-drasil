@@ -7,7 +7,7 @@
  */
 import type { BoardStack, CardInstance, PlayerState } from '@drasil/shared';
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
-import { faUser } from '@fortawesome/free-solid-svg-icons';
+import { faEgg, faTrashCan, faUser } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   CARD_BACK_URL,
@@ -107,8 +107,9 @@ function Face({
 
 /**
  * The other seat's avatar: its sprite (test mode: `TEST_OPPONENT_AVATAR`, "elizamon") or a
- * placeholder icon while no game runs; fills its cell (a size container), no name; not mirrored
- * (human 2026-10-25: it stands on the own avatar's side, so it faces the same way).
+ * placeholder icon while no game runs; fills its cell (a size container), no name. Like the own
+ * avatar (it stands on the own avatar's side, human 2026-10-25) the sprite is flipped
+ * horizontally outside compact (human 2026-11-05).
  */
 export function OpponentAvatar() {
   const avatarId = useGameSession((s) => s.opponentAvatarId);
@@ -122,7 +123,11 @@ export function OpponentAvatar() {
       className="absolute inset-0 grid place-items-center text-white/60 [container-type:size]"
     >
       {avatarId ? (
-        <Avatar avatarId={avatarId} alt="" className="absolute inset-0 block size-full" />
+        <Avatar
+          avatarId={avatarId}
+          alt=""
+          className="absolute inset-0 block size-full -scale-x-100 compact:scale-none"
+        />
       ) : (
         <FontAwesomeIcon icon={faUser} className="text-[min(70cqh,70cqw)]" />
       )}
@@ -176,8 +181,14 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
         })}
       >
         {pile.length === 0 ? (
-          <span className={empty}>
-            {zone === 'trash' ? 'Trash' : zone === 'deck' ? 'Deck' : 'Eggs'}
+          <span className={empty} data-testid={`opp-${zone}-empty`}>
+            {zone === 'trash' ? (
+              <FontAwesomeIcon icon={faTrashCan} className="text-sm compact:text-[10px]" />
+            ) : egg ? (
+              <FontAwesomeIcon icon={faEgg} className="text-sm compact:text-[10px]" />
+            ) : (
+              'Deck'
+            )}
           </span>
         ) : top ? (
           <Face card={top} field menu={false} />
@@ -212,11 +223,11 @@ export function OpponentHand() {
     >
       <div
         data-testid="opp-hand"
-        className="opp-hand-small hand-row flex h-full flex-row-reverse flex-nowrap items-start justify-center overflow-hidden rounded-lg p-1.5 compact:overflow-visible compact:p-0 compact:pt-0.5"
+        className="opp-hand-small hand-row flex h-full flex-row compact:flex-row-reverse flex-nowrap items-start justify-center overflow-hidden rounded-lg p-1.5 compact:overflow-visible compact:p-0 compact:pt-0.5"
       >
         {/* Same order and overlap as the own hand (mirrored vertically only, human 2026-10-25):
-            right → left, the newest card on their deck's side (left), on top and fully visible
-            (human 2026-11-05); centred while they fit. */}
+            the newest card on their deck's side (desktop right, compact left), on top and fully
+            visible (human 2026-11-05); centred while they fit. */}
         {hand.map((c, i) => (
           <div
             key={c.uid}
@@ -224,7 +235,7 @@ export function OpponentHand() {
             className={cn('relative', i < hand.length - 1 ? HAND_STACK_SLOT : 'shrink-0')}
           >
             <Face card={c} faceUp={c.faceUp} />
-            {/* lies over its right neighbour: the edge on its right side (`hand-row`, game.css) */}
+            {/* lies over its predecessor: the edge on that side (`hand-row`, game.css) */}
             {i > 0 && <UnderEdge />}
           </div>
         ))}
@@ -379,16 +390,12 @@ export function OpponentBattle() {
 export function OpponentBreeding() {
   const breeding = useOpponent('breedingArea');
   return (
-    <GlassTile tone="neutral" className="h-full overflow-visible">
+    <GlassTile tone="neutral" className="breeding-pane h-full overflow-visible">
       <div
         data-testid="opp-breeding"
         className="fan-fit flex h-full flex-col items-center justify-end-safe p-1.5"
       >
-        {breeding ? (
-          <ReadonlyStack stack={breeding} />
-        ) : (
-          <span className="my-auto text-xs text-white/30">Breeding</span>
-        )}
+        {breeding && <ReadonlyStack stack={breeding} />}
       </div>
     </GlassTile>
   );
