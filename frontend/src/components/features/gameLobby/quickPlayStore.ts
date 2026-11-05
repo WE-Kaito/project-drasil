@@ -1,8 +1,8 @@
-import { deckReadiness } from '@drasil/shared';
+import { quickPlayBlocker, type QuickPlayFormat } from '@drasil/shared';
 import { create } from 'zustand';
+import { RoomJoinError, joinQuickPlay, type QuickPlaySearch } from '../../../colyseus/adapter';
 
-/** Quick Play formats (human 2026-11-04). */
-export type QuickPlayFormat = 'standard' | 'starter';
+export type { QuickPlayFormat };
 
 export const QUICK_PLAY_FORMATS: readonly { value: QuickPlayFormat; label: string }[] = [
   { value: 'standard', label: 'Standard' },
@@ -21,13 +21,24 @@ export interface QuickPlayDeck {
   eggSleeveId: string;
 }
 
-export type QuickPlayStatus = 'idle' | 'searching' | 'matched';
+/**
+ * `joining`: waiting for the server to accept the queue join (inputs locked, no "searching" yet —
+ * legacy showed searching only after the server's acknowledgement); `searching`: in the queue;
+ * `matched`: paired, `gameId` set, the countdown runs.
+ */
+export type QuickPlayStatus = 'idle' | 'joining' | 'searching' | 'matched';
 
 interface QuickPlayState {
   status: QuickPlayStatus;
   /** Format and deck of the running search (`null` while idle). */
   format: QuickPlayFormat | null;
   deck: QuickPlayDeck | null;
+  /** Users in the queue (self included) while searching; null before the server said. */
+  queueCount: number | null;
+  /** The game room once matched. */
+  gameId: string | null;
+  /** Why the last search ended or failed (shown in the Play view); cleared by the next start. */
+  error: string | null;
 }
 
 /**
@@ -39,42 +50,105 @@ export function searchBlocker(
   format: QuickPlayFormat,
   deck: Pick<QuickPlayDeck, 'kind' | 'main' | 'egg'> | undefined,
 ): string | null {
-  if (format === 'starter') return deck?.kind === 'starter' ? null : 'Pick a starter deck';
-  return deck && deckReadiness(deck.main, deck.egg) === 'ready'
-    ? null
-    : 'Pick a complete, ban-list-legal deck';
+  // The queue room checks the server-loaded deck with the same shared rule.
+  return quickPlayBlocker(format, deck);
 }
 
-/**
- * Quick Play search state, outside React: the Play view and (later) the matchmaking adapter read
- * it with primitive selectors.
- */
-export const useQuickPlayStore = create<QuickPlayState>()(() => ({
+const IDLE = {
   status: 'idle',
   format: null,
   deck: null,
-}));
+  queueCount: null,
+  gameId: null,
+} as const satisfies Omit<QuickPlayState, 'error'>;
+
+/**
+ * Quick Play search state, outside React: the Play view and the countdown read it with primitive
+ * selectors; only the functions below change it, the adapter reports back through them.
+ */
+export const useQuickPlayStore = create<QuickPlayState>()(() => ({ ...IDLE, error: null }));
+
+/** The running queue connection; null while idle or matched. */
+let search: QuickPlaySearch | null = null;
+/** Bumped by every start / cancel: a late join result of an older search is discarded. */
+let attempt = 0;
+
+const set = (patch: Partial<QuickPlayState>) => useQuickPlayStore.setState(patch);
+
+function failure(error: unknown): string {
+  const code = error instanceof RoomJoinError ? error.code : 0;
+  if (code === 422) return 'This deck cannot search in this format.';
+  if (code === 404) return 'This deck was not found.';
+  if (code === 503) return 'Card data is still loading. Try again in a moment.';
+  if (code === 401 || code === 403) return 'Your session has ended. Sign in again.';
+  return 'Could not reach the server. Try again.';
+}
 
 /**
  * Enter the Quick Play queue with `deck` in `format`. Ignored while a search runs or when the deck
- * does not qualify.
- *
- * Seam for the matchmaking backend: this is the single place a search starts. The Colyseus queue
- * join belongs here as a call into `colyseus/adapter.ts` (components never import Colyseus); the
- * adapter then reports back through `useQuickPlayStore.setState` — `matched` once the server pairs
- * two players — and `cancelSearch` below leaves the queue the same way. Until then both functions
- * only flip local state.
+ * does not qualify. The single place a search starts (ADR-059): it joins the format's queue room
+ * through `colyseus/adapter.ts` with the deck key (the server loads and checks the deck) and
+ * shows `searching` only once the server accepted the join.
  */
 export function startSearch(deck: QuickPlayDeck, format: QuickPlayFormat): void {
   if (useQuickPlayStore.getState().status !== 'idle') return;
   if (searchBlocker(format, deck) !== null) return;
-  useQuickPlayStore.setState({ status: 'searching', format, deck });
+  const mine = ++attempt;
+  set({ ...IDLE, status: 'joining', format, deck, error: null });
+  const live = () => mine === attempt;
+  joinQuickPlay(format, deck.key, {
+    onQueued: (count) => {
+      if (live()) set({ queueCount: count });
+    },
+    onMatched: (gameId) => {
+      if (!live()) return;
+      search = null;
+      set({ status: 'matched', gameId });
+    },
+    onEnded: (reason) => {
+      if (!live()) return;
+      search = null;
+      set({
+        ...IDLE,
+        error:
+          reason === 'replaced'
+            ? 'The search continues in another tab.'
+            : 'The connection to the queue was lost.',
+      });
+    },
+  }).then(
+    (handle) => {
+      if (!live()) {
+        handle.cancel(); // cancelled (or the page was left) while joining
+        return;
+      }
+      if (useQuickPlayStore.getState().status !== 'joining') return; // matched / ended already
+      search = handle;
+      set({ status: 'searching' });
+    },
+    (error: unknown) => {
+      if (!live()) return;
+      console.debug('[quick play] join refused', error);
+      set({ ...IDLE, error: failure(error) });
+    },
+  );
 }
 
-/** Leave the Quick Play queue (no-op unless searching). See `startSearch` for the seam. */
+/** Leave the Quick Play queue (while joining or searching; no-op otherwise). */
 export function cancelSearch(): void {
-  if (useQuickPlayStore.getState().status !== 'searching') return;
-  useQuickPlayStore.setState({ status: 'idle', format: null, deck: null });
+  const { status } = useQuickPlayStore.getState();
+  if (status !== 'joining' && status !== 'searching') return;
+  attempt += 1;
+  search?.cancel();
+  search = null;
+  set({ ...IDLE, error: null });
+}
+
+/** Back to idle from any state (the lobby page unmounts: also ends a match countdown). */
+export function resetQuickPlay(): void {
+  cancelSearch();
+  attempt += 1;
+  set({ ...IDLE, error: null });
 }
 
 /** Last chosen format and deck, per user (`drasil.quickPlay.<userId>`). */

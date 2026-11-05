@@ -11,7 +11,8 @@ export type SearchButtonProps = Omit<ComponentProps<'button'>, 'children' | 'typ
 };
 
 /**
- * Big icon-only start / stop button (Quick Play): just the circle icon, no pill around it. Hover
+ * Big icon-only start / stop button (Quick Play): just the circle icon, no pill around it; the
+ * icon stands out of the glass neumorphically (light / dark drop-shadow pair). Hover
  * and keyboard focus make it glow like the home menu rows (`--glass-glow`, `--glass-border-glow`).
  * While `searching` a thin ring spins around the icon's edge; under `prefers-reduced-motion` the
  * ring stands still (a full dim circle with a bright arc). Dumb: native button props spread.
@@ -41,7 +42,10 @@ export function SearchButton({
       <FontAwesomeIcon
         icon={searching ? faCircleStop : faCirclePlay}
         aria-hidden
-        className="h-[80px]! w-[80px]!"
+        data-testid="search-icon"
+        // Neumorphic: the icon steps out of the glass with a soft light (top left) and dark
+        // (bottom right) shadow pair; flatter while disabled.
+        className="h-[80px]! w-[80px]! [filter:drop-shadow(-2px_-2px_3px_rgba(255,255,255,0.22))_drop-shadow(3px_4px_6px_rgba(0,0,0,0.6))] group-disabled:[filter:drop-shadow(1px_2px_3px_rgba(0,0,0,0.45))]"
       />
       {searching && (
         <span

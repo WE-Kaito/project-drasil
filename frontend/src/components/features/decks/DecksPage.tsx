@@ -6,7 +6,7 @@ import { useStarterDecks } from '../../../data/useStarterDecks';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
 import { LoadingView } from '../../molecules/LoadingView';
-import { ViewToggle } from '../../molecules/ViewToggle';
+import { SegmentedSwitch } from '../../molecules/SegmentedSwitch';
 import { PageBar } from '../shell/PageBar';
 import { DeckPanel } from './DeckPanel';
 import { NewDeckTile } from './NewDeckTile';
@@ -44,7 +44,7 @@ export function DecksPage() {
   return (
     <>
       <PageBar title="Decks">
-        <ViewToggle
+        <SegmentedSwitch
           checked={view === 'starter'}
           onCheckedChange={(starter) => setParams({ view: starter ? 'starter' : 'own' })}
           offLabel="My decks"
@@ -52,7 +52,6 @@ export function DecksPage() {
           offIcon={faPen}
           onIcon={faSprout}
           compact
-          blur={false}
         />
       </PageBar>
       <main className="mx-auto flex w-full max-w-screen-xl flex-1 flex-col gap-4 p-4">

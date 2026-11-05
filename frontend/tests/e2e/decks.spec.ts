@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   FALLBACK_CARD,
   STARTER_DECKS,
@@ -71,6 +71,15 @@ const STARTERS = STARTER_DECKS.map((deck) => {
   };
 });
 
+/** Computed style property of a locator's element (the spec tsconfig has no DOM lib). */
+const cssOf = (loc: Locator, prop: string) =>
+  loc.evaluate(
+    (el, p) =>
+      (
+        globalThis as unknown as { getComputedStyle(e: unknown): Record<string, string> }
+      ).getComputedStyle(el)[p]!,
+    prop,
+  );
 const json = (body: unknown, status = 200) => ({
   status,
   contentType: 'application/json',
@@ -120,6 +129,65 @@ test('toggle switches to ?view=starter with every starter panel, and back', asyn
   await toggle(page).click();
   await expect(page).toHaveURL(/\/decks\?view=own$/);
   await expect(page.getByRole('button', { name: 'New deck' })).toBeVisible();
+});
+
+test('toggle: one control in the Play | Watch look; any spot flips it, pill first, then label', async ({
+  page,
+}) => {
+  await loggedIn(page);
+  await page.goto('/decks');
+  const sw = toggle(page);
+  // one switch, no separate segment buttons
+  await expect(page.getByRole('navigation', { name: 'Page' }).getByRole('switch')).toHaveCount(1);
+  await expect(sw.getByRole('button')).toHaveCount(0);
+  const box = (await sw.boundingBox())!;
+  const pill = sw.getByTestId('switch-pill');
+  const own = sw.locator('[data-active]').nth(0);
+  const starter = sw.locator('[data-active]').nth(1);
+  await expect(own).toHaveAttribute('data-active', 'true');
+
+  // a click on the selected ("My decks") half still flips it
+  await sw.click({ position: { x: box.width * 0.25, y: box.height / 2 } });
+  await expect(page).toHaveURL(/\/decks\?view=starter$/);
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  // mid-slide: the pill is moving, the new label is not lit yet
+  const lit = 'rgb(248, 248, 255)'; // ghostwhite
+  await page.waitForTimeout(100);
+  expect(await cssOf(starter, 'color')).not.toBe(lit);
+  // after the slide the label has faded in and the pill sits on the right half
+  await expect.poll(() => cssOf(starter, 'color'), { timeout: 2000 }).toBe(lit);
+  const pillBox = (await pill.boundingBox())!;
+  expect(pillBox.x).toBeGreaterThan(box.x + box.width / 2 - 2);
+
+  // and the right half flips it back
+  await sw.click({ position: { x: box.width * 0.75, y: box.height / 2 } });
+  await expect(page).toHaveURL(/\/decks\?view=own$/);
+  await expect(own).toHaveAttribute('data-active', 'true');
+});
+
+test('toggle: keyboard (Enter / Space), focus stays', async ({ page }) => {
+  await loggedIn(page);
+  await page.goto('/decks');
+  const sw = toggle(page);
+  await sw.focus();
+  await page.keyboard.press('Space');
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await expect(page).toHaveURL(/\/decks\?view=starter$/);
+  await page.keyboard.press('Enter');
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await expect(page).toHaveURL(/\/decks\?view=own$/);
+  await expect(sw).toBeFocused();
+});
+
+test('toggle: reduced motion switches at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loggedIn(page);
+  await page.goto('/decks');
+  const sw = toggle(page);
+  await sw.click();
+  const starter = sw.locator('[data-active]').nth(1);
+  expect(await cssOf(starter, 'transitionDelay')).toBe('0s');
+  expect(await cssOf(sw.getByTestId('switch-pill'), 'transitionProperty')).toBe('none');
 });
 
 test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves and cover', async ({

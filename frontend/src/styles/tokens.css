@@ -138,6 +138,23 @@
   font-display: swap;
 }
 
+/* Frutiger (added by the human 2026-11-05): the Quick Play headline */
+@font-face {
+  font-family: 'Frutiger';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/Frutiger.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Frutiger';
+  font-style: normal;
+  font-weight: 700;
+  src: url('/fonts/Frutiger_bold.ttf') format('truetype');
+  font-display: swap;
+}
+
 /* MagicLoader (atoms/MagicLoader.tsx): comet head, trail and glow */
 :root {
   --loader-head: #f8f8ff;

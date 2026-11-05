@@ -15,6 +15,16 @@ export type GlassWindowProps = Omit<ComponentProps<'div'>, 'title'> & {
    * Default `true`.
    */
   client?: boolean;
+  /**
+   * `false` drops the frame's backdrop blur (tint only), for a window inside another glass layer
+   * such as a dialog panel. Default `true`.
+   */
+  blur?: boolean;
+  /**
+   * While the window is narrower than 24rem (container query), `controls` wrap onto a second
+   * title-bar row, right-aligned, instead of overlapping a long `title`. Default `false`.
+   */
+  wrapControls?: boolean;
   children: ReactNode;
 };
 
@@ -40,6 +50,8 @@ export function GlassWindow({
   controls,
   contentClassName,
   client = true,
+  blur = true,
+  wrapControls = false,
   className,
   children,
   ...props
@@ -50,7 +62,9 @@ export function GlassWindow({
       className={cn(
         'flex flex-col rounded-t-xl rounded-b-md border border-[color:var(--glass-border)] px-[6px] pb-[6px]',
         !titleBar && 'pt-[6px]',
-        'bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient-window)] backdrop-blur-[var(--glass-blur)] saturate-[var(--glass-saturate)]',
+        'bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient-window)] saturate-[var(--glass-saturate)]',
+        blur && 'backdrop-blur-[var(--glass-blur)]',
+        wrapControls && '@container/window',
         'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18),0_10px_30px_-12px_rgba(0,0,0,0.6)]',
         className,
       )}
@@ -58,9 +72,22 @@ export function GlassWindow({
     >
       {/* Title bar: Vista gloss on the upper half, a faint pale pink accent below (no blur). */}
       {titleBar && (
-        <div className="-mx-[6px] flex min-h-9 shrink-0 items-center gap-2 rounded-t-xl max-md:gap-1.5 max-md:px-[6px] bg-[linear-gradient(to_bottom,rgba(255,255,255,0.14)_0%,rgba(255,255,255,0.04)_50%,rgba(255,214,231,0.08)_51%,rgba(255,214,231,0.03)_100%)] px-[8px]">
-          <div className="min-w-0 flex-1">{title}</div>
-          {controls && <div className="flex shrink-0 items-center">{controls}</div>}
+        <div
+          className={cn(
+            '-mx-[6px] flex min-h-9 shrink-0 items-center gap-2 rounded-t-xl max-md:gap-1.5 max-md:px-[6px] bg-[linear-gradient(to_bottom,rgba(255,255,255,0.14)_0%,rgba(255,255,255,0.04)_50%,rgba(255,214,231,0.08)_51%,rgba(255,214,231,0.03)_100%)] px-[8px]',
+            wrapControls && '@max-sm/window:flex-wrap @max-sm/window:py-1',
+          )}
+        >
+          <div className={cn('min-w-0 flex-1', wrapControls && '@max-sm/window:basis-full')}>
+            {title}
+          </div>
+          {controls && (
+            <div
+              className={cn('flex shrink-0 items-center', wrapControls && '@max-sm/window:ml-auto')}
+            >
+              {controls}
+            </div>
+          )}
         </div>
       )}
       <div className={cn('flex min-h-0 flex-1 flex-col', client && PANE, contentClassName)}>

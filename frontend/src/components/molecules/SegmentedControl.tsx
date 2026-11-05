@@ -2,6 +2,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useRef, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/utils';
+import { SEGMENT_PILL, SEGMENT_TEXT, SEGMENT_TRACK } from './segmentedStyles';
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -24,9 +25,9 @@ export interface SegmentedControlProps<T extends string> {
 
 /**
  * Glass segmented switch between views, as a WAI-ARIA tab list: one tab stop (the selected
- * segment), Arrow Left / Right (and Home / End) move and select at once. The track uses the
- * `ViewToggle` track surface without backdrop blur (it sits on a glass bar); the selected segment
- * is a light pill with the `--glass-glow` inner glow. Dumb: value in, `onChange` out.
+ * segment), Arrow Left / Right (and Home / End) move and select at once. Track, pill and text
+ * come from `segmentedStyles` (shared with the two-state `SegmentedSwitch`); the pill does not
+ * slide here, it fades between segments. Dumb: value in, `onChange` out.
  */
 export function SegmentedControl<T extends string>({
   options,
@@ -66,12 +67,7 @@ export function SegmentedControl<T extends string>({
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={cn(
-        'inline-flex h-9 items-center gap-0.5 rounded-full border p-0.5',
-        'border-[color:var(--glass-border)] bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient)] saturate-[var(--glass-saturate)]',
-        'shadow-[inset_0_1px_4px_rgba(0,0,0,0.35)]',
-        className,
-      )}
+      className={cn('inline-flex items-center gap-0.5', SEGMENT_TRACK, className)}
     >
       {options.map((option, i) => {
         const selected = option.value === value;
@@ -91,10 +87,12 @@ export function SegmentedControl<T extends string>({
               if (!selected) onChange(option.value);
             }}
             className={cn(
-              'flex h-full cursor-pointer items-center gap-2 rounded-full px-3 text-sm font-medium outline-none select-none',
+              'flex h-full cursor-pointer items-center rounded-full outline-none',
+              SEGMENT_TEXT,
               'text-neutral-400 transition-[color,background-color,box-shadow] duration-200 ease-out hover:text-neutral-100 motion-reduce:transition-none',
               'focus-visible:ring-2 focus-visible:ring-sky-300',
-              'aria-selected:bg-white/15 aria-selected:text-[ghostwhite] aria-selected:shadow-[inset_0_0_10px_0_var(--glass-glow),0_0_0_1px_var(--glass-border)]',
+              'aria-selected:text-[ghostwhite]',
+              selected && SEGMENT_PILL,
             )}
           >
             <FontAwesomeIcon icon={option.icon} aria-hidden className="text-xs" />

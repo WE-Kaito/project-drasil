@@ -1,5 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { STARTER_DECKS, deckStatistics, expandDeck, indexCards } from '@drasil/shared';
+import { installColyseusMock } from './colyseusMock';
+import { CARDS } from './gameFixtures';
 
 const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
 const SHOTS = process.env.E2E_SHOTS ?? 'test-results/shots';
@@ -47,6 +49,15 @@ const STARTERS = STARTER_DECKS.map((deck) => {
 });
 const STARTER_NAME = STARTERS[0]!.name;
 
+/** Computed style property of a locator's element (the spec tsconfig has no DOM lib). */
+const cssOf = (loc: Locator, prop: string) =>
+  loc.evaluate(
+    (el, p) =>
+      (
+        globalThis as unknown as { getComputedStyle(e: unknown): Record<string, string> }
+      ).getComputedStyle(el)[p]!,
+    prop,
+  );
 const json = (body: unknown) => ({
   status: 200,
   contentType: 'application/json',
@@ -57,11 +68,14 @@ async function loggedIn(page: Page, decks: unknown[] = [READY, RESTRICTED, INCOM
   await page.route('**/api/me', (route) => route.fulfill(json(tamer)));
   await page.route('**/api/decks', (route) => route.fulfill(json(decks)));
   await page.route('**/api/decks/starters', (route) => route.fulfill(json(STARTERS)));
+  await page.route('**/api/cards', (route) => route.fulfill(json(CARDS)));
   await page.route('https://web-garage.takaotaku.de/**', (route) =>
     route.fulfill({ path: 'public/cards/token.jpg' }),
   );
   await page.route('**/api/auth/token', (route) => route.fulfill({ status: 401, body: '' }));
   await page.route('**/matchmake/**', (route) => route.abort());
+  // No backend: the queue's acknowledgement comes from the adapter's DEV mock.
+  await installColyseusMock(page);
 }
 
 const deckSelect = (page: Page) => page.getByRole('combobox', { name: 'Deck' });
@@ -78,45 +92,200 @@ async function pickDeck(page: Page, name: string) {
 test.describe('desktop 1440x900', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('page bar: Game title, Play | Watch tabs in the URL', async ({ page }) => {
+  test('page bar: Game title, Play | Watch switch in the URL', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/game');
     const bar = page.getByRole('navigation', { name: 'Page' });
     await expect(bar.getByRole('heading', { level: 1, name: 'Game' })).toBeVisible();
-    const tabs = bar.getByRole('tablist', { name: 'Game view' });
-    await expect(tabs.getByRole('tab', { name: 'Play' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('tabpanel', { name: 'Play' })).toBeVisible();
+    // one switch (as on /decks), no tabs
+    await expect(bar.getByRole('switch')).toHaveCount(1);
+    await expect(bar.getByRole('tab')).toHaveCount(0);
+    const sw = bar.getByRole('switch', { name: 'Watch' });
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByRole('main', { name: 'Play' })).toBeVisible();
 
-    await tabs.getByRole('tab', { name: 'Watch' }).click();
+    // any spot flips it: the selected ("Play") half too
+    const box = (await sw.boundingBox())!;
+    await sw.click({ position: { x: box.width * 0.25, y: box.height / 2 } });
     await expect(page).toHaveURL(/\/game\?view=watch$/);
-    await expect(page.getByRole('tabpanel', { name: 'Watch' })).toContainText('Coming soon');
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('main', { name: 'Watch' })).toContainText('Coming soon');
+    // pill first, then the label lights up
+    const watch = sw.locator('[data-active]').nth(1);
+    const lit = 'rgb(248, 248, 255)'; // ghostwhite
+    await expect.poll(() => cssOf(watch, 'color')).toBe(lit);
+    const pill = (await sw.getByTestId('switch-pill').boundingBox())!;
+    expect(pill.x).toBeGreaterThan(box.x + box.width / 2 - 2);
 
-    // keyboard: arrows move and select
-    await tabs.getByRole('tab', { name: 'Watch' }).focus();
-    await page.keyboard.press('ArrowLeft');
+    // keyboard: Enter / Space flip it, focus stays
+    await sw.focus();
+    await page.keyboard.press('Space');
     await expect(page).toHaveURL(/\/game$/);
-    await expect(tabs.getByRole('tab', { name: 'Play' })).toBeFocused();
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await expect(sw).toBeFocused();
     await expect(playButton(page)).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/game\?view=watch$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/game$/);
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
   });
 
-  test('two columns: deck (select + read-only panel) left, Quick Play right', async ({ page }) => {
+  test('page bar switch: reduced motion switches at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await loggedIn(page);
+    await page.goto('/game');
+    const sw = page
+      .getByRole('navigation', { name: 'Page' })
+      .getByRole('switch', { name: 'Watch' });
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(await cssOf(sw.locator('[data-active]').nth(1), 'transitionDelay')).toBe('0s');
+    expect(await cssOf(sw.getByTestId('switch-pill'), 'transitionProperty')).toBe('none');
+  });
+
+  test('two columns: deck block (glass select on the tile) left, Quick Play right, same height', async ({
+    page,
+  }) => {
     await loggedIn(page);
     await page.goto('/game');
     const deckCol = (await page.getByTestId('deck-column').boundingBox())!;
     const playCol = (await page.getByTestId('quick-play-column').boundingBox())!;
     expect(Math.abs(deckCol.y - playCol.y)).toBeLessThanOrEqual(1);
     expect(playCol.x).toBeGreaterThan(deckCol.x + deckCol.width - 1);
+    // the Quick Play card is exactly as tall as the deck block
+    expect(Math.abs(deckCol.height - playCol.height)).toBeLessThanOrEqual(1);
 
     await expect(deckSelect(page)).toHaveText('Ready Deck');
     const panel = page.getByRole('article', { name: 'Ready Deck' });
     await expect(panel).toBeVisible();
-    // read-only: no open / use action on the tile
-    await expect(panel.getByRole('button')).toHaveCount(0);
+    // no card around the deck block, no "Deck" heading; the select keeps its name
+    await expect(page.getByRole('heading', { name: 'Deck', exact: true })).toHaveCount(0);
+    await expect(
+      page
+        .getByTestId('deck-column')
+        .locator('xpath=ancestor-or-self::*[contains(@class,"backdrop-blur")]'),
+    ).toHaveCount(0);
+    await expect(page.getByRole('combobox')).toHaveCount(1);
+    // the select is the top section of the tile's frame: one framed object
+    const select = deckSelect(page);
+    await expect(select).toHaveAttribute('data-variant', 'sheen');
+    await expect(select.getByTestId('select-sheen')).toHaveCount(1);
+    expect(await cssOf(select, 'backgroundImage')).toContain('linear-gradient');
+    const frame = page.getByTestId('lobby-deck');
+    const frameBox = (await frame.boundingBox())!;
+    const selectBox = (await select.boundingBox())!;
+    const panelBox = (await panel.boundingBox())!;
+    const gridBox = (await panel.getByTestId('deck-panel-grid').boundingBox())!;
+    // same left / right edges and top as the frame; the deck part below shares them too
+    expect(Math.abs(selectBox.x - frameBox.x)).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(selectBox.x + selectBox.width - (frameBox.x + frameBox.width)),
+    ).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(selectBox.y - frameBox.y)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(panelBox.x - frameBox.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(panelBox.width - frameBox.width)).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(panelBox.y + panelBox.height - (frameBox.y + frameBox.height)),
+    ).toBeLessThanOrEqual(0.5);
+    // the bar's bottom touches the deck's top (the black grid): no gap, no overlap
+    expect(Math.abs(selectBox.y + selectBox.height - gridBox.y)).toBeLessThanOrEqual(0.5);
+    expect(selectBox.height).toBeGreaterThanOrEqual(36);
+    // one frame: rounded top only on the bar, no own border, the tile has no frame of its own
+    expect(await cssOf(select, 'borderTopWidth')).toBe('0px');
+    expect(await cssOf(select, 'borderTopLeftRadius')).toBe('12px');
+    expect(await cssOf(select, 'borderBottomLeftRadius')).toBe('0px');
+    expect(await cssOf(frame, 'borderTopLeftRadius')).toBe('12px');
+    expect(await cssOf(panel, 'backgroundImage')).toBe('none');
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    await page.screenshot({
+      path: `${SHOTS}/game-lobby-1440-deck-joint.png`,
+      clip: { x: frameBox.x - 8, y: frameBox.y - 8, width: frameBox.width + 16, height: 80 },
+    });
+    // hover / focus glow
+    const rest = await cssOf(select, 'boxShadow');
+    await select.hover();
+    await expect.poll(() => cssOf(select, 'boxShadow')).not.toBe(rest);
+    // the only corner action views the deck
+    await expect(panel.getByRole('button', { name: 'View deck' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: /^(Open|Use) / })).toHaveCount(0);
+
+    // Quick Play: Frutiger headline centred on top, radios left, the button right
+    const quick = page.getByTestId('quick-play-column');
+    const heading = quick.getByRole('heading', { name: 'Quick Play' });
+    expect(await cssOf(heading, 'fontFamily')).toContain('Frutiger');
+    await expect
+      .poll(() => page.evaluate<boolean>(`document.fonts.check('700 18px Frutiger')`))
+      .toBe(true);
+    const title = (await heading.boundingBox())!;
+    const quickBox = (await quick.boundingBox())!;
+    const titleText = await heading.evaluate((el) => {
+      const r = (
+        globalThis as unknown as {
+          document: {
+            createRange(): {
+              selectNodeContents(n: unknown): void;
+              getBoundingClientRect(): { x: number; width: number };
+            };
+          };
+        }
+      ).document.createRange();
+      r.selectNodeContents(el);
+      const b = r.getBoundingClientRect();
+      return { x: b.x, width: b.width };
+    });
+    expect(
+      Math.abs(titleText.x + titleText.width / 2 - (quickBox.x + quickBox.width / 2)),
+    ).toBeLessThanOrEqual(1);
+    const standard = (await quick.getByText('Standard', { exact: true }).boundingBox())!;
+    const starterOnly = (await quick
+      .getByText('Starter Deck only', { exact: true })
+      .boundingBox())!;
+    const button = (await playButton(page).boundingBox())!;
+    expect(standard.y).toBeGreaterThan(title.y + title.height);
+    expect(starterOnly.y).toBeGreaterThan(standard.y + standard.height - 1);
+    expect(Math.abs(starterOnly.x - standard.x)).toBeLessThanOrEqual(1);
+    expect(button.x).toBeGreaterThan(
+      Math.max(standard.x + standard.width, starterOnly.x + starterOnly.width),
+    );
+    // the play icon steps out of the glass (light / dark shadow pair)
+    expect(await cssOf(playButton(page).getByTestId('search-icon'), 'filter')).toContain(
+      'drop-shadow',
+    );
     await expect(format(page, 'Standard')).toBeChecked();
     await expect(playButton(page)).toBeEnabled();
+    await page.mouse.move(0, 0);
     await page.waitForTimeout(400); // colour transitions settle
     await page.screenshot({ path: `${SHOTS}/game-lobby-1440-idle.png` });
   });
+
+  for (const [w, h] of [
+    [1920, 1080],
+    [2560, 1440],
+  ] as const)
+    test(`${w}×${h}: same layout, equal heights`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await page.goto('/game');
+      await expect(deckSelect(page)).toHaveText('Ready Deck');
+      const deckCol = (await page.getByTestId('deck-column').boundingBox())!;
+      const playCol = (await page.getByTestId('quick-play-column').boundingBox())!;
+      expect(Math.abs(deckCol.height - playCol.height)).toBeLessThanOrEqual(1);
+      expect(playCol.x).toBeGreaterThan(deckCol.x + deckCol.width - 1);
+      const frame = (await page.getByTestId('lobby-deck').boundingBox())!;
+      const select = (await deckSelect(page).boundingBox())!;
+      const grid = (await page.getByTestId('deck-panel-grid').boundingBox())!;
+      expect(Math.abs(select.x - frame.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(select.width - frame.width)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(select.y + select.height - grid.y)).toBeLessThanOrEqual(0.5);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${SHOTS}/game-lobby-${w}-idle.png` });
+      await page.screenshot({
+        path: `${SHOTS}/game-lobby-${w}-deck-joint.png`,
+        clip: { x: frame.x - 8, y: frame.y - 8, width: frame.width + 16, height: 80 },
+      });
+    });
 
   test('Standard: restricted deck blocked, incomplete deck not selectable', async ({ page }) => {
     await loggedIn(page);
@@ -183,6 +352,73 @@ test.describe('desktop 1440x900', () => {
     await expect(format(page, 'Starter Deck only')).toBeEnabled();
   });
 
+  test('View deck opens the deck window read-only in a dialog', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/game');
+    await page.getByRole('button', { name: 'View deck' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Ready Deck' });
+    await expect(dialog).toBeVisible();
+    const win = dialog.getByTestId('deck-window');
+    await expect(win).toBeVisible();
+    // 50 × ST7-02 and 4 eggs: two stacks, read-only (no + / −), sort buttons available
+    await expect(win.getByTestId('deck-stack')).toHaveCount(2);
+    await expect(win.getByTestId('stack-count')).toHaveText(['4', '50']);
+    await expect(win.getByRole('button', { name: /^(Add|Remove) / })).toHaveCount(0);
+    // the dialog panel is the only glass layer: the window inside has no backdrop blur
+    const blur = await cssOf(win, 'backdropFilter');
+    expect(blur === 'none' || blur === '').toBe(true);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-1440-view-deck.png` });
+
+    // a tapped card opens its details on top; closing returns to the deck
+    await win.getByTestId('deck-stack').nth(1).locator('img').first().click();
+    const details = page.getByRole('dialog').filter({ has: page.getByRole('switch') });
+    await expect(details).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(details).toBeHidden();
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+    // a different deck shows its own cards
+    await pickDeck(page, STARTER_NAME);
+    await page.getByRole('button', { name: 'View deck' }).click();
+    await expect(page.getByRole('dialog', { name: STARTER_NAME })).toBeVisible();
+  });
+
+  test('the status line never moves the play button', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/game');
+    await expect(playButton(page)).toBeEnabled();
+    const idle = (await playButton(page).boundingBox())!;
+    const column = (await page.getByTestId('quick-play-column').boundingBox())!;
+    // idle: button and radio group share one centre line, the centre of the area below the
+    // headline (the status area hangs below the button out of the flow)
+    const radios = (await page.getByRole('radiogroup', { name: 'Format' }).boundingBox())!;
+    const body = (await page.getByTestId('quick-play-body').boundingBox())!;
+    const mid = (b: { y: number; height: number }) => b.y + b.height / 2;
+    expect(Math.abs(mid(idle) - mid(radios))).toBeLessThanOrEqual(2);
+    expect(Math.abs(mid(idle) - mid(body))).toBeLessThanOrEqual(1);
+
+    await playButton(page).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Searching for players…' }),
+    ).toBeVisible();
+    await expect(page.getByTestId('queue-count')).toBeVisible();
+    const searching = (await stopButton(page).boundingBox())!;
+    expect(searching).toEqual(idle);
+    // the status text stays inside the card
+    const statusBox = (await page.getByTestId('quick-play-status').boundingBox())!;
+    expect(statusBox.y + statusBox.height).toBeLessThanOrEqual(column.y + column.height);
+    expect((await page.getByTestId('quick-play-column').boundingBox())!.height).toBe(column.height);
+
+    await stopButton(page).click();
+    // a blocker hint (other format) appears in the same reserved space
+    await page.getByText('Starter Deck only', { exact: true }).click();
+    await expect(page.getByText('Pick a starter deck')).toBeVisible();
+    expect((await playButton(page).boundingBox())!).toEqual(idle);
+  });
+
   test('last format and deck are remembered', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/game');
@@ -229,12 +465,76 @@ test.describe('mobile 390x844', () => {
     const status = page.getByRole('banner').getByRole('status');
     await expect(status).toHaveText('Offline');
     await expect(status.getByText('Offline')).toHaveClass(/max-sm:sr-only/);
+    const frame = (await page.getByTestId('lobby-deck').boundingBox())!;
+    const select = (await deckSelect(page).boundingBox())!;
+    const grid = (await page.getByTestId('deck-panel-grid').boundingBox())!;
+    expect(Math.abs(select.x - frame.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(select.width - frame.width)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(select.y + select.height - grid.y)).toBeLessThanOrEqual(0.5);
+    // the Quick Play button and the radios share one centre line at rest
+    const btn = (await playButton(page).boundingBox())!;
+    const radios = (await page.getByRole('radiogroup', { name: 'Format' }).boundingBox())!;
+    expect(Math.abs(btn.y + btn.height / 2 - (radios.y + radios.height / 2))).toBeLessThanOrEqual(
+      2,
+    );
     await page.waitForTimeout(400); // colour transitions settle
     await page.screenshot({ path: `${SHOTS}/game-lobby-390-idle.png`, fullPage: true });
+    await page.screenshot({
+      path: `${SHOTS}/game-lobby-390-deck-joint.png`,
+      clip: { x: frame.x - 8, y: frame.y - 8, width: frame.width + 16, height: 80 },
+    });
 
+    const idle = (await playButton(page).boundingBox())!;
     await playButton(page).click();
     await expect(page.getByText('Searching for players…')).toBeVisible();
+    expect((await stopButton(page).boundingBox())!).toEqual(idle);
     await page.waitForTimeout(400); // colour transitions settle
     await page.screenshot({ path: `${SHOTS}/game-lobby-390-searching.png`, fullPage: true });
+  });
+
+  test('View deck dialog fits the width', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/game');
+    await page.getByRole('button', { name: 'View deck' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Ready Deck' });
+    await expect(dialog.getByTestId('deck-stack')).toHaveCount(2);
+    const box = (await dialog.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    const scrollWidth = await page.evaluate<number>('document.documentElement.scrollWidth');
+    expect(scrollWidth).toBeLessThanOrEqual(390);
+    // narrow window: the sort buttons wrap under the stats instead of overlapping them
+    const stats = (await dialog.getByTestId('deck-stats').boundingBox())!;
+    const sort = (await dialog.getByRole('group', { name: 'Sort stacks' }).boundingBox())!;
+    expect(sort.y).toBeGreaterThanOrEqual(stats.y + stats.height - 1);
+    expect(sort.x + sort.width).toBeLessThanOrEqual(box.x + box.width);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-390-view-deck.png` });
+  });
+});
+
+test.describe('mobile 360x740', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('no horizontal scroll; deck tile, select bar and Quick Play card fit', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/game');
+    await expect(deckSelect(page)).toHaveText('Ready Deck');
+    const card = (await page.getByRole('article', { name: 'Ready Deck' }).boundingBox())!;
+    expect(card.x).toBeGreaterThanOrEqual(0);
+    expect(card.x + card.width).toBeLessThanOrEqual(360);
+    const select = (await deckSelect(page).boundingBox())!;
+    expect(select.x).toBeGreaterThanOrEqual(0);
+    expect(select.x + select.width).toBeLessThanOrEqual(360);
+    // the Quick Play card keeps its two columns and fits
+    const quick = (await page.getByTestId('quick-play-column').boundingBox())!;
+    const button = (await playButton(page).boundingBox())!;
+    expect(quick.x + quick.width).toBeLessThanOrEqual(360);
+    expect(button.x + button.width).toBeLessThanOrEqual(quick.x + quick.width);
+    expect(button.y).toBeLessThan(quick.y + quick.height / 2);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-360-idle.png`, fullPage: true });
+    const scrollWidth = await page.evaluate<number>('document.documentElement.scrollWidth');
+    expect(scrollWidth).toBeLessThanOrEqual(360);
   });
 });

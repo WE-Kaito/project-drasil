@@ -1,20 +1,10 @@
-import {
-  deckCard,
-  groupStacks,
-  isOverCopyLimit,
-  sortDeck,
-  sortStacks,
-  type Card,
-  type CardIndex,
-} from '@drasil/shared';
-import { useState, type ReactNode } from 'react';
+import type { CardIndex } from '@drasil/shared';
+import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { GlassWindow } from '../../../organisms/GlassWindow';
 import { CardDetailsDialog } from '../../cards/CardDetailsDialog';
 import { CardDetailsPanel } from '../../cards/CardDetailsPanel';
-import { DeckSortButtons, type DeckSort } from './DeckSortButtons';
-import { DeckStacks, type StacksEditing } from './DeckStacks';
-import { DeckStatsBar } from './DeckStatsBar';
+import type { StacksEditing } from './DeckStacks';
+import { DeckWindow } from './DeckWindow';
 
 export interface DeckViewProps {
   main: readonly string[];
@@ -35,15 +25,7 @@ export interface DeckViewProps {
  * horizontally scrolling row each; the page scrolls vertically if needed. Below xl the details
  * come from the dialog.
  */
-export function DeckView({ main: mainIds, egg: eggIds, index, editing, aside }: DeckViewProps) {
-  // Deck entry → card as the old deckbuilder loaded decks: exact unique number, else fallback.
-  const main = mainIds.map((id) => deckCard(index, id));
-  const egg = eggIds.map((id) => deckCard(index, id));
-  const stacks = groupStacks(sortDeck([...egg, ...main]));
-  const lists = { main: mainIds, egg: eggIds };
-  const isWarned = (card: Card) => isOverCopyLimit(card, lists, index);
-  // View-local, not persisted: neutral = legacy order (divergence #13).
-  const [sort, setSort] = useState<DeckSort>({ key: null, dir: null });
+export function DeckView({ main, egg, index, editing, aside }: DeckViewProps) {
   const editor = aside !== undefined;
 
   return (
@@ -73,19 +55,14 @@ export function DeckView({ main: mainIds, egg: eggIds, index, editing, aside }: 
           editor && 'max-xl:order-3 max-md:flex-none',
         )}
       >
-        <GlassWindow
-          data-testid="deck-window"
+        <DeckWindow
+          main={main}
+          egg={egg}
+          index={index}
+          editing={editing}
+          rowOnMobile={editor}
           className="min-h-0 flex-1"
-          title={<DeckStatsBar main={main} egg={egg} />}
-          controls={<DeckSortButtons sort={sort} onChange={setSort} />}
-        >
-          <DeckStacks
-            stacks={sortStacks(stacks, sort.key, sort.dir)}
-            isWarned={isWarned}
-            editing={editing}
-            rowOnMobile={editor}
-          />
-        </GlassWindow>
+        />
       </section>
       {editor && (
         <section

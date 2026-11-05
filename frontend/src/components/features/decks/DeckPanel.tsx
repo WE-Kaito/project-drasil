@@ -21,6 +21,7 @@ import {
   faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import type { ReactNode } from 'react';
 import { LevelChart } from '../../molecules/LevelChart';
 import { eggSleeveUrl, showCardBackOnError, sleeveUrl } from '../../../data/sleeves';
 
@@ -35,8 +36,19 @@ export interface DeckPanelProps {
   /** Counts computed server-side on save (ADR-034); the panel needs no card data. */
   statistics: DeckStatistics;
   /**
-   * Corner action (open / use). Leave all three out for a read-only panel without the button
-   * (game lobby deck preview).
+   * Replaces the name heading in the title band (same place and text style); `null` leaves the
+   * band empty (the game lobby lays its deck select bar over it). The article stays named by
+   * `name`.
+   */
+  title?: ReactNode;
+  /**
+   * `false`: no frame surface of its own (no gradient, inset glow or rounding; size and padding
+   * kept) — for a caller that draws one frame around the panel and something joined to it (the
+   * game lobby's deck select). Default `true`.
+   */
+  framed?: boolean;
+  /**
+   * Corner action (open / use / view). Leave all three out for a panel without the button.
    */
   actionIcon?: IconDefinition;
   actionLabel?: string;
@@ -52,6 +64,18 @@ const readyChip: Record<DeckReadiness, { bg: string; icon: IconDefinition; title
   },
   ready: { bg: 'bg-[#30603e]', icon: faCheck, title: 'Ready to play.' },
 };
+
+/** Title band text: top-left above the grid. */
+const DECK_PANEL_TITLE_TEXT =
+  'text-left text-[16px] font-normal text-[ghostwhite] [text-shadow:1px_1px_2px_black]';
+const TITLE = `absolute top-[2px] left-[10px] max-w-[240px] ${DECK_PANEL_TITLE_TEXT}`;
+
+const PANEL_BOX =
+  'relative box-content flex h-[180px] w-[280px] shrink-0 items-end justify-center p-[3px]';
+
+/** The panel's frame surface (gradient, inset luminous edge, 12 px corners). */
+export const DECK_PANEL_FRAME =
+  'rounded-[12px] bg-[linear-gradient(20deg,rgba(87,171,255,0.12)_0%,rgba(93,159,236,0.12)_70%,rgba(94,187,245,0.22)_100%)] shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4)]';
 
 const hoverGlow = 'hover:drop-shadow-[0_0_2px_rgba(87,160,255,0.5)] hover:contrast-[1.1]';
 
@@ -104,6 +128,8 @@ export function DeckPanel({
   mainSleeveId,
   eggSleeveId,
   statistics,
+  title,
+  framed = true,
   actionIcon,
   actionLabel,
   onAction,
@@ -117,14 +143,16 @@ export function DeckPanel({
   const cover = coverCardNumber ? cardImageUrl(coverCardNumber) : TOKEN_IMAGE_PATH;
 
   return (
-    <article
-      aria-label={name}
-      className="relative box-content flex h-[180px] w-[280px] shrink-0 items-end justify-center rounded-[12px] bg-[linear-gradient(20deg,rgba(87,171,255,0.12)_0%,rgba(93,159,236,0.12)_70%,rgba(94,187,245,0.22)_100%)] p-[3px] shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4)]"
-    >
-      <h2 className="absolute top-[2px] left-[10px] max-w-[240px] overflow-x-clip text-left text-[16px] font-normal text-[ghostwhite] [text-shadow:1px_1px_2px_black]">
-        {name}
-      </h2>
-      <div className="relative box-content grid h-[81.5%] w-full grid-cols-[1fr_1fr_1fr_0.8fr_0.8fr_1.2fr_1.2fr] grid-rows-6 items-center justify-center gap-[4px] rounded-[10px] bg-[#070707] p-[6px] shadow-[inset_0_0_3px_0_rgba(0,0,0,0.7)]">
+    <article aria-label={name} className={framed ? `${PANEL_BOX} ${DECK_PANEL_FRAME}` : PANEL_BOX}>
+      {title !== undefined ? (
+        <div className={`${TITLE} z-[2] flex`}>{title}</div>
+      ) : (
+        <h2 className={`${TITLE} overflow-x-clip`}>{name}</h2>
+      )}
+      <div
+        data-testid="deck-panel-grid"
+        className="relative box-content grid h-[81.5%] w-full grid-cols-[1fr_1fr_1fr_0.8fr_0.8fr_1.2fr_1.2fr] grid-rows-6 items-center justify-center gap-[4px] rounded-[10px] bg-[#070707] p-[6px] shadow-[inset_0_0_3px_0_rgba(0,0,0,0.7)]"
+      >
         <LevelChart
           heights={levelBarHeights(statisticsLevels(statistics))}
           className="col-[4/6] row-[4/6] -translate-x-[3px] -translate-y-[12px]"
