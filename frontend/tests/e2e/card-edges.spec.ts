@@ -163,8 +163,12 @@ test.describe('field card edges 1920×1080', () => {
     });
     expect((await edgeStyle(wrap(ids.suspTop))).maskImage).toContain('at 100% 100%');
 
-    // hand cards never
-    await expect(page.getByTestId('hand').locator('[data-has-under]')).toHaveCount(0);
+    // hand cards: every card but the first (the rightmost) lies over its right neighbour
+    // (human 2026-11-05; details in "hand card edges" below)
+    const handN = await page.getByTestId('hand').locator(':scope > [data-uid]').count();
+    await expect(page.getByTestId('hand').locator(':scope > [data-has-under]')).toHaveCount(
+      Math.max(handN - 1, 0),
+    );
 
     // piles: deck / egg deck / trash with more than one card
     await expect(page.getByTestId('deck')).toHaveAttribute('data-has-under', 'true');
@@ -263,4 +267,95 @@ test('field card edges on the tilted compact table 667×375', async ({ page }) =
   );
   await expect(page.getByTestId('security').locator('[data-has-under]')).toHaveCount(4);
   await page.screenshot({ path: `${SHOTS}/g-compact.png` });
+});
+
+/** Fills the own hand (from the own deck) and the opponent's (from theirs) up to `n` cards. */
+async function fillHands(page: Page, n: number) {
+  const s = (await own(page)) as unknown as { hand: unknown[]; deck: { uid: string }[] };
+  for (const c of s.deck.slice(0, n - s.hand.length))
+    await send(page, {
+      type: 'moveCard',
+      seat: 0,
+      uid: c.uid,
+      to: { kind: 'pile', zone: 'hand', position: 'top' },
+    });
+  const o = (await opp(page)) as unknown as { hand: unknown[]; deck: { uid: string }[] };
+  for (const c of o.deck.slice(0, n - o.hand.length))
+    await commitOpp(page, {
+      type: 'moveCard',
+      seat: 1,
+      uid: c.uid,
+      to: { kind: 'pile', zone: 'hand', position: 'top' },
+    });
+}
+
+/**
+ * Hand cards (human 2026-11-05): the rows run right → left and every card but the first (the
+ * rightmost) lies over its right neighbour, so its under edge is on its RIGHT side (the overlap
+ * side), flush with the card; own and opponent hand, desktop and the compact arch.
+ */
+test.describe('hand card edges on the overlap side (human 2026-11-05)', () => {
+  test.use({ deviceScaleFactor: 3 });
+  for (const [w, h] of [
+    [1920, 1080],
+    [667, 375],
+  ] as const)
+    test(`${w}×${h}: own and opponent hand, the edge on each upper card's right side`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await startGame(page, 'own');
+      await fillHands(page, 12);
+      await page.mouse.move(1, 1);
+      // (deck → hand moves fly in; the landed cards and their edges stay hidden until then)
+      await expect(page.getByTestId('card-flight')).toHaveCount(0, { timeout: 5000 });
+      await expect(page.locator('[data-flight-hidden]')).toHaveCount(0);
+      for (const [rowId, cardSel] of [
+        ['hand', ':scope > [data-uid]'],
+        ['opp-hand', ':scope > div'],
+      ] as const) {
+        const cards = page.getByTestId(rowId).locator(cardSel);
+        await expect(cards).toHaveCount(12);
+        // DOM = hand order; the first card (rightmost on screen) has nothing under it
+        await expect(cards.first()).not.toHaveAttribute('data-has-under');
+        await expect(cards.first().locator('.under-edge')).toHaveCount(0);
+        for (let i = 1; i < 12; i++) {
+          const card = cards.nth(i);
+          await expect(card).toHaveAttribute('data-has-under', 'true');
+          expect(await edgeStyle(card), `${rowId} ${i}`).toMatchObject({
+            backgroundSize: '1px 100%',
+            backgroundPosition: '100% 50%',
+          });
+          // flush with the card image (the card sits at its slot's right edge)
+          const [img, edge] = await Promise.all([
+            card.locator('img').first().boundingBox(),
+            card.locator(':scope > .under-edge').boundingBox(),
+          ]);
+          for (const k of ['x', 'y', 'width', 'height'] as const)
+            expect(Math.abs(edge![k] - img![k]), `${rowId} ${i} ${k}`).toBeLessThanOrEqual(1);
+        }
+      }
+      // zoomed crop of a few overlapping own hand cards
+      const a = (await page
+        .getByTestId('hand')
+        .locator(':scope > [data-uid]')
+        .nth(7)
+        .boundingBox())!;
+      const b = (await page
+        .getByTestId('hand')
+        .locator(':scope > [data-uid]')
+        .nth(4)
+        .boundingBox())!;
+      const top = Math.max(0, Math.min(a.y, b.y) - 6);
+      await page.screenshot({
+        path: `${SHOTS}/g-zoom-hand-${w}x${h}.png`,
+        clip: {
+          x: a.x - 6,
+          y: top,
+          width: b.x + b.width - a.x + 12,
+          height: Math.min(h - top, Math.max(a.height, b.height) + 12),
+        },
+      });
+    });
 });

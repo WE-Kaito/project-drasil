@@ -8,8 +8,16 @@ import { useMulliganPrompt } from '../mulliganPrompt';
 import { useGameSession } from '../useGameRelay';
 import { BoardCard } from './BoardCard';
 
-/** Hand slot widths: card + 6 px spacing; every card but the last may shrink (overlap). */
+/** Overlap slot widths (reveal rows): card + 6 px spacing; every card but the last may shrink. */
 export const HAND_SLOT = 'w-[calc(var(--card-w)+6px)] min-w-0 shrink';
+
+/**
+ * Hand slot (human 2026-11-05, the deck moved left of the hand): the row runs right → left
+ * (`flex-row-reverse`), so the newest card (the hand's last) sits on the deck's side and, painted
+ * last, lies on top. Card + 6 px spacing on its LEFT, the card anchored to the slot's right edge;
+ * every card but the newest may shrink, its card then slides under its left neighbour.
+ */
+export const HAND_STACK_SLOT = 'flex w-[calc(var(--card-w)+6px)] min-w-0 shrink justify-end';
 
 /**
  * A hand card's place on the compact arch (`data-arc`, game.css): −10 … 10 tenths from the
@@ -22,10 +30,15 @@ export function arcStep(i: number, n: number): number {
 }
 
 /**
- * Own hand: one row that never scrolls. Like the security row the cards sit side by side while
- * they fit; once the cell is full every slot but the last shrinks equally (flex shrink) and its
- * card overflows under the next one, so the overlap grows with the count and the last card stays
- * fully visible; while they fit, the row is centred in the cell (human 2026-10-25). Hover lifts a card (z-index only, no layout change). Cards face up for the owner; the eye
+ * Own hand: one row that never scrolls, mirrored toward the deck (human 2026-11-05, divergence
+ * #86): the hand order runs right → left on screen, so a drawn card (appended to the hand) appears
+ * at the LEFT end next to the deck. The hand array, its indices and the reducer are unchanged; the
+ * DOM keeps the hand order and only `flex-row-reverse` mirrors it. Like the security row the cards
+ * sit side by side while they fit; once the cell is full every slot but the newest shrinks
+ * equally (flex shrink) and its card slides under its left neighbour, so the overlap grows with
+ * the count and the newest (leftmost) card stays fully visible; while they fit, the row is
+ * centred in the cell (human 2026-10-25). Hover lifts a card
+ * (z-index only, no layout change). Cards face up for the owner; the eye
  * marks cards shown to the opponent (legacy `isFaceUp` in hand). Drop target for cards; the
  * insert position follows the pointer.
  *
@@ -53,7 +66,7 @@ export function Hand() {
         aria-label="Hand"
         data-testid="hand"
         data-mulligan={mulligan}
-        className="drop-hint hand-arc flex h-full min-h-0 flex-nowrap items-end justify-center overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible compact:overflow-visible compact:p-0"
+        className="drop-hint hand-arc hand-row flex h-full flex-row-reverse min-h-0 flex-nowrap items-end justify-center overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible compact:overflow-visible compact:p-0"
       >
         {hand.map((card, i) => (
           <BoardCard
@@ -62,9 +75,13 @@ export function Hand() {
             source={{ kind: 'card', uid: card.uid, zone: 'hand' }}
             menu="hand"
             faceUp={spectator ? card.faceUp : true}
-            arc={arcStep(i, hand.length)}
+            // the arch by screen position: the hand runs right → left
+            arc={arcStep(hand.length - 1 - i, hand.length)}
+            // every card but the first lies over its right neighbour: the edge on its right side
+            // (`hand-row`, game.css)
+            under={i > 0}
             className={cn(
-              i < hand.length - 1 && HAND_SLOT,
+              i < hand.length - 1 && HAND_STACK_SLOT,
               'hover:z-20 compact:pointer-events-auto',
             )}
           >
