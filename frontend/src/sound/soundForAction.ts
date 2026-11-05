@@ -16,7 +16,7 @@ import type { SoundId } from './sounds';
  *
  * Own actions play what the legacy click / drop handler played locally. Opponent actions play
  * what the legacy client heard from the other side: the `sendSfx` names the old receiver had a
- * case for (draw, reveal, security reveal, place → `opponent-place-card`, trash, shuffle, next
+ * case for (draw, reveal, security reveal, place → `opponent-place-card`, now `place-card` per divergence #89, trash, shuffle, next
  * phase, pass turn, button click, unsuspend-card), plus tilts (suspend / unsuspend) and the attack /
  * effect arrows. Opponent modifier changes, effect highlights, attack-phase steps, "unsuspend
  * all", drops to hand / deck / egg deck were silent on the other side.
@@ -55,7 +55,7 @@ export function soundForAction(
       return 'draw-card';
     case 'hatch':
       // Legacy egg click: draw sound locally, "place card" sent to the opponent.
-      return own ? 'draw-card' : 'opponent-place-card';
+      return own ? 'draw-card' : 'place-card';
     case 'shuffle':
       return 'shuffle-deck';
     case 'revealFromDeck':
@@ -85,7 +85,7 @@ export function soundForAction(
       return moveSound(from, action.to, own);
     }
     case 'attachLinked':
-      return own ? 'place-card' : 'opponent-place-card';
+      return 'place-card';
     case 'toggleSuspend': {
       const stack = findStack(next.players[action.seat], action.stackId)?.stack;
       if (!stack) return null;
@@ -100,7 +100,7 @@ export function soundForAction(
     case 'clearBattleAreaModifiers':
       return own ? 'modify-card' : null;
     case 'createToken':
-      return own ? 'place-card' : 'opponent-place-card';
+      return 'place-card';
     case 'flip': {
       // Rule 1 (human 2026-10-29): turning a security card face up is a security reveal.
       const before = findCard(prev.players[action.seat], action.uid);
@@ -152,7 +152,7 @@ type Zone = NonNullable<ReturnType<typeof findCard>>['zone'];
 
 /** Legacy drop / menu sounds by target (and source, for the menu "Security → Hand"). */
 function moveSound(from: Zone | null, to: MoveTarget, own: boolean): SoundId | null {
-  if (to.kind !== 'pile') return own ? 'place-card' : 'opponent-place-card';
+  if (to.kind !== 'pile') return 'place-card';
   switch (to.zone) {
     case 'trash':
       return 'trash-card';
@@ -169,6 +169,6 @@ function moveSound(from: Zone | null, to: MoveTarget, own: boolean): SoundId | n
     case 'reveal':
       // Rule 1 (human 2026-10-29): a security card into the reveal area is a security reveal.
       if (from === 'security') return 'security-reveal';
-      return own ? 'place-card' : 'opponent-place-card';
+      return 'place-card';
   }
 }

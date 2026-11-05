@@ -101,8 +101,8 @@ describe('soundForAction', () => {
     it('draw → draw-card for both', () => {
       expect(both(s, { type: 'draw', seat: 0 })).toEqual(['draw-card', 'draw-card']);
     });
-    it('hatch → draw-card own, opponent-place-card for the other side', () => {
-      expect(both(s, { type: 'hatch', seat: 0 })).toEqual(['draw-card', 'opponent-place-card']);
+    it('hatch → draw-card own, place-card for the other side (#89)', () => {
+      expect(both(s, { type: 'hatch', seat: 0 })).toEqual(['draw-card', 'place-card']);
     });
     it('shuffle (deck / security / egg deck) → shuffle-deck for both', () => {
       for (const zone of ['deck', 'security', 'eggDeck'] as const) {
@@ -142,21 +142,21 @@ describe('soundForAction', () => {
       to,
     });
 
-    it('to the field (new stack, onto / under a stack, breeding) → place-card / opponent-place-card', () => {
+    it('to the field (new stack, onto / under a stack, breeding) → place-card on both sides (#89)', () => {
       expect(both(s, move(handUid(s, 0), { kind: 'newStack' }))).toEqual([
         'place-card',
-        'opponent-place-card',
+        'place-card',
       ]);
       const { state, stackId } = withStack(s, 0);
       for (const position of ['top', 'bottom'] as const) {
         expect(both(state, move(handUid(state, 0), { kind: 'stack', stackId, position }))).toEqual([
           'place-card',
-          'opponent-place-card',
+          'place-card',
         ]);
       }
       expect(both(s, move(handUid(s, 0), { kind: 'breeding' }))).toEqual([
         'place-card',
-        'opponent-place-card',
+        'place-card',
       ]);
     });
 
@@ -199,10 +199,10 @@ describe('soundForAction', () => {
       ).toEqual([null, null]);
     });
 
-    it('to the reveal area → place-card / opponent-place-card', () => {
+    it('to the reveal area → place-card on both sides (#89)', () => {
       expect(
         both(s, move(handUid(s, 0), { kind: 'pile', zone: 'reveal', position: 'top' })),
-      ).toEqual(['place-card', 'opponent-place-card']);
+      ).toEqual(['place-card', 'place-card']);
     });
 
     it('moveStack uses the same target rules', () => {
@@ -218,10 +218,7 @@ describe('soundForAction', () => {
         'trash-card',
         'trash-card',
       ]);
-      expect(both(state, stack({ kind: 'breeding' }))).toEqual([
-        'place-card',
-        'opponent-place-card',
-      ]);
+      expect(both(state, stack({ kind: 'breeding' }))).toEqual(['place-card', 'place-card']);
     });
 
     it('attachLinked / detachLinked', () => {
@@ -230,7 +227,7 @@ describe('soundForAction', () => {
       // Bring the appmon to hand first (a plain move from deck to hand).
       const inHand = play([move(app, { kind: 'pile', zone: 'hand', position: 'top' })], state);
       const attach: Action = { type: 'attachLinked', seat: 0, uid: app, stackId };
-      expect(both(inHand, attach)).toEqual(['place-card', 'opponent-place-card']);
+      expect(both(inHand, attach)).toEqual(['place-card', 'place-card']);
       const linked = play([attach], inHand);
       expect(
         both(linked, {
@@ -261,11 +258,11 @@ describe('soundForAction', () => {
         null,
       ]);
     });
-    it('moveCards into the battle area → place-card / opponent-place-card', () => {
+    it('moveCards into the battle area → place-card on both sides (#89)', () => {
       const uids = [handUid(s, 0, 0), handUid(s, 0, 1)];
       expect(both(s, { type: 'moveCards', seat: 0, uids, to: { kind: 'newStack' } })).toEqual([
         'place-card',
-        'opponent-place-card',
+        'place-card',
       ]);
     });
     it('flipCards: silent like single flips outside security', () => {
@@ -334,10 +331,10 @@ describe('soundForAction', () => {
       ]);
     });
 
-    it('createToken → place-card / opponent-place-card', () => {
+    it('createToken → place-card on both sides (#89)', () => {
       expect(
         both(s, { type: 'createToken', seat: 0, tokenId: BLANK_TOKEN_ID, uid: 'tok' }),
-      ).toEqual(['place-card', 'opponent-place-card']);
+      ).toEqual(['place-card', 'place-card']);
     });
 
     it('flip (outside security) and training are silent', () => {
