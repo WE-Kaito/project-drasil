@@ -1,30 +1,11 @@
-import type { Action, Card, ChatMessage, Seat, ServerAction, Snapshot } from '@drasil/shared';
-
-type Of<T extends Action['type']> = Extract<Action, { type: T }>;
+import type { Card, ChatMessage, ClientAction, Seat, ServerAction, Snapshot } from '@drasil/shared';
 
 /**
- * What a client sends: an `Action` without the fields the server resolves (shuffle orders, uids,
- * indicator ids). `setup` and the boot actions are server-only.
+ * What a client sends: an `Action` without the fields the relay resolves (shuffle orders, uids,
+ * indicator ids); the relay-only boot actions excluded. Defined in shared since the game room
+ * checks the same contract (ADR-060).
  */
-export type ClientAction =
-  | Exclude<
-      Action,
-      {
-        type:
-          | 'setup'
-          | 'mulligan'
-          | 'shuffle'
-          | 'createToken'
-          | 'addIndicator'
-          | 'dealStartingHand'
-          | 'dealSecurity'
-          | 'setBootStage'
-          | 'setStartingPlayer';
-      }
-    >
-  | Omit<Of<'shuffle'>, 'order'>
-  | Omit<Of<'createToken'>, 'uid'>
-  | Omit<Of<'addIndicator'>, 'id'>;
+export type { ClientAction };
 
 export interface RelayStartOptions {
   seat: Seat;

@@ -1,17 +1,37 @@
 /**
  * The board's business boundary to the game connection. Components call this hook (or the
- * functions it returns); only this module touches the relay. In test mode the relay is the local
- * single-player `LocalRelay`; multiplayer will swap in the Colyseus adapter behind the same calls.
+ * functions it returns); only this module touches a relay. Two connections share the same board
+ * path: the local single-player `LocalRelay` (`/test`) and an online game room through
+ * `colyseus/adapter.ts` (`/game/:gameId`, ADR-060). Both deliver sequenced `ServerAction`s that
+ * run through the shared reducer into the per-zone game store (no optimistic prediction).
  */
-import { describeAction, resolveCard, type CardIndex, type ReducerContext } from '@drasil/shared';
+import {
+  describeAction,
+  normalizeChatText,
+  resolveCard,
+  seatOfUser,
+  type CardIndex,
+  type ChatMessage,
+  type GameState,
+  type GameRoomInfo,
+  type GameSnapshot,
+  type ReducerContext,
+  type RoomLogItem,
+  type RpsChoice,
+  type RpsPick,
+  type RpsStatus,
+  type Seat,
+  type ServerAction,
+} from '@drasil/shared';
 import { create } from 'zustand';
+import { RoomJoinError, isRoomGone, joinGame, type OnlineGame } from '../../../colyseus/adapter';
 import { LocalRelay } from '../../../colyseus/localRelay';
 import type { ClientAction } from '../../../colyseus/relayTypes';
 import { useChatStore } from '../../../state/chatStore';
 import { useGameStore } from '../../../state/gameStore';
 import { playSfx, silenced } from '../../../sound/sfx';
 import { soundForAction } from '../../../sound/soundForAction';
-import { boardUi } from './boardUiStore';
+import { boardUi, type BoardUi } from './boardUiStore';
 
 export interface SessionDeck {
   name: string;
@@ -21,61 +41,167 @@ export interface SessionDeck {
   eggSleeveId: string;
 }
 
+/** Why an online game could not be shown. */
+export type GameError = 'not_found' | 'unauthenticated' | 'cards' | 'failed' | 'closed';
+
 interface SessionState {
-  status: 'idle' | 'playing';
+  /** `connecting`: online join / first snapshot pending; `error`: see `error`. */
+  status: 'idle' | 'connecting' | 'playing' | 'error';
+  mode: 'local' | 'online';
+  error: GameError | null;
+  /** Online: a watcher without a seat (read-only, board from seat 0's side). */
+  spectator: boolean;
+  /** Online: the socket is being re-established by the SDK. */
+  reconnecting: boolean;
   deckName: string;
   mainSleeveId: string;
   eggSleeveId: string;
   /** The opponent's avatar sprite; null until a game runs (then the placeholder icon shows). */
   opponentAvatarId: string | null;
+  /** Online: the players' names, bottom seat first (spectators: seat 0 first). */
+  bottomName: string | null;
+  topName: string | null;
+  /** Spectators: the bottom seat's avatar (the own `PlayerBadge` shows it instead of mine). */
+  bottomAvatarId: string | null;
+  /** Online: whether the top seat (the opponent) has a live connection. */
+  topConnected: boolean;
+  /** Online: the top seat's deck sleeves (the room's seat info); local: the defaults. */
+  topMainSleeveId: string;
+  topEggSleeveId: string;
+  /** Online: the room's mulligan flags (`GameSeatInfo.mulliganDecided`), bottom / top seat. */
+  bottomMulliganDecided: boolean;
+  topMulliganDecided: boolean;
+  /** Online: the own decision was sent, the room's flag has not arrived yet. */
+  mulliganSent: boolean;
+  /** Online: the seat shown at the bottom (own seat; spectators: seat 0). */
+  bottomSeat: Seat;
+  /** Online: the room's rock-paper-scissors status (ADR-061); null until it arrived. */
+  rps: RpsStatus | null;
+  /** Online: the own move was sent, the room's status has not confirmed it yet. */
+  rpsSent: RpsPick | null;
+  /**
+   * Online: the rock-paper-scissors stage is over, the board shows. Set at once when the first
+   * status already carries the result (reload after the decision: no animation), otherwise by
+   * the stage after its reveal (`finishRps`). Local games never have the stage.
+   */
+  rpsDone: boolean;
 }
 
 /** The test-mode solo opponent's sprite (human 2026-10-25); real opponents bring their own. */
 export const TEST_OPPONENT_AVATAR = 'elizamon';
 
-/** Session metadata outside `GameState` (deck name, sleeves, opponent avatar). */
-export const useGameSession = create<SessionState>()(() => ({
+const IDLE_SESSION: SessionState = {
   status: 'idle',
+  mode: 'local',
+  error: null,
+  spectator: false,
+  reconnecting: false,
   deckName: '',
   mainSleeveId: 'default',
   eggSleeveId: 'default',
   opponentAvatarId: null,
-}));
+  bottomName: null,
+  topName: null,
+  bottomAvatarId: null,
+  topConnected: false,
+  topMainSleeveId: 'default',
+  topEggSleeveId: 'default',
+  bottomMulliganDecided: false,
+  topMulliganDecided: false,
+  mulliganSent: false,
+  bottomSeat: 0,
+  rps: null,
+  rpsSent: null,
+  rpsDone: true,
+};
+
+/** Session metadata outside `GameState` (deck name, sleeves, opponent, role). */
+export const useGameSession = create<SessionState>()(() => IDLE_SESSION);
+
+/** What the board talks to while a game runs. */
+interface Connection {
+  sendAction(action: ClientAction): void;
+  decideMulligan(wanted: boolean): void;
+  pickRps(choice: RpsChoice): void;
+  sendChat(text: string): boolean;
+  stop(): void;
+}
 
 const relay = new LocalRelay();
-let unsubscribe: (() => void) | null = null;
-let unsubscribeChat: (() => void) | null = null;
+let active: Connection | null = null;
+/** Bumped by every start / end: late results of an older online join are dropped. */
+let attempt = 0;
 /** Running reveal-flight id (`boardUi.revealing.id`). */
 let revealCount = 0;
+
+/**
+ * Applies one sequenced action to the store, with its sound and the reveal flight. Both are
+ * derived from the applied change (`prev` → `next`), so every client — the actor (on the echo,
+ * never before: no prediction), the opponent and spectators — plays them once, at the same point
+ * in the stream. Snapshots (`init` / `loadSnapshot`) bypass this: a join / reload replays nothing.
+ */
+function applyIncoming(action: ServerAction) {
+  const { game: prevGame } = useGameStore.getState();
+  useGameStore.getState().applyServerAction(action);
+  const { game: nextGame, seat } = useGameStore.getState();
+  if (nextGame === prevGame) return;
+  // Sounds (ADR-051): the one place game sounds come from, per applied action.
+  const sound = soundForAction(prevGame, action, nextGame, seat);
+  if (sound) playSfx(sound);
+  const revealing = revealFlightFor(prevGame, nextGame, seat);
+  if (revealing && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    boardUi.set({ revealing: { ...revealing, id: ++revealCount } });
+}
+
+/**
+ * The reveal flight an applied change starts, seen from `viewer`: a card that just entered either
+ * seat's reveal area flips big in the centre first (own side: from the bottom, the opponent's: it
+ * lands in the opponent's revealed cards). A card that came out of that seat's security gets the
+ * security timing and glow. Only one seat can reveal at a time (reducer), so at most one flight.
+ */
+function revealFlightFor(
+  prev: GameState,
+  next: GameState,
+  viewer: Seat,
+): Omit<NonNullable<BoardUi['revealing']>, 'id'> | null {
+  for (const owner of [viewer, viewer === 0 ? 1 : 0] as const) {
+    const before = prev.players[owner];
+    const after = next.players[owner];
+    if (after.reveal === before.reveal || after.reveal.length <= before.reveal.length) continue;
+    const known = new Set(before.reveal.map((c) => c.uid));
+    const added = after.reveal.find((c) => !known.has(c.uid));
+    if (!added) continue;
+    const source = before.security.some((c) => c.uid === added.uid) ? 'security' : 'deck';
+    return { uid: added.uid, source, side: owner === viewer ? 'own' : 'opp' };
+  }
+  return null;
+}
+
+const addChat = (message: ChatMessage) => useChatStore.getState().add(message);
 
 function startGame(deck: SessionDeck, index: CardIndex) {
   endGame();
   const catalog = (id: string) => resolveCard(index, id);
   const ctx: ReducerContext = { catalog };
   useGameStore.getState().init({ seat: 0, ctx, describe: describeAction });
-  const apply = useGameStore.getState().applyServerAction;
-  unsubscribe = relay.onAction((action) => {
-    const { reveal: before, security: securityBefore, game: prevGame } = useGameStore.getState();
-    apply(action);
-    const { reveal: after, game: nextGame, seat } = useGameStore.getState();
-    // Sounds (ADR-051): the one place game sounds come from, per applied action.
-    const sound = soundForAction(prevGame, action, nextGame, seat);
-    if (sound) playSfx(sound);
-    // Reveal flight: a card that just entered the own reveal area flips big in the centre first.
-    if (after !== before && after.length > before.length) {
-      const known = new Set(before.map((c) => c.uid));
-      const added = after.find((c) => !known.has(c.uid));
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      // A card that came out of the own security (menu "Reveal") gets the security timing and glow.
-      const source = added && securityBefore.some((c) => c.uid === added.uid) ? 'security' : 'deck';
-      if (added && !reduced)
-        boardUi.set({ revealing: { uid: added.uid, source, id: ++revealCount } });
-    }
-  });
+  const unsubscribe = relay.onAction(applyIncoming);
   // Chat (ADR-045): a second channel beside the actions, into its own store.
-  unsubscribeChat = relay.onChat((message) => useChatStore.getState().add(message));
+  const unsubscribeChat = relay.onChat(addChat);
+  active = {
+    sendAction: (action) => relay.sendAction(action),
+    decideMulligan: (wanted) => relay.decideMulligan(wanted),
+    pickRps: () => undefined,
+    sendChat: (text) => relay.sendChat(text),
+    stop: () => {
+      relay.stop();
+      unsubscribe();
+      unsubscribeChat();
+    },
+  };
   useGameSession.setState({
+    ...IDLE_SESSION,
     status: 'playing',
+    mode: 'local',
     deckName: deck.name,
     mainSleeveId: deck.mainSleeveId,
     eggSleeveId: deck.eggSleeveId,
@@ -85,33 +211,226 @@ function startGame(deck: SessionDeck, index: CardIndex) {
   silenced(() => relay.start({ seat: 0, deck: deck.main, egg: deck.egg, catalog }));
 }
 
+/** Session fields from the room's seat list, seen by `userId` (a spectator sees seat 0's side). */
+function sessionFromInfo(info: GameRoomInfo, userId: string): Partial<SessionState> {
+  const seat = seatOfUser(info, userId);
+  const bottom = info.seats[seat ?? 0];
+  const top = info.seats[seat === 1 ? 0 : 1];
+  return {
+    spectator: seat === null,
+    bottomSeat: seat ?? 0,
+    deckName: bottom.deckName,
+    mainSleeveId: bottom.mainSleeveId,
+    eggSleeveId: bottom.eggSleeveId,
+    opponentAvatarId: top.avatarId,
+    bottomName: bottom.displayName,
+    topName: top.displayName,
+    bottomAvatarId: seat === null ? bottom.avatarId : null,
+    topConnected: top.connected,
+    topMainSleeveId: top.mainSleeveId,
+    topEggSleeveId: top.eggSleeveId,
+    bottomMulliganDecided: bottom.mulliganDecided,
+    topMulliganDecided: top.mulliganDecided,
+  };
+}
+
+/**
+ * Joins online game `gameId` as `userId` (seat or spectator, decided from the room's seat user
+ * ids). The first `GAME_INFO` + snapshot initialise the board; later snapshots (reconnect,
+ * resync) replace it; a gap in `seq` asks for a snapshot instead of applying out of order.
+ */
+function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
+  endGame();
+  const mine = attempt;
+  const live = () => mine === attempt;
+  const ctx: ReducerContext = { catalog: (id) => resolveCard(index, id) };
+  useGameSession.setState({
+    ...IDLE_SESSION,
+    status: 'connecting',
+    mode: 'online',
+    rpsDone: false,
+  });
+
+  let game: OnlineGame | null = null;
+  let info: GameRoomInfo | null = null;
+  let pending: GameSnapshot | null = null;
+  let initialised = false;
+  let resyncing = false;
+
+  // The room's history (ADR-060 revision): log and chat replace the client's, so a reload or late
+  // join shows everything once. Tolerates a snapshot without it (keeps what is there).
+  const history = (snapshot: GameSnapshot) => {
+    if (Array.isArray(snapshot.chat)) useChatStore.getState().replace(snapshot.chat);
+    return Array.isArray(snapshot.log) ? snapshot.log : undefined;
+  };
+
+  const init = (snapshot: GameSnapshot) => {
+    const seat = seatOfUser(info!, userId) ?? 0;
+    const log = history(snapshot);
+    useGameStore.getState().init({ seat, ctx, describe: describeAction, snapshot, log });
+    initialised = true;
+    useGameSession.setState({ status: 'playing' });
+  };
+
+  const handlers = {
+    onInfo(next: GameRoomInfo) {
+      if (!live()) return;
+      info = next;
+      useGameSession.setState(sessionFromInfo(next, userId));
+      if (!initialised && pending) init(pending);
+    },
+    onSnapshot(snapshot: GameSnapshot) {
+      if (!live()) return;
+      resyncing = false;
+      if (!info) pending = snapshot;
+      else if (!initialised) init(snapshot);
+      else if (snapshot.seq >= useGameStore.getState().seq)
+        useGameStore.getState().loadSnapshot(snapshot, history(snapshot));
+    },
+    onAction(action: ServerAction) {
+      if (!live() || !initialised || resyncing) return;
+      const { seq } = useGameStore.getState();
+      if (action.seq > seq + 1) {
+        resyncing = true;
+        game?.requestSnapshot();
+        return;
+      }
+      // The start burst after rock-paper-scissors is silent, like the local one.
+      if (useGameSession.getState().rpsDone) applyIncoming(action);
+      else silenced(() => applyIncoming(action));
+    },
+    onRps(status: RpsStatus) {
+      if (!live()) return;
+      const first = useGameSession.getState().rps === null;
+      useGameSession.setState(
+        first && status.startingPlayer !== null ? { rps: status, rpsDone: true } : { rps: status },
+      );
+    },
+    onChat(message: ChatMessage) {
+      if (live()) addChat(message);
+    },
+    // Room-made log lines (a seat's "mulligan: no", human 2026-11-05): everyone gets them once.
+    onLog(item: RoomLogItem) {
+      if (live() && initialised && !resyncing) useGameStore.getState().appendRoomLog(item);
+    },
+    onConnection(status: 'online' | 'reconnecting' | 'closed') {
+      if (!live()) return;
+      if (status === 'closed') {
+        useGameSession.setState({ status: 'error', error: 'closed', reconnecting: false });
+        return;
+      }
+      // Back online: the room's flag (info on reconnect) decides; a decision lost with the old
+      // socket must be possible again.
+      useGameSession.setState(
+        status === 'reconnecting'
+          ? { reconnecting: true }
+          : { reconnecting: false, mulliganSent: false, rpsSent: null },
+      );
+    },
+  };
+
+  joinGame(gameId, handlers).then(
+    (joined) => {
+      if (!live()) {
+        joined.leave();
+        return;
+      }
+      game = joined;
+      const readOnly = () => useGameSession.getState().spectator;
+      active = {
+        sendAction: (action) => {
+          if (!readOnly()) joined.sendAction(action);
+        },
+        decideMulligan: (wanted) => {
+          if (readOnly()) return;
+          const session = useGameSession.getState();
+          if (session.mulliganSent || session.bottomMulliganDecided) return;
+          useGameSession.setState({ mulliganSent: true });
+          joined.decideMulligan(wanted);
+        },
+        pickRps: (choice) => {
+          const { rps, rpsSent } = useGameSession.getState();
+          if (readOnly() || !rps || rps.own || rps.startingPlayer !== null) return;
+          if (rpsSent?.round === rps.round) return;
+          // Locked at once on screen; the room's status confirms it (and ignores a second pick).
+          useGameSession.setState({ rpsSent: { round: rps.round, choice } });
+          joined.pickRps(rps.round, choice);
+        },
+        sendChat: (text) => {
+          if (readOnly() || normalizeChatText(text) === null) return false;
+          joined.sendChat(text);
+          return true;
+        },
+        stop: () => joined.leave(),
+      };
+    },
+    (error: unknown) => {
+      if (!live()) return;
+      console.debug('[game] join failed', error);
+      const code = error instanceof RoomJoinError ? error.code : 0;
+      failGame(
+        isRoomGone(error)
+          ? 'not_found'
+          : code === 401 || code === 403
+            ? 'unauthenticated'
+            : 'failed',
+      );
+    },
+  );
+}
+
+/** Shows the online game page's error state (e.g. the card data could not be loaded). */
+function failGame(error: GameError) {
+  useGameSession.setState({ status: 'error', error, reconnecting: false });
+}
+
 function endGame() {
-  relay.stop();
-  unsubscribe?.();
-  unsubscribe = null;
-  unsubscribeChat?.();
-  unsubscribeChat = null;
+  attempt += 1;
+  active?.stop();
+  active = null;
   useGameStore.getState().reset();
   useChatStore.getState().reset();
   boardUi.set({ revealing: null });
-  useGameSession.setState({ status: 'idle', deckName: '', opponentAvatarId: null });
+  useGameSession.setState(IDLE_SESSION);
 }
 
 function sendAction(action: ClientAction) {
-  relay.sendAction(action);
+  active?.sendAction(action);
 }
 
 function decideMulligan(wanted: boolean) {
-  if (!wanted) useGameStore.getState().appendLog({ kind: 'mulligan', taken: false });
-  relay.decideMulligan(wanted);
+  if (!active) return;
+  if (useGameSession.getState().mode === 'local' && !wanted)
+    useGameStore.getState().appendLog({ kind: 'mulligan', taken: false });
+  active.decideMulligan(wanted);
 }
 
-/** False when the text was rejected (empty / too long); the input keeps it then. */
+/** Locks the own rock-paper-scissors move of the open round (online seats only). */
+function pickRps(choice: RpsChoice) {
+  active?.pickRps(choice);
+}
+
+/** The rock-paper-scissors stage finished its reveal: the board (and mulligan) shows. */
+function finishRps() {
+  useGameSession.setState({ rpsDone: true });
+}
+
+/** False when the text was rejected (empty / too long, or a spectator); the input keeps it then. */
 function sendChat(text: string): boolean {
-  return relay.sendChat(text);
+  return active?.sendChat(text) ?? false;
 }
 
-const api = { startGame, endGame, sendAction, decideMulligan, sendChat } as const;
+const api = {
+  startGame,
+  joinOnlineGame,
+  failGame,
+  endGame,
+  sendAction,
+  decideMulligan,
+  pickRps,
+  finishRps,
+  sendChat,
+} as const;
 export type GameRelayApi = typeof api;
 
 /** Stable functions; the hook exists so components never import the relay. */

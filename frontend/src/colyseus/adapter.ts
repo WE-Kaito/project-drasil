@@ -3,7 +3,36 @@
  * Components call the exported functions and read the stores; they never import Colyseus.
  */
 import { Client, type Room } from '@colyseus/sdk';
-import { PRESENCE_MESSAGE, PRESENCE_ROOM, type PresenceMessage } from '@drasil/shared';
+import {
+  CHAT_MESSAGE,
+  GAME_ACTION,
+  GAME_INFO,
+  GAME_LOG,
+  GAME_MULLIGAN,
+  GAME_RPS,
+  GAME_SNAPSHOT,
+  PRESENCE_MESSAGE,
+  PRESENCE_ROOM,
+  QUICK_PLAY_MATCHED,
+  QUICK_PLAY_QUEUED,
+  QUICK_PLAY_REPLACED_CODE,
+  QUICK_PLAY_ROOM,
+  type ChatMessage,
+  type ClientAction,
+  type GameRoomInfo,
+  type GameSnapshot,
+  type MulliganRequest,
+  type PresenceMessage,
+  type QuickPlayFormat,
+  type QuickPlayJoinOptions,
+  type QuickPlayMatched,
+  type RoomLogItem,
+  type QuickPlayQueued,
+  type RpsChoice,
+  type RpsPick,
+  type RpsStatus,
+  type ServerAction,
+} from '@drasil/shared';
 import { usePresenceStore } from '../state/presenceStore';
 
 /**
@@ -114,4 +143,195 @@ export function disconnectPresence() {
   if (room?.connection.isOpen) void room.leave();
   store().setUsers([]);
   store().setStatus('offline');
+}
+
+// ---------------------------------------------------------------------------------------------
+// Quick Play queue and online game rooms (ADR-060). Callback based: the callers (Quick Play
+// store, game relay hook) own their stores; this module only speaks Colyseus.
+
+/** A join the server refused (`code`: HTTP-like status or Colyseus matchmake code). */
+export class RoomJoinError extends Error {
+  readonly code: number;
+  constructor(code: number, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** Unknown or expired room id (Colyseus `MATCHMAKE_INVALID_ROOM_ID` / `MATCHMAKE_EXPIRED`). */
+export const isRoomGone = (error: unknown) =>
+  error instanceof RoomJoinError && (error.code === 522 || error.code === 524);
+
+function joinError(error: unknown): RoomJoinError {
+  if (error instanceof RoomJoinError) return error;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return new RoomJoinError(
+    typeof code === 'number' ? code : 0,
+    typeof message === 'string' ? message : 'join failed',
+  );
+}
+
+async function sessionToken(): Promise<string> {
+  const token = await fetchToken().catch(() => null);
+  if (!token) throw new RoomJoinError(401, 'unauthenticated');
+  return token;
+}
+
+export interface QuickPlayHandlers {
+  /** Queue size (this user included), on every change. */
+  onQueued(count: number): void;
+  /** Paired: the game room to open. The queue connection is closed right after. */
+  onMatched(gameId: string): void;
+  /** The queue connection ended without a match: another tab took over, or it was lost. */
+  onEnded(reason: 'replaced' | 'lost'): void;
+}
+
+export interface QuickPlaySearch {
+  /** Leaves the queue (no-op once matched or ended). */
+  cancel(): void;
+}
+
+export interface OnlineGameHandlers {
+  onInfo(info: GameRoomInfo): void;
+  /** The state plus the room's log / chat history (join, reconnect, request). */
+  onSnapshot(snapshot: GameSnapshot): void;
+  onAction(action: ServerAction): void;
+  /** Rock-paper-scissors status (ADR-061), on join / reconnect and on every change. */
+  onRps(status: RpsStatus): void;
+  onChat(message: ChatMessage): void;
+  /** A room-made log line (e.g. a seat's "mulligan: no"); optional for older mocks. */
+  onLog?(item: RoomLogItem): void;
+  /** `reconnecting` while the SDK retries a dropped socket; `closed` once the room is gone. */
+  onConnection(status: 'online' | 'reconnecting' | 'closed'): void;
+}
+
+export interface OnlineGame {
+  sendAction(action: ClientAction): void;
+  decideMulligan(wanted: boolean): void;
+  /** The seat's rock-paper-scissors move for `round` (the room keeps the first one). */
+  pickRps(round: number, choice: RpsChoice): void;
+  sendChat(text: string): void;
+  requestSnapshot(): void;
+  leave(): void;
+}
+
+/**
+ * Dev / e2e seam: Playwright installs `globalThis.__drasilColyseusMock` before the app loads to
+ * play the server's part (the e2e harness runs without a backend). Never read in production.
+ */
+interface ColyseusMock {
+  joinQuickPlay?(
+    options: Omit<QuickPlayJoinOptions, 'token'>,
+    handlers: QuickPlayHandlers,
+  ): Promise<QuickPlaySearch>;
+  joinGame?(gameId: string, handlers: OnlineGameHandlers): Promise<OnlineGame>;
+}
+
+const mock = (): ColyseusMock | undefined =>
+  import.meta.env.DEV
+    ? (globalThis as { __drasilColyseusMock?: ColyseusMock }).__drasilColyseusMock
+    : undefined;
+
+/**
+ * Enters the `format` queue with the deck behind `deckKey` (`mine:<id>` / `starter:<id>`); the
+ * server loads and checks the deck itself. Resolves once the server accepted the join (the
+ * acknowledgement the lobby waits for before it shows "searching"); rejects with a
+ * `RoomJoinError` otherwise (422 deck not eligible, 404 unknown deck, 503 card data not loaded,
+ * 401 / 403 session).
+ */
+export async function joinQuickPlay(
+  format: QuickPlayFormat,
+  deckKey: string,
+  handlers: QuickPlayHandlers,
+): Promise<QuickPlaySearch> {
+  const fake = mock()?.joinQuickPlay;
+  if (fake)
+    return fake({ format, deckKey }, handlers).catch((error: unknown) => {
+      throw joinError(error);
+    });
+  const token = await sessionToken();
+  let room: Room;
+  try {
+    const options: QuickPlayJoinOptions = { token, format, deckKey };
+    room = await client.joinOrCreate(QUICK_PLAY_ROOM, options);
+  } catch (error) {
+    throw joinError(error);
+  }
+  room.reconnection.enabled = false;
+  let done = false;
+  const leave = () => {
+    if (room.connection.isOpen) room.leave().catch(() => undefined);
+  };
+  room.onMessage(QUICK_PLAY_QUEUED, (message: QuickPlayQueued) => {
+    if (!done) handlers.onQueued(message.count);
+  });
+  room.onMessage(QUICK_PLAY_MATCHED, (message: QuickPlayMatched) => {
+    if (done) return;
+    done = true;
+    handlers.onMatched(message.gameId);
+    leave();
+  });
+  room.onLeave((code) => {
+    if (done) return;
+    done = true;
+    handlers.onEnded(code === QUICK_PLAY_REPLACED_CODE ? 'replaced' : 'lost');
+  });
+  return {
+    cancel() {
+      if (done) return;
+      done = true;
+      leave();
+    },
+  };
+}
+
+/**
+ * Joins game room `gameId` (seat or spectator is the room's decision, by user id). The SDK's
+ * automatic reconnection stays on; after a reconnect the room sends a fresh snapshot. Rejects
+ * with a `RoomJoinError` (`isRoomGone` for an unknown / ended game).
+ */
+export async function joinGame(gameId: string, handlers: OnlineGameHandlers): Promise<OnlineGame> {
+  const fake = mock()?.joinGame;
+  if (fake)
+    return fake(gameId, handlers).catch((error: unknown) => {
+      throw joinError(error);
+    });
+  const token = await sessionToken();
+  let room: Room;
+  try {
+    room = await client.joinById(gameId, { token });
+  } catch (error) {
+    throw joinError(error);
+  }
+  let left = false;
+  room.onMessage(GAME_INFO, (info: GameRoomInfo) => handlers.onInfo(info));
+  room.onMessage(GAME_SNAPSHOT, (snapshot: GameSnapshot) => handlers.onSnapshot(snapshot));
+  room.onMessage(GAME_ACTION, (action: ServerAction) => handlers.onAction(action));
+  room.onMessage(GAME_RPS, (status: RpsStatus) => handlers.onRps(status));
+  room.onMessage(CHAT_MESSAGE, (message: ChatMessage) => handlers.onChat(message));
+  room.onMessage(GAME_LOG, (item: RoomLogItem) => handlers.onLog?.(item));
+  room.onDrop(() => handlers.onConnection('reconnecting'));
+  room.onReconnect(() => handlers.onConnection('online'));
+  room.onLeave(() => {
+    if (!left) handlers.onConnection('closed');
+  });
+  // The join snapshot may race the handlers above on a slow device: ask once more (idempotent).
+  room.send(GAME_SNAPSHOT);
+  return {
+    sendAction: (action) => room.send(GAME_ACTION, action),
+    decideMulligan: (wanted) => {
+      const request: MulliganRequest = { wanted };
+      room.send(GAME_MULLIGAN, request);
+    },
+    pickRps: (round, choice) => {
+      const pick: RpsPick = { round, choice };
+      room.send(GAME_RPS, pick);
+    },
+    sendChat: (text) => room.send(CHAT_MESSAGE, { text }),
+    requestSnapshot: () => room.send(GAME_SNAPSHOT),
+    leave: () => {
+      left = true;
+      if (room.connection.isOpen) room.leave().catch(() => undefined);
+    },
+  };
 }

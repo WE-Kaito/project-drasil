@@ -19,14 +19,19 @@ import { Avatar } from '../../../atoms/Avatar';
 import { GameCard } from '../../../atoms/GameCard';
 import { GlassTile } from '../../../atoms/GlassTile';
 import { cn } from '@/lib/utils';
+import { useBoardUi } from '../boardUiStore';
 import { useCardFace } from '../cardFace';
 import { useGameSession } from '../useGameRelay';
 import { UnderEdge } from './BoardCard';
 import { COUNT_BADGE_COMPACT } from './Piles';
 import { HAND_SLOT } from './Hand';
 
-const MAIN_SLEEVE = sleeveUrl('default');
-const EGG_SLEEVE = eggSleeveUrl('default');
+/** The other seat's sleeves (online: from the room's seat info; local: the defaults). */
+function useOpponentSleeves(): { main: string; egg: string } {
+  const main = useGameSession((s) => s.topMainSleeveId);
+  const egg = useGameSession((s) => s.topEggSleeveId);
+  return { main: sleeveUrl(main), egg: eggSleeveUrl(egg) };
+}
 
 /** One zone of the other seat; structural sharing keeps unchanged zones identical. */
 function useOpponent<K extends keyof PlayerState>(key: K): PlayerState[K] {
@@ -70,12 +75,13 @@ function Face({
   field?: boolean;
 }) {
   const f = useCardFace()(card);
+  const sleeves = useOpponentSleeves();
   const shown = faceUp ?? card.faceUp;
   return (
     <GameCard
       uid={card.uid}
       src={f.src}
-      backSrc={f.card?.cardType === 'Digi-Egg' ? EGG_SLEEVE : MAIN_SLEEVE}
+      backSrc={f.card?.cardType === 'Digi-Egg' ? sleeves.egg : sleeves.main}
       faceUp={shown}
       alt={shown ? f.name : 'Card back'}
       onError={showCardBackOnError}
@@ -114,6 +120,7 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
   const pile = useOpponent(zone);
   const top = zone === 'trash' ? pile.at(-1) : undefined;
   const egg = zone === 'eggDeck';
+  const sleeves = useOpponentSleeves();
   return (
     // Compact landscape: the egg pile's count beside it (on its right, like the own).
     <div
@@ -129,7 +136,8 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
         <Face card={top} field />
       ) : (
         <img
-          src={zone === 'eggDeck' ? EGG_SLEEVE : MAIN_SLEEVE}
+          src={egg ? sleeves.egg : sleeves.main}
+          data-testid={`opp-${zone}-sleeve`}
           alt=""
           className="field-card block h-(--card-h) w-(--card-w) rounded-[5px] object-cover"
           onError={(e) => (e.currentTarget.src = CARD_BACK_URL)}
@@ -316,8 +324,17 @@ export function OpponentBreeding() {
 /** The other seat's revealed cards for the reveal overlay: read-only, side by side, face up. */
 export function OpponentReveal() {
   const reveal = useOpponent('reveal');
+  // The card still flying in (`boardUi.revealing`, opponent side) is laid out but invisible, so
+  // the flight can land on it (like the own `RevealCards`).
+  const revealing = useBoardUi((s) => (s.revealing?.side === 'opp' ? s.revealing.uid : null));
   return reveal.map((c, i) => (
-    <div key={c.uid} className={i < reveal.length - 1 ? HAND_SLOT : 'shrink-0'}>
+    <div
+      key={c.uid}
+      className={cn(
+        i < reveal.length - 1 ? HAND_SLOT : 'shrink-0',
+        revealing === c.uid && 'invisible',
+      )}
+    >
       <div className="w-fit drop-shadow-[0_0_10px_rgba(0,0,0,0.75)]">
         <Face card={c} faceUp />
       </div>

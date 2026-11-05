@@ -10,7 +10,7 @@ import { GlassMenu } from '../../atoms/GlassMenu';
 import { localCard } from './cardFace';
 import { menuEntries, type MenuKind, type MenuTarget } from './menus/menuEntries';
 import { useTargeting } from './targeting/targeting';
-import { useGameRelay } from './useGameRelay';
+import { useGameRelay, useGameSession } from './useGameRelay';
 
 /** Legacy double-click window; a single tap on a stack card waits this long before selecting. */
 export const DOUBLE_TAP_MS = 250;
@@ -58,9 +58,10 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
   useTargeting(sendAction);
   // No context menu while a card drag runs (a held finger mid-drag is not a long press); a drag
   // start also drops a pending long press.
+  // Spectators get no menus at all (read-only).
   const { menu, close, cancelPress, handlers } = useContextMenu(
     resolveMenu,
-    () => hoverStore.getSnapshot().dragging,
+    () => hoverStore.getSnapshot().dragging || useGameSession.getState().spectator,
   );
   useDndMonitor({ onDragStart: cancelPress });
   const tap = useRef<{
@@ -76,7 +77,9 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
       if (hoveredId === last) return;
       last = hoveredId;
       const found = hoveredId ? localCard(hoveredId) : null;
-      const visible = found && (found.card.faceUp || found.zone === 'hand');
+      const visible =
+        found &&
+        (found.card.faceUp || (found.zone === 'hand' && !useGameSession.getState().spectator));
       cardSelectionStore.setHovered(visible ? found.card.cardId : null);
     });
     return () => {
@@ -94,7 +97,7 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
     const kind = host.dataset.menu;
     // Security cards have no click action (human 2026-10-26): revealing is a menu entry only.
     const stackId = host.closest<HTMLElement>('[data-stack-id]')?.dataset.stackId;
-    if (kind === 'field' && stackId) {
+    if (kind === 'field' && stackId && !useGameSession.getState().spectator) {
       const pending = tap.current;
       const now = performance.now();
       // The browser's click count (`detail`) covers mouse double clicks even when the main thread

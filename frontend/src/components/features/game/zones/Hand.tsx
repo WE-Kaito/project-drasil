@@ -4,6 +4,8 @@ import { useGameStore } from '../../../../state/gameStore';
 import { cn } from '@/lib/utils';
 import { GlassTile } from '../../../atoms/GlassTile';
 import { DropZone } from '../dnd/DropZone';
+import { useMulliganPrompt } from '../mulliganPrompt';
+import { useGameSession } from '../useGameRelay';
 import { BoardCard } from './BoardCard';
 
 /** Hand slot widths: card + 6 px spacing; every card but the last may shrink (overlap). */
@@ -37,7 +39,9 @@ export function arcStep(i: number, n: number): number {
 export function Hand() {
   const hand = useGameStore((s) => s.hand);
   // While the mulligan dialog shows the dealt hand, the board's hand stays hidden (zone-level CSS).
-  const mulligan = useGameStore((s) => s.bootStage === 2);
+  const mulligan = useMulliganPrompt().open;
+  // A spectator sees the bottom seat's hand like the opponent would: only cards shown to it.
+  const spectator = useGameSession((s) => s.spectator);
   return (
     <GlassTile
       tone="neutral"
@@ -57,7 +61,7 @@ export function Hand() {
             card={card}
             source={{ kind: 'card', uid: card.uid, zone: 'hand' }}
             menu="hand"
-            faceUp
+            faceUp={spectator ? card.faceUp : true}
             arc={arcStep(i, hand.length)}
             className={cn(
               i < hand.length - 1 && HAND_SLOT,

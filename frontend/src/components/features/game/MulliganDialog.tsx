@@ -1,4 +1,4 @@
-import { faShuffle, faCheck } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faHourglassHalf, faShuffle } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId } from 'react';
 import { cn } from '@/lib/utils';
@@ -10,6 +10,7 @@ import { GlassButton } from '../../atoms/GlassButton';
 import { GlassDialog } from '../../atoms/GlassDialog';
 import { useBoardDialogHost } from './boardDialogHost';
 import { useCardFace } from './cardFace';
+import { useMulliganPrompt } from './mulliganPrompt';
 import { useGameRelay } from './useGameRelay';
 import { HAND_SLOT } from './zones/Hand';
 
@@ -17,12 +18,15 @@ import { HAND_SLOT } from './zones/Hand';
  * Legacy Mulligan prompt as a required decision (human 2026-10-24): during boot stage MULLIGAN a
  * modal shows the dealt starting hand face up ("Keep this hand?"); "Keep" = no mulligan,
  * "Mulligan" = reshuffle and redeal (existing relay flow, one decision per player). It cannot be
- * dismissed (Escape / backdrop); it closes when the boot stage moves on. Rendered inside
+ * dismissed (Escape / backdrop). Local (`/test`) it closes once the own decision dealt the
+ * security; online (human 2026-11-04) it stays open after the own decision with "Waiting for
+ * opponent…" instead of the buttons until both seats decided (`useMulliganPrompt`, from the
+ * room's seat info). Spectators never see it. Rendered inside
  * `.game-board`, so the cards take the board's card size; they overlap like the hand when the
  * dialog is narrower than five cards. Clones (`register={false}`): the hand keeps the registry.
  */
 export function MulliganDialog() {
-  const open = useGameStore((s) => s.bootStage === 2);
+  const { open, waiting } = useMulliganPrompt();
   const hand = useGameStore((s) => s.hand);
   const face = useCardFace();
   const { decideMulligan } = useGameRelay();
@@ -74,24 +78,35 @@ export function MulliganDialog() {
           );
         })}
       </div>
-      <div className="flex justify-end gap-2">
-        <GlassButton
-          blur={false}
-          size="sm"
-          icon={<FontAwesomeIcon icon={faShuffle} />}
-          onClick={() => decideMulligan(true)}
+      {waiting ? (
+        <p
+          role="status"
+          data-testid="mulligan-waiting"
+          className="flex items-center justify-end gap-2 px-2 text-sm text-white/75"
         >
-          Mulligan
-        </GlassButton>
-        <GlassButton
-          blur={false}
-          size="sm"
-          icon={<FontAwesomeIcon icon={faCheck} />}
-          onClick={() => decideMulligan(false)}
-        >
-          Keep
-        </GlassButton>
-      </div>
+          <FontAwesomeIcon icon={faHourglassHalf} className="animate-pulse" />
+          Waiting for opponent…
+        </p>
+      ) : (
+        <div className="flex justify-end gap-2">
+          <GlassButton
+            blur={false}
+            size="sm"
+            icon={<FontAwesomeIcon icon={faShuffle} />}
+            onClick={() => decideMulligan(true)}
+          >
+            Mulligan
+          </GlassButton>
+          <GlassButton
+            blur={false}
+            size="sm"
+            icon={<FontAwesomeIcon icon={faCheck} />}
+            onClick={() => decideMulligan(false)}
+          >
+            Keep
+          </GlassButton>
+        </div>
+      )}
     </GlassDialog>
   );
 }

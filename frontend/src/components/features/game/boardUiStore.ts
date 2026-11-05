@@ -20,11 +20,13 @@ export interface BoardUi {
   sheet: 'log' | 'chat' | null;
   /**
    * Card currently flying from the board centre into the reveal overlay (transient, relay-driven);
-   * `source` picks the timing and the security glow (a card out of the own security → security).
+   * `source` picks the timing and the security glow (a card out of that seat's security →
+   * security); `side`: whose reveal area it lands in, the viewer's (`own`) or the other seat's
+   * (`opp`).
    * `id` is unique per reveal: the same card revealed again starts a fresh flight, and a finished
    * earlier flight never ends a later one.
    */
-  revealing: { uid: string; source: RevealSource; id: number } | null;
+  revealing: { uid: string; source: RevealSource; side: 'own' | 'opp'; id: number } | null;
 }
 
 export const useBoardUi = create<BoardUi>()(() => ({

@@ -9,6 +9,8 @@ import { create } from 'zustand';
 export interface ChatStore {
   messages: ChatMessage[];
   add(message: ChatMessage): void;
+  /** Replaces the list with the room's history (snapshot on join / reconnect / resync). */
+  replace(messages: readonly ChatMessage[]): void;
   reset(): void;
 }
 
@@ -18,6 +20,9 @@ export const useChatStore = create<ChatStore>()((set, get) => ({
     const { messages } = get();
     if (messages.some((m) => m.id === message.id)) return;
     set({ messages: [...messages, message] });
+  },
+  replace(messages) {
+    set({ messages: [...messages] });
   },
   reset() {
     set({ messages: [] });

@@ -5,7 +5,7 @@ import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/utils';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { GlassTextarea } from '../../../atoms/GlassTextarea';
-import { useGameRelay } from '../useGameRelay';
+import { useGameRelay, useGameSession } from '../useGameRelay';
 
 /**
  * Chat composer: Enter sends, Shift+Enter starts a new line; at most `CHAT_MAX_LENGTH` characters
@@ -21,6 +21,8 @@ export function ChatInput({
   focusOnOpen?: boolean;
 }) {
   const { sendChat } = useGameRelay();
+  // Spectators read the chat but cannot write (the room drops their messages).
+  const spectator = useGameSession((s) => s.spectator);
   const [text, setText] = useState('');
   const hintId = useId();
   const empty = text.trim().length === 0;
@@ -44,7 +46,8 @@ export function ChatInput({
       <GlassTextarea
         aria-label="Chat message"
         aria-describedby={hintId}
-        placeholder="Message…"
+        placeholder={spectator ? 'Spectators cannot chat' : 'Message…'}
+        disabled={spectator}
         rows={1}
         maxLength={CHAT_MAX_LENGTH}
         value={text}
@@ -61,7 +64,7 @@ export function ChatInput({
         blur={false}
         size="icon"
         aria-label="Send message"
-        disabled={empty}
+        disabled={empty || spectator}
         className="size-9 shrink-0"
       >
         <FontAwesomeIcon icon={faPaperPlane} />

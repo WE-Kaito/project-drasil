@@ -21,7 +21,7 @@ import {
 import { findLocalStack, useGameStore } from '../../../../state/gameStore';
 import { hoverStore } from '../../../../state/hoverStore';
 import { isLinkableSource } from '../zones/StackView';
-import { useGameRelay } from '../useGameRelay';
+import { useGameRelay, useGameSession } from '../useGameRelay';
 import { buildPreview, DragPreview, markGhosts, type DragPreviewData } from './dragPreview';
 import { COMPACT_QUERY } from '../../../../state/compact';
 import { dropId, dropToAction, insertIndex, type DragSource, type DropTarget } from './dropModel';
@@ -167,6 +167,8 @@ interface Hold {
 const inside = (r: DOMRect, p: { x: number; y: number } | null) =>
   !!p && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
 
+const NO_SENSORS: ReturnType<typeof useSensors> = [];
+
 /**
  * One DndContext for the whole board (ADR-038): mouse/pen after 6 px, touch after 12 px of travel
  * (`TOUCH_DRAG_DISTANCE`; a still finger is a long press for the menu). Cards are `touch-action: none`, so a touch on a card never pans: swipes scroll
@@ -187,6 +189,8 @@ export function BoardDnd({ children }: { children: ReactNode }) {
     useSensor(TouchSensor, { activationConstraint: { distance: TOUCH_DRAG_DISTANCE } }),
   );
 
+  // Spectators are read-only: no sensors, no drags.
+  const spectator = useGameSession((s) => s.spectator);
   const [preview, setPreview] = useState<DragPreviewData | null>(null);
   const clearGhosts = useRef<(() => void) | null>(null);
   /** What the drop moves: the dragged card, or the picked-up slice. */
@@ -295,7 +299,7 @@ export function BoardDnd({ children }: { children: ReactNode }) {
 
   return (
     <DndContext
-      sensors={sensors}
+      sensors={spectator ? NO_SENSORS : sensors}
       collisionDetection={smallestUnderPointer}
       onDragStart={onDragStart}
       onDragMove={onDragMove}

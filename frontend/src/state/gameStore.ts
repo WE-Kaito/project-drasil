@@ -14,11 +14,13 @@ import {
   type LogEvent,
   type PlayerState,
   type ReducerContext,
+  type RoomLogItem,
   type Seat,
   type ServerAction,
   type Snapshot,
 } from '@drasil/shared';
 import { create } from 'zustand';
+import { settleSnapshot } from './settledEffects';
 import { topCardInfo, type TopCardInfo } from './topCardInfo';
 
 /** One line of the game log: a structured entry (shared `describeAction`), never game state. */
@@ -69,19 +71,29 @@ export interface GameStore extends GameSlices {
   game: GameState;
   ctx: ReducerContext | null;
   describe: DescribeAction | null;
-  /** Resets the board for a new game at `snapshot` (seq 0, initial state for a fresh game). */
+  /**
+   * Resets the board for a new game at `snapshot` (seq 0, initial state for a fresh game), with
+   * the room's log history when given.
+   */
   init(options: {
     seat: Seat;
     ctx: ReducerContext;
     describe?: DescribeAction;
     snapshot?: Snapshot;
+    log?: readonly RoomLogItem[];
   }): void;
   /** Applies one sequenced action; duplicates and stale actions (seq ≤ current) are ignored. */
   applyServerAction(action: ServerAction): void;
-  /** Replaces the board with a snapshot (join / reconnect / resync). The log is kept. */
-  loadSnapshot(snapshot: Snapshot): void;
+  /**
+   * Replaces the board with a snapshot (join / reconnect / resync). With the room's `log`
+   * history the log is replaced too (no duplicates: live lines after `seq` append); without it
+   * the log is kept.
+   */
+  loadSnapshot(snapshot: Snapshot, log?: readonly RoomLogItem[]): void;
   /** Client-only log line (e.g. "mulligan: no", which sends no action); default seat: local. */
   appendLog(event: LogEvent, seat?: Seat): void;
+  /** A room-made log line (online, `GAME_LOG`), as the room recorded it. */
+  appendRoomLog(item: RoomLogItem): void;
   reset(): void;
 }
 
@@ -153,6 +165,9 @@ export function changedSlices(
 
 let logId = 0;
 
+const fromHistory = (log: readonly RoomLogItem[]): LogItem[] =>
+  log.map((item) => ({ id: ++logId, seq: item.seq, entry: item.entry }));
+
 const initial = (): GameSlices & Pick<GameStore, 'game' | 'ctx' | 'describe'> => {
   const game = createInitialState();
   return {
@@ -169,8 +184,10 @@ const initial = (): GameSlices & Pick<GameStore, 'game' | 'ctx' | 'describe'> =>
 export const useGameStore = create<GameStore>()((set, get) => ({
   ...initial(),
 
-  init({ seat, ctx, describe, snapshot }) {
+  init({ seat, ctx, describe, snapshot, log }) {
     const game = snapshot?.state ?? createInitialState();
+    // Indicators / highlights already there appear static (no replayed animation).
+    if (snapshot) settleSnapshot(game);
     set({
       ...initial(),
       game,
@@ -178,6 +195,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       describe: describe ?? null,
       seat,
       seq: snapshot?.seq ?? 0,
+      log: log ? fromHistory(log) : [],
       ...allSlices(game, seat, ctx),
     });
   },
@@ -200,14 +218,24 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     set(patch);
   },
 
-  loadSnapshot(snapshot) {
+  loadSnapshot(snapshot, log) {
     const { seat, ctx } = get();
-    set({ game: snapshot.state, seq: snapshot.seq, ...allSlices(snapshot.state, seat, ctx) });
+    settleSnapshot(snapshot.state);
+    set({
+      game: snapshot.state,
+      seq: snapshot.seq,
+      ...(log ? { log: fromHistory(log) } : {}),
+      ...allSlices(snapshot.state, seat, ctx),
+    });
   },
 
   appendLog(event, seat) {
     const { log, seat: mine } = get();
     set({ log: [...log, { id: ++logId, seq: 0, entry: { ...event, seat: seat ?? mine } }] });
+  },
+
+  appendRoomLog(item) {
+    set({ log: [...get().log, ...fromHistory([item])] });
   },
 
   reset() {

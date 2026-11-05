@@ -6,6 +6,11 @@ export interface IndicatorLayerProps {
   indicators: readonly Indicator[];
   /** The board element the overlay covers; coordinates are relative to it. */
   containerRef: RefObject<HTMLElement | null>;
+  /**
+   * Indicators that are already settled (e.g. they came with a snapshot): drawn static, without
+   * the meteor run (`data-settled`).
+   */
+  isSettled?: (indicator: Indicator) => boolean;
 }
 
 interface Pt {
@@ -39,7 +44,7 @@ const center = (el: HTMLElement, origin: DOMRect): Pt => {
  * scroll inside the board, window resize and registry changes, written to the paths via refs
  * (never per render); React renders only when the indicator list changes. Cards know nothing of it.
  */
-export function IndicatorLayer({ indicators, containerRef }: IndicatorLayerProps) {
+export function IndicatorLayer({ indicators, containerRef, isSettled }: IndicatorLayerProps) {
   const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
@@ -120,6 +125,7 @@ export function IndicatorLayer({ indicators, containerRef }: IndicatorLayerProps
           data-kind={i.kind}
           data-from={i.fromCardId}
           data-to={i.toCardId}
+          data-settled={isSettled?.(i) || undefined}
           className="indicator"
         >
           <path

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { showCardBackOnError } from '../../../../data/sleeves';
+import { eggSleeveUrl, showCardBackOnError, sleeveUrl } from '../../../../data/sleeves';
 import { cardRegistry } from '../../../../state/cardRegistry';
+import { useGameStore } from '../../../../state/gameStore';
 import { boardUi, useBoardUi, type RevealSource } from '../boardUiStore';
-import { localCard, useCardFace, type CardFace } from '../cardFace';
+import { useCardFace, type CardFace } from '../cardFace';
+import { useGameSession } from '../useGameRelay';
 import { SecurityAnimation } from './SecurityAnimation';
 
 /**
@@ -33,11 +35,13 @@ function Flight({
   id,
   uid,
   source,
+  side,
   face,
 }: {
   id: number;
   uid: string;
   source: RevealSource;
+  side: 'own' | 'opp';
   face: CardFace;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -115,10 +119,11 @@ function Flight({
       ref={ref}
       data-testid="reveal-flight"
       data-source={source}
+      data-side={side}
       aria-hidden
       className="pointer-events-none fixed top-1/2 left-1/2 z-[60] aspect-[5/7] w-[min(42vw,280px)] -translate-1/2 compact:w-[min(28vw,187px)] [perspective:1200px]"
     >
-      {source === 'security' && <SecurityAnimation />}
+      {source === 'security' && <SecurityAnimation side={side} />}
       <div
         style={{ '--reveal-flip-ms': `${timing.flip}ms` } as CSSProperties}
         className="reveal-flip relative size-full [transform-style:preserve-3d]"
@@ -144,18 +149,29 @@ function Flight({
  * big in the centre of the board with a flip (face down → face up), lingers for a security
  * reveal (with the security animation around it), then flies into its slot in the reveal overlay
  * (~450 ms) and unmounts; the real card shows from then on. Driven by `boardUi.revealing`, which
- * the relay hook sets from the action stream (never under reduced motion).
+ * the relay hook sets from the applied action stream for either seat's reveal area (never under
+ * reduced motion), so the actor, the opponent and spectators all see it. The opponent's card
+ * lands in the opponent's revealed cards, with that seat's sleeve on the back.
  */
 export function RevealFlight() {
   const uid = useBoardUi((s) => s.revealing?.uid ?? null);
   const source = useBoardUi((s) => s.revealing?.source ?? 'deck');
+  const side = useBoardUi((s) => s.revealing?.side ?? 'own');
   const id = useBoardUi((s) => s.revealing?.id ?? 0);
   const face = useCardFace();
+  const oppMain = useGameSession((s) => s.topMainSleeveId);
+  const oppEgg = useGameSession((s) => s.topEggSleeveId);
   if (!uid) return null;
-  const found = localCard(uid);
-  if (!found) return null;
+  // Non-React read (like `localCard`): the card is in the owner's reveal area when the flight starts.
+  const { game, seat } = useGameStore.getState();
+  const owner = side === 'own' ? seat : seat === 0 ? 1 : 0;
+  const card = game.players[owner].reveal.find((c) => c.uid === uid);
+  if (!card) return null;
+  let f = face(card);
+  if (side === 'opp')
+    f = { ...f, back: f.card?.cardType === 'Digi-Egg' ? eggSleeveUrl(oppEgg) : sleeveUrl(oppMain) };
   return createPortal(
-    <Flight key={id} id={id} uid={uid} source={source} face={face(found.card)} />,
+    <Flight key={id} id={id} uid={uid} source={source} side={side} face={f} />,
     document.body,
   );
 }

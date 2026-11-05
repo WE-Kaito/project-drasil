@@ -5,6 +5,7 @@ import { useCompact } from '../../../state/compact';
 import { useSidePanelOpen } from '../../../state/sidePanelStore';
 import { useMediaQuery } from '../../../state/useMediaQuery';
 import { useGameStore } from '../../../state/gameStore';
+import { isSettled } from '../../../state/settledEffects';
 import { IndicatorLayer } from '../../organisms/IndicatorLayer';
 import { CardDetailsDialog } from '../cards/CardDetailsDialog';
 import { CardDetailsPanel } from '../cards/CardDetailsPanel';
@@ -54,7 +55,7 @@ function BoardDetailsDialog({ host, playing }: { host: HTMLElement | null; playi
 /** Feeds only the indicator list into the overlay (zero card renders when an arrow is added). */
 function Indicators({ boardRef }: { boardRef: React.RefObject<HTMLDivElement | null> }) {
   const indicators = useGameStore((s) => s.indicators);
-  return <IndicatorLayer indicators={indicators} containerRef={boardRef} />;
+  return <IndicatorLayer indicators={indicators} containerRef={boardRef} isSettled={isSettled} />;
 }
 
 /**

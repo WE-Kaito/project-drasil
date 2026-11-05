@@ -272,6 +272,11 @@ html[data-dragging='true'] {
 .trash-pile[data-highlight='target'] {
   --hl: #ff1744;
 }
+/* Already there when a snapshot arrived (join / reload / resync): no replay (`effectBeams.ts`). */
+.board-stack[data-highlight][data-settled],
+.trash-pile[data-highlight][data-settled] {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .board-stack[data-highlight],
   .trash-pile[data-highlight] {
@@ -401,6 +406,10 @@ html[data-dragging='true'] {
 [data-aimed='attack'] {
   --aim: rgba(244, 63, 94, 0.8);
 }
+/* Aimed by indicators that came with a snapshot only: the steady ring, no replayed pulse. */
+[data-aimed][data-aim-settled] {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   [data-aimed] {
     animation: none;
@@ -495,6 +504,10 @@ html[data-targeting='attack'] {
     stroke-dashoffset: -1;
     opacity: 0;
   }
+}
+/* From a snapshot (join / reload / resync): the static link only, the meteor does not replay. */
+.indicator[data-settled] .indicator-meteor {
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .indicator-meteor {

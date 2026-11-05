@@ -8,6 +8,7 @@ import {
 import { useEffect } from 'react';
 import { cardRegistry } from '../../../state/cardRegistry';
 import { useGameStore } from '../../../state/gameStore';
+import { isSettled } from '../../../state/settledEffects';
 
 /**
  * Uids whose card shows the effect beam: one per `effect` highlight. A main-stack card beams on
@@ -93,11 +94,18 @@ function aimHost(id: string): HTMLElement | undefined {
  * also restarts / starts its clear timer). A new effect highlight or indicator whose card already
  * beams restarts the beam; a new target highlight ("Target Card", card-list dialogs only,
  * divergence #77) restarts the red glow of its stack or trash pile (`data-highlight`).
+ *
+ * Snapshots (join / reload / resync, `settledEffects.ts`): indicators and highlights that came
+ * with one never restart anything, and their finite animations do not replay: an element aimed
+ * only by such indicators gets `data-aim-settled`, a target glow only from such highlights
+ * `data-settled` (CSS: no animation, the final static look). A live one on the same element
+ * removes the flag and animates as before. The infinite beam is unaffected.
  */
 export function useEffectBeams() {
   useEffect(() => {
     let marked = new Set<HTMLElement>();
     let aimed = new Set<HTMLElement>();
+    let settledGlows = new Set<Element>();
     const initial = useGameStore.getState().game;
     let seen = new Set<Highlight>(initial.highlights);
     let seenIndicators = new Set<Indicator>(initial.indicators);
@@ -127,11 +135,37 @@ export function useEffectBeams() {
         const host = aimHost(i.toCardId);
         if (host && (i.kind === 'attack' || !nextAimed.has(host))) nextAimed.set(host, i.kind);
       }
-      for (const el of aimed) if (!nextAimed.has(el)) delete el.dataset.aimed;
+      for (const el of aimed)
+        if (!nextAimed.has(el)) {
+          delete el.dataset.aimed;
+          delete el.dataset.aimSettled;
+        }
       for (const [el, kind] of nextAimed) el.dataset.aimed = kind;
+      // Aimed only by indicators from a snapshot: steady ring, no replayed pulse.
+      const aimLive = new Set<HTMLElement>();
+      for (const i of game.indicators) {
+        const host = aimHost(i.toCardId);
+        if (host && !isSettled(i)) aimLive.add(host);
+      }
+      for (const el of nextAimed.keys()) {
+        if (aimLive.has(el)) delete el.dataset.aimSettled;
+        else el.dataset.aimSettled = '';
+      }
+      // Target glows only from snapshot highlights: no replayed glow.
+      const glows = new Map<Element, boolean>();
+      for (const h of game.highlights) {
+        if (h.kind !== 'target') continue;
+        const glow = targetGlowOf(game, h.cardId);
+        if (glow) glows.set(glow, (glows.get(glow) ?? true) && isSettled(h));
+      }
+      const nextSettledGlows = new Set<Element>();
+      for (const [el, settled] of glows) if (settled) nextSettledGlows.add(el);
+      for (const el of settledGlows)
+        if (!nextSettledGlows.has(el)) el.removeAttribute('data-settled');
+      for (const el of nextSettledGlows) el.setAttribute('data-settled', '');
 
       for (const h of game.highlights) {
-        if (seen.has(h)) continue;
+        if (seen.has(h) || isSettled(h)) continue;
         if (h.kind === 'effect') {
           const host = cardRegistry.get(beamUidOf(game, h.cardId))?.parentElement;
           if (host && marked.has(host)) restartAttributeAnimation(host, 'data-effect-beam');
@@ -142,7 +176,7 @@ export function useEffectBeams() {
         }
       }
       for (const i of game.indicators) {
-        if (seenIndicators.has(i)) continue;
+        if (seenIndicators.has(i) || isSettled(i)) continue;
         const host = cardRegistry.get(beamUidOf(game, i.fromCardId))?.parentElement;
         if (host && marked.has(host)) restartAttributeAnimation(host, 'data-effect-beam');
         const target = aimHost(i.toCardId);
@@ -152,6 +186,7 @@ export function useEffectBeams() {
       seenIndicators = new Set(game.indicators);
       marked = new Set(next.keys());
       aimed = new Set(nextAimed.keys());
+      settledGlows = nextSettledGlows;
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(apply);
@@ -169,7 +204,11 @@ export function useEffectBeams() {
         delete el.dataset.effectBeam;
         delete el.dataset.beamKind;
       }
-      for (const el of aimed) delete el.dataset.aimed;
+      for (const el of aimed) {
+        delete el.dataset.aimed;
+        delete el.dataset.aimSettled;
+      }
+      for (const el of settledGlows) el.removeAttribute('data-settled');
     };
   }, []);
 }

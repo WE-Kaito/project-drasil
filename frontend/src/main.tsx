@@ -12,6 +12,7 @@ import { HomePage } from './components/features/home/HomePage';
 import { ProfilePage } from './components/features/profile/ProfilePage';
 import { AppShell } from './components/features/shell/AppShell';
 import { SessionLayout } from './components/features/session/SessionLayout';
+import { GamePage } from './components/features/game/GamePage';
 import { TestPage } from './components/features/game/TestPage';
 import './index.css';
 import { UpdatePrompt } from './pwa/UpdatePrompt';
@@ -47,6 +48,7 @@ createRoot(document.getElementById('root')!).render(
                 {/* Board pages: no app header, the pinned page bar takes its place. */}
                 <Route element={<AppShell variant="game" />}>
                   <Route path="/test" element={<TestPage />} />
+                  <Route path="/game/:gameId" element={<GamePage />} />
                 </Route>
               </Route>
             </Route>
