@@ -1,0 +1,243 @@
+import { matchMaker, Server } from '@colyseus/core';
+import { Client, type Room as ClientRoom } from '@colyseus/sdk';
+import { WebSocketTransport } from '@colyseus/ws-transport';
+import {
+  GAME_INFO,
+  GAME_ROOM,
+  QUICK_PLAY_MATCHED,
+  QUICK_PLAY_QUEUED,
+  QUICK_PLAY_REPLACED_CODE,
+  QUICK_PLAY_ROOM,
+  STARTER_DECKS,
+  type GameRoomInfo,
+  type QuickPlayMatched,
+  type QuickPlayQueued,
+} from '@drasil/shared';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { GameRoom } from '../src/rooms/GameRoom';
+import { QuickPlayRoom } from '../src/rooms/QuickPlayRoom';
+import { collect, freePort, settle, until } from './roomHarness';
+
+vi.mock('../src/auth/session', async () => {
+  const { fakeUsers } = await import('./roomHarness');
+  return {
+    validateSessionToken: vi.fn(async (token: string) => {
+      const user = fakeUsers[token];
+      return user ? { session: { id: `s-${token}` }, user } : null;
+    }),
+  };
+});
+
+let cardsLoaded = true;
+vi.mock('../src/cards/cardIndex', async () => {
+  const { indexCards } = await import('@drasil/shared');
+  const index = indexCards([]);
+  return { getCardIndex: () => (cardsLoaded ? index : null), getStarterDtos: () => null };
+});
+
+// The deck repository: `mine:*` decks of Amy / Bob / Cat; the real starter registry otherwise.
+vi.mock('../src/rooms/quickPlayDecks', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/rooms/quickPlayDecks')>();
+  const own = (main: string[]) => ({
+    kind: 'mine' as const,
+    name: 'Own',
+    main,
+    egg: ['ST7-01'],
+    mainSleeveId: 'default-black',
+    eggSleeveId: 'koromon',
+  });
+  const decks: Record<string, ReturnType<typeof own>> = {
+    'mine:ready': own(Array<string>(50).fill('ST7-02')),
+    'mine:restricted': own([...Array<string>(49).fill('ST7-02'), 'BT5-109']),
+    'mine:incomplete': own(Array<string>(12).fill('ST7-02')),
+  };
+  return {
+    loadQuickPlayDeck: vi.fn(async (userId: string, key: string) => {
+      if (key.startsWith('starter:')) return real.loadQuickPlayDeck(userId, key);
+      return decks[key] ?? null;
+    }),
+  };
+});
+
+const STARTER_KEY = 'starter:starter-gallantmon';
+
+let server: Server;
+let client: Client;
+const open: ClientRoom[] = [];
+
+beforeAll(async () => {
+  const port = await freePort();
+  server = new Server({ transport: new WebSocketTransport(), greet: false });
+  server.define(QUICK_PLAY_ROOM, QuickPlayRoom).filterBy(['format']);
+  server.define(GAME_ROOM, GameRoom);
+  await server.listen(port);
+  client = new Client(`ws://localhost:${port}`);
+});
+
+afterEach(async () => {
+  cardsLoaded = true;
+  const stillOpen = open.splice(0).filter((room) => room.connection.isOpen);
+  await Promise.all(stillOpen.map((room) => room.leave()));
+  await settle(30);
+});
+
+afterAll(async () => {
+  await server.gracefullyShutdown(false);
+});
+
+async function queue(token: string, format: string, deckKey: string) {
+  const room = await client.joinOrCreate(QUICK_PLAY_ROOM, { token, format, deckKey });
+  room.reconnection.enabled = false;
+  open.push(room);
+  const queued = collect<QuickPlayQueued>(room, QUICK_PLAY_QUEUED);
+  const matched = collect<QuickPlayMatched>(room, QUICK_PLAY_MATCHED);
+  let leftWith: number | null = null;
+  room.onLeave((code) => (leftWith = code));
+  return { room, queued, matched, leftCode: () => leftWith };
+}
+
+const waiting = async (format: string) => {
+  const [listing] = await matchMaker.query({ name: QUICK_PLAY_ROOM, format } as never);
+  if (!listing) return [];
+  return (matchMaker.getLocalRoomById(listing.roomId) as QuickPlayRoom).waitingUserIds();
+};
+
+describe('QuickPlayRoom eligibility', () => {
+  it('rejects missing / banned sessions', async () => {
+    const opts = { format: 'standard', deckKey: 'mine:ready' };
+    await expect(client.joinOrCreate(QUICK_PLAY_ROOM, opts)).rejects.toMatchObject({ code: 401 });
+    await expect(
+      client.joinOrCreate(QUICK_PLAY_ROOM, { ...opts, token: 'tok-banned' }),
+    ).rejects.toMatchObject({ code: 403 });
+  });
+
+  it('rejects a bad format or deck key and an unknown deck', async () => {
+    const join = (format: unknown, deckKey: unknown) =>
+      client.joinOrCreate(QUICK_PLAY_ROOM, { token: 'tok-amy', format, deckKey });
+    await expect(join('casual', 'mine:ready')).rejects.toMatchObject({ code: 400 });
+    await expect(join('standard', 42)).rejects.toMatchObject({ code: 400 });
+    await expect(join('standard', 'mine:nope')).rejects.toMatchObject({
+      code: 404,
+      message: 'deck_not_found',
+    });
+  });
+
+  it('Standard: a ready own deck or a starter is accepted; restricted / incomplete are rejected', async () => {
+    for (const key of ['mine:restricted', 'mine:incomplete']) {
+      await expect(
+        client.joinOrCreate(QUICK_PLAY_ROOM, {
+          token: 'tok-amy',
+          format: 'standard',
+          deckKey: key,
+        }),
+      ).rejects.toMatchObject({ code: 422, message: 'deck_not_eligible' });
+    }
+    const amy = await queue('tok-amy', 'standard', 'mine:ready');
+    await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+    await amy.room.leave();
+    const starter = await queue('tok-bob', 'standard', STARTER_KEY);
+    await until(() => expect(starter.queued.at(-1)).toEqual({ count: 1 }));
+  });
+
+  it('Starter Deck only: a starter deck is accepted, an own deck is rejected', async () => {
+    await expect(
+      client.joinOrCreate(QUICK_PLAY_ROOM, {
+        token: 'tok-amy',
+        format: 'starter',
+        deckKey: 'mine:ready',
+      }),
+    ).rejects.toMatchObject({ code: 422 });
+    const amy = await queue('tok-amy', 'starter', STARTER_KEY);
+    await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+  });
+
+  it('rejects with 503 while the card data is not loaded', async () => {
+    cardsLoaded = false;
+    await expect(
+      client.joinOrCreate(QUICK_PLAY_ROOM, {
+        token: 'tok-amy',
+        format: 'standard',
+        deckKey: 'mine:ready',
+      }),
+    ).rejects.toMatchObject({ code: 503 });
+  });
+});
+
+describe('QuickPlayRoom matching', () => {
+  it('pairs two users into one game room; both get the same gameId and leave the queue', async () => {
+    const amy = await queue('tok-amy', 'standard', 'mine:ready');
+    await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+    const bob = await queue('tok-bob', 'standard', STARTER_KEY);
+    await until(() => expect(amy.matched).toHaveLength(1));
+    await until(() => expect(bob.matched).toHaveLength(1));
+    const { gameId } = amy.matched[0]!;
+    expect(bob.matched[0]).toEqual({ gameId });
+    // out of the queue at once (the clients leave the room themselves)
+    expect(await waiting('standard')).toEqual([]);
+
+    // the game room exists with exactly these two users seated
+    const game = matchMaker.getLocalRoomById(gameId) as GameRoom;
+    expect(game).toBeTruthy();
+    const seats = game
+      .info()
+      .seats.map((s) => s.userId)
+      .sort();
+    expect(seats).toEqual(['u-amy', 'u-bob']);
+    const deckNames = game.info().seats.map((s) => s.deckName);
+    expect(deckNames).toContain('Own');
+    // sleeves come from the server's own deck load: Amy's DB deck, Bob's starter registry entry
+    const seatOf = (userId: string) => game.info().seats.find((s) => s.userId === userId)!;
+    expect(seatOf('u-amy')).toMatchObject({
+      mainSleeveId: 'default-black',
+      eggSleeveId: 'koromon',
+    });
+    const starter = STARTER_DECKS.find((d) => `starter:${d.id}` === STARTER_KEY)!;
+    expect(seatOf('u-bob')).toMatchObject({
+      mainSleeveId: starter.mainSleeveId,
+      eggSleeveId: starter.eggSleeveId,
+    });
+    // and the matched users can join it
+    const joined = await client.joinById(gameId, { token: 'tok-bob' });
+    open.push(joined);
+    const info = collect<GameRoomInfo>(joined, GAME_INFO);
+    await until(() => expect(info.length).toBeGreaterThan(0));
+  });
+
+  it('formats are separate queues', async () => {
+    await queue('tok-amy', 'standard', STARTER_KEY);
+    const bob = await queue('tok-bob', 'starter', STARTER_KEY);
+    await settle();
+    expect(bob.matched).toHaveLength(0);
+    expect(await waiting('standard')).toEqual(['u-amy']);
+    expect(await waiting('starter')).toEqual(['u-bob']);
+  });
+
+  it('cancel = leaving the queue room', async () => {
+    const amy = await queue('tok-amy', 'standard', 'mine:ready');
+    await until(async () => expect(await waiting('standard')).toEqual(['u-amy']));
+    await amy.room.leave();
+    await until(async () => expect(await waiting('standard')).toEqual([]));
+    const bob = await queue('tok-bob', 'standard', 'mine:ready');
+    await settle();
+    expect(bob.matched).toHaveLength(0);
+  });
+
+  it('the same user twice: the newer connection replaces the older one, no self-match', async () => {
+    const first = await queue('tok-amy', 'standard', 'mine:ready');
+    const second = await queue('tok-amy', 'standard', STARTER_KEY);
+    await until(() => expect(first.leftCode()).toBe(QUICK_PLAY_REPLACED_CODE));
+    expect(second.matched).toHaveLength(0);
+    expect(await waiting('standard')).toEqual(['u-amy']);
+    await until(() => expect(second.queued.at(-1)).toEqual({ count: 1 }));
+  });
+
+  it('broadcasts the queue size to everyone waiting', async () => {
+    const amy = await queue('tok-amy', 'starter', STARTER_KEY);
+    await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+    // a third user arrives after a pair: count drops back after matching
+    const bob = await queue('tok-bob', 'starter', STARTER_KEY);
+    await until(() => expect(bob.matched).toHaveLength(1));
+    const cat = await queue('tok-cat', 'starter', STARTER_KEY);
+    await until(() => expect(cat.queued.at(-1)).toEqual({ count: 1 }));
+  });
+});

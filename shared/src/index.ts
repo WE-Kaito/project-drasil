@@ -1,6 +1,46 @@
 export type { MeUser, BannedResponse, UpdateMeRequest, UpdateMeError } from './types/api';
 export { PRESENCE_MESSAGE, PRESENCE_ROOM } from './types/presence';
-export { GAME_ROOM } from './types/gameRoom';
+export {
+  GAME_ACTION,
+  GAME_CHAT_HISTORY,
+  GAME_INFO,
+  GAME_LOG,
+  GAME_LOG_HISTORY,
+  GAME_MAX_CLIENTS,
+  GAME_MULLIGAN,
+  GAME_RECONNECT_SECONDS,
+  GAME_ROOM,
+  GAME_RPS,
+  GAME_SNAPSHOT,
+  RPS_CHOICES,
+  isRpsChoice,
+  seatOfUser,
+} from './types/gameRoom';
+export type {
+  GameRoomInfo,
+  GameSeatInfo,
+  GameSnapshot,
+  RoomLogItem,
+  MulliganRequest,
+  RpsChoice,
+  RpsPick,
+  RpsReveal,
+  RpsStatus,
+} from './types/gameRoom';
+export {
+  QUICK_PLAY_MATCHED,
+  QUICK_PLAY_QUEUED,
+  QUICK_PLAY_REPLACED_CODE,
+  QUICK_PLAY_ROOM,
+  isQuickPlayFormat,
+  quickPlayBlocker,
+} from './types/quickPlay';
+export type {
+  QuickPlayFormat,
+  QuickPlayJoinOptions,
+  QuickPlayMatched,
+  QuickPlayQueued,
+} from './types/quickPlay';
 export { CHAT_MAX_LENGTH, CHAT_MESSAGE, normalizeChatText } from './types/chat';
 export type { ChatMessage, ChatRequest } from './types/chat';
 export type { PresenceMessage, PresenceUser } from './types/presence';
@@ -41,7 +81,14 @@ export * from './reducers/index';
 export * from './automations/index';
 export * from './log/index';
 export { BLANK_TOKEN_ID, TOKENS, TOKEN_IMAGE_DIR, findToken } from './data/tokens';
-export type { Action, ActionType, MoveTarget, ServerAction } from './types/actions';
+export type {
+  Action,
+  ActionType,
+  ClientAction,
+  MoveTarget,
+  RelayOnlyActionType,
+  ServerAction,
+} from './types/actions';
 export type {
   AttackPhase,
   BootStage,

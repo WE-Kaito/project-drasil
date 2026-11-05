@@ -1,0 +1,56 @@
+import { STARTER_DECKS, expandDeck } from '@drasil/shared';
+import { and, eq } from 'drizzle-orm';
+import { db } from '../db/client';
+import { decks } from '../db/schema';
+
+/** A deck as the queue and the game room use it, loaded server-side (ADR-060). */
+export interface QuickPlayDeck {
+  kind: 'mine' | 'starter';
+  name: string;
+  main: string[];
+  egg: string[];
+  mainSleeveId: string;
+  eggSleeveId: string;
+}
+
+/**
+ * Loads the deck behind a lobby deck key: `starter:<id>` from the shared starter registry,
+ * `mine:<id>` from the database (only the user's own deck). Null for an unknown, foreign or
+ * malformed key. Clients never send card lists, so nobody can queue with an arbitrary list.
+ */
+export async function loadQuickPlayDeck(
+  userId: string,
+  deckKey: string,
+): Promise<QuickPlayDeck | null> {
+  const colon = deckKey.indexOf(':');
+  if (colon < 0) return null;
+  const kind = deckKey.slice(0, colon);
+  const id = deckKey.slice(colon + 1);
+  if (kind === 'starter') {
+    const starter = STARTER_DECKS.find((d) => d.id === id);
+    if (!starter) return null;
+    return {
+      kind: 'starter',
+      name: starter.name,
+      main: expandDeck(starter.main),
+      egg: expandDeck(starter.egg),
+      mainSleeveId: starter.mainSleeveId,
+      eggSleeveId: starter.eggSleeveId,
+    };
+  }
+  if (kind !== 'mine' || id.length === 0 || id.length > 64) return null;
+  const [row] = await db
+    .select()
+    .from(decks)
+    .where(and(eq(decks.id, id), eq(decks.ownerId, userId)))
+    .limit(1);
+  if (!row) return null;
+  return {
+    kind: 'mine',
+    name: row.name,
+    main: row.main,
+    egg: row.egg,
+    mainSleeveId: row.mainSleeveId,
+    eggSleeveId: row.eggSleeveId,
+  };
+}

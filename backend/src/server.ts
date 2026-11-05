@@ -2,13 +2,15 @@ import { createServer, type RequestListener } from 'node:http';
 import { matchMaker, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { getRequestListener } from '@hono/node-server';
-import { PRESENCE_ROOM } from '@drasil/shared';
+import { GAME_ROOM, PRESENCE_ROOM, QUICK_PLAY_ROOM } from '@drasil/shared';
 import { env } from './env';
 import { cardDb } from './cards/cardDb';
 import { startCardSync } from './cards/cardSync';
 import { app } from './http/app';
 import { installProcessGuards } from './process';
+import { GameRoom } from './rooms/GameRoom';
 import { PresenceRoom } from './rooms/PresenceRoom';
+import { QuickPlayRoom } from './rooms/QuickPlayRoom';
 
 // First statement: ESM evaluates imports before it, so env validation errors still crash loudly.
 installProcessGuards();
@@ -42,7 +44,10 @@ const gameServer = new Server({
   greet: false,
 });
 gameServer.define(PRESENCE_ROOM, PresenceRoom);
-// GameRoom (`rooms/GameRoom.ts`, chat only so far) is registered with the action relay in F4.
+// Quick Play: one queue per format; matched pairs get a game room (ADR-060). Rooms live in this
+// process's memory: one backend instance (Railway), a restart ends running games.
+gameServer.define(QUICK_PLAY_ROOM, QuickPlayRoom).filterBy(['format']);
+gameServer.define(GAME_ROOM, GameRoom);
 
 await gameServer.listen(port);
 

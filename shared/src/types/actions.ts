@@ -116,3 +116,20 @@ export type ActionType = Action['type'];
 
 /** An action as broadcast by the room after authority checks and sequencing. */
 export type ServerAction = Action & { seq: number };
+
+type Of<T extends Action['type']> = Extract<Action, { type: T }>;
+
+/** Actions only the relay itself issues (game start, mulligan); a client sending one is rejected. */
+export type RelayOnlyActionType =
+  'setup' | 'mulligan' | 'dealStartingHand' | 'dealSecurity' | 'setBootStage' | 'setStartingPlayer';
+
+/**
+ * What a client sends: an `Action` without the fields the relay resolves (shuffle orders, uids,
+ * indicator ids) and without the relay-only actions. Moved from the frontend's `relayTypes` so the
+ * game room checks the same contract (ADR-060).
+ */
+export type ClientAction =
+  | Exclude<Action, { type: RelayOnlyActionType | 'shuffle' | 'createToken' | 'addIndicator' }>
+  | Omit<Of<'shuffle'>, 'order'>
+  | Omit<Of<'createToken'>, 'uid'>
+  | Omit<Of<'addIndicator'>, 'id'>;

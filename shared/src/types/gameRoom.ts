@@ -1,2 +1,150 @@
+/**
+ * Online game room protocol (ADR-060). The room is a deterministic action relay: clients send
+ * `ClientAction`s, the room checks seat authority, resolves randomness, sequences, applies the
+ * shared reducer and broadcasts the `ServerAction`. Room metadata (seats, names, connection
+ * status) travels as plain messages, like presence (ADR-019), never inside `GameState`.
+ */
+import type { LogEntry } from '../log/describeAction';
+import type { ChatMessage } from './chat';
+import type { Seat, Snapshot } from './state';
+
 /** Colyseus room name of a two-seat game room (`backend/src/rooms/GameRoom.ts`). */
 export const GAME_ROOM = 'game';
+
+/** Client → room: a `ClientAction`. Room → clients: the sequenced `ServerAction`. */
+export const GAME_ACTION = 'action';
+
+/**
+ * Room → client: a `GameSnapshot` (join, reconnect, request): the `Snapshot` plus the room's log
+ * and chat history. Client → room: a request, no payload.
+ */
+export const GAME_SNAPSHOT = 'snapshot';
+
+/** Client → room: the seat's mulligan decision (`MulliganRequest`) during boot stage MULLIGAN. */
+export const GAME_MULLIGAN = 'mulligan';
+
+/**
+ * Rock-paper-scissors for the starting player (ADR-061), both directions. Client → room: the
+ * seat's `RpsPick` (once per round, no take-back). Room → client: `RpsStatus`, personalised per
+ * connection (only a seat's own connections see its pick before the reveal), on join / reconnect
+ * and on every change.
+ */
+export const GAME_RPS = 'rps';
+
+/** Room → clients: `GameRoomInfo`, on join / reconnect, whenever a seat's connection changes and
+ * when a seat takes its mulligan decision. */
+export const GAME_INFO = 'info';
+
+/**
+ * Room → clients: one room-made `RoomLogItem` (a line no action describes, e.g. a seat's
+ * "mulligan: no"), live; it is in the snapshot history as well.
+ */
+export const GAME_LOG = 'log';
+
+/** How long a dropped seat may reconnect, and how long a room waits for an absent seat (s). */
+export const GAME_RECONNECT_SECONDS = 120;
+
+/** Log lines the room keeps for snapshots (the newest; older ones drop off). */
+export const GAME_LOG_HISTORY = 1000;
+
+/** Chat messages the room keeps for snapshots (the newest; older ones drop off). */
+export const GAME_CHAT_HISTORY = 200;
+
+/**
+ * One game-log line as the room recorded it: the shared `describeAction` entry of a sequenced
+ * action (identical on every client, which derive the same entry live), or a room-made line such
+ * as a seat's "mulligan: no" (sends no action). `seq`: the action's, or the room's current seq
+ * for a room-made line.
+ */
+export interface RoomLogItem {
+  seq: number;
+  entry: LogEntry;
+}
+
+/**
+ * Payload of the room's `GAME_SNAPSHOT`: the game state (`Snapshot`, unchanged) plus the history
+ * for this connection, so a reload or late join shows the full log and chat. A client replaces
+ * its log and chat with it (no duplicates); live actions / messages after `seq` append.
+ */
+export interface GameSnapshot extends Snapshot {
+  log: RoomLogItem[];
+  chat: ChatMessage[];
+}
+
+/** Upper bound of connections per game room (two seats plus spectators). */
+export const GAME_MAX_CLIENTS = 64;
+
+export interface MulliganRequest {
+  wanted: boolean;
+}
+
+/** One seat as every client sees it. */
+export interface GameSeatInfo {
+  /** Internal user id (`MeUser.id`); identifies who plays this seat. */
+  userId: string;
+  displayName: string;
+  avatarId: string;
+  deckName: string;
+  /** Sleeves of the seat's server-loaded deck (main deck / egg deck); every client shows them. */
+  mainSleeveId: string;
+  eggSleeveId: string;
+  /** The seat took its mulligan decision (boot stage MULLIGAN); the game starts once both did. */
+  mulliganDecided: boolean;
+  /** At least one live connection of this user is in the room. */
+  connected: boolean;
+}
+
+/** Payload of `GAME_INFO`. Seat index = `Seat`. */
+export interface GameRoomInfo {
+  gameId: string;
+  format: 'standard' | 'starter';
+  seats: [GameSeatInfo, GameSeatInfo];
+  /** Connected users without a seat. */
+  spectators: number;
+}
+
+/** The seat `userId` plays in `info`, or null for a spectator. */
+export function seatOfUser(
+  info: { seats: readonly [{ userId: string }, { userId: string }] },
+  userId: string,
+): Seat | null {
+  if (info.seats[0].userId === userId) return 0;
+  if (info.seats[1].userId === userId) return 1;
+  return null;
+}
+
+/** The three moves; `stone` is the old app's name for rock. */
+export type RpsChoice = 'scissors' | 'stone' | 'paper';
+
+export const RPS_CHOICES: readonly RpsChoice[] = ['scissors', 'stone', 'paper'];
+
+export const isRpsChoice = (value: unknown): value is RpsChoice =>
+  value === 'scissors' || value === 'stone' || value === 'paper';
+
+/** Payload of a client's `GAME_RPS`: its move for round `round` (stale rounds are dropped). */
+export interface RpsPick {
+  round: number;
+  choice: RpsChoice;
+}
+
+/** Both moves of a finished round. `winner` null = a tie: a new round follows at once. */
+export interface RpsReveal {
+  round: number;
+  /** Index = `Seat`. */
+  picks: [RpsChoice, RpsChoice];
+  winner: Seat | null;
+}
+
+/** Payload of the room's `GAME_RPS`. */
+export interface RpsStatus {
+  /** The open round (1-based); after the decision, the deciding round. */
+  round: number;
+  /** Which seats locked a move in `round` (the moves stay hidden until both did). */
+  locked: [boolean, boolean];
+  /** The receiver's own move in `round`; null before it picked and for spectators. */
+  own: RpsChoice | null;
+  /** The latest finished round (a tie, or the deciding round). */
+  last: RpsReveal | null;
+  /** The winner of the deciding round; the start burst follows. Null while undecided. */
+  startingPlayer: Seat | null;
+}

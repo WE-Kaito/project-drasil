@@ -6,6 +6,8 @@ export interface RoomAuth {
   userId: string;
   discordId: string;
   displayName: string;
+  /** Selected sprite avatar (`AVATARS` id); shown to the opponent in a game room. */
+  avatarId: string;
 }
 
 /**
@@ -26,5 +28,6 @@ export async function authenticateRoomJoin(
     userId: result.user.id,
     discordId: result.user.discordId,
     displayName: result.user.displayName,
+    avatarId: result.user.avatarId,
   };
 }
