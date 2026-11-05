@@ -5,7 +5,7 @@
  * indicators, and have no drags, drops, menus or clicks yet.
  */
 import type { BoardStack, CardInstance, PlayerState } from '@drasil/shared';
-import type { CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { faUser } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -25,6 +25,7 @@ import { useGameSession } from '../useGameRelay';
 import { UnderEdge } from './BoardCard';
 import { COUNT_BADGE_COMPACT } from './Piles';
 import { HAND_SLOT } from './Hand';
+import { useSecuritySlide } from './securitySlide';
 
 /** The other seat's sleeves (online: from the room's seat info; local: the defaults). */
 function useOpponentSleeves(): { main: string; egg: string } {
@@ -188,6 +189,9 @@ export function OpponentHand() {
  */
 export function OpponentSecurity() {
   const security = useOpponent('security');
+  const column = useRef<HTMLDivElement>(null);
+  // The cards above a removed top card slide down into place (`securitySlide.ts`).
+  useSecuritySlide('opp', column, security);
   return (
     <div
       data-testid="opp-security"
@@ -200,10 +204,15 @@ export function OpponentSecurity() {
           Security
         </span>
       ) : (
-        <div className="flex max-h-full min-h-0 w-full flex-col">
+        <div
+          ref={column}
+          data-security-zone="opp"
+          className="flex max-h-full min-h-0 w-full flex-col"
+        >
           {[...security].reverse().map((c, i, all) => (
             <div
               key={c.uid}
+              data-security-uid={c.uid}
               className={
                 i === all.length - 1
                   ? 'relative h-(--card-w) w-(--card-h) shrink-0'

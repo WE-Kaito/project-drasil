@@ -32,6 +32,8 @@ import { useGameStore } from '../../../state/gameStore';
 import { playSfx, silenced } from '../../../sound/sfx';
 import { soundForAction } from '../../../sound/soundForAction';
 import { boardUi, type BoardUi } from './boardUiStore';
+import { cancelCardFlights, captureCardFlights } from './cardFlights';
+import { captureSecuritySlide } from './zones/securitySlide';
 
 export interface SessionDeck {
   name: string;
@@ -138,13 +140,18 @@ let revealCount = 0;
  * Applies one sequenced action to the store, with its sound and the reveal flight. Both are
  * derived from the applied change (`prev` → `next`), so every client — the actor (on the echo,
  * never before: no prediction), the opponent and spectators — plays them once, at the same point
- * in the stream. Snapshots (`init` / `loadSnapshot`) bypass this: a join / reload replays nothing.
+ * in the stream. The security slide (`securitySlide.ts`) and the draw / hatch flights
+ * (`cardFlights.ts`) likewise. Snapshots (`init` /
+ * `loadSnapshot`) bypass this: a join / reload replays nothing.
  */
 function applyIncoming(action: ServerAction) {
   const { game: prevGame } = useGameStore.getState();
   useGameStore.getState().applyServerAction(action);
   const { game: nextGame, seat } = useGameStore.getState();
   if (nextGame === prevGame) return;
+  // Before React commits the change (a microtask later): the old security positions to slide from.
+  captureSecuritySlide(prevGame, nextGame, seat);
+  captureCardFlights(prevGame, nextGame, seat);
   // Sounds (ADR-051): the one place game sounds come from, per applied action.
   const sound = soundForAction(prevGame, action, nextGame, seat);
   if (sound) playSfx(sound);
@@ -391,6 +398,7 @@ function endGame() {
   useGameStore.getState().reset();
   useChatStore.getState().reset();
   boardUi.set({ revealing: null });
+  cancelCardFlights();
   useGameSession.setState(IDLE_SESSION);
 }
 

@@ -65,7 +65,7 @@ const tablePlane =
  * `--pivot-bottom` above the board bottom; the opponent field lies right above the own one and
  * turns about the same point). Own columns: breeding over the small egg deck | battle | ONE right
  * column as wide as the breeding column (`--col-w`): the security cards turned sideways and
- * stacked downward, below them trash | deck side by side (two `--pile-col` sub-columns); the
+ * stacked downward, below them deck | trash side by side (two `--pile-col` sub-columns); the
  * opponent's mirrored vertically only (human 2026-10-25: same columns, rows flipped). Hand and avatar are not part of the field: they stay flat (the
  * hand an arch over the battle area, `Hand`; the avatar beside the arch's outer end).
  */
@@ -78,11 +78,11 @@ function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode 
         tablePlane,
         mirrored
           ? [
-              "compact:bottom-[calc(var(--pivot-bottom)+var(--field-h)+var(--plane-gap))] compact:grid-cols-[var(--col-w)_minmax(0,1fr)_var(--pile-col)_var(--pile-col)] compact:grid-rows-[auto_minmax(0,1fr)] compact:[grid-template-areas:'egg_battle_trash_deck''left_battle_security_security'] compact:[transform-origin:50%_calc(100%+var(--field-h)+var(--plane-gap))]",
+              "compact:bottom-[calc(var(--pivot-bottom)+var(--field-h)+var(--plane-gap))] compact:grid-cols-[var(--col-w)_minmax(0,1fr)_var(--pile-col)_var(--pile-col)] compact:grid-rows-[auto_minmax(0,1fr)] compact:[grid-template-areas:'egg_battle_deck_trash''left_battle_security_security'] compact:[transform-origin:50%_calc(100%+var(--field-h)+var(--plane-gap))]",
               // a slight dark gradient on the far edge
               'compact:after:pointer-events-none compact:after:absolute compact:after:inset-0 compact:after:rounded-lg compact:after:bg-linear-to-b compact:after:from-black/30 compact:after:to-transparent compact:after:to-40%',
             ]
-          : "compact:bottom-(--pivot-bottom) compact:origin-bottom compact:grid-cols-[var(--col-w)_minmax(0,1fr)_var(--pile-col)_var(--pile-col)] compact:grid-rows-[minmax(0,1fr)_auto] compact:[grid-template-areas:'left_battle_security_security''egg_battle_trash_deck']",
+          : "compact:bottom-(--pivot-bottom) compact:origin-bottom compact:grid-cols-[var(--col-w)_minmax(0,1fr)_var(--pile-col)_var(--pile-col)] compact:grid-rows-[minmax(0,1fr)_auto] compact:[grid-template-areas:'left_battle_security_security''egg_battle_deck_trash']",
       )}
     >
       {children}
@@ -94,7 +94,7 @@ function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode 
  * One board half after the human's sketch (revision 2026-10-25). Rows: the upper part (left column
  * breeding at the battle area's full height, the battle area, right column the security turned
  * sideways at normal card size, `--sec-col` = one card height wide) and the bottom row exactly one
- * card high: egg deck | hand | trash | deck | avatar (below the security
+ * card high: egg deck | hand | deck | trash | avatar (below the security
  * column, as wide as it). The reveal is a centred overlay (`RevealOverlay`). `mirrored` renders
  * the other seat's half mirrored vertically only (human 2026-10-25: its bottom row on top, every
  * column on the same side as the own) with read-only zones. No deck tools column (human 2026-10-27: the deck's reveal button sits on the
@@ -124,8 +124,8 @@ export function PlayerHalf({
       className={cn(
         'relative grid min-w-0 gap-1.5 md:min-h-0 md:flex-1 [--pile-w:calc(var(--card-w)+0.75rem)] [--sec-col:calc(var(--card-h)+0.875rem)] compact:contents',
         mirrored
-          ? "grid-cols-[var(--pile-w)_minmax(0,1fr)_var(--pile-w)_var(--pile-w)_var(--sec-col)] grid-rows-[calc(var(--card-h)+0.875rem)_calc(var(--card-h)*1.6_+_3.625rem)] [grid-template-areas:'egg_hand_trash_deck_avatar''left_battle_battle_battle_security'] md:grid-rows-[calc(var(--card-h)+0.875rem)_minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)]"
-          : "grid-cols-[var(--pile-w)_minmax(0,1fr)_var(--pile-w)_var(--pile-w)_var(--sec-col)] grid-rows-[calc(var(--card-h)*1.6_+_3.625rem)_calc(var(--card-h)+0.875rem)] [grid-template-areas:'left_battle_battle_battle_security''egg_hand_trash_deck_avatar'] md:grid-rows-[minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)_calc(var(--card-h)+0.875rem)]",
+          ? "grid-cols-[var(--pile-w)_minmax(0,1fr)_var(--pile-w)_var(--pile-w)_var(--sec-col)] grid-rows-[calc(var(--card-h)+0.875rem)_calc(var(--card-h)*1.6_+_3.625rem)] [grid-template-areas:'egg_hand_deck_trash_avatar''left_battle_battle_battle_security'] md:grid-rows-[calc(var(--card-h)+0.875rem)_minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)]"
+          : "grid-cols-[var(--pile-w)_minmax(0,1fr)_var(--pile-w)_var(--pile-w)_var(--sec-col)] grid-rows-[calc(var(--card-h)*1.6_+_3.625rem)_calc(var(--card-h)+0.875rem)] [grid-template-areas:'left_battle_battle_battle_security''egg_hand_deck_trash_avatar'] md:grid-rows-[minmax(calc(var(--card-h)*1.4_+_3.625rem),1fr)_calc(var(--card-h)+0.875rem)]",
       )}
     >
       <Field mirrored={mirrored}>
@@ -148,8 +148,8 @@ export function PlayerHalf({
         >
           <z.Battle />
         </div>
-        {/* The bottom row's trash, between the hand and the deck (human 2026-10-25, 2026-10-27);
-            compact: the trash | deck row of the right column, below the security. */}
+        {/* The bottom row's trash, at the outer side of the deck (swapped, human 2026-11-05);
+            compact: the deck | trash row of the right column, below the security. */}
         <GlassTile
           tone="neutral"
           {...cell('trash')}
@@ -193,8 +193,8 @@ export function PlayerHalf({
         The avatar (no tile, no name, human 2026-10-25): the outer end of the bottom row, below
         the security column and as wide as it, one card high; the sprite fills the cell. Compact
         landscape (human 2026-10-25): off the tilted field, flat in the right column's lane in the
-        strip beyond the field — own: below trash | deck, as wide as the column at the field's near
-        edge; opponent: top right, above their trash | deck, as wide as the projected column at
+        strip beyond the field — own: below deck | trash, as wide as the column at the field's near
+        edge; opponent: top right, above their deck | trash, as wide as the projected column at
         the far edge (`--far-side-edge`, `--far-scale`). Beside the hand cell, never over it; click-through.
       */}
       <div

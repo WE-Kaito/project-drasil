@@ -566,6 +566,45 @@ html[data-targeting='attack'] {
 }
 
 /*
+ * Draw / hatch flights (`cardFlights.ts`): one fixed overlay layer outside React, one small element
+ * per flying card (WAAPI transform from the pile to the landed card); the landed card stays hidden
+ * until its flight ends.
+ */
+.card-flights {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;
+}
+.card-flight {
+  position: fixed;
+  transform-origin: center;
+  perspective: 800px;
+}
+.card-flight-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+.card-flight-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  object-fit: cover;
+  backface-visibility: hidden;
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.6));
+}
+.card-flight-back {
+  transform: rotateY(180deg);
+}
+[data-flight-hidden] {
+  visibility: hidden;
+}
+
+/*
  * Tilt clearance for the battle area: a card turned 30° about its centre grows by
  * (w·cos30 + h·sin30 − w) / 2 per side horizontally and (w·sin30 + h·cos30 − h) / 2 vertically
  * (≈ 28 px / 16 px for 100×140), plus 3 px. The padding keeps a tilted top card inside the cell.
@@ -637,7 +676,7 @@ html[data-targeting='attack'] {
        below the battle area's rendered rect, `BoardDnd`) */
     --hand-drop-h: calc(var(--pivot-bottom) + 4px);
     --opp-hand-drop-h: calc(var(--opp-hand-reserve) + 4px);
-    /* the breeding column; the right column (security over trash | deck) is exactly as wide */
+    /* the breeding column; the right column (security over deck | trash) is exactly as wide */
     --col-w: calc(var(--card-w) + 0.75rem);
     /* the right column's two pile sub-columns (2 × + the 4 px gap = `--col-w`) and their cards */
     --pile-col: calc(var(--card-w) * 0.5 + 4px);

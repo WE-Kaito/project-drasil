@@ -641,3 +641,31 @@
 - New, decided in the build (orchestrator) — **approved: yes (human 2026-11-04)**: a tie shows the reveal ("Draw — again"), then both players pick again (round counter shown), as often as needed.
 - Kind: changed behaviour (human request) + build decision
 - Approved by human: yes (rock-paper-scissors; tie handling confirmed 2026-11-04)
+
+### #85 Security stack closes up with a slide — 2026-11-05
+
+- Old (legacy not consulted; rebuild before): when the top security card left (reveal or any move), the remaining cards jumped to their new places.
+- New (human request 2026-11-05): the remaining cards slide from their old to their new places (150 ms hold, 500 ms ease-out), own and mirrored opponent side, for every client from the applied action stream; never from a snapshot; none under reduced motion. Applies to every removal of exactly the top security card (reveal, move to hand / trash / elsewhere).
+- Kind: new behaviour (visual, human request)
+- Approved by human: yes (human request 2026-11-05)
+
+### #86 Deck and trash swapped on the board — 2026-11-05
+
+- Old (rebuild before, after the human's sketch 2026-10-25): bottom row egg | hand | trash | deck | avatar; compact: trash | deck below the security.
+- New (human request 2026-11-05): egg | hand | deck | trash | avatar; compact: deck | trash (trash at the outer edge); the opponent half mirrored as before.
+- Kind: layout change (human request)
+- Approved by human: yes (human request 2026-11-05)
+
+### #87 Draw and hatch flights — 2026-11-05
+
+- Old (legacy not consulted; rebuild before): a drawn card appeared in the hand, a hatched egg in the breeding area, without motion.
+- New (human request 2026-11-05): a drawn card slides from the deck into the hand (batches staggered 90 ms) and flips sleeve → face only where it is face up for the viewer (the drawer; the opponent and spectators see the sleeve slide); a hatched egg slides up from the egg deck into the breeding area and flips face up for everyone. From the applied action stream (actor on the echo), never from a snapshot, none under reduced motion; sounds unchanged.
+- Kind: new behaviour (visual, human request)
+- Approved by human: yes (human request 2026-11-05)
+
+### #88 Egg-deck click hatches only into an empty breeding area — 2026-11-05
+
+- Old (legacy not consulted; rebuild before): clicking the egg deck always hatched its top card into the breeding area, also onto an occupied one.
+- New (human request 2026-11-05): the click works only while the breeding area is empty (otherwise the egg deck is disabled: no action, not-allowed cursor). A UI guard only: dragging cards there and the `hatch` action in the reducer stay unrestricted (manual simulator). There is no "Hatch" menu entry.
+- Kind: changed behaviour (human request)
+- Approved by human: yes (human request 2026-11-05)

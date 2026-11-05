@@ -1,5 +1,6 @@
 import { faBookOpen, faEye, faShieldHalved, faTrashCan } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { eggSleeveUrl, sleeveUrl } from '../../../../data/sleeves';
 import { useGameStore } from '../../../../state/gameStore';
@@ -10,6 +11,7 @@ import { DropZone } from '../dnd/DropZone';
 import { useGameRelay, useGameSession } from '../useGameRelay';
 import { BoardCard, UnderEdge } from './BoardCard';
 import { HAND_SLOT } from './Hand';
+import { useSecuritySlide } from './securitySlide';
 
 const pileImg = 'field-card block h-(--card-h) w-(--card-w) rounded-[5px] object-cover select-none';
 
@@ -120,11 +122,14 @@ export function DeckPile() {
 }
 
 /**
- * Legacy PlayerEggDeck: click hatches into the breeding area. Compact landscape: a half-size pile
- * with its count beside it (below the breeding area).
+ * Legacy PlayerEggDeck: click hatches into the breeding area — only while that area is empty
+ * (human 2026-11-05, divergence #88; a UI guard, not a reducer rule: dragging an egg card there
+ * stays unrestricted). Compact landscape: a half-size pile with its count beside it (below the
+ * breeding area).
  */
 export function EggPile() {
   const count = useGameStore((s) => s.eggDeck.length);
+  const breedingOccupied = useGameStore((s) => s.breedingArea !== null);
   const seat = useGameStore((s) => s.seat);
   const started = useStarted();
   const sleeve = useGameSession((s) => s.eggSleeveId);
@@ -142,7 +147,7 @@ export function EggPile() {
             title="Hatch"
             data-testid="egg-deck"
             data-has-under={count > 1 || undefined}
-            disabled={!started || count === 0}
+            disabled={!started || count === 0 || breedingOccupied}
             onClick={() => sendAction({ type: 'hatch', seat })}
             className="relative block cursor-pointer rounded-[5px] disabled:cursor-not-allowed"
           >
@@ -225,6 +230,9 @@ export function SecurityPile() {
   const seat = useGameStore((s) => s.seat);
   const peek = useBoardUi((s) => s.securityPeek);
   const { sendAction } = useGameRelay();
+  const row = useRef<HTMLDivElement>(null);
+  // The cards under a removed top card slide up into place (`securitySlide.ts`).
+  useSecuritySlide('own', row, security);
   // DOM order bottom → top; `flex-row-reverse` puts the top card (last in the DOM, painted last) left.
   const bottomUp = [...security].reverse();
   return (
@@ -247,7 +255,12 @@ export function SecurityPile() {
             Security
           </span>
         ) : (
-          <div data-testid="security-row" className="flex min-h-0 w-full flex-col-reverse">
+          <div
+            ref={row}
+            data-testid="security-row"
+            data-security-zone="own"
+            className="flex min-h-0 w-full flex-col-reverse"
+          >
             {bottomUp.map((card, i) => {
               const top = i === bottomUp.length - 1;
               const shown = peek || card.faceUp;
@@ -255,6 +268,7 @@ export function SecurityPile() {
                 <div
                   key={card.uid}
                   data-testid="security-slot"
+                  data-security-uid={card.uid}
                   data-security-top={top || undefined}
                   className={
                     top

@@ -752,6 +752,153 @@ test.describe('reveal flights and sounds from the action stream', () => {
     await page.waitForTimeout(200);
     await expect(page.getByTestId('reveal-flight')).toHaveCount(0);
     expect(await played(page)).toEqual(['security-reveal']);
+    // no security slide either
+    expect(await page.evaluate<number[]>(slides('opp'))).toEqual([0, 0, 0, 0]);
+  });
+
+  const trash = (seat: 0 | 1, uid: string) => ({
+    type: 'moveCard',
+    seat,
+    uid,
+    to: { kind: 'pile', zone: 'trash', position: 'top' },
+  });
+
+  /** Per security slot of `side`: its running `security-slide` animations (page-side string). */
+  const slides = (side: 'own' | 'opp') =>
+    `[...document.querySelectorAll('[data-security-zone="${side}"] [data-security-uid]')].map((el) => el.getAnimations().filter((a) => a.id === 'security-slide' && a.playState !== 'finished').length)`;
+
+  test('security slide (human 2026-11-05): from the stream on either side; never from a snapshot', async ({
+    page,
+  }) => {
+    await open(page, playing('seat'));
+    const oppTop = () => page.locator('[data-security-zone="opp"] [data-security-uid]').last();
+    const before = (await oppTop().boundingBox())!;
+    // Amy (the opponent, mirrored: top card at the bottom) reveals her top security card
+    await roomAction(page, { type: 'securityTopToReveal', seat: 0, seq: 10 });
+    await expect.poll(() => page.evaluate<number[]>(slides('opp'))).toEqual([1, 1, 1, 1]);
+    expect(await page.evaluate<number[]>(slides('own'))).toEqual([0, 0, 0, 0, 0]);
+    await expect
+      .poll(() => page.evaluate<number[]>(slides('opp')), { timeout: 2000 })
+      .toEqual([0, 0, 0, 0]);
+    // the stack closed down: the new top card ends where the old one stood
+    const after = (await oppTop().boundingBox())!;
+    expect(Math.abs(after.y + after.height - (before.y + before.height))).toBeLessThanOrEqual(1);
+    // she trashes it (one seat reveals at a time), then my top security card, on the echo
+    const amyTop = booted().players[0].security[0]!.uid;
+    await roomAction(page, { ...trash(0, amyTop), seq: 11 });
+    await roomAction(page, { type: 'securityTopToReveal', seat: 1, seq: 12 });
+    await expect.poll(() => page.evaluate<number[]>(slides('own'))).toEqual([1, 1, 1, 1]);
+    // a resync snapshot with one security card less on each side: no slide
+    await expect
+      .poll(() => page.evaluate<number[]>(slides('own')), { timeout: 2000 })
+      .toEqual([0, 0, 0, 0]);
+    const start = booted();
+    const fewer = {
+      ...start,
+      players: start.players.map((p) => ({
+        ...p,
+        hand: [...p.hand, ...p.security.slice(0, 2)],
+        security: p.security.slice(2),
+      })),
+    };
+    await page.evaluate(
+      (snap) =>
+        (
+          globalThis as unknown as {
+            __drasilGameRoom: { handlers: { onSnapshot(s: unknown): void } };
+          }
+        ).__drasilGameRoom.handlers.onSnapshot(snap),
+      { seq: 13, state: fewer },
+    );
+    await expect(page.getByTestId('opp-security-count')).toHaveText('3');
+    await expect(page.getByTestId('security-count')).toHaveText('3');
+    expect(await page.evaluate<number[]>(slides('opp'))).toEqual([0, 0, 0]);
+    expect(await page.evaluate<number[]>(slides('own'))).toEqual([0, 0, 0]);
+  });
+
+  /** The running draw / hatch flights (page-side string: no DOM lib). */
+  const FLIGHTS = `[...document.querySelectorAll('[data-testid="card-flight"]')].map((el) => ({ kind: el.dataset.kind, side: el.dataset.side, flip: el.dataset.flip, srcs: [...el.querySelectorAll('img')].map((i) => i.getAttribute('src')) }))`;
+  type Flight = { kind: string; side: string; flip: string; srcs: string[] };
+  const flights = (page: Page) => page.evaluate<Flight[]>(FLIGHTS);
+
+  test("draw / hatch flights (human 2026-11-05): own draw flips on the echo, the opponent's stays face down, hatches flip for both", async ({
+    page,
+  }) => {
+    await open(page, playing('seat'));
+    // Amy (the opponent) draws: her sleeve slides into her hand, no flip, no face anywhere
+    await roomAction(page, { type: 'draw', seat: 0, seq: 10 });
+    await expect.poll(() => flights(page)).toHaveLength(1);
+    const [opp] = await flights(page);
+    expect(opp).toMatchObject({ kind: 'draw', side: 'opp', flip: 'false' });
+    expect(opp!.srcs).toEqual([expect.stringMatching(/default-black/)]);
+    await expect(page.getByTestId('card-flight')).toHaveCount(0, { timeout: 2000 });
+    // my draw: nothing on the click, the flight on the echo, sleeve → face
+    await page.getByTestId('deck').click();
+    await page.waitForTimeout(200);
+    expect(await flights(page)).toHaveLength(0);
+    await roomAction(page, { type: 'draw', seat: 1, seq: 11 });
+    await expect.poll(() => flights(page)).toHaveLength(1);
+    const [own] = await flights(page);
+    expect(own).toMatchObject({ kind: 'draw', side: 'own', flip: 'true' });
+    expect(own!.srcs[0]).toMatch(/default-white/);
+    expect(own!.srcs[1]).not.toMatch(/sleeves/);
+    await expect(page.getByTestId('card-flight')).toHaveCount(0, { timeout: 2000 });
+    // Amy hatches: her egg slides up into her breeding area and flips face up (for me too)
+    await roomAction(page, { type: 'hatch', seat: 0, seq: 12 });
+    await expect.poll(() => flights(page)).toHaveLength(1);
+    const [hatch] = await flights(page);
+    expect(hatch).toMatchObject({ kind: 'hatch', side: 'opp', flip: 'true' });
+    expect(hatch!.srcs[0]).toMatch(/koromon/);
+    await expect(page.getByTestId('card-flight')).toHaveCount(0, { timeout: 2000 });
+    // a resync snapshot with drawn and hatched cards: no flight
+    const more = run(booted(), [
+      { type: 'draw', seat: 0 },
+      { type: 'draw', seat: 1, count: 2 },
+      { type: 'hatch', seat: 0 },
+      { type: 'hatch', seat: 1 },
+    ] as Action[]);
+    await page.evaluate(
+      (snap) =>
+        (
+          globalThis as unknown as {
+            __drasilGameRoom: { handlers: { onSnapshot(s: unknown): void } };
+          }
+        ).__drasilGameRoom.handlers.onSnapshot(snap),
+      { seq: 20, state: more },
+    );
+    await expect(page.getByTestId('opp-breeding').getByTestId('opp-stack')).toHaveCount(1);
+    await page.waitForTimeout(100);
+    expect(await flights(page)).toHaveLength(0);
+  });
+
+  test("draw / hatch flights: spectators see both seats' draws face down; reduced motion: none", async ({
+    page,
+  }) => {
+    await open(page, playing('spectator'));
+    await roomAction(page, { type: 'draw', seat: 0, seq: 10 });
+    await expect.poll(() => flights(page)).toHaveLength(1);
+    expect((await flights(page))[0]).toMatchObject({ kind: 'draw', side: 'own', flip: 'false' });
+    await roomAction(page, { type: 'draw', seat: 1, seq: 11 });
+    await expect
+      .poll(() => flights(page))
+      .toContainEqual(expect.objectContaining({ side: 'opp', flip: 'false' }));
+    for (const f of await flights(page)) for (const src of f.srcs) expect(src).toMatch(/sleeves/);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.getByTestId('card-flight')).toHaveCount(0, { timeout: 2000 });
+    await roomAction(page, { type: 'draw', seat: 1, seq: 12 });
+    await roomAction(page, { type: 'hatch', seat: 1, seq: 13 });
+    await expect(page.getByTestId('opp-breeding').getByTestId('opp-stack')).toHaveCount(1);
+    await page.waitForTimeout(100);
+    expect(await flights(page)).toHaveLength(0);
+  });
+
+  test('security slide: spectators see it from the stream', async ({ page }) => {
+    await open(page, playing('spectator'));
+    await roomAction(page, { type: 'securityTopToReveal', seat: 1, seq: 10 });
+    await expect.poll(() => page.evaluate<number[]>(slides('opp'))).toEqual([1, 1, 1, 1]);
+    await roomAction(page, { ...trash(1, booted().players[1].security[0]!.uid), seq: 11 });
+    await roomAction(page, { type: 'securityTopToReveal', seat: 0, seq: 12 });
+    await expect.poll(() => page.evaluate<number[]>(slides('own'))).toEqual([1, 1, 1, 1]);
   });
 
   /** The computed animation name of the first element matching `selector`. */
