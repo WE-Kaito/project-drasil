@@ -15,14 +15,15 @@ import { PullTab } from '../../../atoms/PullTab';
  * box, anchored at the screen edge, so its content never reflows during the slide; it turns
  * invisible once closed (no focus, no hits). The pull tab hangs on the panel's inner edge
  * (100 % − gap), i.e. in the gap and 16 px into the board; closed, at the screen edge.
- * Widths: card details min(22rem, 24vw), log / chat min(14.5rem, 16vw); above Full HD (from
- * 1921 px, pinned open) log / chat is as wide as the card details.
+ * Widths (human 2026-11-05): fixed multiples of the current card width (`--card-w`, the active
+ * card-size tier, inherited from `.game-sizes`): card details 3.75 ×, log / chat 2.5 ×, at every
+ * breakpoint (also above Full HD, pinned open). Keep in sync with `sidePanelStore`.
  */
 const WRAPPER: Record<SidePanelSide, string> = {
   details:
-    'group/side relative w-0 shrink-0 self-stretch transition-[width] duration-200 ease-out motion-reduce:transition-none data-[open=true]:w-[calc(min(22rem,24vw)+12px)] compact:max-xl:hidden',
+    'group/side relative w-0 shrink-0 self-stretch transition-[width] duration-200 ease-out motion-reduce:transition-none data-[open=true]:w-[calc(var(--card-w)*3.75+12px)] compact:max-xl:hidden',
   comms:
-    'group/side relative w-0 shrink-0 self-stretch transition-[width] duration-200 ease-out motion-reduce:transition-none data-[open=true]:w-[calc(min(14.5rem,16vw)+12px)] min-[1921px]:data-[open=true]:w-[calc(min(22rem,24vw)+12px)]',
+    'group/side relative w-0 shrink-0 self-stretch transition-[width] duration-200 ease-out motion-reduce:transition-none data-[open=true]:w-[calc(var(--card-w)*2.5+12px)]',
 };
 
 const CLIP: Record<SidePanelSide, string> = {
@@ -32,9 +33,9 @@ const CLIP: Record<SidePanelSide, string> = {
 
 const BODY: Record<SidePanelSide, string> = {
   details:
-    'invisible absolute inset-y-0 right-0 w-[min(22rem,24vw)] transition-[visibility] duration-200 group-data-[open=true]/side:visible',
+    'invisible absolute inset-y-0 right-0 w-[calc(var(--card-w)*3.75)] transition-[visibility] duration-200 group-data-[open=true]/side:visible',
   comms:
-    'invisible absolute inset-y-0 left-0 w-[min(14.5rem,16vw)] min-[1921px]:w-[min(22rem,24vw)] transition-[visibility] duration-200 group-data-[open=true]/side:visible',
+    'invisible absolute inset-y-0 left-0 w-[calc(var(--card-w)*2.5)] transition-[visibility] duration-200 group-data-[open=true]/side:visible',
 };
 
 /** At the control row (`--memrow-y` from the row top, `useMemoryRowAnchor`). */

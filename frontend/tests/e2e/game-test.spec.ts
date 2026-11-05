@@ -646,7 +646,7 @@ test.describe('desktop', () => {
   });
 });
 
-// Portrait phones (< 550 px wide, ≥ 600 px high) get the rotate screen (human 2026-10-25); the
+// Below 600 px width the rotate screen replaces the board (human 2026-11-05); the
 // narrow touch board below md is covered at 600×960 (small tablet / large phone portrait).
 test.describe('narrow touch 600×960', () => {
   test.use({ viewport: { width: 600, height: 960 }, hasTouch: true, isMobile: true });
@@ -2398,11 +2398,11 @@ test.describe('mulligan dialog', () => {
     await expect(keepDialog(page)).toHaveCount(0);
   });
 
-  test('550 (narrowest board): the dialog fits, the five cards inside it', async ({ page }) => {
-    const imgs = await openGame(page, { width: 550, height: 900 });
+  test('600 (narrowest board): the dialog fits, the five cards inside it', async ({ page }) => {
+    const imgs = await openGame(page, { width: 600, height: 900 });
     const box = (await keepDialog(page).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(550);
+    expect(box.x + box.width).toBeLessThanOrEqual(600);
     const row = (await keepDialog(page).getByTestId('mulligan-hand').boundingBox())!;
     for (const img of await imgs.all()) {
       const r = (await img.boundingBox())!;
@@ -2410,7 +2410,7 @@ test.describe('mulligan dialog', () => {
       expect(r.x + r.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
     }
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `${SHOTS}/mulligan-550.png` });
+    await page.screenshot({ path: `${SHOTS}/mulligan-600.png` });
   });
 });
 
@@ -3753,18 +3753,26 @@ test.describe('rotate screen on portrait phones (human 2026-10-25)', () => {
       await expect(page).not.toHaveURL(/\/test/);
     });
 
-  test('the cut is at 550 px width and 600 px height', async ({ page }) => {
-    await page.setViewportSize({ width: 549, height: 844 });
+  test('the cut is at 600 px width from 600 px height (human 2026-11-05)', async ({ page }) => {
+    await page.setViewportSize({ width: 599, height: 844 });
     await loggedIn(page);
     await page.goto('/test');
     await expect(rotate(page)).toBeVisible();
-    await page.setViewportSize({ width: 550, height: 844 });
+    await page.setViewportSize({ width: 600, height: 844 });
     await expect(board(page)).toBeVisible();
     await expect(rotate(page)).toHaveCount(0);
-    await page.setViewportSize({ width: 390, height: 599 });
+    // below 600 px height the compact board stays, whatever the width
+    await page.setViewportSize({ width: 599, height: 599 });
     await expect(board(page)).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 600 });
+    await expect(rotate(page)).toHaveCount(0);
+    await page.setViewportSize({ width: 599, height: 600 });
     await expect(rotate(page)).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(rotate(page)).toBeVisible();
+    // landscape phone: the board
+    await page.setViewportSize({ width: 667, height: 375 });
+    await expect(board(page)).toBeVisible();
+    await expect(rotate(page)).toHaveCount(0);
   });
 
   test('rotating keeps the game: portrait shows the rotate screen, landscape the same board again', async ({

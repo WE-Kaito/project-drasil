@@ -80,7 +80,7 @@ export function GamePage() {
         </main>
       ) : (
         // Same frame as the test board (TestPage): viewport-high main, the board or the rotate
-        // screen on portrait phones.
+        // screen below 600 px width (from 600 px height).
         <main className="mx-auto flex h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] min-h-0 w-full max-w-[120rem] flex-none min-[1921px]:max-w-[160rem] flex-col overflow-y-auto overscroll-contain p-2 pt-4 sm:p-4 md:pt-2 md:pb-2 compact:h-dvh compact:overflow-clip compact:p-1">
           {status === 'connecting' ? (
             <p role="status" className="m-auto text-sm text-neutral-200">

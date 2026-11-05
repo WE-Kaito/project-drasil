@@ -10,7 +10,7 @@ import { useMediaQuery } from './useMediaQuery';
  *
  * Forced hide (human 2026-10-27): below `DETAILS_MIN_WIDTH` the card details column cannot be
  * open (no tab; a card tap opens the dialog), and while log / chat is open that breakpoint moves
- * up by the log / chat column's width, min(14.5rem, 16vw). The remembered manual choice stays
+ * up by the log / chat column's width, 2.5 × the current card width (human 2026-11-05). The remembered manual choice stays
  * in storage and applies again once the window is wide enough.
  *
  * Pinned (human 2026-10-30): above Full HD (`PANELS_PINNED_QUERY`, from 1921 px) both columns are
@@ -34,29 +34,39 @@ export function useSidePanelsPinned(): boolean {
 
 /** Below this viewport width the card details column is forced closed. */
 export const DETAILS_MIN_WIDTH = 1180;
-/** Log / chat column width, `min(14.5rem, 16vw)` (keep in sync with `SidePanel`). */
-const COMMS_REM = 14.5;
-const COMMS_VW = 0.16;
+/**
+ * Side column widths in card widths (human 2026-11-05): card details 3.75 × `--card-w`, log /
+ * chat 2.5 × `--card-w` (keep in sync with `SidePanel`).
+ */
+export const DETAILS_CARD_WIDTHS = 3.75;
+export const COMMS_CARD_WIDTHS = 2.5;
 
 /**
- * The viewport width from which the card details may be open while log / chat is open: the
- * smallest `w` with `w >= 1180 + min(14.5rem, 16vw)`, in CSS px (≈ 1404.76 px at a 16 px root
- * font: there 16vw ≈ 224.8 px is below the 14.5rem = 232 px cap, so `w = 1180 / 0.84`).
+ * The viewport width from which the card details may be open while log / chat is open:
+ * 1180 px + the log / chat width, 2.5 × the current card width (e.g. 1382.5 px with 81 px cards).
  */
-export function detailsMinWidthWithComms(remPx: number): number {
-  const cap = COMMS_REM * remPx;
-  const capped = DETAILS_MIN_WIDTH + cap;
-  return COMMS_VW * capped >= cap ? capped : DETAILS_MIN_WIDTH / (1 - COMMS_VW);
+export function detailsMinWidthWithComms(cardW: number): number {
+  return DETAILS_MIN_WIDTH + COMMS_CARD_WIDTHS * cardW;
 }
 
-let withCommsQuery: string | null = null;
-/** Computed once from the root font size (`rem` in the column width follows the root). */
-function detailsWithCommsQuery(): string {
-  if (withCommsQuery === null) {
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    withCommsQuery = `(min-width: ${detailsMinWidthWithComms(rem)}px)`;
-  }
-  return withCommsQuery;
+/**
+ * The current card width: `--card-w` as resolved on the board page's root (`.game-sizes`,
+ * game.css tiers by viewport width and height), 0 while no board is mounted.
+ */
+function readCardWidth(): number {
+  const el = document.querySelector('.game-sizes');
+  return el ? parseFloat(getComputedStyle(el).getPropertyValue('--card-w')) || 0 : 0;
+}
+
+/** Card tiers change only with the viewport, so a resize is the only trigger to re-read. */
+function subscribeResize(listener: () => void) {
+  window.addEventListener('resize', listener);
+  return () => window.removeEventListener('resize', listener);
+}
+
+/** Whether the viewport fits the card details next to an open log / chat column. */
+function fitsDetailsWithComms(): boolean {
+  return window.innerWidth >= detailsMinWidthWithComms(readCardWidth());
 }
 
 const key = (side: SidePanelSide) => `drasil.sidePanel.${side}`;
@@ -111,7 +121,8 @@ function useSidePanelChoice(side: SidePanelSide): boolean {
  */
 export function useDetailsForcedHidden(): boolean {
   const wide = useMediaQuery(`(min-width: ${DETAILS_MIN_WIDTH}px)`);
-  const wideWithComms = useMediaQuery(detailsWithCommsQuery());
+  // A boolean snapshot: re-renders only when it flips, not per resize event.
+  const wideWithComms = useSyncExternalStore(subscribeResize, fitsDetailsWithComms);
   const commsOpen = useSidePanelChoice('comms');
   return !wide || (commsOpen && !wideWithComms);
 }

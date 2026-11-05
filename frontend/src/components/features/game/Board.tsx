@@ -97,7 +97,8 @@ export function Board() {
   const compact = useCompact();
   return (
     <BoardDialogHost value={host}>
-      <div ref={rootRef} className="flex w-full flex-1 md:min-h-0 compact:min-h-0">
+      {/* `game-sizes`: the card size tokens (game.css) for the board and its side columns. */}
+      <div ref={rootRef} className="game-sizes flex w-full flex-1 md:min-h-0 compact:min-h-0">
         <SidePanel
           side="details"
           forceOpen={compact}

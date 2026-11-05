@@ -275,7 +275,6 @@ test.describe('compact touch 667×375', () => {
 
 /** Target word before the icon on every viewport; the bar stays one row without page scroll. */
 for (const [w, h] of [
-  [550, 900],
   [600, 960],
   [667, 375],
   [1366, 768],

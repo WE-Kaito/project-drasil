@@ -155,8 +155,9 @@ test('glass atoms use the token gradient, not the Lightswind white gradient', as
   expect((await bell.evaluate(style)).backgroundImage).toContain('135deg');
 });
 
-test.describe('mobile 360: no backdrop blur', () => {
-  test.use({ viewport: { width: 360, height: 740 } });
+// The economic glass needs a touch device (human 2026-11-05): a phone, not a narrow mouse window.
+test.describe('mobile 360 (touch): no backdrop blur', () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
 
   test('header is full-bleed and square at 360', async ({ page }) => {
     await expectFullBleedHeader(page, 360);

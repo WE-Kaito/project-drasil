@@ -1,5 +1,5 @@
 /**
- * Shown instead of the board on portrait phones (`usePortraitPhone`, human 2026-10-25): the
+ * Shown instead of the board below 600 px width from 600 px height (`usePortraitPhone`, human 2026-10-25 / 2026-11-05): the
  * human's "rotate-phone" Lottie, converted once to a looping APNG (ADR), and a short caption. Only
  * the board view is swapped; the game session and its stores keep running.
  */

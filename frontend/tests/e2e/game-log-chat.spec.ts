@@ -73,8 +73,8 @@ test.describe('desktop 1920×1080: both columns open by default', () => {
     const board = await box(page, 'game-board');
     expect(details.x + details.width).toBeLessThanOrEqual(board.x + 1);
     expect(comms.x).toBeGreaterThanOrEqual(board.x + board.width - 1);
-    // log / chat column: min(14.5rem, 16vw) = 232 px + 12 px gap
-    expect(Math.round(comms.width)).toBe(244);
+    // log / chat column: 2.5 × the 90 px card = 225 px + 12 px gap
+    expect(Math.round(comms.width)).toBe(237);
     expect(board.width).toBeGreaterThanOrEqual(1250);
     // each tab touches its panel's inner edge
     const aside = (await page.getByRole('complementary', { name: 'Card details' }).boundingBox())!;
@@ -106,7 +106,8 @@ test.describe('desktop 1920×1080: both columns open by default', () => {
     await expectOpen(page, 'details', false);
     await expectOpen(page, 'comms', false);
     const board = await box(page, 'game-board');
-    expect(board.width).toBeGreaterThan(before + 600);
+    // both columns: (3.75 + 2.5) × the 90 px card + 2 × 12 px gap = 586.5 px
+    expect(board.width).toBeGreaterThan(before + 585);
     // collapsed tabs sit at the screen edges
     const dt = (await tabOf(page, 'details').boundingBox())!;
     const ct = (await tabOf(page, 'comms').boundingBox())!;
@@ -365,21 +366,21 @@ test.describe('card details forced hidden below 1180 px (+ log / chat width whil
     await expect(page.getByTestId('dialog-details-box')).toHaveCount(0);
   });
 
-  test('log / chat open: the threshold moves up by its width (1180 / 0.84 ≈ 1404.8 px), closing it lifts the force', async ({
+  test('log / chat open: the threshold moves up by its width (1180 + 2.5 × 81 = 1382.5 px), closing it lifts the force', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1412, height: 900 });
     await tabOf(page, 'comms').click();
     await expectOpen(page, 'comms', true);
-    // min(14.5rem, 16vw) = 16vw ≈ 225.9 px at 1412 px, + 12 px gap
-    expect(Math.round((await box(page, 'comms-side')).width)).toBe(238);
+    // 2.5 × the 81 px card (≤ 953 px high) = 202.5 px, + 12 px gap
+    expect(Math.round((await box(page, 'comms-side')).width)).toBe(215);
     await expectOpen(page, 'details', true);
-    await page.setViewportSize({ width: 1411, height: 900 });
+    await page.setViewportSize({ width: 1390, height: 900 });
     await expectOpen(page, 'details', true);
-    // 1405 − 16vw (224.8) ≥ 1180: still open; 1404 − 224.6 < 1180: forced
-    await page.setViewportSize({ width: 1405, height: 900 });
+    // 1383 ≥ 1382.5: still open; 1382 < 1382.5: forced
+    await page.setViewportSize({ width: 1383, height: 900 });
     await expectOpen(page, 'details', true);
-    await page.setViewportSize({ width: 1404, height: 900 });
+    await page.setViewportSize({ width: 1382, height: 900 });
     await forced(page);
     await clickHandCard(page);
     await expect(page.getByTestId('dialog-details-box')).toBeVisible();
@@ -1027,7 +1028,9 @@ test.describe('above Full HD: both columns pinned open, the board fills the gap 
     [2560, 1440],
     [3440, 1440],
   ] as const)
-    test(`${w}×${h}: no tabs, log as wide as details, board between them`, async ({ page }) => {
+    test(`${w}×${h}: no tabs, details 3.75 × and log 2.5 × the card width, board between them`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width: w, height: h });
       await loggedIn(page);
       await startGame(page);
@@ -1039,13 +1042,13 @@ test.describe('above Full HD: both columns pinned open, the board fills the gap 
       const details = await box(page, 'details-side');
       const comms = await box(page, 'comms-side');
       const board = await box(page, 'game-board');
-      expect(Math.abs(comms.width - details.width)).toBeLessThanOrEqual(1);
-      // min(22rem, 24vw) = 352 px + 12 px gap
-      expect(Math.round(details.width)).toBe(364);
+      // 112 px cards (≥ 1200 px high): details 420 px, log / chat 280 px, + 12 px gap each
+      expect(Math.round(details.width)).toBe(432);
+      expect(Math.round(comms.width)).toBe(292);
       // the board takes everything between the columns; the page (columns included) caps at 2560 px
       expect(Math.abs(details.x + details.width - board.x)).toBeLessThanOrEqual(1);
       expect(Math.abs(comms.x - (board.x + board.width))).toBeLessThanOrEqual(1);
-      expect(board.width).toBeGreaterThanOrEqual(Math.min(w, 2560) - 2 * 364 - 32 - 1);
+      expect(board.width).toBeGreaterThanOrEqual(Math.min(w, 2560) - 432 - 292 - 32 - 1);
       expect(comms.x + comms.width - details.x).toBeLessThanOrEqual(2560);
       expect(await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth')).toBe(
         0,

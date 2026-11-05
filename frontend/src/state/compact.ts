@@ -12,11 +12,12 @@ export function useCompact(): boolean {
 }
 
 /**
- * Portrait phones (human 2026-10-25): narrower than 550 px and at least 600 px high (below that
- * the viewport is compact landscape). The game page shows the rotate screen instead of the board;
- * the session keeps running underneath.
+ * Rotate screen (human 2026-10-25; revised 2026-11-05): every viewport narrower than 600 px and
+ * at least 600 px high, regardless of touch or pointer (portrait phones, narrow windows); lower
+ * viewports keep the compact board, which breaks otherwise. The game page shows
+ * the rotate screen instead of the board; the session keeps running underneath.
  */
-export const PORTRAIT_PHONE_QUERY = '(min-height: 600px) and (max-width: 549px)';
+export const PORTRAIT_PHONE_QUERY = '(min-height: 600px) and (max-width: 599px)';
 
 export function usePortraitPhone(): boolean {
   return useMediaQuery(PORTRAIT_PHONE_QUERY);

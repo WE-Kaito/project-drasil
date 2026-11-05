@@ -62,8 +62,14 @@
   --glass-scrollbar-thumb-hover: rgba(94, 187, 245, 0.6);
 }
 
-/* mobile: no backdrop blur, translucent tint keeps text readable */
-@media (max-width: 767px) {
+/*
+ * Mobile: no backdrop blur, translucent tint keeps text readable. Only on real mobile devices
+ * (human 2026-11-05, ADR-009 revision): a touch primary pointer (`pointer: coarse`) AND either
+ * narrower than 768 px (portrait phones) or lower than 600 px (every landscape phone, e.g.
+ * 667×375, 844×390, 932×430; the compact board's height threshold, `COMPACT_QUERY`). Narrow or
+ * short desktop windows with a mouse keep the full glass.
+ */
+@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 599px) {
   :root {
     --glass-blur: 0px;
     --glass-tint: rgb(30 80 140 / 0.55);

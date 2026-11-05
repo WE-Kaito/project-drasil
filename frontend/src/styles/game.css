@@ -6,31 +6,35 @@
  * wide, ≤ 819 px high). Phones and compact keep 61×85 / 70×98 / 80×112. Two big-screen tiers
  * (> 1920 px wide: 100×140 from 1080 px high, 112×157 from 1200 px high) follow the height steps
  * below.
+ *
+ * The tokens sit on `.game-sizes`, the board page's root row (Board.tsx) around the board and its
+ * side columns, so the side column widths can follow the card size (human 2026-11-05: card
+ * details 3.75 × `--card-w`, log / chat 2.5 × `--card-w`, `SidePanel`); `.game-board` inherits.
  */
-.game-board {
+.game-sizes {
   --card-w: 61px;
   --card-h: 85px;
 }
 @media (min-width: 391px) {
-  .game-board {
+  .game-sizes {
     --card-w: 70px;
     --card-h: 98px;
   }
 }
 @media (min-width: 500px) {
-  .game-board {
+  .game-sizes {
     --card-w: 80px;
     --card-h: 112px;
   }
 }
 @media (min-width: 768px) {
-  .game-board {
+  .game-sizes {
     --card-w: 90px;
     --card-h: 126px;
   }
 }
 @media (min-width: 1000px) {
-  .game-board {
+  .game-sizes {
     --card-w: 90px;
     --card-h: 126px;
   }
@@ -45,31 +49,31 @@
  * Each step only shrinks (the min-width guard keeps narrower breakpoints at their smaller size).
  */
 @media (min-width: 768px) and (max-height: 953px) {
-  .game-board {
+  .game-sizes {
     --card-w: 81px;
     --card-h: 113px;
   }
 }
 @media (min-width: 500px) and (max-height: 886px) {
-  .game-board {
+  .game-sizes {
     --card-w: 80px;
     --card-h: 112px;
   }
 }
 @media (min-width: 391px) and (max-height: 819px) {
-  .game-board {
+  .game-sizes {
     --card-w: 70px;
     --card-h: 98px;
   }
 }
 @media (min-width: 768px) and (max-height: 819px) {
-  .game-board {
+  .game-sizes {
     --card-w: 63px;
     --card-h: 88px;
   }
 }
 @media (max-height: 752px) {
-  .game-board {
+  .game-sizes {
     --card-w: 61px;
     --card-h: 85px;
   }
@@ -79,7 +83,7 @@
  * the ratio of 61×85 kept).
  */
 @media (max-height: 399px) {
-  .game-board {
+  .game-sizes {
     --card-w: 57px;
     --card-h: 80px;
   }
@@ -90,7 +94,7 @@
  * 952 px ≤ 1080.
  */
 @media (min-width: 1921px) and (min-height: 1080px) {
-  .game-board {
+  .game-sizes {
     --card-w: 100px;
     --card-h: 140px;
   }
@@ -103,7 +107,7 @@
  * from `--card-w` / `--card-h`.
  */
 @media (min-width: 1921px) and (min-height: 1200px) {
-  .game-board {
+  .game-sizes {
     --card-w: 112px;
     --card-h: 157px;
   }
