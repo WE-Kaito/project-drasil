@@ -27,6 +27,7 @@ import { create } from 'zustand';
 import { RoomJoinError, isRoomGone, joinGame, type OnlineGame } from '../../../colyseus/adapter';
 import { LocalRelay } from '../../../colyseus/localRelay';
 import type { ClientAction } from '../../../colyseus/relayTypes';
+import { chatRead } from '../../../state/chatReadStore';
 import { useChatStore } from '../../../state/chatStore';
 import { useGameStore } from '../../../state/gameStore';
 import { playSfx, silenced } from '../../../sound/sfx';
@@ -248,6 +249,8 @@ function sessionFromInfo(info: GameRoomInfo, userId: string): Partial<SessionSta
  */
 function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
   endGame();
+  // Unread chat: this game's stored read mark (the local game keeps one in memory only).
+  chatRead.begin(gameId);
   const mine = attempt;
   const live = () => mine === attempt;
   const ctx: ReducerContext = { catalog: (id) => resolveCard(index, id) };
@@ -397,6 +400,7 @@ function endGame() {
   active = null;
   useGameStore.getState().reset();
   useChatStore.getState().reset();
+  chatRead.begin(null);
   boardUi.set({ revealing: null });
   cancelCardFlights();
   useGameSession.setState(IDLE_SESSION);

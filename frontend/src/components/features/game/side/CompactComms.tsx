@@ -1,4 +1,4 @@
-import { faComments, faScroll } from '@fortawesome/free-solid-svg-icons';
+import { faScroll } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId, type KeyboardEvent } from 'react';
 import { COMPACT_QUERY } from '../../../../state/compact';
@@ -8,6 +8,7 @@ import { PullTab } from '../../../atoms/PullTab';
 import { CardDetailsDialog } from '../../cards/CardDetailsDialog';
 import { boardUi, useBoardUi } from '../boardUiStore';
 import { ChatInput } from '../chat/ChatInput';
+import { ChatUnreadIcon } from '../chat/ChatUnread';
 import { ChatList } from '../chat/ChatList';
 import { LogList } from '../log/LogList';
 
@@ -81,7 +82,7 @@ export function CompactChatHandle() {
         className="flex h-[calc(var(--pivot-bottom)-4px+env(safe-area-inset-bottom))] w-[min(calc(var(--col-w)-12px),3.5rem)] flex-col items-center justify-center gap-0.5 pb-[env(safe-area-inset-bottom)] rounded-t-lg rounded-b-none border border-b-0 border-[color:var(--glass-border)] bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient-window)] text-xs text-sky-100 shadow-[0_-6px_18px_-8px_rgba(0,0,0,0.6)] backdrop-blur-[var(--glass-blur)] saturate-[var(--glass-saturate)] group-hover/chat:text-white group-focus-visible/chat:ring-2 group-focus-visible/chat:ring-sky-300"
       >
         <span className="h-0.5 w-5 rounded-full bg-white/50" />
-        <FontAwesomeIcon icon={faComments} />
+        <ChatUnreadIcon />
       </span>
     </button>
   );

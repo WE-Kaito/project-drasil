@@ -1,4 +1,4 @@
-import { faComments, faIdCard } from '@fortawesome/free-solid-svg-icons';
+import { faIdCard } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useRef, useState } from 'react';
 import { useCompact } from '../../../state/compact';
@@ -23,6 +23,7 @@ import { useGameSession } from './useGameRelay';
 import { RevealFlight } from './zones/RevealFlight';
 import { RevealOverlay } from './zones/RevealOverlay';
 import { CardPreview } from './log/CardPreview';
+import { ChatReadTracker, ChatUnreadIcon } from './chat/ChatUnread';
 import { CommsColumn } from './side/CommsColumn';
 import { CompactChatHandle, CompactCommsSheets, CompactLogTab } from './side/CompactComms';
 import { SidePanel } from './side/SidePanel';
@@ -167,7 +168,7 @@ export function Board() {
         {!compact && (
           <SidePanel
             side="comms"
-            tabIcon={<FontAwesomeIcon icon={faComments} />}
+            tabIcon={<ChatUnreadIcon />}
             tabLabel="Log and chat"
             testId="comms-side"
           >
@@ -179,6 +180,7 @@ export function Board() {
         {/* Board-scoped: the page bar (and its compact pull-out handle) stays usable while open. */}
         <BoardDetailsDialog host={host} playing={playing} />
         {compact && <CompactCommsSheets cardsEnabled={playing} />}
+        <ChatReadTracker compact={compact} />
         <CardPreview />
       </div>
     </BoardDialogHost>

@@ -3,18 +3,24 @@ import { cn } from '@/lib/utils';
 import { useStickToBottom } from '../../../../hooks/useStickToBottom';
 import { useChatStore } from '../../../../state/chatStore';
 import { useGameStore } from '../../../../state/gameStore';
+import { useGameSession } from '../useGameRelay';
 
 const time = (at: number) =>
   new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
 /**
  * Chat messages as broadcast by the room (ADR-045), newest at the bottom: own messages right in
- * the own side colour ("You"), the opponent's left in theirs. Follows new messages unless the
+ * the own side colour ("You"), the opponent's left in theirs. Spectators: every message left,
+ * labelled with its sender's name. Follows new messages unless the
  * reader scrolled up.
  */
 export function ChatList({ className }: { className?: string }) {
   const messages = useChatStore((s) => s.messages);
   const seat = useGameStore((s) => s.seat);
+  // Spectators have no own messages: each is labelled with its sender's name (seat 0 = bottom).
+  const spectator = useGameSession((s) => s.spectator);
+  const bottomName = useGameSession((s) => s.bottomName);
+  const topName = useGameSession((s) => s.topName);
   const ref = useRef<HTMLDivElement>(null);
   const onScroll = useStickToBottom(ref, messages.length, true);
   return (
@@ -33,7 +39,10 @@ export function ChatList({ className }: { className?: string }) {
       ) : (
         <ol data-testid="chat" className="flex flex-col gap-1.5">
           {messages.map((m) => {
-            const mine = m.seat === seat;
+            const mine = !spectator && m.seat === seat;
+            const sender = spectator
+              ? ((m.seat === 0 ? bottomName : topName) ?? `Player ${m.seat + 1}`)
+              : 'Opponent';
             return (
               <li
                 key={m.id}
@@ -49,7 +58,7 @@ export function ChatList({ className }: { className?: string }) {
                         : 'font-bold text-pink-300 uppercase'
                     }
                   >
-                    {mine ? 'You' : 'Opponent'}
+                    {mine ? 'You' : sender}
                   </span>{' '}
                   {time(m.at)}
                 </span>
