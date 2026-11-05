@@ -7,7 +7,7 @@ import { cardSelectionStore } from '../../../state/cardSelectionStore';
 import { useGameStore } from '../../../state/gameStore';
 import { hoverStore } from '../../../state/hoverStore';
 import { GlassMenu } from '../../atoms/GlassMenu';
-import { localCard } from './cardFace';
+import { anyCard } from './cardFace';
 import { menuEntries, type MenuKind, type MenuTarget } from './menus/menuEntries';
 import { useTargeting } from './targeting/targeting';
 import { useGameRelay, useGameSession } from './useGameRelay';
@@ -25,6 +25,8 @@ const MENU_LABEL: Record<MenuKind, string> = {
   trash: 'Trash',
   reveal: 'Revealed card',
   battle: 'Battle area',
+  opp: 'Opponent card',
+  oppTrash: 'Opponent trash',
 };
 
 function resolveMenu(el: Element): MenuTarget | null {
@@ -76,10 +78,13 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
       const { hoveredId } = hoverStore.getSnapshot();
       if (hoveredId === last) return;
       last = hoveredId;
-      const found = hoveredId ? localCard(hoveredId) : null;
+      // Either seat (human 2026-11-05): face-up cards always; a face-down card only for its owner
+      // in the own hand (never an opponent hand / security / deck card, never for spectators).
+      const found = hoveredId ? anyCard(hoveredId) : null;
       const visible =
         found &&
-        (found.card.faceUp || (found.zone === 'hand' && !useGameSession.getState().spectator));
+        (found.card.faceUp ||
+          (found.own && found.zone === 'hand' && !useGameSession.getState().spectator));
       cardSelectionStore.setHovered(visible ? found.card.cardId : null);
     });
     return () => {

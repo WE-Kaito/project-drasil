@@ -70,6 +70,29 @@ function targetGlowOf(game: GameState, cardId: string): Element | null {
   return null;
 }
 
+/**
+ * Target highlight on a single card (human 2026-11-05, divergence #92): the glow goes on the card
+ * image itself (`data-card-target`: an outline inside the image box, painted over the sleeve or
+ * face and lifted above overlapping neighbours, plus a pulsing outer glow; `game.css`), so it is
+ * never clipped by a scrolling / clipping zone and looks the same face up or face down; nothing
+ * is revealed. On the board: hand / security / reveal cards of either seat (stack and trash cards
+ * keep their stack / pile glow, `targetGlowOf`); in an open card-list dialog: the card's image
+ * there, whatever its zone.
+ */
+function cardTargetHosts(game: GameState, cardId: string): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const loose = game.players.some((p) =>
+    [p.hand, p.security, p.reveal].some((zone) => zone.some((c) => c.uid === cardId)),
+  );
+  const board = loose ? cardRegistry.get(cardId) : undefined;
+  if (board) out.push(board);
+  for (const img of document.querySelectorAll<HTMLElement>(
+    `[data-list-uid="${CSS.escape(cardId)}"] > img`,
+  ))
+    out.push(img);
+  return out;
+}
+
 /** The element an indicator's target ring goes on: a zone's own element, a card's wrapper. */
 function aimHost(id: string): HTMLElement | undefined {
   const el = cardRegistry.get(id);
@@ -106,6 +129,7 @@ export function useEffectBeams() {
     let marked = new Set<HTMLElement>();
     let aimed = new Set<HTMLElement>();
     let settledGlows = new Set<Element>();
+    let cardGlows = new Set<HTMLElement>();
     const initial = useGameStore.getState().game;
     let seen = new Set<Highlight>(initial.highlights);
     let seenIndicators = new Set<Indicator>(initial.indicators);
@@ -164,6 +188,24 @@ export function useEffectBeams() {
         if (!nextSettledGlows.has(el)) el.removeAttribute('data-settled');
       for (const el of nextSettledGlows) el.setAttribute('data-settled', '');
 
+      // Per-card target glow (hand / security / reveal): set outside React, like the beam.
+      const nextCardGlows = new Map<HTMLElement, boolean>();
+      for (const h of game.highlights) {
+        if (h.kind !== 'target') continue;
+        for (const host of cardTargetHosts(game, h.cardId))
+          nextCardGlows.set(host, (nextCardGlows.get(host) ?? true) && isSettled(h));
+      }
+      for (const el of cardGlows)
+        if (!nextCardGlows.has(el)) {
+          delete el.dataset.cardTarget;
+          delete el.dataset.cardTargetSettled;
+        }
+      for (const [el, settled] of nextCardGlows) {
+        el.dataset.cardTarget = '';
+        if (settled) el.dataset.cardTargetSettled = '';
+        else delete el.dataset.cardTargetSettled;
+      }
+
       for (const h of game.highlights) {
         if (seen.has(h) || isSettled(h)) continue;
         if (h.kind === 'effect') {
@@ -173,6 +215,8 @@ export function useEffectBeams() {
           // A re-targeted card restarts the glow of its stack (or trash pile, divergence #77).
           const glow = targetGlowOf(game, h.cardId);
           if (glow) restartAttributeAnimation(glow, 'data-highlight');
+          for (const card of cardTargetHosts(game, h.cardId))
+            if (cardGlows.has(card)) restartAttributeAnimation(card, 'data-card-target');
         }
       }
       for (const i of game.indicators) {
@@ -187,6 +231,7 @@ export function useEffectBeams() {
       marked = new Set(next.keys());
       aimed = new Set(nextAimed.keys());
       settledGlows = nextSettledGlows;
+      cardGlows = new Set(nextCardGlows.keys());
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(apply);
@@ -209,6 +254,10 @@ export function useEffectBeams() {
         delete el.dataset.aimSettled;
       }
       for (const el of settledGlows) el.removeAttribute('data-settled');
+      for (const el of cardGlows) {
+        delete el.dataset.cardTarget;
+        delete el.dataset.cardTargetSettled;
+      }
     };
   }, []);
 }

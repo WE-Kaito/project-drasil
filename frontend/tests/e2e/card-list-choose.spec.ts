@@ -146,8 +146,8 @@ test.describe('desktop', () => {
     await page.locator(`[data-stack-id="${stackId}"] [data-uid="${b!.uid}"]`).click({
       button: 'right',
     });
-    // the board menu still has no Target Card
-    await expect(page.getByRole('menu', { name: 'Field card' })).not.toContainText('Target Card');
+    // the board menu has Target Card again (human 2026-11-05, divergence #92)
+    await expect(page.getByRole('menu', { name: 'Field card' })).toContainText('Target Card');
     await page.getByRole('menu', { name: 'Field card' }).getByText('Show Stack').click();
     const list = page.getByTestId('stack-list').locator('li button');
     await expect(list).toHaveCount(2);

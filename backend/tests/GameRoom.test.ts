@@ -410,6 +410,18 @@ describe('GameRoom action relay', () => {
     expect(localRoom(gameId).snapshot().state.players[seatB].hand[0]!.uid).toBe(theirs);
   });
 
+  it('"Target Card" on an opponent card is relayed (human 2026-11-05); acting for them is not', async () => {
+    const { gameId, a, b, seatA, seatB } = await pair();
+    const theirs = localRoom(gameId).snapshot().state.players[seatB].hand[0]!.uid;
+    a.room.send(GAME_ACTION, { type: 'addHighlight', seat: seatB, cardId: theirs, kind: 'target' });
+    a.room.send(GAME_ACTION, { type: 'addHighlight', seat: seatA, cardId: theirs, kind: 'target' });
+    await until(() => expect(b.actions).toHaveLength(1));
+    expect(b.actions[0]).toMatchObject({ type: 'addHighlight', seat: seatA, cardId: theirs });
+    expect(localRoom(gameId).snapshot().state.highlights).toEqual([
+      { cardId: theirs, kind: 'target' },
+    ]);
+  });
+
   it('resolves randomness server-side: shuffle order and token uid', async () => {
     const { a, b, seatA } = await pair();
     a.room.send(GAME_ACTION, { type: 'shuffle', seat: seatA, zone: 'deck', order: [0] });

@@ -18,10 +18,10 @@ import { GlassDialog } from '../../../atoms/GlassDialog';
 import { useBoardDialogHost } from '../boardDialogHost';
 import { boardUi, useBoardUi } from '../boardUiStore';
 import { localCard } from '../cardFace';
-import { useGameRelay } from '../useGameRelay';
+import { useGameRelay, useGameSession } from '../useGameRelay';
 import { colorEmoji } from '../zones/TopBadges';
 import { CardListDialog } from './CardListDialog';
-import { batchMoveEntries, dialogCardEntries } from './menuEntries';
+import { batchMoveEntries, dialogCardEntries, targetEntry } from './menuEntries';
 
 /**
  * Legacy trash dialog: every trash card. Card menu: Activate Effect, Target Card; cards move
@@ -41,6 +41,30 @@ function TrashDialog() {
       cards={[...trash].reverse()}
       entriesFor={(card) => dialogCardEntries(sendAction, seat, card.uid)}
       batchEntries={(selected) => batchMoveEntries(sendAction, seat, selected, ['to-trash'])}
+    />
+  );
+}
+
+/**
+ * The other seat's trash (left-click on its pile, human 2026-11-05, divergence #92): read-only,
+ * newest first like the own; a card is inspectable (hover / tap: details) and its menu has only
+ * "Target Card" (none for spectators). No choose mode, nothing moves.
+ */
+function OpponentTrashDialog() {
+  const open = useBoardUi((s) => s.oppTrashOpen);
+  const trash = useGameStore((s) => s.game.players[s.seat === 0 ? 1 : 0].trash);
+  const seat = useGameStore((s) => s.seat);
+  const spectator = useGameSession((s) => s.spectator);
+  const { sendAction } = useGameRelay();
+  return (
+    <CardListDialog
+      open={open}
+      onClose={() => boardUi.set({ oppTrashOpen: false })}
+      title="Opponent Trash"
+      testId="opp-trash-list"
+      cards={[...trash].reverse()}
+      menus={!spectator}
+      entriesFor={(card) => [targetEntry(sendAction, seat, card.uid)]}
     />
   );
 }
@@ -71,6 +95,42 @@ function StackDialog() {
       cards={cards}
       entriesFor={(card) => dialogCardEntries(sendAction, seat, card.uid, { flip: true })}
       batchEntries={(selected) => batchMoveEntries(sendAction, seat, selected, ['to-battle'])}
+    />
+  );
+}
+
+/**
+ * "Show Stack" of the own hand or security (human 2026-11-05, divergence #90): the zone in the
+ * board's order (hand newest first as on the board, security top first), with the stack dialog's
+ * card menu and choose mode. Visibility mirrors the board for the owner: hand faces shown (a
+ * spectator, who has no menus anyway, would see only cards shown to it); security cards face
+ * down unless face up or "Look at stack" is on. The card's own zone is omitted from the batch
+ * moves for the hand; security keeps Security Top / Bottom (reorder, as on the board menu).
+ */
+function ZoneDialog() {
+  const zone = useBoardUi((s) => s.zoneDialog);
+  const peek = useBoardUi((s) => s.securityPeek);
+  const hand = useGameStore((s) => s.hand);
+  const security = useGameStore((s) => s.security);
+  const seat = useGameStore((s) => s.seat);
+  const spectator = useGameSession((s) => s.spectator);
+  const { sendAction } = useGameRelay();
+  const cards: CardInstance[] =
+    zone === 'hand' ? [...hand].reverse() : zone === 'security' ? [...security] : [];
+  return (
+    <CardListDialog
+      open={zone !== null && cards.length > 0}
+      onClose={() => boardUi.set({ zoneDialog: null })}
+      title={zone === 'hand' ? 'Hand' : 'Security'}
+      testId={zone === 'hand' ? 'hand-list' : 'security-list'}
+      faceUp={zone === 'hand' ? !spectator : peek}
+      cards={cards}
+      entriesFor={(card) =>
+        dialogCardEntries(sendAction, seat, card.uid, { flip: zone === 'security' })
+      }
+      batchEntries={(selected) =>
+        batchMoveEntries(sendAction, seat, selected, zone === 'hand' ? ['to-hand'] : [])
+      }
     />
   );
 }
@@ -470,7 +530,9 @@ export function BoardDialogs() {
   return (
     <>
       <TrashDialog />
+      <OpponentTrashDialog />
       <StackDialog />
+      <ZoneDialog />
       <TokenDialog />
       <ModifierDialog />
       <BattleModifierDialog />

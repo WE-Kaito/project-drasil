@@ -75,6 +75,16 @@
   }
 }
 /*
+ * Landscape phones below 400 px high (human 2026-11-05): one step smaller again, about 7 % (57×80,
+ * the ratio of 61×85 kept).
+ */
+@media (max-height: 399px) {
+  .game-board {
+    --card-w: 57px;
+    --card-h: 80px;
+  }
+}
+/*
  * Big screens, intermediate step (human 2026-10-30): above Full HD and at least 1080 px high,
  * 100×140 (the deck view's largest size) between 90×126 and 112×157. Budget: 4.8 × 140 + 280 =
  * 952 px ≤ 1080.
@@ -242,6 +252,17 @@ html[data-dragging='true'] {
     100% no-repeat;
 }
 
+/* Hand cards (human 2026-11-05): the rows run right → left and every card but the first lies
+   over its right neighbour, so the edge sits on the card's right side. The card is anchored to
+   its slot's right edge (`HAND_STACK_SLOT`), so the edge is too. Own and opponent hand, also on
+   the compact arch (card-local, it turns with the card). */
+.hand-row > [data-has-under] > .under-edge {
+  left: auto;
+  right: 0;
+  background: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent) right / 1px
+    100% no-repeat;
+}
+
 .stack-tilted > .under-edge {
   background: none;
   border: 0 solid #000;
@@ -251,8 +272,9 @@ html[data-dragging='true'] {
 }
 
 /*
- * Target highlight ("Target Card", card-list dialogs only since 2026-10-29, divergence #77): a
- * short glow on the stack, or on the trash pile for a trash card, no infinite loop (legacy Lottie
+ * Target highlight ("Target Card", card-list dialogs since 2026-10-29, divergence #77; board and
+ * opponent cards since 2026-11-05, #92): a short glow on the stack (own or opponent), or on the
+ * trash pile for a trash card, no infinite loop (legacy Lottie
  * pulse).
  */
 @keyframes board-highlight {
@@ -265,21 +287,62 @@ html[data-dragging='true'] {
   }
 }
 .board-stack[data-highlight],
+.opp-stack[data-highlight],
+.opp-trash-pile[data-highlight],
 .trash-pile[data-highlight] {
   animation: board-highlight 0.65s ease-in-out 3;
 }
 .board-stack[data-highlight='target'],
-.trash-pile[data-highlight='target'] {
+.opp-stack[data-highlight='target'],
+.opp-trash-pile[data-highlight='target'],
+.trash-pile[data-highlight='target'],
+[data-card-target] {
   --hl: #ff1744;
+}
+/*
+ * A single targeted card (hand / security / reveal of either seat, or a card-list dialog card;
+ * #92, `effectBeams.ts`): set on the card image itself. A red frame inside the image box (outline
+ * with a negative offset: painted over the sleeve or the face, never clipped by the zone), the image
+ * lifted over overlapping neighbours, and the pulsing outer glow. Beats the image's hover outline.
+ */
+img[data-card-target][data-card-target] {
+  position: relative;
+  z-index: 30;
+  outline: 3px solid var(--hl);
+  outline-offset: -3px;
+  animation: board-highlight 0.65s ease-in-out 3;
+}
+img[data-card-target][data-card-target-settled] {
+  animation: none;
+}
+/*
+ * Opponent card images take pointers also inside click-through cells (compact: the opponent's
+ * hand strip), for inspect and their "Target Card" menu (#92).
+ */
+img[data-menu='opp'] {
+  pointer-events: auto;
+}
+/*
+ * Its wrapper rises too where that is a stacking context of its own (turned security cards, the
+ * compact hand arch), so overlapping neighbours never cover the frame.
+ */
+[data-uid]:has(> img[data-card-target]),
+.security-turn-opp:has(> img[data-card-target]) {
+  z-index: 30;
 }
 /* Already there when a snapshot arrived (join / reload / resync): no replay (`effectBeams.ts`). */
 .board-stack[data-highlight][data-settled],
+.opp-stack[data-highlight][data-settled],
+.opp-trash-pile[data-highlight][data-settled],
 .trash-pile[data-highlight][data-settled] {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .board-stack[data-highlight],
-  .trash-pile[data-highlight] {
+  .opp-stack[data-highlight],
+  .opp-trash-pile[data-highlight],
+  .trash-pile[data-highlight],
+  img[data-card-target][data-card-target] {
     animation: none;
     filter: drop-shadow(0 0 6px var(--hl));
   }
@@ -600,7 +663,8 @@ html[data-targeting='attack'] {
 .card-flight-back {
   transform: rotateY(180deg);
 }
-[data-flight-hidden] {
+[data-flight-hidden],
+[data-flight-hidden] + .under-edge {
   visibility: hidden;
 }
 
@@ -676,18 +740,29 @@ html[data-targeting='attack'] {
        below the battle area's rendered rect, `BoardDnd`) */
     --hand-drop-h: calc(var(--pivot-bottom) + 4px);
     --opp-hand-drop-h: calc(var(--opp-hand-reserve) + 4px);
-    /* the breeding column; the right column (security over deck | trash) is exactly as wide */
+    /* the breeding column (over egg deck | deck); the right column (security over the trash) is
+       exactly as wide */
     --col-w: calc(var(--card-w) + 0.75rem);
-    /* the right column's two pile sub-columns (2 × + the 4 px gap = `--col-w`) and their cards */
+    /* the left column's two pile sub-columns (2 × + the 4 px gap = `--col-w`) and their cards */
     --pile-col: calc(var(--card-w) * 0.5 + 4px);
     --pile-card-w: calc(var(--card-w) * 0.5 - 2px);
     --pile-card-h: calc(var(--pile-card-w) * 1.4);
-    /* half-size cards of the egg deck */
-    --card-half-w: calc(var(--card-w) * 0.5);
-    --card-half-h: calc(var(--card-h) * 0.5);
     /* security cards turned sideways: the turned card is as wide as the column's inside */
     --sec-card-h: calc(var(--col-w) - 10px);
     --sec-card-w: calc(var(--sec-card-h) / 1.4);
+    /*
+     * Human 2026-11-05 (divergence #86): the trash is the right column's only pile, its card as
+     * wide as the turned security cards (7:10 kept); its cell (card + 2 px padding + 1 px edge)
+     * lies out of the grid flow down to the board edge (`PlayerHalf`). Egg deck | deck sit side
+     * by side in the left column (`--pile-col` each), their counts above them, below them
+     * `--pile-leeway` of free space that belongs to their bottom drop zones.
+     */
+    --trash-card-w: var(--sec-card-h);
+    --trash-card-h: calc(var(--trash-card-w) * 1.4);
+    --trash-cell-h: calc(var(--trash-card-h) + 6px);
+    --pile-count-h: 12px;
+    --pile-leeway: 20px;
+    --pile-row-h: calc(var(--pile-count-h) + var(--pile-card-h) + var(--pile-leeway) + 6px);
     /*
      * The plane's far (top) edge is narrowed by the perspective (`--far-scale`, `useTableTilt`):
      * `--far-side-edge` is the inset of the projected opponent field's outer edge from the plane's
@@ -721,13 +796,13 @@ html[data-targeting='attack'] {
     --card-w: var(--opp-hand-card-w);
     --card-h: var(--opp-hand-card-h);
   }
-  .half-cards {
-    --card-w: var(--card-half-w);
-    --card-h: var(--card-half-h);
-  }
   .pile-cards {
     --card-w: var(--pile-card-w);
     --card-h: var(--pile-card-h);
+  }
+  .trash-cards {
+    --card-w: var(--trash-card-w);
+    --card-h: var(--trash-card-h);
   }
   .security-side {
     --card-w: var(--sec-card-w);
@@ -836,5 +911,19 @@ html[data-targeting='attack'] {
   }
   &::-webkit-scrollbar-thumb:hover {
     background: var(--glass-scrollbar-thumb-hover);
+  }
+}
+
+/*
+ * Unread chat (human 2026-11-05): the chat icon (`ChatUnreadIcon`, `data-unread`) blinks in neon
+ * dodgerblue until the chat is seen. Opacity only (compositor); reduced motion keeps it steady.
+ */
+@keyframes chat-unread {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
   }
 }

@@ -273,6 +273,55 @@ describe('describeAction (structured log entries)', () => {
     });
   });
 
+  it('target highlights on the other seat (human 2026-11-05, #92): hidden unless face up', () => {
+    const t = play(
+      [setup(1), { type: 'dealStartingHand', seat: 1 }, { type: 'dealSecurity', seat: 1 }],
+      s,
+    );
+    const theirs = t.players[1];
+    const handUid = theirs.hand[0]!.uid;
+    // seat 0 targets a face-down opponent hand card: placed, never named for seat 0
+    expect(on(t, { type: 'addHighlight', seat: 0, cardId: handUid, kind: 'target' })).toEqual({
+      kind: 'highlight',
+      seat: 0,
+      card: {
+        uid: handUid,
+        cardId: theirs.hand[0]!.cardId,
+        name: expect.any(String),
+        owner: 1,
+        hidden: true,
+      },
+      at: { zone: 'hand' },
+      highlight: 'target',
+    });
+    const secUid = theirs.security[0]!.uid;
+    expect(on(t, { type: 'addHighlight', seat: 0, cardId: secUid, kind: 'target' })).toMatchObject({
+      card: { uid: secUid, owner: 1, hidden: true },
+      at: { zone: 'security' },
+    });
+    // a face-up opponent card (trash) is named
+    const trashed = play(
+      [
+        {
+          type: 'moveCard',
+          seat: 1,
+          uid: handUid,
+          to: { kind: 'pile', zone: 'trash', position: 'top' },
+        },
+      ],
+      t,
+    );
+    expect(
+      on(trashed, { type: 'addHighlight', seat: 0, cardId: handUid, kind: 'target' }),
+    ).toMatchObject({ card: { uid: handUid, owner: 1, hidden: false }, at: { zone: 'trash' } });
+    // the reducer keeps the highlight (no seat check on the target card)
+    expect(
+      play([{ type: 'addHighlight', seat: 0, cardId: handUid, kind: 'target' }], t).highlights,
+    ).toEqual([{ cardId: handUid, kind: 'target' }]);
+    // Activate Effect stays own-cards only: no line for an opponent card
+    expect(on(t, { type: 'addHighlight', seat: 0, cardId: handUid, kind: 'effect' })).toBeNull();
+  });
+
   it('token and mulligan', () => {
     expect(
       on(s, { type: 'createToken', seat: 0, tokenId: 'BT14-018-Amon-TOKEN', uid: 't1' }),

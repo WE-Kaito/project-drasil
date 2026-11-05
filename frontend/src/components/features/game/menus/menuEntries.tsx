@@ -47,7 +47,11 @@ export type MenuKind =
   | 'trash'
   | 'reveal'
   /** Empty space of the own battle area (stacks keep their `field` menu). */
-  | 'battle';
+  | 'battle'
+  /** Any card of the other seat, face up or down (human 2026-11-05): Target Card only. */
+  | 'opp'
+  /** The other seat's trash pile: Open Trash (read-only dialog). */
+  | 'oppTrash';
 
 export interface MenuTarget {
   kind: MenuKind;
@@ -59,6 +63,18 @@ type Send = (action: ClientAction) => void;
 type Log = (event: LogEvent) => void;
 
 const icon = (i: Parameters<typeof FontAwesomeIcon>[0]['icon']) => <FontAwesomeIcon icon={i} />;
+
+/**
+ * "Show Stack" of the own hand / security (human 2026-11-05, divergence #90): the whole zone in
+ * the card-list dialog, the same row as a field card's "Show Stack".
+ */
+const showZoneEntry = (zone: 'hand' | 'security'): GlassMenuAction => ({
+  id: 'stack',
+  label: 'Show Stack',
+  icon: icon(faMagnifyingGlass),
+  separatorBefore: true,
+  onSelect: () => boardUi.set({ zoneDialog: zone }),
+});
 
 /** Legacy "Activate Effect": effect highlight (2.6 s, cleared by the relay) + log line. */
 export const activateEffect = (send: Send, seat: Seat, uid: string) => {
@@ -189,10 +205,21 @@ export function moveEntries(
 
 /**
  * Legacy "Target Card": a 3.5 s target highlight (red glow on the card's stack or trash pile).
- * Only in the card-list dialogs (human 2026-10-29, divergence #77); the board menus keep it removed.
+ * In the card-list dialogs (human 2026-10-29, divergence #77) and, since human 2026-11-05
+ * (divergence #92), on every own hand / field / linked / reveal / visible security card and every card
+ * of the other seat. `seat` is the acting seat; `uid` may be an opponent card (targeting never
+ * reveals it).
  */
 export const targetCard = (send: Send, seat: Seat, uid: string) =>
   send({ type: 'addHighlight', seat, cardId: uid, kind: 'target' });
+
+/** The board menus' "Target Card" row (same entry as the card-list dialogs'). */
+export const targetEntry = (send: Send, seat: Seat, uid: string): GlassMenuAction => ({
+  id: 'target',
+  label: 'Target Card',
+  icon: icon(faCrosshairs),
+  onSelect: () => targetCard(send, seat, uid),
+});
 
 /**
  * The card menu inside the card-list dialogs (human 2026-10-29, divergence #77): Activate Effect
@@ -211,12 +238,7 @@ export function dialogCardEntries(
       icon: icon(faFire),
       onSelect: () => activateEffect(send, seat, uid),
     },
-    {
-      id: 'target',
-      label: 'Target Card',
-      icon: icon(faCrosshairs),
-      onSelect: () => targetCard(send, seat, uid),
-    },
+    targetEntry(send, seat, uid),
   ];
   if (options.flip)
     out.push({
@@ -275,6 +297,20 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
   const catalog = card && s.ctx ? resolveGameCard(s.ctx, card.cardId) : undefined;
 
   switch (target.kind) {
+    case 'opp':
+      // Any opponent card, also face down (hand, security): targeting reveals nothing.
+      return target.uid ? [targetEntry(send, seat, target.uid)] : [];
+
+    case 'oppTrash':
+      return [
+        {
+          id: 'open',
+          label: 'Open Trash',
+          icon: icon(faMagnifyingGlass),
+          onSelect: () => boardUi.set({ oppTrashOpen: true }),
+        },
+      ];
+
     case 'battle':
       // Replaces the legacy TokenButton (human 2026-10-24): opens the board-scoped token picker.
       return [
@@ -370,12 +406,15 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
             log({ kind: 'securityPeek', open: !peek });
           },
         },
+        { ...showZoneEntry('security'), disabled: p.security.length === 0 },
       ];
     }
 
     case 'securityCard': {
       const c = target.uid ? p.security.find((x) => x.uid === target.uid) : undefined;
       if (!c) return [];
+      // Target Card on a security card the owner can see (face up, or "Look at stack").
+      const visible = c.faceUp || useBoardUi.getState().securityPeek;
       return [
         {
           id: 'reveal',
@@ -384,6 +423,7 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           onSelect: () =>
             send({ type: 'moveCard', seat, uid: c.uid, to: pileTarget('reveal', 'top') }),
         },
+        ...(visible ? [targetEntry(send, seat, c.uid)] : []),
         // Security Top / Bottom stay: for a security card they are reorder moves.
         moveToMenu(moveEntries(send, seat, { uid: c.uid, zone: 'security' })),
         {
@@ -393,6 +433,7 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           separatorBefore: true,
           onSelect: () => send({ type: 'flip', seat, uid: c.uid }),
         },
+        showZoneEntry('security'),
       ];
     }
 
@@ -415,6 +456,7 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           icon: icon(faFire),
           onSelect: () => activateEffect(send, seat, card.uid),
         },
+        targetEntry(send, seat, card.uid),
         {
           id: 'flip',
           label: card.faceUp ? 'Stop Showing Card' : 'Show Card',
@@ -422,6 +464,7 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           separatorBefore: true,
           onSelect: () => send({ type: 'flip', seat, uid: card.uid }),
         },
+        showZoneEntry('hand'),
         moveToMenu(moveEntries(send, seat, { uid: card.uid, zone: 'hand' }, ['to-hand']), true),
       ];
     }
@@ -435,6 +478,7 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           icon: icon(faFire),
           onSelect: () => activateEffect(send, seat, card.uid),
         },
+        targetEntry(send, seat, card.uid),
         moveToMenu(moveEntries(send, seat, { uid: card.uid, zone: 'reveal' }), true),
       ];
 
@@ -447,6 +491,7 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           icon: icon(faFire),
           onSelect: () => activateEffect(send, seat, card.uid),
         },
+        targetEntry(send, seat, card.uid),
         {
           id: 'flip',
           label: 'Flip Card',
@@ -475,6 +520,7 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           icon: icon(faFire),
           onSelect: () => activateEffect(send, seat, card.uid),
         },
+        targetEntry(send, seat, card.uid),
       ];
       // Attack / effect arrows (human 2026-10-27): only from the top card of an own battle stack.
       const battleStack = p.battleArea.find((x) => x.id === stackId);

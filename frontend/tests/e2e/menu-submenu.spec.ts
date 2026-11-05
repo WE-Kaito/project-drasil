@@ -77,7 +77,13 @@ test.describe('desktop flyout', () => {
   }) => {
     await handCards(page).first().click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Hand card' });
-    await expect(firstLevel(menu)).toHaveText(['Activate Effect', 'Show Card', 'Move to…']);
+    await expect(firstLevel(menu)).toHaveText([
+      'Activate Effect',
+      'Target Card',
+      'Show Card',
+      'Show Stack',
+      'Move to…',
+    ]);
     const moveTo = menu.getByRole('menuitem', { name: 'Move to…' });
     await expect(moveTo).toHaveAttribute('aria-haspopup', 'menu');
     await moveTo.hover();
@@ -176,7 +182,7 @@ test.describe('desktop flyout', () => {
 
     await page.locator('[data-security-top] [data-uid]').click({ button: 'right' });
     menu = page.getByRole('menu', { name: 'Security card' });
-    await expect(firstLevel(menu)).toHaveText(['Reveal', 'Move to…', 'Flip Card']);
+    await expect(firstLevel(menu)).toHaveText(['Reveal', 'Move to…', 'Flip Card', 'Show Stack']);
     await menu.getByRole('menuitem', { name: 'Move to…' }).click();
     // security top / bottom stay: reorder moves for a security card
     await expect(page.getByRole('menu', { name: 'Move to…' }).getByRole('menuitem')).toHaveText(
@@ -277,13 +283,25 @@ test.describe('compact touch drill-down', () => {
     await longPress(page, handCards(page).first());
     const menu = page.getByRole('menu', { name: 'Hand card' });
     await expect(menu).toBeVisible();
-    await expect(firstLevel(menu)).toHaveText(['Activate Effect', 'Show Card', 'Move to…']);
+    await expect(firstLevel(menu)).toHaveText([
+      'Activate Effect',
+      'Target Card',
+      'Show Card',
+      'Show Stack',
+      'Move to…',
+    ]);
     await menu.getByRole('menuitem', { name: 'Move to…' }).tap();
     // same pane, no side flyout
     await expect(page.getByRole('menu', { name: 'Move to…' })).toHaveCount(0);
     await expect(firstLevel(menu)).toHaveText(['Back', ...HAND_MOVES]);
     await menu.getByRole('menuitem', { name: 'Back' }).tap();
-    await expect(firstLevel(menu)).toHaveText(['Activate Effect', 'Show Card', 'Move to…']);
+    await expect(firstLevel(menu)).toHaveText([
+      'Activate Effect',
+      'Target Card',
+      'Show Card',
+      'Show Stack',
+      'Move to…',
+    ]);
     await menu.getByRole('menuitem', { name: 'Move to…' }).tap();
     await menu.getByRole('menuitem', { name: 'To Trash' }).tap();
     await expect(menu).toBeHidden();

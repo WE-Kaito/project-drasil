@@ -3,9 +3,16 @@ import { create } from 'zustand';
 export type RevealSource = 'deck' | 'security';
 
 /** Board UI state that is not game state: dialogs, pending drops. */
+/** A whole own zone opened in the card-list dialog via "Show Stack" (human 2026-11-05). */
+export type ZoneDialog = 'hand' | 'security';
+
 export interface BoardUi {
   stackDialog: string | null;
+  /** "Show Stack" on an own hand / security card or the security pile (human 2026-11-05). */
+  zoneDialog: ZoneDialog | null;
   trashOpen: boolean;
+  /** The other seat's trash, read-only (left-click on its pile, human 2026-11-05). */
+  oppTrashOpen: boolean;
   /**
    * "Look at stack": this client shows its own security cards face up (local only, no action).
    * TODO(multiplayer): notify opponent.
@@ -31,7 +38,9 @@ export interface BoardUi {
 
 export const useBoardUi = create<BoardUi>()(() => ({
   stackDialog: null,
+  zoneDialog: null,
   trashOpen: false,
+  oppTrashOpen: false,
   securityPeek: false,
   tokenOpen: false,
   modifierUid: null,
@@ -45,7 +54,9 @@ export const boardUi = {
   reset: () =>
     useBoardUi.setState({
       stackDialog: null,
+      zoneDialog: null,
       trashOpen: false,
+      oppTrashOpen: false,
       securityPeek: false,
       tokenOpen: false,
       modifierUid: null,

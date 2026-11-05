@@ -25,6 +25,8 @@ export interface CardListDialogProps {
    */
   batchEntries?: (selected: readonly string[]) => BatchEntry[];
   testId?: string;
+  /** `false`: no per-card menu at all (a spectator's read-only view). */
+  menus?: boolean;
 }
 
 /**
@@ -48,6 +50,7 @@ export function CardListDialog({
   entriesFor,
   batchEntries,
   testId,
+  menus = true,
 }: CardListDialogProps) {
   const face = useCardFace();
   const titleId = useId();
@@ -69,7 +72,7 @@ export function CardListDialog({
       cardSelectionStore.setHovered(card.cardId);
       return { card, root: button.closest('dialog') };
     },
-    () => choosing,
+    () => choosing || !menus,
   );
   /** Selected uids in selection order (may hold cards that left the zone; filtered below). */
   const [picked, setPicked] = useState<string[]>([]);

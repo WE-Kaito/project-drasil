@@ -1,11 +1,12 @@
 /**
  * Read-only zones of the other seat for the opponent half (revision 5; mirrored vertically only,
  * human 2026-10-25). They render seat
- * 1's PlayerState (empty in test mode: placeholders and counts), register their cards for future
- * indicators, and have no drags, drops, menus or clicks yet.
+ * 1's PlayerState (empty in test mode: placeholders and counts) and register their cards for the
+ * indicators. No drags or drops; every card is inspectable and has a "Target Card" menu, the
+ * trash opens read-only (human 2026-11-05, divergence #92).
  */
 import type { BoardStack, CardInstance, PlayerState } from '@drasil/shared';
-import { useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { faUser } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -19,12 +20,12 @@ import { Avatar } from '../../../atoms/Avatar';
 import { GameCard } from '../../../atoms/GameCard';
 import { GlassTile } from '../../../atoms/GlassTile';
 import { cn } from '@/lib/utils';
-import { useBoardUi } from '../boardUiStore';
+import { boardUi, useBoardUi } from '../boardUiStore';
 import { useCardFace } from '../cardFace';
 import { useGameSession } from '../useGameRelay';
 import { UnderEdge } from './BoardCard';
-import { COUNT_BADGE_COMPACT } from './Piles';
-import { HAND_SLOT } from './Hand';
+import { COUNT_ABOVE_COMPACT, COUNT_BADGE_COMPACT } from './Piles';
+import { HAND_SLOT, HAND_STACK_SLOT } from './Hand';
 import { useSecuritySlide } from './securitySlide';
 
 /** The other seat's sleeves (online: from the room's seat info; local: the defaults). */
@@ -42,22 +43,25 @@ function useOpponent<K extends keyof PlayerState>(key: K): PlayerState[K] {
 const empty =
   'grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/15 text-[10px] text-white/30 compact:text-[8px] compact:[writing-mode:vertical-rl]';
 
-/** Count badge; compact: smaller (half-size piles), `beside` the egg pile instead of over it. */
+/**
+ * Count badge; compact: smaller (small piles), `above` the egg deck / deck as a plain centred
+ * number instead (human 2026-11-05, like the own).
+ */
 function Badge({
   testId,
   count,
-  beside = false,
+  above = false,
 }: {
   testId: string;
   count: number;
-  beside?: boolean;
+  above?: boolean;
 }) {
   return (
     <span
       data-testid={testId}
       className={cn(
         'pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-rose-300/40 bg-black/75 px-1 font-awsum text-xs leading-5 text-[ghostwhite]',
-        beside ? 'compact:static compact:leading-6' : COUNT_BADGE_COMPACT,
+        above ? COUNT_ABOVE_COMPACT : COUNT_BADGE_COMPACT,
       )}
     >
       {count}
@@ -69,15 +73,21 @@ function Face({
   card,
   faceUp,
   field = false,
+  menu = true,
 }: {
   card: CardInstance;
   faceUp?: boolean;
   /** A field (play-area) card: the short dark drop shadow (`field-card`, game.css). */
   field?: boolean;
+  /** `false`: the pile's own menu / click wins (the trash's top card). */
+  menu?: boolean;
 }) {
   const f = useCardFace()(card);
   const sleeves = useOpponentSleeves();
   const shown = faceUp ?? card.faceUp;
+  // Human 2026-11-05: the board's delegated handlers read these — a click selects a visible card
+  // for the details view, right-click / long press opens "Target Card" (`opp` menu). A face-down
+  // card carries no card id (its face never reaches the DOM).
   return (
     <GameCard
       uid={card.uid}
@@ -87,6 +97,10 @@ function Face({
       alt={shown ? f.name : 'Card back'}
       onError={showCardBackOnError}
       className={field ? 'field-card' : undefined}
+      data-menu={menu ? 'opp' : undefined}
+      data-uid={menu ? card.uid : undefined}
+      data-visible={menu ? shown : undefined}
+      data-card-id={menu && shown ? card.cardId : undefined}
     />
   );
 }
@@ -116,36 +130,69 @@ export function OpponentAvatar() {
   );
 }
 
-/** Deck / egg deck / trash of the other seat: the pile (top card for trash) and its count. */
+/**
+ * Deck / egg deck / trash of the other seat: the pile (top card for trash) and its count.
+ * Compact landscape (human 2026-11-05, like the own): the egg deck's and the deck's count above
+ * the pile as a plain number; the trash keeps its badge.
+ */
 export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
   const pile = useOpponent(zone);
-  const top = zone === 'trash' ? pile.at(-1) : undefined;
+  const trash = zone === 'trash';
+  const top = trash ? pile.at(-1) : undefined;
+  const targeted = useGameStore((s) =>
+    trash
+      ? s.highlights.some((h) => h.kind === 'target' && pile.some((c) => c.uid === h.cardId))
+      : false,
+  );
   const egg = zone === 'eggDeck';
+  const above = zone !== 'trash';
   const sleeves = useOpponentSleeves();
+  const badge = <Badge testId={`opp-${zone}-count`} count={pile.length} above={above} />;
   return (
-    // Compact landscape: the egg pile's count beside it (on its right, like the own).
     <div
-      className={cn('relative', egg && 'compact:flex compact:items-center compact:gap-1.5')}
-      data-testid={`opp-${zone}`}
-      data-has-under={pile.length > 1 || undefined}
-    >
-      {pile.length === 0 ? (
-        <span className={empty}>
-          {zone === 'trash' ? 'Trash' : zone === 'deck' ? 'Deck' : 'Eggs'}
-        </span>
-      ) : top ? (
-        <Face card={top} field />
-      ) : (
-        <img
-          src={egg ? sleeves.egg : sleeves.main}
-          data-testid={`opp-${zone}-sleeve`}
-          alt=""
-          className="field-card block h-(--card-h) w-(--card-w) rounded-[5px] object-cover"
-          onError={(e) => (e.currentTarget.src = CARD_BACK_URL)}
-        />
+      className={cn(
+        'relative',
+        above && 'compact:flex compact:w-full compact:flex-col compact:items-center',
       )}
-      {pile.length > 1 && <UnderEdge />}
-      <Badge testId={`opp-${zone}-count`} count={pile.length} beside={egg} />
+    >
+      {above && badge}
+      <div
+        className={cn('relative', trash && 'opp-trash-pile')}
+        data-testid={`opp-${zone}`}
+        data-has-under={pile.length > 1 || undefined}
+        // The trash (human 2026-11-05): a click opens it read-only, right-click / long press
+        // offers "Open Trash"; a "Target Card" on one of its cards glows on the pile.
+        {...(trash && {
+          'data-menu': 'oppTrash',
+          'data-highlight': targeted ? 'target' : undefined,
+          role: 'button',
+          tabIndex: 0,
+          'aria-label': 'Opponent trash',
+          title: 'Open opponent trash',
+          onClick: () => boardUi.set({ oppTrashOpen: true }),
+          onKeyDown: (e: KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') boardUi.set({ oppTrashOpen: true });
+          },
+        })}
+      >
+        {pile.length === 0 ? (
+          <span className={empty}>
+            {zone === 'trash' ? 'Trash' : zone === 'deck' ? 'Deck' : 'Eggs'}
+          </span>
+        ) : top ? (
+          <Face card={top} field menu={false} />
+        ) : (
+          <img
+            src={egg ? sleeves.egg : sleeves.main}
+            data-testid={`opp-${zone}-sleeve`}
+            alt=""
+            className="field-card block h-(--card-h) w-(--card-w) rounded-[5px] object-cover"
+            onError={(e) => (e.currentTarget.src = CARD_BACK_URL)}
+          />
+        )}
+        {pile.length > 1 && <UnderEdge />}
+      </div>
+      {!above && badge}
     </div>
   );
 }
@@ -165,13 +212,20 @@ export function OpponentHand() {
     >
       <div
         data-testid="opp-hand"
-        className="opp-hand-small flex h-full flex-row flex-nowrap items-start justify-center overflow-hidden rounded-lg p-1.5 compact:overflow-visible compact:p-0 compact:pt-0.5"
+        className="opp-hand-small hand-row flex h-full flex-row-reverse flex-nowrap items-start justify-center overflow-hidden rounded-lg p-1.5 compact:overflow-visible compact:p-0 compact:pt-0.5"
       >
         {/* Same order and overlap as the own hand (mirrored vertically only, human 2026-10-25):
-            the last card (rightmost) stays fully visible; centred while they fit. */}
+            right → left, the newest card on their deck's side (left), on top and fully visible
+            (human 2026-11-05); centred while they fit. */}
         {hand.map((c, i) => (
-          <div key={c.uid} className={i < hand.length - 1 ? HAND_SLOT : 'shrink-0'}>
+          <div
+            key={c.uid}
+            data-has-under={i > 0 || undefined}
+            className={cn('relative', i < hand.length - 1 ? HAND_STACK_SLOT : 'shrink-0')}
+          >
             <Face card={c} faceUp={c.faceUp} />
+            {/* lies over its right neighbour: the edge on its right side (`hand-row`, game.css) */}
+            {i > 0 && <UnderEdge />}
           </div>
         ))}
         {hand.length === 0 && (
@@ -236,9 +290,19 @@ export function OpponentSecurity() {
 }
 
 function ReadonlyStack({ stack }: { stack: BoardStack }) {
+  // "Target Card" on any of its cards (human 2026-11-05): the own stack's red glow (`game.css`).
+  const targeted = useGameStore((s) =>
+    s.highlights.some(
+      (h) =>
+        h.kind === 'target' &&
+        (stack.cards.some((c) => c.uid === h.cardId) ||
+          stack.linked.some((c) => c.uid === h.cardId)),
+    ),
+  );
   return (
     <div
       data-testid="opp-stack"
+      data-highlight={targeted ? 'target' : undefined}
       // `--n`: card count, for the breeding fit (`game.css`).
       style={{ '--n': Math.max(stack.cards.length, 1) } as CSSProperties}
       data-linked={stack.linked.length > 0}
@@ -344,7 +408,8 @@ export function OpponentReveal() {
         revealing === c.uid && 'invisible',
       )}
     >
-      <div className="w-fit drop-shadow-[0_0_10px_rgba(0,0,0,0.75)]">
+      {/* The overlay lets pointers through; the cards take them (inspect / Target Card). */}
+      <div className="pointer-events-auto w-fit drop-shadow-[0_0_10px_rgba(0,0,0,0.75)]">
         <Face card={c} faceUp />
       </div>
     </div>

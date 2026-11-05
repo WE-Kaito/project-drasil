@@ -653,8 +653,9 @@
 
 - Old (rebuild before, after the human's sketch 2026-10-25): bottom row egg | hand | trash | deck | avatar; compact: trash | deck below the security.
 - New (human request 2026-11-05): egg | hand | deck | trash | avatar; compact: deck | trash (trash at the outer edge); the opponent half mirrored as before.
+- Revision (human 2026-11-05, second request): desktop bottom row egg | deck | hand | trash | avatar (deck left of the hand, symmetrical to the trash). The hand runs right → left on screen (the hand array, its indices, the reducer and the log are unchanged; only `flex-row-reverse` mirrors the row): a drawn card (appended) appears at the left end next to the deck and the draw flight lands there; the newest card lies on top and stays fully visible, every other card slides under its left neighbour, and every card lying over a neighbour shows the 1 px under edge on its right (overlap) side; drag-insert by pointer maps to the same hand-array index (own and opponent hand, also on the compact arch). Compact landscape: right column security over the trash alone, the trash card as wide as the turned security cards (7:10), the trash out of the grid flow and moved down to the board edge (own: bottom, opponent: top) so the security takes the freed height; left column breeding over egg deck | deck side by side, as small as before (both half-width piles), each count a plain centred number above its pile (no badge), with 20 px of free space below them that belongs to that pile's bottom drop zone (drop there = bottom of that deck). The avatars leave the grid: in the table plane just right of the field (the right side column, like the phase button), own top edge on the trash's top edge, the opponent's mirrored through the middle line (bottom edge on their trash's bottom edge). Below 400 px viewport height the cards are one step smaller (57×80 instead of 61×85).
 - Kind: layout change (human request)
-- Approved by human: yes (human request 2026-11-05)
+- Approved by human: yes (human requests 2026-11-05)
 
 ### #87 Draw and hatch flights — 2026-11-05
 
@@ -668,4 +669,32 @@
 - Old (legacy not consulted; rebuild before): clicking the egg deck always hatched its top card into the breeding area, also onto an occupied one.
 - New (human request 2026-11-05): the click works only while the breeding area is empty (otherwise the egg deck is disabled: no action, not-allowed cursor). A UI guard only: dragging cards there and the `hatch` action in the reducer stay unrestricted (manual simulator). There is no "Hatch" menu entry.
 - Kind: changed behaviour (human request)
+- Approved by human: yes (human request 2026-11-05)
+
+### #89 Opponent placements use the own place-card sound — 2026-11-05
+
+- Old: the opponent's placements (field, breeding, reveal area, tokens, linked cards, hatch) played `opponent-place-card` (quieter, 100 ms delay), as the legacy receiver did.
+- New (human request 2026-11-05): they play the same `place-card` sound as own placements. `opponent-place-card` stays in the sound registry but is no longer used.
+- Kind: changed behaviour (human request)
+- Approved by human: yes (human request 2026-11-05)
+
+### #90 "Show Stack" on hand and security — 2026-11-05
+
+- Old (legacy not consulted; rebuild before): "Show Stack" existed only on field cards (battle / breeding stack); the hand and the security had no list view from their menus (security only "Look at stack", face up in place).
+- New (human request 2026-11-05): own hand cards, own security cards and the own security pile offer "Show Stack": the zone in the card-list dialog (hand newest first, security top first) with the stack dialog's card menu and choose mode. Visibility as on the board: hand faces for the owner; security face down unless the card is face up or "Look at stack" is on. Opponent piles and spectators still have no menus.
+- Kind: new behaviour (human request)
+- Approved by human: yes (human request 2026-11-05)
+
+### #91 Unread chat indicator — 2026-11-05
+
+- Old (legacy not consulted; rebuild before): the chat icon looked the same whether or not new messages had arrived.
+- New (human request 2026-11-05): while a chat message from someone else has not been seen, the chat icon (log / chat pull tab; compact: the chat drawer handle) is neon dodgerblue (#1e90ff) with a glow and blinks (opacity) until the chat is visible; reduced motion: steady glow. Visible = the log / chat column open (always above Full HD, so never unread there) or the compact chat drawer open; new messages arriving while visible are read at once. Own messages never count and mark what came before as read; spectators count every message. Client-only read mark (`drasil.chatSeen` in localStorage, newest seen server time per game id, newest 20 games); the room's chat history from the snapshot shows what arrived while away. No backend change.
+- Kind: new behaviour (human request)
+- Approved by human: yes (human request 2026-11-05)
+
+### #92 Opponent cards inspectable and targetable; Target Card back on own board cards — 2026-11-05
+
+- Old (legacy not consulted; rebuild before): opponent cards had no hover/click inspect, no menu and no click; the opponent trash could not be opened; "Target Card" only in the card-list dialogs (#77), not in the board menus.
+- New (human request 2026-11-05): every face-up opponent card (field stacks incl. linked, breeding, reveal, face-up security, trash top and the opened trash) fills the details panel on hover / click like an own card (hoverStore bridge looks up both seats); face-down opponent cards show nothing and carry no card id in the DOM. Every opponent card, face down too (hand, security), has a context menu with "Target Card" only (targeting reveals nothing; the log names it only while face up). A left-click on the opponent trash opens it read-only (inspect, per-card "Target Card", no choose mode); its right-click offers "Open Trash". Own hand / field / breeding / linked / reveal cards and own security cards visible to their owner (face up or "Look at stack") have "Target Card" again (hand: after Activate Effect). The target glow now also shows on opponent stacks and the opponent trash pile, and a targeted hand / security / reveal card (either seat) and a targeted card in an open card-list dialog get a per-card glow on the card image itself (`data-card-target`, set outside React by `effectBeams.ts`): a 3 px red frame inside the image box (never clipped by the zone, painted over sleeve or face alike), the image and its wrapper lifted over overlapping neighbours (also an under security card), plus the pulsing outer glow; a face-down card glows on its sleeve, nothing revealed. Opponent card images take pointers also in the compact click-through hand strip. Opponent deck / egg deck: no menu (human 2026-11-05). Spectators inspect but get no menus. Server: unchanged — `addHighlight` is only checked for `seat` = acting seat; the target card may belong to either seat (backend test added).
+- Kind: new behaviour (human request); reverses #77's "board menus keep Target Card removed"
 - Approved by human: yes (human request 2026-11-05)

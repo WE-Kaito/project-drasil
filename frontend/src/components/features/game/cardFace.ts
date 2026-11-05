@@ -45,6 +45,18 @@ export function localCard(uid: string): { card: CardInstance; zone: string } | n
   return findIn(game.players[seat], uid);
 }
 
+/**
+ * Non-React lookup of a card instance of either seat (hover bridge, human 2026-11-05: opponent
+ * cards are inspectable too); `own` = the viewer's seat.
+ */
+export function anyCard(uid: string): { card: CardInstance; zone: string; own: boolean } | null {
+  const { game, seat } = useGameStore.getState();
+  const mine = findIn(game.players[seat], uid);
+  if (mine) return { ...mine, own: true };
+  const theirs = findIn(game.players[seat === 0 ? 1 : 0], uid);
+  return theirs ? { ...theirs, own: false } : null;
+}
+
 function findIn(p: PlayerState, uid: string): { card: CardInstance; zone: string } | null {
   for (const zone of ['hand', 'deck', 'eggDeck', 'security', 'trash', 'reveal'] as const) {
     const card = p[zone].find((c) => c.uid === uid);

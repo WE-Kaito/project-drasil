@@ -333,6 +333,19 @@ function describeEvent(
     case 'setMemory':
       return { kind: 'memory', from: memoryOf(prev, seat), to: action.value };
     case 'addHighlight': {
+      // "Target Card" may hit a card of the other seat (human 2026-11-05, divergence #92): it is
+      // named only while face up (targeting never reveals an opponent hand / security card).
+      const theirs =
+        action.kind === 'target' && !findCard(me, action.cardId)
+          ? findCard(prev.players[seat === 0 ? 1 : 0], action.cardId)
+          : null;
+      if (theirs)
+        return {
+          kind: 'highlight',
+          card: named(theirs.card, !theirs.card.faceUp),
+          at: placeOf(theirs),
+          highlight: action.kind,
+        };
       const found = findCard(me, action.cardId);
       if (!found) return null;
       // Activating a hand card shows it (legacy); a face-down card elsewhere stays hidden.
