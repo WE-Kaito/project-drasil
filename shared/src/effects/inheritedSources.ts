@@ -49,15 +49,17 @@ export interface LinkedCardsInfo {
 }
 
 /**
- * Every linked card counts, face up or down (legacy has no face filter); a card missing from the
- * catalog adds 0 DP and an empty line. No linked cards → null (no box).
+ * Every face-up linked card counts; face-down ones are skipped so their text never leaks (human
+ * 2026-11-06, legacy had no face filter, divergence #98). A card missing from the catalog adds 0
+ * DP and an empty line. No face-up linked cards → null (no box).
  */
 export function linkedCardsInfo(
   linked: readonly CardInstance[],
   catalog: Lookup,
 ): LinkedCardsInfo | null {
-  if (!linked.length) return null;
-  const cards = [...linked].reverse().map((c) => catalog(c.cardId));
+  const open = linked.filter((c) => c.faceUp);
+  if (!open.length) return null;
+  const cards = [...open].reverse().map((c) => catalog(c.cardId));
   return {
     dp: cards.reduce((sum, card) => sum + (card?.linkDP ?? 0), 0),
     effect: cards.map((card) => card?.linkEffect ?? '').join('\n'),

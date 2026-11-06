@@ -103,10 +103,18 @@ describe('linkedCardsInfo (legacy Card.tsx topCardInfoLink / LinkEffectCard)', (
     });
   });
 
-  it('missing DP / effect / catalog entry: 0 and an empty line; face-down cards count', () => {
-    expect(linkedCardsInfo([inst('l1', false), inst('l3'), inst('gone')], look)).toEqual({
+  it('missing DP / effect / catalog entry: 0 and an empty line', () => {
+    expect(linkedCardsInfo([inst('l1'), inst('l3'), inst('gone')], look)).toEqual({
       dp: 1000,
       effect: '\n\n[Your Turn] link one',
     });
+  });
+
+  it('face-down linked cards are skipped (no leak); only face-down → no box', () => {
+    expect(linkedCardsInfo([inst('l1', false), inst('l2')], look)).toEqual({
+      dp: 2000,
+      effect: '＜Blocker＞',
+    });
+    expect(linkedCardsInfo([inst('l1', false)], look)).toBeNull();
   });
 });
