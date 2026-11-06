@@ -1,0 +1,213 @@
+import { applyAction, indexCards, resolveCard, type Action, type GameState } from '@drasil/shared';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  RPS_DECIDED,
+  installColyseusMock,
+  seatInfo,
+  startedGame,
+  type GameScenario,
+} from './colyseusMock';
+import { APPMON, CARDS, FIXTURE_DECK, SHOTS, loggedIn } from './gameFixtures';
+
+/*
+ * Opponent stack displays (human 2026-11-06, divergence #99): the other seat's battle-area and
+ * breeding stacks show the own top-card badges (`TopBadges`, from the opponent's PlayerState with
+ * the same `topCardInfo`): DP incl. modifiers and link DP, keyword chips (detected + modifier-added),
+ * SICK / TAUNT / IMMUNE, level; suspension tilt; a face-down top shows nothing. Online mock: the
+ * viewer is seat 1 ("Tamer"), Amy seat 0.
+ */
+
+const GAME_ID = 'g-opp-badges';
+const ctx = { catalog: (id: string) => resolveCard(indexCards(CARDS), id) };
+
+/** Amy's main deck: Gallantmon (inherited ＜Security Attack +1＞) + the fixture deck. */
+const AMY_MAIN = ['ST7-09', ...FIXTURE_DECK.main];
+
+function runningGame(): GameState {
+  let s = startedGame(
+    AMY_MAIN,
+    [...FIXTURE_DECK.egg],
+    [...FIXTURE_DECK.main],
+    [...FIXTURE_DECK.egg],
+  );
+  const apply = (a: Action) => {
+    const r = applyAction(s, a, ctx);
+    if (r.rejected) throw new Error(`${a.type}: ${r.rejected}`);
+    s = r.state;
+  };
+  const find = (seat: 0 | 1, cardId: string) => {
+    const p = s.players[seat];
+    return [...p.hand, ...p.deck].find((c) => c.cardId === cardId)!;
+  };
+  const newStack = (seat: 0 | 1, cardId: string, faceUp?: boolean) => {
+    apply({
+      type: 'moveCard',
+      seat,
+      uid: find(seat, cardId).uid,
+      to: { kind: 'newStack' },
+      faceUp,
+    });
+    return s.players[seat].battleArea.at(-1)!;
+  };
+  const mods = (seat: 0 | 1, uid: string, plusDp: number, keywords: string[]) => {
+    const card = s.players[seat].battleArea.flatMap((x) => x.cards).find((c) => c.uid === uid)!;
+    apply({
+      type: 'setModifiers',
+      seat,
+      uid,
+      modifiers: { plusDp, plusSecurityAttacks: 0, keywords, colors: card.modifiers.colors },
+    });
+  };
+  apply({ type: 'dealSecurity', seat: 0 });
+  apply({ type: 'dealSecurity', seat: 1 });
+  apply({ type: 'setBootStage', seat: 0, stage: 3 });
+
+  // A: Gallantmon (source) → Guilmon on top, +2000 DP, Piercing + SICK, a linked Dokamon
+  // (+1000 link DP); the source's inherited ＜Security Attack +1＞ is detected
+  const a = newStack(0, 'ST7-09');
+  const guilmon = find(0, 'BT1-009');
+  apply({
+    type: 'moveCard',
+    seat: 0,
+    uid: guilmon.uid,
+    to: { kind: 'stack', stackId: a.id, position: 'top' },
+  });
+  mods(0, guilmon.uid, 2000, ['Piercing', 'SICK']);
+  apply({ type: 'attachLinked', seat: 0, uid: find(0, APPMON).uid, stackId: a.id });
+  // B: Guilmon −1000 DP, TAUNT + IMMUNE, suspended
+  const b = newStack(0, 'BT1-009');
+  mods(0, b.cards[0]!.uid, -1000, ['TAUNT', 'IMMUNE']);
+  apply({ type: 'toggleSuspend', seat: 0, stackId: b.id });
+  // C: face down
+  newStack(0, 'BT1-009', false);
+  // breeding: the egg, a Guilmon on top
+  apply({ type: 'hatch', seat: 0 });
+  apply({ type: 'moveCard', seat: 0, uid: find(0, 'BT1-009').uid, to: { kind: 'breeding' } });
+  // the viewer's own stack: Guilmon +1000, Jamming
+  const own = newStack(1, 'BT1-009');
+  mods(1, own.cards[0]!.uid, 1000, ['Jamming']);
+  return s;
+}
+
+const STATE = runningGame();
+const AMY = STATE.players[0];
+const [STACK_A, STACK_B, STACK_C] = AMY.battleArea as [
+  (typeof AMY.battleArea)[0],
+  (typeof AMY.battleArea)[0],
+  (typeof AMY.battleArea)[0],
+];
+
+function scenario(me: 'seat' | 'spectator'): GameScenario {
+  const seat = (id: string, name: string) => ({
+    ...seatInfo(id, name, 'pteromon', 'Fixture Deck'),
+    mulliganDecided: true,
+  });
+  return {
+    gameId: GAME_ID,
+    rps: RPS_DECIDED,
+    snapshot: { seq: 20, state: STATE },
+    info: {
+      gameId: GAME_ID,
+      format: 'standard',
+      spectators: me === 'spectator' ? 1 : 0,
+      seats: [seat('u-amy', 'Amy'), me === 'seat' ? seat('u1', 'Tamer') : seat('u-bob', 'Bob')],
+    },
+  };
+}
+
+const oppStack = (page: Page, id: string) =>
+  page.locator(`[data-testid="opp-stack"][data-stack-id="${id}"]`);
+
+async function open(page: Page, me: 'seat' | 'spectator') {
+  await loggedIn(page);
+  await installColyseusMock(page, scenario(me));
+  await page.goto(`/game/${GAME_ID}`);
+  await expect(page.locator(`[data-stack-id="${STACK_A.id}"]`)).toBeVisible();
+}
+
+/** Upright (no rotation beyond the suspension tilt) and inside the viewport. */
+async function expectReadable(page: Page, badge: Locator) {
+  await expect(badge).toBeVisible();
+  const box = (await badge.boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(box.width).toBeGreaterThan(4);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
+}
+
+for (const size of [
+  { tag: 'desktop', width: 1440, height: 900 },
+  { tag: 'compact', width: 667, height: 375 },
+]) {
+  test.describe(`online, ${size.tag}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test('opponent stacks show the own top-card displays', async ({ page }) => {
+      await open(page, 'seat');
+      const a = oppStack(page, STACK_A.id);
+      // DP: 3000 printed + 1000 link DP + 2000 modifier, above the printed (green)
+      await expect(a.getByTestId('badge-dp')).toHaveText('6000');
+      await expect(a.getByTestId('badge-dp')).toHaveAttribute('data-trend', '1');
+      // security attack detected from the source's inherited effect
+      await expect(a.getByTestId('badge-secatk')).toHaveText('+1');
+      // keyword chips (modifier-added); the markers are overlays, not chips
+      const chips = a.getByTestId('badge-keyword');
+      await expect(chips).toHaveText(['Piercing']);
+      await expect(chips.filter({ hasText: 'SICK' })).toHaveCount(0);
+      await expect(a.getByTestId('overlay-sick')).toHaveCount(1);
+      await expect(a.getByTestId('badge-level')).toContainText('3');
+      await expect(a.getByTestId('opp-linked-card')).toHaveCount(1);
+      // only the top card carries the badges
+      await expect(a.getByTestId('badge-dp')).toHaveCount(1);
+
+      const b = oppStack(page, STACK_B.id);
+      await expect(b).toHaveAttribute('data-suspended', 'true');
+      await expect(b.locator('.stack-tilted')).toHaveCount(1);
+      await expect(b.getByTestId('badge-dp')).toHaveText('2000');
+      await expect(b.getByTestId('badge-dp')).toHaveAttribute('data-trend', '-1');
+      await expect(b.getByTestId('overlay-taunt')).toHaveCount(1);
+      await expect(b.getByTestId('overlay-immune')).toHaveCount(1);
+      await expect(b.getByTestId('overlay-sick')).toHaveCount(0);
+
+      // face-down top: nothing that would leak the card
+      const c = oppStack(page, STACK_C.id);
+      await expect(c.locator('img[data-card-uid]')).toHaveAttribute('data-face-up', 'false');
+      await expect(c.locator('[data-testid^="badge-"], [data-testid^="overlay-"]')).toHaveCount(0);
+
+      // breeding: level only (no DP / modifiers outside the battle area, like the own)
+      const breeding = page.getByTestId('opp-breeding').getByTestId('opp-stack');
+      await expect(breeding.getByTestId('badge-level')).toContainText('3');
+      await expect(breeding.getByTestId('badge-dp')).toHaveCount(0);
+
+      // the own side unchanged
+      const own = page.getByTestId('board-stack');
+      await expect(own.getByTestId('badge-dp')).toHaveText('4000');
+      await expect(own.getByTestId('badge-keyword')).toHaveText(['Jamming']);
+
+      await expectReadable(page, a.getByTestId('badge-dp'));
+      await expectReadable(page, b.getByTestId('badge-dp'));
+      await expectReadable(page, chips.filter({ hasText: 'Piercing' }));
+      await page.mouse.move(1, 1);
+      await page.screenshot({ path: `${SHOTS}/opp-badges-${size.tag}.png` });
+    });
+  });
+}
+
+test.describe('online, spectator', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('a spectator sees the displays of both seats', async ({ page }) => {
+    await open(page, 'spectator');
+    await expect(page.getByTestId('spectator-badge')).toBeVisible();
+    // the spectator watches from seat 0: Amy below (own layout), Bob (seat 1) above
+    const bob = STATE.players[1].battleArea[0]!;
+    await expect(oppStack(page, bob.id).getByTestId('badge-dp')).toHaveText('4000');
+    await expect(oppStack(page, bob.id).getByTestId('badge-keyword')).toHaveText(['Jamming']);
+    const amyA = page.locator(`[data-testid="board-stack"][data-stack-id="${STACK_A.id}"]`);
+    await expect(amyA.getByTestId('badge-dp')).toHaveText('6000');
+    await expect(amyA.getByTestId('badge-keyword')).toHaveText(['Piercing']);
+    await expect(amyA.getByTestId('overlay-sick')).toHaveCount(1);
+  });
+});

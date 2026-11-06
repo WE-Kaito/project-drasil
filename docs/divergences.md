@@ -741,3 +741,10 @@
 - New: (a) fixed: the details derive the lists from the shown card's uid (hovered, else selected), so leaving a hover always shows the selected card's own lists (its stack's when it is a top, otherwise none); (b) fixed: the lists are live, looked up in the per-stack cache by uid in the details panel / dialog (the details re-render when the inspected stack changes, cards never); (c) every battle-area stack lists its sources (no tamer row, #36); (d) leaving a hover also updates while dragging; (e) not ported (no such setting). A click on a non-top card shows none (old: unchanged, but its preceding hover had always set none). Hovering a stack card in the Show Stack dialog behaves like the board card (same uid). The source effects' activation link (`effectSourceCardId`) is not ported. (f) Face-down linked cards are skipped in the LINKED CARDS box (old: every linked card counted), so a face-down text never shows (human 2026-11-06).
 - Kind: old bugs (a, b) — fixed with approval; (c) consequence of #36; (d, e) and the rest — deviations
 - Approved by human: yes (human 2026-11-06: "fix what was broken before"; a and b fixed, f: face-down texts stay hidden, the rest stands)
+
+### #99 Opponent stacks show the top-card displays — 2026-11-06
+
+- Old (rebuild before; legacy not consulted — the old app very likely showed them): the opponent's battle-area and breeding stacks rendered only the cards (fan, suspension tilt, linked cards); no DP, security-attack modifier, keyword chips, level / ACE, "treated as" colours or SICK / TAUNT / IMMUNE overlays.
+- New (human request 2026-11-06, a rebuild fix): the opponent's stacks show exactly the own top-card badges (`TopBadges`), computed from the opponent's PlayerState with the same `topCardInfo` (DP incl. link DP and `plusDp`, detected + modifier keywords, detected + modified security attacks, markers; breeding: level / ACE / detected keywords only, like the own). A face-down top shows nothing. Read-only (only the existing "Target Card" menu); upright on the vertically mirrored half; for seated players and spectators.
+- Kind: rebuild fix (human request)
+- Approved by human: yes (human request 2026-11-06)

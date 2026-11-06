@@ -7,6 +7,7 @@
  */
 import type { BoardStack, CardInstance, PlayerState } from '@drasil/shared';
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { faEgg, faTrashCan, faUser } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -27,6 +28,7 @@ import { UnderEdge } from './BoardCard';
 import { COUNT_ABOVE_COMPACT, COUNT_BADGE_COMPACT } from './Piles';
 import { HAND_SLOT, HAND_STACK_SLOT } from './Hand';
 import { useSecuritySlide } from './securitySlide';
+import { TopBadges } from './TopBadges';
 
 /** The other seat's sleeves (online: from the room's seat info; local: the defaults). */
 function useOpponentSleeves(): { main: string; egg: string } {
@@ -300,19 +302,51 @@ export function OpponentSecurity() {
   );
 }
 
-function ReadonlyStack({ stack }: { stack: BoardStack }) {
+/** One stack of the other seat by id (battle area or breeding); unchanged stacks keep their object. */
+function useOpponentStack(stackId: string, zone: 'battleArea' | 'breedingArea'): BoardStack | null {
+  return useGameStore((s) => {
+    const p = s.game.players[s.seat === 0 ? 1 : 0];
+    return zone === 'breedingArea'
+      ? p.breedingArea?.id === stackId
+        ? p.breedingArea
+        : null
+      : (p.battleArea.find((x) => x.id === stackId) ?? null);
+  });
+}
+
+/**
+ * A stack of the other seat: the own fan, suspension tilt and linked cards, and the own top-card
+ * badges (`TopBadges`: DP with modifiers and link DP, security-attack modifier, keywords, level,
+ * ACE, "treated as" colours, SICK / TAUNT / IMMUNE; human 2026-11-06), precomputed per stack in the
+ * store's write path (`oppStackInfo`, null for a face-down top). Subscribes to its own stack only.
+ */
+function ReadonlyStack({
+  stackId,
+  zone,
+}: {
+  stackId: string;
+  zone: 'battleArea' | 'breedingArea';
+}) {
+  const stack = useOpponentStack(stackId, zone);
+  const info = useGameStore((s) => s.oppStackInfo[stackId] ?? null);
   // "Target Card" on any of its cards (human 2026-11-05): the own stack's red glow (`game.css`).
   const targeted = useGameStore((s) =>
-    s.highlights.some(
-      (h) =>
-        h.kind === 'target' &&
-        (stack.cards.some((c) => c.uid === h.cardId) ||
-          stack.linked.some((c) => c.uid === h.cardId)),
-    ),
+    stack
+      ? s.highlights.some(
+          (h) =>
+            h.kind === 'target' &&
+            (stack.cards.some((c) => c.uid === h.cardId) ||
+              stack.linked.some((c) => c.uid === h.cardId)),
+        )
+      : false,
   );
+  if (!stack) return null;
   return (
     <div
       data-testid="opp-stack"
+      data-stack-id={stack.id}
+      data-count={stack.cards.length}
+      data-suspended={stack.suspended}
       data-highlight={targeted ? 'target' : undefined}
       // `--n`: card count, for the breeding fit (`game.css`).
       style={{ '--n': Math.max(stack.cards.length, 1) } as CSSProperties}
@@ -335,6 +369,7 @@ function ReadonlyStack({ stack }: { stack: BoardStack }) {
         >
           <Face card={c} field />
           {i > 0 && <UnderEdge />}
+          {i === stack.cards.length - 1 && info && <TopBadges info={info} />}
         </div>
       ))}
       {/* Linked cards like the own (mirrored vertically only: they peek out right as well). */}
@@ -364,7 +399,10 @@ function ReadonlyStack({ stack }: { stack: BoardStack }) {
  * `column-reverse` scroller, so tall fans grow away from the centre into scrollable space.
  */
 export function OpponentBattle() {
-  const battle = useOpponent('battleArea');
+  // Re-renders only when the stack order changes; each stack subscribes to its own content.
+  const ids = useGameStore(
+    useShallow((s) => s.game.players[s.seat === 0 ? 1 : 0].battleArea.map((x) => x.id)),
+  );
   return (
     <GlassTile tone="neutral" className="h-full min-w-0">
       <div
@@ -375,10 +413,10 @@ export function OpponentBattle() {
           data-testid="opp-battle-row"
           className="tilt-pad flex w-max min-w-full shrink-0 grow flex-row flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)] self-start"
         >
-          {battle.map((s) => (
-            <ReadonlyStack key={s.id} stack={s} />
+          {ids.map((id) => (
+            <ReadonlyStack key={id} stackId={id} zone="battleArea" />
           ))}
-          {battle.length === 0 && (
+          {ids.length === 0 && (
             <span className="m-auto text-xs text-white/25">Opponent battle area</span>
           )}
         </div>
@@ -388,14 +426,14 @@ export function OpponentBattle() {
 }
 
 export function OpponentBreeding() {
-  const breeding = useOpponent('breedingArea');
+  const id = useGameStore((s) => s.game.players[s.seat === 0 ? 1 : 0].breedingArea?.id ?? null);
   return (
     <GlassTile tone="neutral" className="breeding-pane h-full overflow-visible">
       <div
         data-testid="opp-breeding"
         className="fan-fit flex h-full flex-col items-center justify-end-safe p-1.5"
       >
-        {breeding && <ReadonlyStack stack={breeding} />}
+        {id && <ReadonlyStack stackId={id} zone="breedingArea" />}
       </div>
     </GlassTile>
   );

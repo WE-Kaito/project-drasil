@@ -3713,11 +3713,11 @@ test.describe('phase button below the opponent breeding column, UNSUSPEND ALL on
       // the visible button and the placeholder take the same box: nothing else moved
       const shown = await layoutBoxes(page);
       expect(shown).toEqual(hidden);
-      // from 1600 px wide the bar keeps a right padding of card height − card width (human
-      // 2026-10-26)
+      // from 1600 px wide the bar keeps a left padding of card height − card width (human
+      // 2026-10-26; left since the desktop side swap, 2026-11-06)
       const padding = { 1920: 36, 1600: 32, 1440: 0, 1366: 0 }[w];
       await expect(page.getByRole('group', { name: 'Memory' }).locator('xpath=..')).toHaveCSS(
-        'padding-right',
+        'padding-left',
         `${padding}px`,
       );
       await page.waitForTimeout(250);

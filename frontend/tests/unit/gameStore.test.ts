@@ -145,6 +145,26 @@ describe('gameStore: choose mode batch (ADR-052)', () => {
   });
 });
 
+describe('gameStore opponent stack info', () => {
+  it("the other seat's stacks get their own badges; the own info keeps its reference", () => {
+    store().init({ seat: 1, ctx, describe: describeAction });
+    [setupAction(), { type: 'dealStartingHand', seat: 0 } as const].forEach((a, i) =>
+      store().applyServerAction(seq(a, i + 1)),
+    );
+    const own = store().stackInfo;
+    const [a] = store().game.players[0].hand;
+    store().applyServerAction(
+      seq({ type: 'moveCard', seat: 0, uid: a!.uid, to: { kind: 'newStack' } }, 3),
+    );
+    const stack = store().game.players[0].battleArea[0]!;
+    expect(store().oppStackInfo[stack.id]?.dp).toBe(3000);
+    expect(store().stackInfo).toBe(own);
+    const info = store().oppStackInfo;
+    store().applyServerAction(seq({ type: 'draw', seat: 0 }, 4));
+    expect(store().oppStackInfo).toBe(info);
+  });
+});
+
 describe('changedSlices', () => {
   it('is empty for an unchanged state', () => {
     const s = play([setupAction()]);

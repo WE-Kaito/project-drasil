@@ -65,6 +65,8 @@ export interface GameSlices extends PlayerSlices, GaugeSlices {
   log: LogItem[];
   /** Precomputed top-card badges per stack id (battle area + breeding), recomputed on content change. */
   stackInfo: Readonly<Record<string, TopCardInfo | null>>;
+  /** The same badges for the other seat's stacks (read-only opponent half), same write path. */
+  oppStackInfo: Readonly<Record<string, TopCardInfo | null>>;
 }
 
 export interface GameStore extends GameSlices {
@@ -135,7 +137,10 @@ function computeStackInfo(
 /** All slices of `state` for `seat` (initial load). */
 function allSlices(state: GameState, seat: Seat, ctx: ReducerContext | null) {
   const p = state.players[seat];
-  const out: Partial<GameSlices> = { stackInfo: computeStackInfo(p, ctx) };
+  const out: Partial<GameSlices> = {
+    stackInfo: computeStackInfo(p, ctx),
+    oppStackInfo: computeStackInfo(state.players[seat === 0 ? 1 : 0], ctx),
+  };
   for (const k of PLAYER_KEYS) (out as Record<string, unknown>)[k] = p[k];
   for (const k of GAUGE_KEYS) (out as Record<string, unknown>)[k] = state[k];
   return out;
@@ -158,6 +163,11 @@ export function changedSlices(
     if (a.battleArea !== b.battleArea || a.breedingArea !== b.breedingArea)
       out.stackInfo = computeStackInfo(b, ctx);
   }
+  const other = seat === 0 ? 1 : 0;
+  const oa = prev.players[other];
+  const ob = next.players[other];
+  if (oa.battleArea !== ob.battleArea || oa.breedingArea !== ob.breedingArea)
+    out.oppStackInfo = computeStackInfo(ob, ctx);
   for (const k of GAUGE_KEYS) {
     if (prev[k] !== next[k]) (out as Record<string, unknown>)[k] = next[k];
   }
