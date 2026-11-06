@@ -13,9 +13,21 @@ export interface CardSelection {
    * The desktop column shows both at once (split column, divergence #12) and ignores it.
    */
   detailsView: 'image' | 'details';
+  /**
+   * Instance uids of the hovered / selected game card (board, card lists), null elsewhere. The
+   * details derive a stack top's "DIGIVOLUTION CARDS" / "LINKED CARDS" from them (`inheritedInfo.ts`).
+   */
+  hoveredUid: string | null;
+  selectedUid: string | null;
 }
 
-let state: CardSelection = { hoveredId: null, selectedId: null, detailsView: 'image' };
+let state: CardSelection = {
+  hoveredId: null,
+  selectedId: null,
+  detailsView: 'image',
+  hoveredUid: null,
+  selectedUid: null,
+};
 const listeners = new Set<() => void>();
 
 function update(next: CardSelection) {
@@ -29,11 +41,15 @@ export const cardSelectionStore = {
     return () => void listeners.delete(listener);
   },
   getSnapshot: (): CardSelection => state,
-  setHovered(hoveredId: string | null) {
-    if (state.hoveredId !== hoveredId) update({ ...state, hoveredId });
+  /** `hoveredUid`: the instance of a game card; omitted for catalog-only hovers. */
+  setHovered(hoveredId: string | null, hoveredUid: string | null = null) {
+    if (state.hoveredId !== hoveredId || state.hoveredUid !== hoveredUid)
+      update({ ...state, hoveredId, hoveredUid });
   },
-  setSelected(selectedId: string | null) {
-    if (state.selectedId !== selectedId) update({ ...state, selectedId });
+  /** `selectedUid`: the instance of a game card; omitted for catalog-only selections. */
+  setSelected(selectedId: string | null, selectedUid: string | null = null) {
+    if (state.selectedId !== selectedId || state.selectedUid !== selectedUid)
+      update({ ...state, selectedId, selectedUid });
   },
   setDetailsView(detailsView: CardSelection['detailsView']) {
     if (state.detailsView !== detailsView) update({ ...state, detailsView });

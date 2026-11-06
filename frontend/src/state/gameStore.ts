@@ -21,6 +21,7 @@ import {
 } from '@drasil/shared';
 import { create } from 'zustand';
 import { settleSnapshot } from './settledEffects';
+import { warmStackDetails } from './inheritedInfo';
 import { topCardInfo, type TopCardInfo } from './topCardInfo';
 
 /** One line of the game log: a structured entry (shared `describeAction`), never game state. */
@@ -188,6 +189,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     const game = snapshot?.state ?? createInitialState();
     // Indicators / highlights already there appear static (no replayed animation).
     if (snapshot) settleSnapshot(game);
+    warmStackDetails(game, ctx);
     set({
       ...initial(),
       game,
@@ -211,6 +213,8 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       return;
     }
     const patch: Partial<GameStore> = changedSlices(game, next, seat, ctx);
+    // Details (sources, linked cards) of both seats' stacks: only changed stacks are computed.
+    if (game.players !== next.players) warmStackDetails(next, ctx);
     patch.seq = action.seq;
     patch.game = next;
     const entry = describe?.(game, action, next, ctx);
@@ -221,6 +225,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
   loadSnapshot(snapshot, log) {
     const { seat, ctx } = get();
     settleSnapshot(snapshot.state);
+    warmStackDetails(snapshot.state, ctx);
     set({
       game: snapshot.state,
       seq: snapshot.seq,

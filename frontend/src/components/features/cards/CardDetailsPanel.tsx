@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { showCardBackOnError } from '../../../data/sleeves';
 import { useCards } from '../../../data/useCards';
 import { cardSelectionStore } from '../../../state/cardSelectionStore';
+import { useStackDetails } from '../../../state/useStackDetails';
 import { CardDetails } from './CardDetails';
 import { lookupCard, shownCard } from './shownCard';
 import { SplitColumn } from './SplitColumn';
@@ -22,7 +23,7 @@ export function CardDetailsPanel({
   /** False until card data may be fetched (the training board before a deck is picked). */
   cardsEnabled?: boolean;
 }) {
-  const { hoveredId, selectedId } = useSyncExternalStore(
+  const { hoveredId, selectedId, hoveredUid, selectedUid } = useSyncExternalStore(
     cardSelectionStore.subscribe,
     cardSelectionStore.getSnapshot,
   );
@@ -30,6 +31,8 @@ export function CardDetailsPanel({
   const hover = lookupCard(index, hoveredId);
   const selected = lookupCard(index, selectedId);
   const card = shownCard(hover, selected);
+  // The hovered card wins; a hover without a board instance (log chips) has no stack details.
+  const { inherited, linked } = useStackDetails(hoveredId !== null ? hoveredUid : selectedUid);
   const alt = hover?.name ?? (!hover ? (selected?.name ?? 'Card') : 'Card');
 
   return (
@@ -46,7 +49,7 @@ export function CardDetailsPanel({
             />
           )
         }
-        bottom={card && <CardDetails card={card} />}
+        bottom={card && <CardDetails card={card} inherited={inherited} linked={linked} />}
       />
     </aside>
   );

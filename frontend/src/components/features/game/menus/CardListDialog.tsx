@@ -111,7 +111,7 @@ export function CardListDialog({
   /** A plain click / tap: a selection toggle in choose mode, else the details view (board click). */
   const onPick = (card: CardInstance, shown: boolean) => {
     if (choosing) toggle(card.uid);
-    else if (shown) cardSelectionStore.setSelected(card.cardId);
+    else if (shown) cardSelectionStore.setSelected(card.cardId, card.uid);
   };
 
   const entries = choosing && batchEntries ? batchEntries(selected) : [];

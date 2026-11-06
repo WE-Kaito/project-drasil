@@ -43,7 +43,7 @@ function resolveMenu(el: Element): MenuTarget | null {
 /** Selectable for the details view: the owner sees hand cards; elsewhere only face-up cards. */
 function select(host: HTMLElement) {
   if (host.dataset.visible !== 'true') return;
-  cardSelectionStore.setSelected(host.dataset.cardId ?? null);
+  cardSelectionStore.setSelected(host.dataset.cardId ?? null, host.dataset.uid ?? null);
 }
 
 /**
@@ -85,12 +85,17 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
         found &&
         (found.card.faceUp ||
           (found.own && found.zone === 'hand' && !useGameSession.getState().spectator));
-      cardSelectionStore.setHovered(visible ? found.card.cardId : null);
+      // With the uid: the details derive the stack top's sources / linked cards from it.
+      if (visible) cardSelectionStore.setHovered(found.card.cardId, found.card.uid);
+      else cardSelectionStore.setHovered(null);
     });
     return () => {
       unsubscribe();
       if (tap.current) clearTimeout(tap.current.timer);
       cardSelectionStore.setHovered(null);
+      // The selection survives navigation (old global state), its board instance does not.
+      const { selectedId } = cardSelectionStore.getSnapshot();
+      cardSelectionStore.setSelected(selectedId);
     };
   }, []);
 

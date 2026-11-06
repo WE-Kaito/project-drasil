@@ -23,3 +23,5 @@ export {
   isTamerWithDp,
   supportsAutoDetectedEffectKeywords,
 } from './fieldKeywords';
+export { NO_INHERITED_SOURCES, inheritedSources, linkedCardsInfo } from './inheritedSources';
+export type { InheritedSource, LinkedCardsInfo } from './inheritedSources';

@@ -2,6 +2,7 @@ import { useId, useSyncExternalStore } from 'react';
 import { showCardBackOnError } from '../../../data/sleeves';
 import { useCards } from '../../../data/useCards';
 import { cardSelectionStore } from '../../../state/cardSelectionStore';
+import { useStackDetails } from '../../../state/useStackDetails';
 import { useMediaQuery } from '../../../state/useMediaQuery';
 import { GlassDialog } from '../../atoms/GlassDialog';
 import { CardDetails } from './CardDetails';
@@ -30,13 +31,14 @@ export function CardDetailsDialog({
   suppress?: boolean;
 }) {
   const narrow = useMediaQuery(query);
-  const { selectedId, detailsView } = useSyncExternalStore(
+  const { selectedId, selectedUid, detailsView } = useSyncExternalStore(
     cardSelectionStore.subscribe,
     cardSelectionStore.getSnapshot,
   );
   const { data: index } = useCards({ enabled: cardsEnabled });
   const card = narrow && !suppress ? lookupCard(index, selectedId) : null;
   const nameId = useId();
+  const { inherited, linked } = useStackDetails(card ? selectedUid : null);
 
   return (
     <GlassDialog
@@ -68,7 +70,7 @@ export function CardDetailsDialog({
             </>
           ) : (
             <div className="scrollbar-none size-full overflow-y-auto overscroll-contain">
-              <CardDetails card={card} nameId={nameId} />
+              <CardDetails card={card} nameId={nameId} inherited={inherited} linked={linked} />
             </div>
           )}
         </div>

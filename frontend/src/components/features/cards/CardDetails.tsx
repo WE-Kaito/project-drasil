@@ -1,10 +1,17 @@
-import type { Card } from '@drasil/shared';
+import {
+  tokenizeEffect,
+  type Card,
+  type EffectToken,
+  type InheritedSource,
+  type LinkedCardsInfo,
+} from '@drasil/shared';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faArrowRight,
   faChild,
   faDragon,
   faEgg,
+  faLink,
   faLock,
   faMicrochip,
 } from '@fortawesome/free-solid-svg-icons';
@@ -96,25 +103,36 @@ const headerTip = 'bg-[#3f51b5] font-sans text-[1.2rem] font-normal text-[ghostw
 
 type HeadedVariant = 'main' | 'inherited' | 'security';
 
+// Old EffectCard `Wrapper` with `inherited` (the "digivolution cards" box).
+const digivolutionBg =
+  'bg-[linear-gradient(to_right_top,rgba(37,170,225,0.2)_0%,rgba(57,190,255,0.2)_20%,rgba(67,190,255,0.2)_75%,rgba(67,200,250,0.15)_100%)]';
+
 /** Effect box (old EffectCard). Special and link boxes have no heading. */
 function EffectBox({
   variant,
   children,
 }: {
-  variant: HeadedVariant | 'special' | 'link';
+  variant: HeadedVariant | 'digivolution' | 'special' | 'link';
   children: ReactNode;
 }) {
   const special = variant === 'special';
   const headed = variant !== 'special' && variant !== 'link';
+  const digivolution = variant === 'digivolution';
   return (
     <div
       data-effect-box={variant}
-      className={`relative w-[99.25%] ${boxSurface} ${boxBg} ${special ? 'effect-special' : boxBorder}`}
+      className={`relative w-[99.25%] ${boxSurface} ${digivolution ? digivolutionBg : boxBg} ${special ? 'effect-special' : boxBorder}`}
     >
       {headed ? (
         <div className={effectText}>
           <div className="relative z-[2] w-full translate-y-[0.35rem] text-start leading-[0.4]">
-            <span>{variant.toUpperCase()} EFFECT</span>
+            <span>{digivolution ? 'DIGIVOLUTION CARDS' : `${variant.toUpperCase()} EFFECT`}</span>
+            {digivolution && (
+              <FontAwesomeIcon
+                icon={faArrowRight}
+                className="absolute w-[20px]! translate-x-[2px] -translate-y-[9px] rotate-[135deg] text-[15px] drop-shadow-[0_0_2px_#0000ff]"
+              />
+            )}
             {variant === 'security' && (
               <FontAwesomeIcon
                 icon={faLock}
@@ -142,6 +160,73 @@ function Effect({ card, field }: { card: Card; field: EffectField }) {
   return <EffectText tokens={effectTokens(card, field)} />;
 }
 
+/**
+ * Old "DIGIVOLUTION CARDS" box: the inherited effects of the cards under the inspected stack top,
+ * nearest the top first, each with its "name • Lv.n" line (no level part for level 0 / none).
+ */
+function DigivolutionCards({ sources }: { sources: readonly InheritedSource[] }) {
+  return (
+    <EffectBox variant="digivolution">
+      <div className="flex flex-col gap-[8px]">
+        {sources.map(({ uid, card }) => (
+          <div
+            key={uid}
+            data-inherited-source={card.uniqueCardNumber}
+            className="rounded-[4px] border border-[rgba(185,202,216,0.38)] bg-[rgba(8,18,30,0.28)] px-[8px] pt-[7px] pb-[8px] shadow-[inset_0_0_12px_rgba(145,190,220,0.06)]"
+          >
+            <div className="mb-[6px] text-[0.72em] font-medium tracking-[0.035em] text-[rgba(205,211,218,0.72)]">
+              {card.name}
+              {card.level ? ` • Lv.${card.level}` : ''}
+            </div>
+            <Effect card={card} field="inheritedEffect" />
+          </div>
+        ))}
+      </div>
+    </EffectBox>
+  );
+}
+
+/** Tokens of a linked-cards text, once per precomputed info object (stack content). */
+const linkedTokens = new WeakMap<LinkedCardsInfo, EffectToken[]>();
+function tokensOf(info: LinkedCardsInfo): EffectToken[] {
+  let tokens = linkedTokens.get(info);
+  if (!tokens) {
+    tokens = tokenizeEffect(info.effect);
+    linkedTokens.set(info, tokens);
+  }
+  return tokens;
+}
+
+/**
+ * Old `LinkEffectCard` ("LINKED CARDS"): green box, link icon, the summed link DP on the right,
+ * the linked cards' link effects (last attached first) in one text.
+ */
+function LinkedCards({ info }: { info: LinkedCardsInfo }) {
+  return (
+    <div
+      data-effect-box="linked"
+      className={`relative w-[99.25%] ${boxSurface} ${boxBorder} bg-[linear-gradient(to_right_top,rgba(47,225,172,0.15)_0%,rgba(67,245,192,0.15)_20%,rgba(67,245,192,0.15)_75%,rgba(77,255,200,0.1)_100%)]`}
+    >
+      <div className={effectText}>
+        <div className="relative z-[2] w-full translate-y-[0.35rem] text-start leading-[0.4]">
+          <span>LINKED CARDS</span>
+          <FontAwesomeIcon
+            icon={faLink}
+            className="absolute translate-x-[5px] -translate-y-[12px] text-[20px] drop-shadow-[0_0_1px_#00ff00]"
+          />
+          <span data-testid="linked-dp" className="absolute right-0 [font-weight:bolder]">
+            {`+ ${info.dp} DP`}
+          </span>
+        </div>
+        <hr className="my-2 translate-y-[2px] scale-x-[1.025] border-t border-current opacity-40" />
+        <span className="[text-shadow:0_0_3px_#000000]">
+          <EffectText tokens={tokensOf(info)} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function TypeIcons({ cardType }: { cardType: string }) {
   const parts = cardType.split('/');
   return (
@@ -162,12 +247,25 @@ function TypeIcons({ cardType }: { cardType: string }) {
 }
 
 /**
- * Card details content (old CardDetails.tsx outside the game): name, traits, type/colour/attribute
- * header, stats, effect boxes in the old order, footer with illustrator and Rulings link. Missing
+ * Card details content (old CardDetails.tsx): name, traits, type/colour/attribute header, stats,
+ * effect boxes in the old order (in a game with the "LINKED CARDS" and "DIGIVOLUTION CARDS" boxes
+ * of the inspected stack before the card's own inherited effect), footer with illustrator and Rulings link. Missing
  * numbers default as in the old app (level, play cost, DP and link DP 0; stage and illustrator "").
  * `nameId` names the dialog that shows it.
  */
-export function CardDetails({ card, nameId }: { card: Card; nameId?: string }) {
+export function CardDetails({
+  card,
+  nameId,
+  inherited = [],
+  linked = null,
+}: {
+  card: Card;
+  nameId?: string;
+  /** In a game: the digivolution sources of the inspected stack top (legacy `inheritCardInfo`). */
+  inherited?: readonly InheritedSource[];
+  /** In a game: the linked cards of the inspected battle-area top (legacy `linkCardInfo`). */
+  linked?: LinkedCardsInfo | null;
+}) {
   const { name, cardType, cardNumber, attribute, aceEffect } = card;
   const level = card.level ?? 0;
   const playCost = card.playCost ?? 0;
@@ -396,6 +494,8 @@ export function CardDetails({ card, nameId }: { card: Card; nameId?: string }) {
             </div>
           </div>
         )}
+        {linked && <LinkedCards info={linked} />}
+        {inherited.length > 0 && <DigivolutionCards sources={inherited} />}
         {card.inheritedEffect && (
           <EffectBox variant={inheritedVariant}>
             <Effect card={card} field="inheritedEffect" />
