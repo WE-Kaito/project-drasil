@@ -131,13 +131,18 @@ function Flight({
         <img
           src={face.back}
           alt=""
+          data-face="back"
           className="absolute inset-0 size-full rounded-[12px] object-cover [backface-visibility:hidden] [transform:rotateY(180deg)]"
         />
+        {/* The front needs a transform of its own (rotateY(0)): Gecko ignores
+            `backface-visibility` on an untransformed child of a 3-D context, the mirrored front
+            then covers the sleeve for the whole first half of the flip (Chromium shows it). */}
         <img
           src={face.src}
           alt={face.name}
           onError={showCardBackOnError}
-          className="absolute inset-0 size-full rounded-[12px] object-cover drop-shadow-[0_0_12px_rgba(0,0,0,0.7)] [backface-visibility:hidden]"
+          data-face="front"
+          className="absolute inset-0 size-full rounded-[12px] object-cover drop-shadow-[0_0_12px_rgba(0,0,0,0.7)] [backface-visibility:hidden] [transform:rotateY(0deg)]"
         />
       </div>
     </div>

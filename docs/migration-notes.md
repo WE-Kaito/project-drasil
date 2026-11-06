@@ -677,3 +677,7 @@
 - Changed: `features/game/cardFace.ts` (`fitsPile(uids, zone)` over own cards), `dnd/DropZone.tsx` (`allows` prop: no hint when false), `dnd/dropModel.ts` (`DropContext.fits`, invalid `wrong-pile`), `dnd/BoardDnd.tsx` (passes `fits`), `zones/Piles.tsx` (`allows` on deck / egg deck top and bottom zones), `menus/menuEntries.tsx` (destinations `to-egg-top` / `to-egg-bottom`; `moveEntries` hides unfitting piles; `batchMoveEntries` moves only fitting cards, disabled + `reason` when none fits), `menus/CardListDialog.tsx` (tooltip = reason; tighter bar below `sm`).
 - Tests: shared `pileGuard.test.ts`, frontend unit `dropModel.test.ts` (wrong-pile), new e2e spec (drags, menus, choose mode); adjusted `card-list-choose.spec.ts` / `show-stack.spec.ts` (bar has Egg ↑/↓) and `game-test.spec.ts` ("drops into every moved zone" now drags two eggs from the hand onto the egg deck).
 - Assets copied: none. Divergence: #95 (approved, human request 2026-11-06).
+
+## Fix: reveal flip back face in Firefox (2026-11-06)
+
+- Reveal / draw flights: the front face gets its own `rotateY(0deg)` (`RevealFlight.tsx` front img, `.card-flight-face` in `game.css`); Gecko ignores `backface-visibility` on an untransformed child of a 3-D context, so the mirrored front covered the sleeve in the first half of the flip (never a commit regression: same at 800bd47; Chromium unaffected). Faces carry `data-face`. Test: `frontend/tests/e2e/reveal-flip-back.spec.ts` (mid-flip back face state + painted-pixels check, /test 1440 + 667, online opponent, Firefox when installed). Divergences: none.

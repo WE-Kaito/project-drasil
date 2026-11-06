@@ -693,6 +693,8 @@ html[data-targeting='attack'] {
   border-radius: 5px;
   object-fit: cover;
   backface-visibility: hidden;
+  /* a transform of its own: Gecko ignores backface-visibility on an untransformed 3-D child */
+  transform: rotateY(0deg);
   filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.6));
 }
 .card-flight-back {
