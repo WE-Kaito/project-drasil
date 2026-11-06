@@ -26,7 +26,15 @@ export const CATALOG = new Map<string, Card>([
   ['D1', card('D1', { name: 'Guilmon' })],
   ['D2', card('D2', { name: 'Growlmon', dp: 6000, level: 4 })],
   ['E1', card('E1', { name: 'Gigimon', cardType: 'Digi-Egg', dp: null, level: 2 })],
-  ['APP', card('APP', { name: 'Dokamon', stage: 'Stnd./Appmon', linkDP: 1000 })],
+  [
+    'APP',
+    card('APP', {
+      name: 'Dokamon',
+      stage: 'Stnd./Appmon',
+      linkDP: 1000,
+      linkEffect: '[Link] DP +1000',
+    }),
+  ],
   ['T1', card('T1', { name: 'Takato', cardType: 'Tamer', dp: null, level: null })],
 ]);
 

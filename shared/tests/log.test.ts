@@ -24,7 +24,7 @@ const CATALOG = new Map<string, Card>([
   ['D1', card('D1', { name: 'Guilmon' })],
   ['D2', card('D2', { name: 'Growlmon' })],
   ['E1', card('E1', { name: 'Gigimon', cardType: 'Digi-Egg' })],
-  ['APP', card('APP', { name: 'Dokamon', stage: 'Stnd./Appmon' })],
+  ['APP', card('APP', { name: 'Dokamon', stage: 'Stnd./Appmon', linkEffect: '[Link] DP +1000' })],
   ['T1', card('T1', { name: 'Takato', cardType: 'Tamer' })],
 ]);
 const ctx: ReducerContext = { catalog: (id) => CATALOG.get(id) };

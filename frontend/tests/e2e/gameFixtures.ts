@@ -66,7 +66,13 @@ export const CARDS: Card[] = [
   }),
   card('ST7-10', 'Digimon', 6, { dp: 12000 }),
   card('ST7-01', 'Digi-Egg', 2, { name: 'Gigimon' }),
-  card(APPMON, 'Digimon', 3, { name: 'Dokamon', stage: 'Stnd./Appmon', dp: 3000, linkDP: 1000 }),
+  card(APPMON, 'Digimon', 3, {
+    name: 'Dokamon',
+    stage: 'Stnd./Appmon',
+    dp: 3000,
+    linkDP: 1000,
+    linkEffect: '[Link] DP +1000',
+  }),
 ];
 
 const index = indexCards(CARDS);

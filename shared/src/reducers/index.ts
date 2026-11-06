@@ -1,5 +1,5 @@
 export {
-  LINKABLE_STAGES,
+  isLinkableCard,
   MEMORY_MAX,
   MEMORY_MIN,
   SECURITY_SIZE,

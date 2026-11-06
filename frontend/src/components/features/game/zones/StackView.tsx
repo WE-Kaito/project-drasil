@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
-import { LINKABLE_STAGES, type BoardStack, type CardInstance } from '@drasil/shared';
+import { isLinkableCard, type BoardStack, type CardInstance } from '@drasil/shared';
 import { useGameStore } from '../../../../state/gameStore';
 import { catalogCard } from '../cardFace';
 import { DropZone } from '../dnd/DropZone';
@@ -10,11 +10,10 @@ import { TopBadges } from './TopBadges';
 
 type Zone = 'battleArea' | 'breedingArea';
 
-/** Linkable = appmon stages; drives the drop hint of the right-edge zone. */
+/** Linkable = a card with a link effect; drives the drop hint of the right-edge zone. */
 export function isLinkableSource(source: DragSource): boolean {
   if (source.kind !== 'card') return false;
-  const stage = catalogCard(source.uid)?.stage ?? null;
-  return stage !== null && LINKABLE_STAGES.includes(stage);
+  return isLinkableCard(catalogCard(source.uid));
 }
 
 function StackCard({

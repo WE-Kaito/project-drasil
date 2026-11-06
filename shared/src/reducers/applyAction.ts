@@ -32,8 +32,13 @@ export interface ApplyResult {
   rejected?: string;
 }
 
-/** Card stages that may be attached sideways to a stack (legacy link fields). */
-export const LINKABLE_STAGES: readonly string[] = ['Stnd./Appmon', 'Sup./Appmon', 'Ult./Appmon'];
+/**
+ * A card may be attached sideways to a stack (legacy link fields) when it has a link effect
+ * (human 2026-11-06: every card with a link effect, not only appmon stages).
+ */
+export function isLinkableCard(card: { linkEffect: string | null } | null | undefined): boolean {
+  return !!card?.linkEffect?.trim();
+}
 
 export const MEMORY_MIN = -10;
 export const MEMORY_MAX = 10;
@@ -413,8 +418,8 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
       if (!found) return reject(state, 'unknown-card');
       const hit = findStack(me, action.stackId);
       if (!hit || hit.zone !== 'battleArea') return reject(state, 'unknown-stack');
-      const stage = resolveCard(ctx, found.card.cardId)?.stage ?? null;
-      if (!stage || !LINKABLE_STAGES.includes(stage)) return reject(state, 'not-linkable');
+      if (!isLinkableCard(resolveCard(ctx, found.card.cardId)))
+        return reject(state, 'not-linkable');
       if ('linked' in found && found.linked && found.stackId === action.stackId)
         return reject(state, 'already-linked');
       const { player } = removeCard(me, found);

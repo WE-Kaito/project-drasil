@@ -5,18 +5,21 @@ const attach = (uid: string, stackId = 's') =>
   ({ type: 'attachLinked', seat: 0, uid, stackId }) as const;
 
 describe('attachLinked', () => {
-  it.each(['APP', 'APP2', 'APP3'])('attaches a %s card face up, appended to stack.linked', (id) => {
-    const s = ok(
-      board({
-        hand: [card('L', id)],
-        battleArea: [stack('s', [up('1')], { linked: [up('L0', 'APP')] })],
-      }),
-      attach('L'),
-    );
-    expect(p0(s).battleArea[0]!.linked).toEqual([up('L0', 'APP'), up('L', id)]);
-    expect(p0(s).hand).toEqual([]);
-  });
-  it.each(['GOD', 'APPX', 'D1', 'TAMER'])('rejects a %s card', (id) => {
+  it.each(['APP', 'APP2', 'APP3', 'LINKD'])(
+    'attaches a %s card (has a link effect) face up, appended to stack.linked',
+    (id) => {
+      const s = ok(
+        board({
+          hand: [card('L', id)],
+          battleArea: [stack('s', [up('1')], { linked: [up('L0', 'APP')] })],
+        }),
+        attach('L'),
+      );
+      expect(p0(s).battleArea[0]!.linked).toEqual([up('L0', 'APP'), up('L', id)]);
+      expect(p0(s).hand).toEqual([]);
+    },
+  );
+  it.each(['GOD', 'APPX', 'D1', 'TAMER'])('rejects a %s card without a link effect', (id) => {
     rejects(
       board({ hand: [card('L', id)], battleArea: [stack('s', [up('1')])] }),
       attach('L'),

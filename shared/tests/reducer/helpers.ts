@@ -27,11 +27,12 @@ export const CARDS: Record<string, Card> = {
   D2: def('D2', { color: ['Blue'], stage: 'Champion' }),
   D3: def('D3', { color: ['Green', 'Black'], stage: 'Ultimate' }),
   EGG: def('EGG', { cardType: 'Digi-Egg', color: ['Yellow'], stage: 'In-Training' }),
-  APP: def('APP', { color: ['White'], stage: 'Stnd./Appmon' }),
-  APP2: def('APP2', { color: ['White'], stage: 'Sup./Appmon' }),
-  APP3: def('APP3', { color: ['White'], stage: 'Ult./Appmon' }),
+  APP: def('APP', { color: ['White'], linkEffect: '[Link] DP +1000', stage: 'Stnd./Appmon' }),
+  APP2: def('APP2', { color: ['White'], linkEffect: '[Link] DP +1000', stage: 'Sup./Appmon' }),
+  APP3: def('APP3', { color: ['White'], linkEffect: '[Link] DP +1000', stage: 'Ult./Appmon' }),
   GOD: def('GOD', { color: ['White'], stage: 'God/Appmon' }),
   APPX: def('APPX', { color: ['White'], stage: 'Appmon' }),
+  LINKD: def('LINKD', { color: ['Red'], stage: 'Rookie', linkEffect: '<Link> effect' }),
   TAMER: def('TAMER', { cardType: 'Tamer', color: ['Purple'], stage: null }),
 };
 
