@@ -101,7 +101,7 @@ function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode 
  * One board half after the human's sketch (revision 2026-10-25, sides swapped by the human
  * 2026-11-05, divergence #86). Rows: the upper part (left column the security turned sideways at
  * normal card size, `--sec-col` = one card height wide, the battle area, right column breeding at
- * the battle area's full height with the phase button on top) and the bottom row exactly one card
+ * the battle area's full height with `breedingEdge` on the middle-line side) and the bottom row exactly one card
  * high: avatar | trash | hand | deck | egg deck (the avatar below the security column, as wide as
  * it; the egg deck below the breeding column). The reveal is a centred overlay (`RevealOverlay`). `mirrored` renders
  * the other seat's half mirrored vertically only (human 2026-10-25: its bottom row on top, every
@@ -113,11 +113,15 @@ function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode 
  */
 export function PlayerHalf({
   mirrored = false,
-  breedingTop = null,
+  breedingEdge = null,
 }: {
   mirrored?: boolean;
-  /** Above the breeding area in its column: the own phase button outside compact (Board). */
-  breedingTop?: ReactNode;
+  /**
+   * In the breeding column on the side facing the middle line (own: above the breeding area,
+   * opponent: below it), outside compact (Board, human 2026-11-06, divergence #96): the own half
+   * gets UNSUSPEND ALL (or its placeholder), the opponent half the phase button.
+   */
+  breedingEdge?: ReactNode;
 }) {
   const z = mirrored ? THEIRS : MINE;
   // Whole-zone indicator targets (ADR-049): the cell registers under the zone's marker id.
@@ -139,15 +143,16 @@ export function PlayerHalf({
       <Field mirrored={mirrored}>
         {/* Breeding never clips (revision 5): a tilted card may paint over the neighbours. As tall
             as the battle area (human 2026-10-25: the avatar moved to the right column); outside
-            compact the own phase button sits on top of it (`breedingTop`). */}
+            compact `breedingEdge` sits on its middle-line side (own: top, opponent: bottom). */}
         <div
           {...cell('breeding')}
           className="relative z-10 flex min-h-0 min-w-0 flex-col gap-1.5 overflow-visible [grid-area:left]"
         >
-          {breedingTop}
+          {!mirrored && breedingEdge}
           <div className="min-h-0 flex-1">
             <z.Breeding />
           </div>
+          {mirrored && breedingEdge}
         </div>
         <div
           {...cell('battle')}

@@ -20,9 +20,9 @@ export const REVEAL_TIMING: Record<RevealSource, { flip: number; linger: number 
 export const REVEAL_FLIGHT_MS = 450;
 
 /**
- * From 1600 px wide (outside compact) the memory bar and the reveal overlay keep a right padding
- * of card height − card width (human 2026-10-26); the flip centres on their axis, i.e. half that
- * padding left of the board centre.
+ * From 1600 px wide (outside compact) the memory bar and the reveal overlay keep a left padding
+ * of card height − card width (human 2026-10-26; left since the desktop side swap, 2026-11-06);
+ * the flip centres on their axis, i.e. half that padding right of the board centre.
  */
 export const WIDE_BAR_QUERY = '(min-width: 1600px) and (min-height: 600px)';
 
@@ -61,7 +61,7 @@ function Flight({
       const w = parseFloat(css.getPropertyValue('--card-w'));
       if (h > w) shift = (h - w) / 2;
     }
-    el.style.left = `${r.left + r.width / 2 - shift}px`;
+    el.style.left = `${r.left + r.width / 2 + shift}px`;
     el.style.top = `${r.top + r.height / 2}px`;
   }, []);
 

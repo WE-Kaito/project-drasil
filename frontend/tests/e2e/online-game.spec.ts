@@ -621,6 +621,37 @@ test.describe('reveal flights and sounds from the action stream', () => {
     await expect(page.getByRole('dialog', { name: 'Keep this hand?' })).toHaveCount(0);
   }
 
+  /*
+   * UNSUSPEND ALL (human 2026-11-06, divergence #96) follows the relayed state: shown only on the
+   * client of the seat whose UNSUSPEND phase it is (with a suspended stack), never for the other
+   * seat or a spectator — they keep the invisible placeholder.
+   */
+  function unsuspendPhase(turn: 0 | 1): GameState {
+    let st = booted();
+    for (const seat of [0, 1] as const) {
+      const uid = st.players[seat].hand[0]!.uid;
+      st = run(st, [{ type: 'moveCard', seat, uid, to: { kind: 'newStack' } }] as Action[]);
+      const stackId = st.players[seat].battleArea[0]!.id;
+      st = run(st, [{ type: 'toggleSuspend', seat, stackId }] as Action[]);
+    }
+    return { ...st, phase: 'UNSUSPEND', turn };
+  }
+
+  for (const [who, turn, shown] of [
+    ['seat', 1, true],
+    ['seat', 0, false],
+    ['spectator', 0, false],
+    ['spectator', 1, false],
+  ] as const)
+    test(`UNSUSPEND ALL: ${who}, seat ${turn}'s unsuspend phase → ${shown ? 'shown' : 'placeholder'}`, async ({
+      page,
+    }) => {
+      await open(page, playing(who, unsuspendPhase(turn)));
+      await expect(page.getByTestId('phase')).toContainText('UNSUSPEND');
+      await expect(page.getByTestId('unsuspend-all')).toHaveCount(shown ? 1 : 0);
+      await expect(page.getByTestId('unsuspend-all-slot')).toHaveCount(shown ? 0 : 1);
+    });
+
   test("opponent's deck reveal and security reveal: same flight, glow and sound as the actor's", async ({
     page,
   }) => {

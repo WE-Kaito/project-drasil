@@ -1,7 +1,8 @@
 import { anySuspended, memoryOf } from '@drasil/shared';
+import { cn } from '@/lib/utils';
 import { useGameStore } from '../../../../state/gameStore';
 import { GlassButton } from '../../../atoms/GlassButton';
-import { useGameRelay } from '../useGameRelay';
+import { useGameRelay, useGameSession } from '../useGameRelay';
 
 const MEMORY_VALUES = Array.from({ length: 21 }, (_, i) => 10 - i);
 
@@ -44,7 +45,7 @@ export function MemoryBar() {
   const seat = useGameStore((s) => s.seat);
   const { sendAction } = useGameRelay();
   return (
-    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] order-1 flex-1 self-stretch [@media(min-width:1600px)_and_(min-height:600px)]:pr-[calc(var(--card-h)-var(--card-w))] compact:absolute compact:inset-y-0 compact:left-0 compact:h-auto compact:w-(--table-side) compact:flex-none compact:overflow-visible compact:[container-type:size]">
+    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] order-1 flex-1 self-stretch [@media(min-width:1600px)_and_(min-height:600px)]:pl-[calc(var(--card-h)-var(--card-w))] compact:absolute compact:inset-y-0 compact:left-0 compact:h-auto compact:w-(--table-side) compact:flex-none compact:overflow-visible compact:[container-type:size]">
       <div
         role="group"
         aria-label="Memory"
@@ -98,11 +99,16 @@ export function MemoryBar() {
   );
 }
 
+/** The phase button's box outside compact; UNSUSPEND ALL and its placeholder share it exactly. */
+const PHASE_BOX =
+  'flex h-11 w-full min-w-0 shrink-0 flex-col items-center justify-center rounded-[9px] border-2 px-0.5 font-awsum [container-type:inline-size] md:h-10 leading-none text-[ghostwhite] [text-shadow:0_0_3px_black]';
+
 /**
  * Legacy PhaseIndicator: shows BOOTING until the game runs, then the phase. Click on my turn →
  * next phase; in MAIN it passes the turn and is blocked while my memory is ≥ 0. Only the phase
  * name (human 2026-10-25: no "your turn" line; the border colour tells whose turn it is). Outside
- * compact it fills the width of the own breeding column (human 2026-10-25). Compact landscape: a
+ * compact it fills the width of the opponent's breeding column, below it on the middle line's side
+ * (human 2026-11-06, divergence #96; before: on top of the own one). Compact landscape: a
  * vertical button (text top to bottom) at the right edge of the tilted table, lying in its plane
  * (`Board`'s phase column).
  */
@@ -130,7 +136,8 @@ export function PhaseIndicator() {
         sendAction({ type: 'nextPhase', seat });
       }}
       className={[
-        'flex h-11 w-full min-w-0 shrink-0 flex-col items-center justify-center rounded-[9px] border-2 bg-black/60 px-0.5 font-awsum [container-type:inline-size] md:h-10 leading-none text-[ghostwhite] [text-shadow:0_0_3px_black] transition-[filter,box-shadow] duration-150 compact:h-auto compact:min-h-32 compact:w-[28px] compact:min-w-0 compact:rounded-md compact:px-0 compact:py-2',
+        PHASE_BOX,
+        'bg-black/60 transition-[filter,box-shadow] duration-150 compact:h-auto compact:min-h-32 compact:w-[28px] compact:min-w-0 compact:rounded-md compact:px-0 compact:py-2',
         'data-[state=booting]:border-[rgba(241,255,41,0.63)] data-[state=booting]:shadow-[inset_0_0_12px_2px_rgb(252,241,49)]',
         'data-[state=mine]:cursor-pointer data-[state=mine]:border-[rgba(29,159,221,0.4)] data-[state=mine]:shadow-[inset_1px_2px_10px_1px_rgb(29,159,221)] data-[state=mine]:hover:brightness-125',
         'data-[state=theirs]:border-[rgba(255,114,135,0.6)] data-[state=theirs]:shadow-[inset_0_0_12px_2px_rgba(243,58,96,0.7)]',
@@ -146,25 +153,71 @@ export function PhaseIndicator() {
   );
 }
 
-/** Legacy UnsuspendAllButton: only on my turn, in UNSUSPEND, while something is suspended. */
-export function UnsuspendAllButton() {
-  const visible = useGameStore(
+/**
+ * Legacy `areCardsSuspended()` gate: my turn, UNSUSPEND, and any own battle / breeding stack
+ * suspended (`anySuspended`, sick ones included like the legacy button; unsuspendAll then leaves
+ * those and the phase moves on). Never for spectators. Online it follows the relayed state, so it
+ * only shows on the client of the seat whose unsuspend phase it is.
+ */
+function useUnsuspendAll() {
+  const spectator = useGameSession((s) => s.spectator);
+  const eligible = useGameStore(
     (s) => s.turn === s.seat && s.phase === 'UNSUSPEND' && anySuspended(s.game.players[s.seat]),
   );
   const seat = useGameStore((s) => s.seat);
   const { sendAction } = useGameRelay();
+  return {
+    visible: eligible && !spectator,
+    unsuspendAll: () => sendAction({ type: 'unsuspendAll', seat }),
+  };
+}
+
+/**
+ * UNSUSPEND ALL outside compact (human 2026-11-06, divergence #96): on top of the own breeding
+ * column, where the phase button was — its box exactly (height, width, radius, border, font), in a
+ * mint tone (`--unsuspend-*`, tokens.css). While not eligible an invisible placeholder of the
+ * same box keeps the column's layout from shifting.
+ */
+export function UnsuspendAllSlot() {
+  const { visible, unsuspendAll } = useUnsuspendAll();
+  if (!visible)
+    return (
+      <div
+        aria-hidden="true"
+        data-testid="unsuspend-all-slot"
+        className={cn(PHASE_BOX, 'invisible border-transparent')}
+      />
+    );
+  return (
+    <button
+      type="button"
+      data-testid="unsuspend-all"
+      onClick={unsuspendAll}
+      className={cn(
+        PHASE_BOX,
+        'cursor-pointer border-(--unsuspend-border) bg-black/60 bg-(image:--unsuspend-tint) shadow-(--unsuspend-glow) transition-[filter] duration-150 hover:brightness-125',
+      )}
+    >
+      {/* Sized so "UNSUSPEND ALL" fits the column, at most the phase label's 17 px. */}
+      <span className="text-[min(17px,calc(100cqw/9.4))] whitespace-nowrap">UNSUSPEND ALL</span>
+    </button>
+  );
+}
+
+/**
+ * Compact landscape only: the legacy UnsuspendAllButton, vertical, anchored right above the phase
+ * button on the table plane (absolute, so the phase button never moves). Unchanged by #96.
+ */
+export function UnsuspendAllButton() {
+  const { visible, unsuspendAll } = useUnsuspendAll();
   if (!visible) return null;
   return (
     <GlassButton
       data-testid="unsuspend-all"
       blur={false}
       size="sm"
-      // Outside compact: after the memory bar in the control row. Compact landscape: vertical,
-      // anchored right above the phase button (absolute, so the phase button never moves).
-      className="order-2 font-sakana leading-tight compact:absolute compact:bottom-full compact:left-1/2 compact:mb-1.5 compact:h-auto compact:min-h-0 compact:w-[28px] compact:-translate-x-1/2 compact:px-0 compact:py-2 compact:text-[12px] compact:whitespace-nowrap compact:[writing-mode:vertical-rl]"
-      onClick={() => {
-        sendAction({ type: 'unsuspendAll', seat });
-      }}
+      className="font-sakana leading-tight compact:absolute compact:bottom-full compact:left-1/2 compact:mb-1.5 compact:h-auto compact:min-h-0 compact:w-[28px] compact:-translate-x-1/2 compact:px-0 compact:py-2 compact:text-[12px] compact:whitespace-nowrap compact:[writing-mode:vertical-rl]"
+      onClick={unsuspendAll}
     >
       UNSUSPEND ALL
     </GlassButton>

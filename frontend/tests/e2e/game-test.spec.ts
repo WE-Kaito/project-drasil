@@ -192,21 +192,37 @@ async function expectSecurityColumn(page: Page, card: Box) {
 }
 
 /**
- * Outside compact the phase button sits at the top of the own breeding column (human 2026-10-25):
- * as wide as the column, above the breeding area, not in the control row; its labels fit inside.
+ * Outside compact (human 2026-11-06, divergence #96) the phase button sits at the bottom of the
+ * opponent's breeding column (the middle line's side): as wide as the column, below their breeding
+ * area, not in the control row; its labels fit inside. The own breeding column holds UNSUSPEND ALL
+ * (or its invisible placeholder) on top, the same height as the phase button.
  */
 async function expectPhaseInBreedingColumn(page: Page) {
   const phase = page.getByTestId('phase');
-  await expect(page.locator('[data-cell="breeding"]').getByTestId('phase')).toHaveCount(1);
+  await expect(page.locator('[data-opp-cell="breeding"]').getByTestId('phase')).toHaveCount(1);
+  await expect(page.locator('[data-cell="breeding"]').getByTestId('phase')).toHaveCount(0);
   await expect(page.getByTestId('board-controls').getByTestId('phase')).toHaveCount(0);
   const p = (await phase.boundingBox())!;
-  const col = (await page.locator('[data-cell="breeding"]').boundingBox())!;
-  const area = (await page.getByTestId('breeding-area').boundingBox())!;
-  expect(Math.abs(p.y - col.y)).toBeLessThanOrEqual(1);
+  const col = (await page.locator('[data-opp-cell="breeding"]').boundingBox())!;
+  const area = (await page.getByTestId('opp-breeding').boundingBox())!;
+  expect(Math.abs(bottom(p) - bottom(col))).toBeLessThanOrEqual(1);
   expect(Math.abs(p.x - col.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(p.width - col.width)).toBeLessThanOrEqual(1);
-  expect(area.y).toBeGreaterThanOrEqual(bottom(p));
-  expect(Math.abs(bottom(area) - bottom(col))).toBeLessThanOrEqual(1);
+  expect(bottom(area)).toBeLessThanOrEqual(p.y);
+  expect(Math.abs(area.y - col.y)).toBeLessThanOrEqual(1);
+  // the own column: the UNSUSPEND ALL slot on top, as high and wide as the phase button
+  const ownCol = (await page.locator('[data-cell="breeding"]').boundingBox())!;
+  const slot = page
+    .locator('[data-cell="breeding"]')
+    .locator('[data-testid="unsuspend-all"], [data-testid="unsuspend-all-slot"]');
+  await expect(slot).toHaveCount(1);
+  const u = (await slot.boundingBox())!;
+  expect(Math.abs(u.y - ownCol.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(u.height - p.height)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(u.width - p.width)).toBeLessThanOrEqual(0.5);
+  expect((await page.getByTestId('breeding-area').boundingBox())!.y).toBeGreaterThanOrEqual(
+    bottom(u),
+  );
   const labels = await phase.locator('span').evaluateAll((els) =>
     els.map((e) => {
       const r = e.getBoundingClientRect();
@@ -3604,13 +3620,32 @@ test('insecure context (no crypto.randomUUID, as on http://<LAN-IP>): /test stil
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test.describe('phase button in the own breeding column (human 2026-10-25)', () => {
+/** Boxes of the phase button and the breeding / battle / control-row neighbours. */
+async function layoutBoxes(page: Page) {
+  const out: Record<string, Box | null> = {};
+  for (const sel of [
+    '[data-testid="phase"]',
+    '[data-cell="breeding"]',
+    '[data-testid="breeding-area"]',
+    '[data-cell="battle"]',
+    '[data-cell="security"]',
+    '[data-opp-cell="breeding"]',
+    '[data-testid="opp-breeding"]',
+    '[data-testid="board-controls"]',
+    '[role="group"][aria-label="Memory"]',
+  ])
+    out[sel] = await page.locator(sel).boundingBox();
+  return out;
+}
+
+test.describe('phase button below the opponent breeding column, UNSUSPEND ALL on top of the own (human 2026-11-06)', () => {
   for (const [w, h] of [
     [1920, 1080],
     [1600, 900],
+    [1440, 900],
     [1366, 768],
   ] as const)
-    test(`${w}×${h}: at the top of the breeding column, works; the control row keeps memory and UNSUSPEND ALL`, async ({
+    test(`${w}×${h}: phase at the middle line in the opponent breeding column, works; mint UNSUSPEND ALL in its own slot`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: w, height: h });
@@ -3636,6 +3671,14 @@ test.describe('phase button in the own breeding column (human 2026-10-25)', () =
       const phase = page.getByTestId('phase');
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${SHOTS}/v-phase-${w}x${h}.png` });
+      await page.screenshot({ path: `${SHOTS}/phase-${w}x${h}.png` });
+      // a suspended stack, but not my UNSUSPEND: only the invisible placeholder
+      await expect(page.getByTestId('unsuspend-all')).toHaveCount(0);
+      const slot = page.getByTestId('unsuspend-all-slot');
+      await expect(slot).toHaveCount(1);
+      await expect(slot).toHaveCSS('visibility', 'hidden');
+      await expect(slot).toHaveAttribute('aria-hidden', 'true');
+      const hidden = await layoutBoxes(page);
       for (let i = 0; i < 8 && !(await phase.textContent())!.includes('MAIN'); i++) {
         await phase.click();
         await page.waitForTimeout(150);
@@ -3646,32 +3689,45 @@ test.describe('phase button in the own breeding column (human 2026-10-25)', () =
       await phase.click();
       await expect(phase).toContainText('UNSUSPEND', { timeout: 5000 });
       await expectPhaseInBreedingColumn(page);
-      // UNSUSPEND ALL after the memory bar, in the control row, vertically centred with it
+      // UNSUSPEND ALL in the own breeding column's slot (not the control row), mint, same box
       const unsuspend = page.getByRole('button', { name: 'UNSUSPEND ALL' });
       await expect(
-        page.getByTestId('board-controls').getByRole('button', { name: 'UNSUSPEND ALL' }),
+        page.locator('[data-cell="breeding"]').getByRole('button', { name: 'UNSUSPEND ALL' }),
       ).toBeVisible();
+      await expect(page.getByTestId('board-controls').getByTestId('unsuspend-all')).toHaveCount(0);
+      await expect(page.getByTestId('unsuspend-all-slot')).toHaveCount(0);
+      await expect(unsuspend).toHaveCSS('border-top-color', 'rgba(110, 240, 190, 0.6)');
+      const [bgImage, glow] = await page.evaluate<string[]>(
+        `(() => { const c = getComputedStyle(document.querySelector('[data-testid="unsuspend-all"]')); return [c.backgroundImage, c.boxShadow]; })()`,
+      );
+      expect(bgImage).toContain('rgba(110, 240, 190, 0.16)');
+      expect(glow).toContain('rgba(80, 225, 170, 0.9)');
+      // the label fits the column
+      const label = await unsuspend
+        .locator('span')
+        .evaluate((e) => [e.scrollWidth, e.clientWidth, e.getBoundingClientRect().right]);
+      expect(label[0]).toBeLessThanOrEqual(label[1]! + 1);
       const u = (await unsuspend.boundingBox())!;
-      const mem = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
-      expect(u.x).toBeGreaterThanOrEqual(right(mem));
-      expect(Math.abs(u.y + u.height / 2 - (mem.y + mem.height / 2))).toBeLessThanOrEqual(2);
+      expect(label[2]).toBeLessThanOrEqual(right(u));
+      expect(Math.abs(u.height - (await phase.boundingBox())!.height)).toBeLessThanOrEqual(0.5);
+      // the visible button and the placeholder take the same box: nothing else moved
+      const shown = await layoutBoxes(page);
+      expect(shown).toEqual(hidden);
       // from 1600 px wide the bar keeps a right padding of card height − card width (human
-      // 2026-10-26); UNSUSPEND ALL still fits the row
-      const padding = { 1920: 36, 1600: 32, 1366: 0 }[w];
+      // 2026-10-26)
+      const padding = { 1920: 36, 1600: 32, 1440: 0, 1366: 0 }[w];
       await expect(page.getByRole('group', { name: 'Memory' }).locator('xpath=..')).toHaveCSS(
         'padding-right',
         `${padding}px`,
       );
-      const row = (await page.getByTestId('board-controls').boundingBox())!;
-      expect(right(u)).toBeLessThanOrEqual(right(row) + 0.5);
-      expect(right(u)).toBeLessThanOrEqual(w);
-      await page
-        .getByTestId('board-controls')
-        .screenshot({ path: `${SHOTS}/z-controls-${w}x${h}.png` });
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${SHOTS}/v-phase-${w}x${h}-unsuspend.png` });
+      await page.screenshot({ path: `${SHOTS}/phase-${w}x${h}-unsuspend.png` });
       await unsuspend.click();
       await expect(stacks(page).first()).toHaveAttribute('data-suspended', 'false');
+      await expect(page.getByTestId('unsuspend-all')).toHaveCount(0);
+      await expect(page.getByTestId('unsuspend-all-slot')).toHaveCount(1);
+      expect(await layoutBoxes(page)).toEqual(hidden);
     });
 });
 

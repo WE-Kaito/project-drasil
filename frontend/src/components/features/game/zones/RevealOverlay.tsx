@@ -20,7 +20,7 @@ export function RevealOverlay() {
       role="region"
       aria-label="Revealed cards"
       data-testid={mine ? 'reveal' : 'opp-reveal'}
-      className="pointer-events-none absolute inset-x-0 top-1/2 z-40 flex -translate-y-1/2 justify-center px-2 [@media(min-width:1600px)_and_(min-height:600px)]:pr-[calc(0.5rem+var(--card-h)-var(--card-w))]"
+      className="pointer-events-none absolute inset-x-0 top-1/2 z-40 flex -translate-y-1/2 justify-center px-2 [@media(min-width:1600px)_and_(min-height:600px)]:pl-[calc(0.5rem+var(--card-h)-var(--card-w))]"
     >
       <div className="flex max-w-full min-w-0 flex-nowrap items-center">
         {mine ? <RevealCards /> : <OpponentReveal />}
