@@ -669,3 +669,11 @@
 - The hand array, reducer and log are unchanged; only the row direction differs by layout, so the newest card sits next to the deck in both.
 - Tests: `game-test.spec.ts` (desktop sketch + mirrored order, flipped sprites `scale: -1 1`, desktop hand fit / overlap / insert / reorder back to left → right, draw lands nearest the deck in both layouts, new "zone pane tones" at 1440×900 / 667×375: each tone on own + opponent pane, five distinct tones, the battle pane unchanged), `card-edges.spec.ts` (hand edge left on desktop, right in compact).
 - Assets copied: none. Divergence: #86 (revision 3).
+
+## 2026-11-06 — Pile type guard: eggs only into the egg deck, other cards only into the deck (human request)
+
+- Old code provided: none (legacy not consulted).
+- Created: `shared/src/automations/pileGuard.ts` (`isEggCard`, `canPlaceInPile`: a group fits only when every card fits; unknown ids never block; non-deck zones take everything), `shared/tests/pileGuard.test.ts`, `frontend/tests/e2e/pile-type-guard.spec.ts`.
+- Changed: `features/game/cardFace.ts` (`fitsPile(uids, zone)` over own cards), `dnd/DropZone.tsx` (`allows` prop: no hint when false), `dnd/dropModel.ts` (`DropContext.fits`, invalid `wrong-pile`), `dnd/BoardDnd.tsx` (passes `fits`), `zones/Piles.tsx` (`allows` on deck / egg deck top and bottom zones), `menus/menuEntries.tsx` (destinations `to-egg-top` / `to-egg-bottom`; `moveEntries` hides unfitting piles; `batchMoveEntries` moves only fitting cards, disabled + `reason` when none fits), `menus/CardListDialog.tsx` (tooltip = reason; tighter bar below `sm`).
+- Tests: shared `pileGuard.test.ts`, frontend unit `dropModel.test.ts` (wrong-pile), new e2e spec (drags, menus, choose mode); adjusted `card-list-choose.spec.ts` / `show-stack.spec.ts` (bar has Egg ↑/↓) and `game-test.spec.ts` ("drops into every moved zone" now drags two eggs from the hand onto the egg deck).
+- Assets copied: none. Divergence: #95 (approved, human request 2026-11-06).

@@ -120,7 +120,7 @@ export function CardListDialog({
       role="toolbar"
       aria-label="Actions for the selected cards"
       data-testid="choose-actions"
-      className="flex flex-wrap items-center justify-center gap-1"
+      className="flex flex-wrap items-center justify-center gap-1 max-sm:gap-0.5"
     >
       {entries.map((entry) => (
         <GlassButton
@@ -130,8 +130,9 @@ export function CardListDialog({
           data-entry={entry.id}
           disabled={selected.length === 0 || entry.disabled}
           aria-label={entry.label}
-          title={entry.label}
-          className="gap-1 px-2.5 max-[600px]:px-2"
+          title={entry.reason ?? entry.label}
+          data-reason={entry.reason}
+          className="gap-1 px-2.5 max-sm:gap-0.5 max-sm:px-1.5"
           onClick={() => {
             entry.onSelect();
             close();

@@ -18,6 +18,21 @@ const slice: DragSource = { kind: 'stack', stackId: 's1', sliceIndex: 1, topUid:
 const ctx = { seat: 0 as const, linkable: false };
 
 describe('dropToAction', () => {
+  it('pile type guard (divergence #95): a card that does not fit the pile is not accepted', () => {
+    const fits = (zone: string) => zone !== 'eggDeck';
+    for (const position of ['top', 'bottom'] as const)
+      expect(
+        dropToAction(card, { kind: 'pile', zone: 'eggDeck', position }, { ...ctx, fits }),
+      ).toEqual({ kind: 'invalid', reason: 'wrong-pile' });
+    expect(
+      dropToAction(card, { kind: 'pile', zone: 'deck', position: 'top' }, { ...ctx, fits }),
+    ).toMatchObject({ kind: 'action', action: { to: { zone: 'deck' } } });
+    // Stacks never go into a deck pile (legacy accept lists), whatever fits says.
+    expect(
+      dropToAction(slice, { kind: 'pile', zone: 'deck', position: 'top' }, { ...ctx, fits }),
+    ).toEqual({ kind: 'invalid', reason: 'stack-not-accepted' });
+  });
+
   it('card → battle area: new stack at the pointer index', () => {
     expect(dropToAction(card, { kind: 'battle' }, { ...ctx, index: 2 })).toEqual({
       kind: 'action',

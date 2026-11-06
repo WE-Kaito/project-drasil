@@ -1,4 +1,11 @@
-import { resolveGameCard, type Card, type CardInstance, type PlayerState } from '@drasil/shared';
+import {
+  canPlaceInPile,
+  resolveGameCard,
+  type Card,
+  type CardInstance,
+  type PileZone,
+  type PlayerState,
+} from '@drasil/shared';
 import { CARD_BACK_URL, eggSleeveUrl, sleeveUrl } from '../../../data/sleeves';
 import { useGameStore } from '../../../state/gameStore';
 import { useGameSession } from './useGameRelay';
@@ -74,4 +81,19 @@ export function catalogCard(uid: string): Card | undefined {
   const found = localCard(uid);
   const ctx = useGameStore.getState().ctx;
   return found && ctx ? resolveGameCard(ctx, found.card.cardId) : undefined;
+}
+
+/**
+ * Pile type guard (divergence #95) for own cards by uid: Digi-Eggs never into the deck, nothing
+ * but eggs into the egg deck; a group fits only when every card fits. Uids that are not own cards
+ * and a missing catalog never block (the guard is UI only; the reducer accepts every move).
+ */
+export function fitsPile(uids: readonly string[], zone: PileZone): boolean {
+  const ctx = useGameStore.getState().ctx;
+  if (!ctx) return true;
+  const ids = uids.flatMap((uid) => {
+    const found = localCard(uid);
+    return found ? [found.card.cardId] : [];
+  });
+  return canPlaceInPile(ctx, ids, zone);
 }

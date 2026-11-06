@@ -20,6 +20,7 @@ import {
 } from 'react';
 import { findLocalStack, useGameStore } from '../../../../state/gameStore';
 import { hoverStore } from '../../../../state/hoverStore';
+import { fitsPile } from '../cardFace';
 import { isLinkableSource } from '../zones/StackView';
 import { useGameRelay, useGameSession } from '../useGameRelay';
 import { buildPreview, DragPreview, markGhosts, type DragPreviewData } from './dragPreview';
@@ -296,6 +297,7 @@ export function BoardDnd({ children }: { children: ReactNode }) {
       seat: useGameStore.getState().seat,
       index: pointerIndex(target, source, at?.x ?? null),
       linkable: isLinkableSource(source),
+      fits: (zone) => source.kind !== 'card' || fitsPile([source.uid], zone),
     });
     if (!result) return;
     if (result.kind === 'action') {

@@ -46,3 +46,4 @@ export {
   zoneMarkerId,
 } from './indicatorTargets';
 export type { MarkerZone } from './indicatorTargets';
+export { canPlaceInPile, isEggCard } from './pileGuard';

@@ -149,6 +149,8 @@ test.describe('/test', () => {
       'BA',
       'Deck',
       'Deck',
+      'Egg',
+      'Egg',
       'SS',
       'SS',
       'Trash',

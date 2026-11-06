@@ -183,6 +183,8 @@ test.describe('desktop', () => {
       'Hand',
       'Deck',
       'Deck',
+      'Egg',
+      'Egg',
       'SS',
       'SS',
       'Trash',
@@ -306,7 +308,7 @@ for (const [w, h] of [
       await seedTrash(page);
       await page.getByTestId('trash').click();
       await selectButton(page).click();
-      await fitsOneRow(page, ['Hand', 'BA', 'Deck', 'Deck', 'SS', 'SS']);
+      await fitsOneRow(page, ['Hand', 'BA', 'Deck', 'Deck', 'Egg', 'Egg', 'SS', 'SS']);
       await expect(toolbar(page).getByRole('button', { name: 'To Deck Top' })).toHaveText('Deck');
       await expect(toolbar(page).getByRole('button', { name: 'To Deck Bottom' })).toHaveText(
         'Deck',
@@ -328,7 +330,7 @@ for (const [w, h] of [
       });
       await page.getByRole('menu', { name: 'Field card' }).getByText('Show Stack').click();
       await selectButton(page).click();
-      await fitsOneRow(page, ['Hand', 'Deck', 'Deck', 'SS', 'SS', 'Trash']);
+      await fitsOneRow(page, ['Hand', 'Deck', 'Deck', 'Egg', 'Egg', 'SS', 'SS', 'Trash']);
       await expect(toolbar(page).getByRole('button', { name: 'Flip Card' })).toHaveCount(0);
       await page.screenshot({ path: `${SHOTS}/choose-bar-stack-${w}x${h}.png` });
     });

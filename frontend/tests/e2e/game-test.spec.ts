@@ -3105,14 +3105,25 @@ test.describe('compact landscape 667×375', () => {
     });
     await expect(page.getByTestId('deck-count')).toHaveText(String(deckN + 4));
     expect((await state()).deck.at(-1)!.uid).toBe(uid);
-    // hand → egg deck top, and into the free space below it: its bottom
+    // hand → egg deck top, and into the free space below it: its bottom. Only Digi-Eggs go
+    // there (divergence #95): two eggs are taken into the hand first.
+    const [egg1, egg2] = (await state()).eggDeck.slice(0, 2).map((c) => c.uid);
+    for (const egg of [egg1, egg2])
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: egg,
+        to: { kind: 'pile', zone: 'hand', position: 'top' },
+      });
+    const handEgg = (u: string | undefined) =>
+      page.locator(`[data-testid="hand"] [data-uid="${u}"]`);
     const eggN = Number(await page.getByTestId('eggDeck-count').textContent());
-    await drag(page, handCards(page).first(), page.getByTestId('egg-deck'), { x: 15, y: 10 });
+    await drag(page, handEgg(egg1), page.getByTestId('egg-deck'), { x: 15, y: 10 });
     await expect(page.getByTestId('eggDeck-count')).toHaveText(String(eggN + 1));
     const eggBox = (await page.getByTestId('egg-deck').boundingBox())!;
     const eggCell = (await page.locator('[data-cell="egg"]').boundingBox())!;
-    uid = await uidOf(handCards(page).first());
-    await drag(page, handCards(page).first(), page.getByTestId('egg-deck'), {
+    uid = egg2!;
+    await drag(page, handEgg(egg2), page.getByTestId('egg-deck'), {
       x: eggBox.width / 2,
       y: (bottom(eggBox) + bottom(eggCell)) / 2 - eggBox.y,
     });

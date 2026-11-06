@@ -34,6 +34,7 @@ import type { GlassMenuAction, GlassMenuEntry } from '../../../atoms/GlassMenu';
 import type { ClientAction } from '../../../../colyseus/relayTypes';
 import { useGameStore } from '../../../../state/gameStore';
 import { boardUi, useBoardUi } from '../boardUiStore';
+import { fitsPile } from '../cardFace';
 import { cardMove, cardsMove, pileTarget } from '../dnd/dropModel';
 import { targetingStore } from '../targeting/targeting';
 
@@ -102,6 +103,8 @@ export type MoveDestinationId =
   | 'to-battle'
   | 'to-deck-top'
   | 'to-deck-bottom'
+  | 'to-egg-top'
+  | 'to-egg-bottom'
   | 'sec-top'
   | 'sec-bottom'
   | 'to-trash';
@@ -154,6 +157,22 @@ const MOVE_DESTINATIONS: readonly MoveDestination[] = [
     icon: faArrowDown,
     to: pileTarget('deck', 'bottom'),
   },
+  // Divergence #95 (human 2026-11-06): a Digi-Egg gets these in the place of Deck Top / Bottom.
+  {
+    id: 'to-egg-top',
+    label: 'To Egg Deck Top',
+    short: 'Egg',
+    icon: faArrowUp,
+    to: pileTarget('eggDeck', 'top'),
+    separatorBefore: true,
+  },
+  {
+    id: 'to-egg-bottom',
+    label: 'To Egg Deck Bottom',
+    short: 'Egg',
+    icon: faArrowDown,
+    to: pileTarget('eggDeck', 'bottom'),
+  },
   {
     id: 'sec-top',
     label: 'To Security Top',
@@ -184,9 +203,21 @@ const MOVE_DESTINATIONS: readonly MoveDestination[] = [
 const destinations = (omit: readonly MoveDestinationId[]) =>
   MOVE_DESTINATIONS.filter((d) => !omit.includes(d.id));
 
+/** Pile type guard (divergence #95): whether card `uid` may go to destination `d`. */
+const fits = (d: MoveDestination, uid: string) =>
+  d.to.kind !== 'pile' || fitsPile([uid], d.to.zone);
+
+/** The choose-mode bar's tooltip on a pile none of the selected cards may go into. */
+const unfitReason = (d: MoveDestination) =>
+  d.to.kind === 'pile' && d.to.zone === 'eggDeck'
+    ? 'Only Digi-Eggs can go into the egg deck'
+    : 'Digi-Eggs cannot go into the deck';
+
 /**
  * The "Move to…" destinations of one card (`moveCard`, or `detachLinked` for a linked card),
- * minus `omit` (the card's own place where moving there is a no-op).
+ * minus `omit` (the card's own place where moving there is a no-op) and minus the piles the card
+ * may not go into (divergence #95: a Digi-Egg gets Egg Deck Top / Bottom instead of Deck Top /
+ * Bottom, every other card only the deck pair; hidden like the other unavailable destinations).
  */
 export function moveEntries(
   send: Send,
@@ -194,13 +225,15 @@ export function moveEntries(
   source: { uid: string; zone: string; linked?: boolean },
   omit: readonly MoveDestinationId[] = [],
 ): GlassMenuAction[] {
-  return destinations(omit).map((d) => ({
-    id: d.id,
-    label: d.label,
-    icon: icon(d.icon),
-    separatorBefore: d.separatorBefore,
-    onSelect: () => send(cardMove({ kind: 'card', ...source }, seat, d.to, d.faceUp)),
-  }));
+  return destinations(omit)
+    .filter((d) => fits(d, source.uid))
+    .map((d) => ({
+      id: d.id,
+      label: d.label,
+      icon: icon(d.icon),
+      separatorBefore: d.separatorBefore,
+      onSelect: () => send(cardMove({ kind: 'card', ...source }, seat, d.to, d.faceUp)),
+    }));
 }
 
 /**
@@ -258,11 +291,16 @@ export function dialogCardEntries(
 export interface BatchEntry extends GlassMenuAction {
   label: string;
   short: string;
+  /** Why the entry is disabled for the current selection (the button's tooltip). */
+  reason?: string;
 }
 
 /**
  * Choose mode of the card-list dialogs (ADR-052): the same destinations as `moveEntries` for
- * several cards (`selected` in selection order), each one `moveCards`, minus `omit`.
+ * several cards (`selected` in selection order), each one `moveCards`, minus `omit`. The bar has
+ * both the deck and the egg deck pair; a pile move takes only the selected cards that may go there
+ * and skips the others silently (divergence #95, human 2026-11-06: eggs never into the deck, only
+ * eggs into the egg deck). A pile none of them may go into is disabled, its reason the tooltip.
  */
 export function batchMoveEntries(
   send: Send,
@@ -270,13 +308,18 @@ export function batchMoveEntries(
   selected: readonly string[],
   omit: readonly MoveDestinationId[] = [],
 ): BatchEntry[] {
-  return destinations(omit).map((d) => ({
-    id: d.id,
-    label: d.label,
-    short: d.short,
-    icon: icon(d.icon),
-    onSelect: () => send(cardsMove(selected, seat, d.to, d.faceUp)),
-  }));
+  return destinations(omit).map((d) => {
+    const valid = selected.filter((uid) => fits(d, uid));
+    const none = selected.length > 0 && valid.length === 0;
+    return {
+      id: d.id,
+      label: d.label,
+      short: d.short,
+      icon: icon(d.icon),
+      ...(none ? { disabled: true, reason: unfitReason(d) } : {}),
+      onSelect: () => valid.length > 0 && send(cardsMove(valid, seat, d.to, d.faceUp)),
+    };
+  });
 }
 
 /** Menu entries per target (legacy ContextMenus.tsx), built from the current store state. */

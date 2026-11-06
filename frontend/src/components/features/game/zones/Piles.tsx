@@ -12,12 +12,21 @@ import { eggSleeveUrl, sleeveUrl } from '../../../../data/sleeves';
 import { useGameStore } from '../../../../state/gameStore';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { boardUi, useBoardUi } from '../boardUiStore';
-import { pileTarget } from '../dnd/dropModel';
+import { fitsPile } from '../cardFace';
+import { pileTarget, type DragSource } from '../dnd/dropModel';
 import { DropZone } from '../dnd/DropZone';
 import { useGameRelay, useGameSession } from '../useGameRelay';
 import { BoardCard, UnderEdge } from './BoardCard';
 import { HAND_SLOT } from './Hand';
 import { useSecuritySlide } from './securitySlide';
+
+/**
+ * Pile type guard (divergence #95): a dragged card that may not go into this deck pile (an egg
+ * over the deck, a non-egg over the egg deck) gets no drop hint there. Stack drags are rejected by
+ * every deck pile anyway (`dropToAction`).
+ */
+const allowsInto = (zone: 'deck' | 'eggDeck') => (source: DragSource) =>
+  source.kind !== 'card' || fitsPile([source.uid], zone);
 
 const pileImg = 'field-card block h-(--card-h) w-(--card-w) rounded-[5px] object-cover select-none';
 
@@ -68,6 +77,7 @@ function UnderZone({ zone }: { zone: 'deck' | 'eggDeck' }) {
   return (
     <DropZone
       target={{ kind: 'pile', zone, position: 'bottom' }}
+      allows={allowsInto(zone)}
       data-testid={`${zone}-bottom`}
       aria-label={`${zone === 'deck' ? 'Deck' : 'Egg deck'} bottom`}
       className="drop-hint pointer-events-none absolute inset-x-0 bottom-0 h-[calc(var(--card-h)*0.22)] rounded-b-[5px] compact:static compact:-mt-[calc(var(--card-h)*0.22)] compact:h-[calc(var(--card-h)*0.22+var(--pile-leeway))] compact:w-full compact:shrink-0"
@@ -100,6 +110,7 @@ export function DeckPile() {
       <CountBadge testId="deck-count" count={count} above />
       <DropZone
         target={{ kind: 'pile', zone: 'deck', position: 'top' }}
+        allows={allowsInto('deck')}
         className="drop-hint rounded-[6px]"
       >
         <button
@@ -162,6 +173,7 @@ export function EggPile() {
       <CountBadge testId="eggDeck-count" count={count} above />
       <DropZone
         target={{ kind: 'pile', zone: 'eggDeck', position: 'top' }}
+        allows={allowsInto('eggDeck')}
         className="drop-hint rounded-[6px]"
       >
         <button

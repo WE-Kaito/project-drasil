@@ -23,7 +23,7 @@ export type DropTarget =
 
 export type DropResult =
   | { kind: 'action'; action: ClientAction }
-  | { kind: 'invalid'; reason: 'not-linkable' | 'stack-not-accepted' };
+  | { kind: 'invalid'; reason: 'not-linkable' | 'stack-not-accepted' | 'wrong-pile' };
 
 export interface DropContext {
   seat: Seat;
@@ -31,6 +31,11 @@ export interface DropContext {
   index?: number;
   /** Whether the dragged card may attach sideways (appmon stages). */
   linkable: boolean;
+  /**
+   * Pile type guard (divergence #95): whether the dragged card may go into a pile (no egg into
+   * the deck, only eggs into the egg deck). Omitted = every pile fits.
+   */
+  fits?: (zone: PileZone) => boolean;
 }
 
 /** Legacy droppable `accept` lists: stacks may go to the field, the breeding area and the trash. */
@@ -76,7 +81,7 @@ export function pileTarget(zone: PileZone, position: 'top' | 'bottom', index?: n
 export function dropToAction(
   source: DragSource,
   target: DropTarget,
-  { seat, index, linkable }: DropContext,
+  { seat, index, linkable, fits }: DropContext,
 ): DropResult | null {
   if (source.kind === 'stack') {
     const move = (to: MoveTarget): DropResult => ({
@@ -126,6 +131,7 @@ export function dropToAction(
     case 'breeding':
       return act({ kind: 'breeding' });
     case 'pile':
+      if (fits && !fits(target.zone)) return { kind: 'invalid', reason: 'wrong-pile' };
       return act(
         pileTarget(target.zone, target.position, target.zone === 'hand' ? index : undefined),
       );
