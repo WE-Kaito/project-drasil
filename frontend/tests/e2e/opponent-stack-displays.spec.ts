@@ -211,3 +211,85 @@ test.describe('online, spectator', () => {
     await expect(amyA.getByTestId('overlay-sick')).toHaveCount(1);
   });
 });
+
+/*
+ * SICK / TAUNT / IMMUNE never cover the badges (human 2026-11-06): the overlays paint underneath
+ * the keyword chips, DP, security-attack and level badges, own and opponent, on every tier.
+ */
+function allMarkersGame(): GameState {
+  let s = STATE;
+  const set = (seat: 0 | 1, stackId: string, keywords: string[]) => {
+    const top = s.players[seat].battleArea.find((x) => x.id === stackId)!.cards.at(-1)!;
+    const r = applyAction(
+      s,
+      {
+        type: 'setModifiers',
+        seat,
+        uid: top.uid,
+        modifiers: { ...top.modifiers, keywords },
+      },
+      ctx,
+    );
+    if (r.rejected) throw new Error(r.rejected);
+    s = r.state;
+  };
+  const markers = ['SICK', 'TAUNT', 'IMMUNE'];
+  set(0, STACK_A.id, ['Piercing', 'Blocker', 'Jamming', ...markers]);
+  set(1, STATE.players[1].battleArea[0]!.id, ['Piercing', 'Blocker', 'Jamming', ...markers]);
+  return s;
+}
+
+/** The badge's centre is its own topmost pixel (pointer events forced on, test-only). */
+async function expectOnTop(badge: Locator) {
+  await expect(badge).toBeVisible();
+  const onTop = await badge.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const hit = el.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hit === el || el.contains(hit);
+  });
+  expect(onTop, await badge.innerText()).toBe(true);
+}
+
+for (const size of [
+  { tag: 'compact', width: 667, height: 375 },
+  { tag: 'compact-844', width: 844, height: 390 },
+  { tag: '1440', width: 1440, height: 900 },
+  { tag: '1920', width: 1920, height: 1080 },
+  { tag: '2560', width: 2560, height: 1440 },
+]) {
+  test.describe(`markers under badges, ${size.tag}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test('keyword chips and badges stay on top of SICK / TAUNT / IMMUNE', async ({ page }) => {
+      await loggedIn(page);
+      await installColyseusMock(page, {
+        ...scenario('seat'),
+        snapshot: { seq: 20, state: allMarkersGame() },
+      });
+      await page.goto(`/game/${GAME_ID}`);
+      const opp = oppStack(page, STACK_A.id);
+      const own = page.getByTestId('board-stack').first();
+      await expect(opp.getByTestId('overlay-sick')).toHaveCount(1);
+      await expect(own.getByTestId('overlay-sick')).toHaveCount(1);
+      // test-only: hit-testing needs pointer events on the (pointer-events:none) badge layer
+      await page.addStyleTag({
+        content: '[data-testid^="badge-"],[data-testid^="overlay-"]{pointer-events:auto!important}',
+      });
+      for (const stack of [opp, own]) {
+        await expect(stack.getByTestId('overlay-taunt')).toHaveCount(1);
+        await expect(stack.getByTestId('overlay-immune')).toHaveCount(1);
+        await expect(stack.getByTestId('badge-keyword')).toHaveText([
+          'Piercing',
+          'Blocker',
+          'Jamming',
+        ]);
+        for (const chip of await stack.getByTestId('badge-keyword').all()) await expectOnTop(chip);
+        await expectOnTop(stack.getByTestId('badge-dp'));
+        await expectOnTop(stack.getByTestId('badge-level'));
+      }
+      await expectOnTop(opp.getByTestId('badge-secatk'));
+      await page.mouse.move(1, 1);
+      await page.screenshot({ path: `${SHOTS}/sick-chips-${size.tag}.png` });
+    });
+  });
+}

@@ -703,3 +703,10 @@
 - Changed: `state/gameStore.ts` (`oppStackInfo` slice: `topCardInfo` of the other seat's stacks, computed in the same write path, only when that seat's battle area / breeding changed), `zones/OpponentZones.tsx` (`OpponentBattle` / `OpponentBreeding` map stack ids; `ReadonlyStack` selects its own stack + info by id and renders `TopBadges` on the top card; `data-stack-id` / `data-count` / `data-suspended` like the own stack).
 - Tests: `frontend/tests/unit/gameStore.test.ts` (opponent info, own info reference kept), new `frontend/tests/e2e/opponent-stack-displays.spec.ts` (online mock 1440 + 667: DP base + link + modifier, detected sec-attack, keyword chips, SICK / TAUNT / IMMUNE, suspension, face-down top empty, breeding level, readable; spectator sees both seats).
 - Assets copied: none. Divergence: #99 (approved, human request 2026-11-06).
+
+## 2026-11-06 — SICK / TAUNT / IMMUNE no longer cover the badges (human request)
+
+- Old code provided: none (legacy not consulted).
+- Changed: `zones/TopBadges.tsx` — the three overlays render first, so the DP / sec-attack / colour / keyword / level / ACE badges paint above them (same positions, same content).
+- Tests: `frontend/tests/e2e/opponent-stack-displays.spec.ts` "markers under badges" (667×375, 844×390, 1440, 1920, 2560; own + opponent with SICK + TAUNT + IMMUNE + three keywords: each chip, DP, level, sec-attack centre is its own `elementFromPoint` hit).
+- Assets copied: none. Divergence: none (legibility only).

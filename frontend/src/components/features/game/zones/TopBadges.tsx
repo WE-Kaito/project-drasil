@@ -17,12 +17,38 @@ export const colorEmoji = (c: string) => COLOR_EMOJI[c] ?? '';
  * Badges over a stack's top card (legacy Card.tsx spans): DP top right (green above, pink below
  * the printed DP), security-attack modifier top left on a shield, "treated as" colours at the top
  * centre, keyword tags down the right edge (all inside the card box, so fixed cells never clip them), level bottom left, ACE bottom right. SICK / TAUNT /
- * IMMUNE are static overlays (no infinite animations). Pure presentation of the precomputed info.
+ * IMMUNE are static overlays (no infinite animations) painted underneath every badge. Pure presentation of the precomputed info.
  */
 export function TopBadges({ info }: { info: TopCardInfo }) {
   const mega = (info.level ?? 0) >= 6;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-20 select-none">
+      {/* The overlays come first: positioned siblings paint in DOM order, so every badge and
+          keyword chip below stays readable on top of SICK / TAUNT / IMMUNE (human 2026-11-06). */}
+      {info.sick && (
+        <span
+          data-testid="overlay-sick"
+          title="Sick / stunned"
+          className="absolute inset-x-1 top-1 bottom-1/4 grid place-items-center rounded bg-[rgba(1,78,114,0.35)] text-[22px] text-[goldenrod] drop-shadow-[0_0_4px_black]"
+        >
+          <FontAwesomeIcon icon={faFaceDizzy} />
+        </span>
+      )}
+      {info.taunt && (
+        <span
+          data-testid="overlay-taunt"
+          className="absolute inset-0 rounded-[5px] shadow-[0_0_10px_3px_rgba(255,0,0,0.7),inset_0_0_10px_3px_rgba(255,0,0,0.5)]"
+        />
+      )}
+      {info.immune && (
+        <span
+          data-testid="overlay-immune"
+          title="Unaffected by effects"
+          className="absolute top-1/2 left-1/2 grid size-7 -translate-1/2 place-items-center rounded-full border border-[rgba(190,235,255,0.9)] bg-[rgba(8,31,48,0.88)] text-[#9fe4ff] shadow-[0_0_6px_2px_rgba(71,190,255,0.6)]"
+        >
+          <FontAwesomeIcon icon={faShieldHalved} className="text-[13px]" />
+        </span>
+      )}
       {info.dp !== null && (
         <span
           data-testid="badge-dp"
@@ -84,30 +110,6 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
           className="absolute right-1 bottom-[17%] bg-[linear-gradient(320deg,#dedede,#8f8f8f)] bg-clip-text font-sakana text-[11px] leading-none text-transparent drop-shadow-[0_0_1px_black] data-[mega=true]:bottom-[7%]"
         >
           {info.ace}
-        </span>
-      )}
-      {info.sick && (
-        <span
-          data-testid="overlay-sick"
-          title="Sick / stunned"
-          className="absolute inset-x-1 top-1 bottom-1/4 grid place-items-center rounded bg-[rgba(1,78,114,0.35)] text-[22px] text-[goldenrod] drop-shadow-[0_0_4px_black]"
-        >
-          <FontAwesomeIcon icon={faFaceDizzy} />
-        </span>
-      )}
-      {info.taunt && (
-        <span
-          data-testid="overlay-taunt"
-          className="absolute inset-0 rounded-[5px] shadow-[0_0_10px_3px_rgba(255,0,0,0.7),inset_0_0_10px_3px_rgba(255,0,0,0.5)]"
-        />
-      )}
-      {info.immune && (
-        <span
-          data-testid="overlay-immune"
-          title="Unaffected by effects"
-          className="absolute top-1/2 left-1/2 grid size-7 -translate-1/2 place-items-center rounded-full border border-[rgba(190,235,255,0.9)] bg-[rgba(8,31,48,0.88)] text-[#9fe4ff] shadow-[0_0_6px_2px_rgba(71,190,255,0.6)]"
-        >
-          <FontAwesomeIcon icon={faShieldHalved} className="text-[13px]" />
         </span>
       )}
     </div>
