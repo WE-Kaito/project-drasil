@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router';
+import { cn } from '@/lib/utils';
 import { loadCardIndex } from '../../../data/useCards';
 import { useMe } from '../../../data/useMe';
 import { usePortraitPhone } from '../../../state/compact';
@@ -12,7 +13,11 @@ import { SfxToggle } from '../sound/SfxToggle';
 import { boardUi } from './boardUiStore';
 import { Board } from './Board';
 import { RotateScreen } from './RotateScreen';
+import { RematchButton } from './end/RematchButton';
+import { SurrenderButton } from './end/SurrenderButton';
+import { useOnlineRematch } from './end/useEndControls';
 import { RpsStage } from './rps/RpsStage';
+import { PLAYER_NAME_FONT } from './zones/boardAvatar';
 import { useGameRelay, useGameSession, type GameError } from './useGameRelay';
 
 const ERROR_TEXT: Record<GameError, string> = {
@@ -99,8 +104,13 @@ export function GamePage() {
   );
 }
 
-/** Pinned page bar: who plays whom, spectator / connection hints, the SFX toggle. */
+/**
+ * Pinned page bar: who plays whom, spectator / connection hints, Surrender and Rematch? for the
+ * seated players (ADR-063), the SFX toggle.
+ */
 function GamePageBar() {
+  const rematch = useOnlineRematch();
+  const { rematch: voteRematch } = useGameRelay();
   const spectator = useGameSession((s) => s.spectator);
   const bottom = useGameSession((s) => s.bottomName);
   const top = useGameSession((s) => s.topName);
@@ -114,7 +124,10 @@ function GamePageBar() {
       pinned
       center={
         playing && bottom && top ? (
-          <p data-testid="game-players" className="truncate text-sm text-neutral-200">
+          <p
+            data-testid="game-players"
+            className={cn('truncate text-neutral-200', PLAYER_NAME_FONT)}
+          >
             {bottom} <span className="text-neutral-400">vs</span> {top}
           </p>
         ) : undefined
@@ -139,6 +152,16 @@ function GamePageBar() {
         <span role="status" className="text-xs text-amber-200 max-sm:sr-only">
           Opponent disconnected
         </span>
+      )}
+      <SurrenderButton />
+      {rematch.offered && (
+        <RematchButton
+          votes={rematch.votes}
+          pressed={rematch.voted}
+          disabled={rematch.disabled}
+          compactLabel
+          onClick={voteRematch}
+        />
       )}
       <SfxToggle className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
     </PageBar>

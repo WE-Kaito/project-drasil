@@ -14,6 +14,8 @@ import { useBoardUi } from './boardUiStore';
 import { BoardInteractions } from './BoardInteractions';
 import { useEffectBeams } from './effectBeams';
 import { MulliganDialog } from './MulliganDialog';
+import { FinishingBlowDialog } from './end/FinishingBlowDialog';
+import { GameEndOverlay } from './end/GameEndOverlay';
 import { BoardDnd } from './dnd/BoardDnd';
 import { BoardDialogs } from './menus/BoardDialogs';
 import { PlayerHalf } from './PlayerHalf';
@@ -160,6 +162,9 @@ export function Board() {
               <TargetingChip />
               {/* Scoped to the board: its overlay is a child of `.game-board` (card size tokens). */}
               <MulliganDialog />
+              {/* Game end (ADR-063): the defender's finishing-blow question, the end screen. */}
+              <FinishingBlowDialog />
+              <GameEndOverlay />
               {/* Compact: the chat drawer's handle in the bottom-left corner, the log tab at the
                   right edge below the page bar's tab (human 2026-10-30). */}
               {compact && <CompactChatHandle />}

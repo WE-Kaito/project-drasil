@@ -34,6 +34,18 @@ export interface BoardUi {
    * earlier flight never ends a later one.
    */
   revealing: { uid: string; source: RevealSource; side: 'own' | 'opp'; id: number } | null;
+  /**
+   * The opponent attempts a finishing blow (human 2026-11-07, ADR-063): the defender's "Admit
+   * defeat?" dialog. Opened only by the live action stream, never by a snapshot.
+   */
+  finishingBlowPrompt: boolean;
+  /**
+   * End screen (ADR-063): a non-zero id plays the animation once (a `result` that arrived live);
+   * 0 shows the static end state (snapshot / reload, or the animation already ran).
+   */
+  endPlay: number;
+  /** The end screen was closed for the current result (client-only; a new game opens it again). */
+  endClosed: boolean;
 }
 
 export const useBoardUi = create<BoardUi>()(() => ({
@@ -47,6 +59,9 @@ export const useBoardUi = create<BoardUi>()(() => ({
   battleModifiersOpen: false,
   sheet: null,
   revealing: null,
+  finishingBlowPrompt: false,
+  endPlay: 0,
+  endClosed: false,
 }));
 
 export const boardUi = {
@@ -63,5 +78,8 @@ export const boardUi = {
       battleModifiersOpen: false,
       sheet: null,
       revealing: null,
+      finishingBlowPrompt: false,
+      endPlay: 0,
+      endClosed: false,
     }),
 };

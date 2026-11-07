@@ -29,6 +29,7 @@ import { COUNT_ABOVE_COMPACT, COUNT_BADGE_COMPACT } from './Piles';
 import { HAND_SLOT, HAND_STACK_SLOT } from './Hand';
 import { useSecuritySlide } from './securitySlide';
 import { TopBadges } from './TopBadges';
+import { AVATAR_AREA, AVATAR_SPRITE, BADGE, NAME_OPP } from './boardAvatar';
 
 /** The other seat's sleeves (online: from the room's seat info; local: the defaults). */
 function useOpponentSleeves(): { main: string; egg: string } {
@@ -109,30 +110,32 @@ function Face({
 
 /**
  * The other seat's avatar: its sprite (test mode: `TEST_OPPONENT_AVATAR`, "elizamon") or a
- * placeholder icon while no game runs; fills its cell (a size container), no name. Like the own
- * avatar (it stands on the own avatar's side, human 2026-10-25) the sprite is flipped
+ * placeholder icon while no game runs, at most 128 px and centred in its cell, with the player's
+ * name above it at the cell's top end, in the flow (compact: out of the flow, sideways beside the trash;
+ * `boardAvatar.ts`, human 2026-11-07, divergence #102). Online the name comes from the room's seat
+ * info; the /test solo opponent is "Opponent". Like the own avatar the sprite is flipped
  * horizontally outside compact (human 2026-11-05).
  */
 export function OpponentAvatar() {
   const avatarId = useGameSession((s) => s.opponentAvatarId);
+  const name = useGameSession((s) => (s.status === 'playing' ? (s.topName ?? 'Opponent') : null));
   return (
-    <div
-      data-testid="opp-badge"
-      aria-label="Opponent"
-      // Absolute like the own `PlayerBadge`: a `size-full` sprite inside an auto-sized grid track
-      // resolved its 100 % against its own intrinsic size, so the sprite overflowed the small
-      // compact cell (human 2026-10-25). The cell is positioned in every layout.
-      className="absolute inset-0 grid place-items-center text-white/60 [container-type:size]"
-    >
-      {avatarId ? (
-        <Avatar
-          avatarId={avatarId}
-          alt=""
-          className="absolute inset-0 block size-full -scale-x-100 compact:scale-none"
-        />
-      ) : (
-        <FontAwesomeIcon icon={faUser} className="text-[min(70cqh,70cqw)]" />
+    <div data-testid="opp-badge" aria-label="Opponent" className={cn(BADGE, 'text-white/60')}>
+      {name && (
+        <span data-testid="opp-name" title={name} className={NAME_OPP}>
+          {name}
+        </span>
       )}
+      <div className={AVATAR_AREA}>
+        {avatarId ? (
+          <Avatar avatarId={avatarId} alt="" className={AVATAR_SPRITE} />
+        ) : (
+          <FontAwesomeIcon
+            icon={faUser}
+            className="absolute inset-0 m-auto text-[min(70cqh,70cqw)]"
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -252,10 +255,13 @@ export function OpponentHand() {
 /**
  * The other seat's security: the own column mirrored vertically (every layout, human
  * 2026-10-25) — turned sideways (−90°), the top card at the bottom (the centre-facing end), the
- * rest peek out above it (`security-turn-opp` in game.css; compact also `security-side`).
+ * rest peek out above it (`security-turn-opp` in game.css; compact also `security-side`). Empty, it
+ * holds the hidden "GAME" finishing-blow marker (ADR-063).
  */
 export function OpponentSecurity() {
   const security = useOpponent('security');
+  // The "GAME" marker only while the game has no result (human 2026-11-07).
+  const running = useGameStore((st) => st.result === null);
   const column = useRef<HTMLDivElement>(null);
   // The cards above a removed top card slide down into place (`securitySlide.ts`).
   useSecuritySlide('opp', column, security);
@@ -265,11 +271,26 @@ export function OpponentSecurity() {
       className="relative flex size-full min-h-0 flex-col items-center justify-end overflow-hidden rounded-lg p-1.5 compact:p-1"
     >
       {security.length === 0 ? (
-        <span
-          className={cn(empty, 'h-(--card-w) w-(--card-h) compact:[writing-mode:horizontal-tb]')}
-        >
-          Security
-        </span>
+        <>
+          <span
+            className={cn(empty, 'h-(--card-w) w-(--card-h) compact:[writing-mode:horizontal-tb]')}
+          >
+            Security
+          </span>
+          {/* Finishing blow (human 2026-11-07, ADR-063): shown by CSS (game.css) only while
+              this empty zone is an attack target, and only before the game has a result. */}
+          {running && (
+            <span className="pointer-events-none absolute inset-0 grid place-items-center">
+              <span
+                data-finishing-marker
+                data-testid="finishing-marker"
+                className="font-pixel text-4xl leading-none text-night-blue compact:text-2xl"
+              >
+                GAME
+              </span>
+            </span>
+          )}
+        </>
       ) : (
         <div
           ref={column}

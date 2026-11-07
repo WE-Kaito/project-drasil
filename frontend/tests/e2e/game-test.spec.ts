@@ -114,8 +114,9 @@ async function expectSketchLayout(page: Page) {
   // no Mill button anywhere; the reveal button sits on the deck (own side only)
   await expect(page.getByRole('button', { name: 'Top card to trash' })).toHaveCount(0);
   await expect(page.getByTestId('deck-reveal')).toHaveCount(1);
-  // the avatar has no tile: no border, no glass background, no name; the own sprite is flipped
-  // horizontally (human 2026-11-05, the image only) and fills its cell
+  // the avatar has no tile: no border, no glass background; the own sprite is flipped
+  // horizontally (human 2026-11-05, the image only), at most 128 px and centred in its cell with
+  // the name below it (human 2026-11-07, #102; board-avatars.spec.ts)
   const avatarStyle = await page.locator('[data-cell="avatar"]').evaluate((el) => {
     const cs = (
       globalThis as unknown as { getComputedStyle: (e: unknown) => Record<string, string> }
@@ -125,10 +126,12 @@ async function expectSketchLayout(page: Page) {
   expect(avatarStyle).toEqual(['0px', 'none', '0px']);
   const sprite = page.getByTestId('player-badge').locator('img');
   await expect(sprite).toHaveCSS('scale', '-1 1');
-  await expect(page.getByTestId('player-badge')).toHaveText('');
+  await expect(page.getByTestId('player-name')).toHaveText('Tamer');
   const spriteBox = (await sprite.boundingBox())!;
-  expect(Math.abs(spriteBox.height - avatar.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(spriteBox.width - avatar.width)).toBeLessThanOrEqual(1);
+  expect(spriteBox.height).toBeLessThanOrEqual(Math.min(128, avatar.height) + 1);
+  expect(
+    Math.abs(spriteBox.x + spriteBox.width / 2 - (avatar.x + avatar.width / 2)),
+  ).toBeLessThanOrEqual(1);
   // the hand is the widest cell of the bottom row
   expect(hand.width).toBeGreaterThan(avatar.width);
   // side columns one card wide
@@ -348,12 +351,12 @@ async function expectMirroredLayout(page: Page) {
     .locator('img')
     .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
   for (let i = 1; i < oppLefts.length; i++) expect(oppLefts[i]!).toBeGreaterThan(oppLefts[i - 1]!);
-  // the opponent's avatar: flipped horizontally like the own (human 2026-11-05), no name; the
-  // test-mode opponent shows the "elizamon" sprite
+  // the opponent's avatar: flipped horizontally like the own (human 2026-11-05); the test-mode
+  // opponent shows the "elizamon" sprite and the neutral name "Opponent" (#102)
   const oppSprite = page.getByTestId('opp-badge').locator('img');
   await expect(oppSprite).toHaveAttribute('src', /elizamon/);
   await expect(oppSprite).toHaveCSS('scale', '-1 1');
-  await expect(page.getByTestId('opp-badge')).toHaveText('');
+  await expect(page.getByTestId('opp-name')).toHaveText('Opponent');
   // the same size as the own half
   const mine = (await page.locator('[data-half="player"]').boundingBox())!;
   const theirs = (await page.locator('[data-half="opponent"]').boundingBox())!;
@@ -855,7 +858,7 @@ test.describe('revision 2', () => {
     await expect(bar).toHaveAttribute('data-pinned', 'true');
     expect(await bar.boundingBox()).toEqual({ x: 0, y: 0, width: 1920, height: 56 });
     await expect(bar.getByRole('heading', { level: 1, name: 'Test' })).toBeVisible();
-    await expect(bar.getByRole('button', { name: 'New game' })).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'Rematch' })).toBeVisible();
     await bar.getByRole('button', { name: 'Back' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible(); // default shell again
@@ -2165,13 +2168,13 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
       .click();
     await expect(handCards(page)).toHaveCount(5);
 
-    // layout: back + title at the left edge, the dropdown centred, "New game" at the right edge
+    // layout: back + title at the left edge, the dropdown centred, "Rematch?" at the right edge (ADR-063)
     const nav = page.getByRole('navigation', { name: 'Page' });
     const bar = (await nav.boundingBox())!;
     const back = (await page.getByRole('button', { name: 'Back' }).boundingBox())!;
     const title = (await page.getByRole('heading', { level: 1, name: 'Test' }).boundingBox())!;
     const sel = (await trigger.boundingBox())!;
-    const newGame = (await page.getByRole('button', { name: 'New game' }).boundingBox())!;
+    const newGame = (await page.getByRole('button', { name: 'Rematch' }).boundingBox())!;
     expect(back.x - bar.x).toBeLessThanOrEqual(20);
     expect(title.x).toBeGreaterThan(back.x + back.width);
     expect(title.x - (back.x + back.width)).toBeLessThanOrEqual(16);
@@ -2234,8 +2237,8 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     await page.mouse.click(960, 700);
     await expect(list).toBeHidden();
     await expect(trigger).toHaveText('Fixture Deck');
-    // "New game" restarts with the current selection
-    await page.getByRole('button', { name: 'New game' }).click();
+    // "Rematch?" (formerly "New game", ADR-063) restarts with the current selection
+    await page.getByRole('button', { name: 'Rematch' }).click();
     await expect(keep).toBeVisible();
   });
 
@@ -2256,7 +2259,7 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     await expect(page.getByRole('listbox').getByRole('group')).toHaveCount(1);
   });
 
-  test('390: the page bar fits (back + title left, dropdown centre, New game right)', async ({
+  test('390: the page bar fits (back + title left, dropdown centre, Rematch right)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -2270,7 +2273,7 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     await expect(page.getByTestId('game-board')).toHaveCount(0);
     await expect(trigger).toBeEnabled();
     const b = (await bar.boundingBox())!;
-    for (const el of [trigger, page.getByRole('button', { name: 'New game' })]) {
+    for (const el of [trigger, page.getByRole('button', { name: 'Rematch' })]) {
       const r = (await el.boundingBox())!;
       expect(r.x).toBeGreaterThanOrEqual(b.x);
       expect(r.x + r.width).toBeLessThanOrEqual(b.x + b.width);
@@ -2374,8 +2377,8 @@ test.describe('mulligan dialog', () => {
     // the card row has 8 px padding
     await expect(keepDialog(page).getByTestId('mulligan-hand')).toHaveCSS('padding', '8px');
     await page.screenshot({ path: `${SHOTS}/mulligan-scoped-1920.png` });
-    // the pinned header stays clickable: "New game" restarts (a new mulligan asks again)
-    await page.getByRole('button', { name: 'New game' }).click();
+    // the pinned header stays clickable: "Rematch?" restarts (a new mulligan asks again)
+    await page.getByRole('button', { name: 'Rematch' }).click();
     await expect(keepDialog(page)).toBeVisible();
     await keepDialog(page).getByRole('button', { name: 'Keep' }).click();
     await expect(keepDialog(page)).toHaveCount(0);
@@ -2874,7 +2877,7 @@ test.describe('compact landscape 667×375', () => {
     await handle.click();
     await expect(handle).toHaveAttribute('aria-expanded', 'true');
     await expect.poll(async () => Math.round((await nav.boundingBox())!.x)).toBe(28);
-    await expect(page.getByRole('button', { name: 'New game' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Rematch' })).toBeInViewport();
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${SHOTS}/compact-667x375-header.png` });
     const battle = (await page.locator('[data-cell="battle"]').boundingBox())!;
@@ -3191,9 +3194,9 @@ test.describe('page bar stays usable while dialogs are open', () => {
         await expect(handle).toHaveAttribute('aria-expanded', 'true');
       };
       await expect(keep).toBeVisible();
-      // mulligan open: the handle reveals the bar; "New game" and the deck dropdown work
+      // mulligan open: the handle reveals the bar; "Rematch?" and the deck dropdown work
       await reveal();
-      await page.getByRole('button', { name: 'New game' }).click();
+      await page.getByRole('button', { name: 'Rematch' }).click();
       await expect(keep).toBeVisible();
       await reveal();
       await page.getByRole('combobox', { name: 'Deck' }).click();
@@ -3218,7 +3221,7 @@ test.describe('page bar stays usable while dialogs are open', () => {
         ),
       ).toBe(false);
       await reveal();
-      await page.getByRole('button', { name: 'New game' }).click();
+      await page.getByRole('button', { name: 'Rematch' }).click();
       await expect(keep).toBeVisible();
     });
   }

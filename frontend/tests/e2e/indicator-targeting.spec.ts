@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { loggedIn, SHOTS, startGame, type DevGame } from './gameFixtures';
+import { dealSoloSecurity, loggedIn, SHOTS, startGame, type DevGame } from './gameFixtures';
 
 /**
  * Attack / effect targeting (human 2026-10-27, ADR-048–050): "Attack…" / "Use effect on…" on an
@@ -393,6 +393,8 @@ test.describe('indicator log 1920×1080', () => {
   }) => {
     await loggedIn(page);
     await startGame(page, 'own');
+    // With security left the attack stays a plain attack (no finishing blow, #60 revision).
+    await dealSoloSecurity(page);
     const f = await setupField(page);
     const token = (await oppTokenUid(page))!;
     const rows = page.locator('[data-testid="log-entry"][data-kind="indicator"]');

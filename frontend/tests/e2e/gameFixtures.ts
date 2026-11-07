@@ -145,6 +145,21 @@ export interface DevGame {
 }
 
 /**
+ * The /test solo opponent starts without security (human 2026-11-07, #60). Specs that need its
+ * face-down security cards deal them through the DEV hook (the local relay plays seat 1).
+ */
+export async function dealSoloSecurity(page: Page) {
+  await page.evaluate(() =>
+    (
+      globalThis as unknown as {
+        __drasilGame: { relay: { commit(a: Record<string, unknown>): boolean } };
+      }
+    ).__drasilGame.relay.commit({ type: 'dealSecurity', seat: 1 }),
+  );
+  await expect(page.getByTestId('opp-security-count')).toHaveText('5');
+}
+
+/**
  * /test → the default deck (first own deck: "Fixture Deck") starts by itself; the "Gallantmon"
  * starter (`starter-gallantmon`) is picked in the page bar (restarts at once) → mulligan NO.
  */

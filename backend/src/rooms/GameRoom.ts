@@ -10,6 +10,7 @@ import {
   GAME_MAX_CLIENTS,
   GAME_MULLIGAN,
   GAME_RECONNECT_SECONDS,
+  GAME_REMATCH,
   GAME_RPS,
   GAME_SNAPSHOT,
   applyAction,
@@ -21,6 +22,8 @@ import {
   isRpsChoice,
   mulliganActions,
   normalizeChatText,
+  rematchActions,
+  rematchStarter,
   resolveCard,
   resolveClientAction,
   rpsWinner,
@@ -37,6 +40,7 @@ import {
   type GameState,
   type QuickPlayFormat,
   type ReducerContext,
+  type RematchStatus,
   type RpsChoice,
   type RpsReveal,
   type RoomLogItem,
@@ -87,6 +91,11 @@ function pushCapped<T>(list: T[], value: T, cap: number) {
  *   `GAME_CHAT_HISTORY`. Every snapshot carries them (`GameSnapshot`), so a reload, reconnect or
  *   late join shows the full history. A seat's "mulligan: no" (no action) is a room-made line,
  *   recorded and broadcast to everyone as `GAME_LOG` (human 2026-11-05).
+ * - `GAME_REMATCH` (human 2026-11-07, ADR-063): each seat toggles its rematch vote once the
+ *   rock-paper-scissors result is known; the votes go to everyone (join / reconnect / change).
+ *   Both voted: the game restarts from a fresh state (`resetGame`), votes and mulligan flags
+ *   cleared, log and chat kept. After a result the loser starts at once (new shuffles and uids,
+ *   the normal start burst, mulligan); without one rock-paper-scissors runs again.
  * - A dropped seat may reconnect for `GAME_RECONNECT_SECONDS` (120 s); once no seated user is
  *   connected for that long, the room disconnects everyone and disposes.
  *
@@ -114,6 +123,8 @@ export class GameRoom extends Room {
   private startingPlayer: Seat | null = null;
   /** Seats that took their mulligan decision. */
   private readonly decided = new Set<Seat>();
+  /** Rematch votes per seat (ADR-063). */
+  private rematchVotes: [boolean, boolean] = [false, false];
   /** Keyed relay timers (timed clears, automations); a new timer under a key replaces the old. */
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private timerKey = 0;
@@ -163,6 +174,9 @@ export class GameRoom extends Room {
     this.onMessage(GAME_RPS, (client, payload: unknown) =>
       this.guard('rps', () => this.rps(client, payload)),
     );
+    this.onMessage(GAME_REMATCH, (client, payload: unknown) =>
+      this.guard('rematch', () => this.rematch(client, payload)),
+    );
     this.onMessage(GAME_SNAPSHOT, (client) =>
       this.guard('snapshot', () => client.send(GAME_SNAPSHOT, this.snapshot())),
     );
@@ -179,6 +193,7 @@ export class GameRoom extends Room {
     this.sessions.set(client.sessionId, seat);
     if (seat !== null) this.clearAbandonTimer();
     client.send(GAME_RPS, this.rpsStatus(seat));
+    client.send(GAME_REMATCH, this.rematchStatus());
     client.send(GAME_SNAPSHOT, this.snapshot());
     this.broadcastInfo();
   }
@@ -195,6 +210,7 @@ export class GameRoom extends Room {
     this.dropped.delete(client.sessionId);
     const seat = this.sessions.get(client.sessionId) ?? null;
     client.send(GAME_RPS, this.rpsStatus(seat));
+    client.send(GAME_REMATCH, this.rematchStatus());
     client.send(GAME_SNAPSHOT, this.snapshot());
     this.broadcastInfo();
   }
@@ -236,6 +252,11 @@ export class GameRoom extends Room {
       last: this.rpsLast,
       startingPlayer: this.startingPlayer,
     };
+  }
+
+  /** The rematch votes (ADR-063), the same for everyone. */
+  rematchStatus(): RematchStatus {
+    return { votes: [this.rematchVotes[0], this.rematchVotes[1]] };
   }
 
   info(): GameRoomInfo {
@@ -299,6 +320,39 @@ export class GameRoom extends Room {
     this.startingPlayer = winner;
     this.broadcastRps();
     for (const action of gameStartActions(this.decks!, winner, relayRandom)) this.commit(action);
+  }
+
+  /**
+   * A seat's rematch vote (toggle). Ignored from spectators and before the rock-paper-scissors
+   * result. The second vote restarts the game (`rematchActions`): after a result the loser
+   * starts, otherwise rock-paper-scissors decides again (its round state is reset here).
+   */
+  private rematch(client: Client, payload: unknown) {
+    const seat = this.sessions.get(client.sessionId);
+    if (seat === null || seat === undefined || this.startingPlayer === null) return;
+    const vote =
+      typeof payload === 'object' && payload !== null && (payload as { vote?: unknown }).vote;
+    if (typeof vote !== 'boolean' || this.rematchVotes[seat] === vote) return;
+    this.rematchVotes[seat] = vote;
+    if (!this.rematchVotes[0] || !this.rematchVotes[1]) {
+      this.broadcast(GAME_REMATCH, this.rematchStatus());
+      return;
+    }
+    const starter = rematchStarter(this.state0.result);
+    this.rematchVotes = [false, false];
+    this.decided.clear();
+    // Follow-ups of the old game (timed clears, automations) must not touch the new one.
+    for (const timer of this.timers.values()) clearTimeout(timer);
+    this.timers.clear();
+    this.rpsRound = 1;
+    this.rpsPicks.clear();
+    this.rpsLast = null;
+    this.startingPlayer = starter;
+    for (const action of rematchActions(this.decks!, seat, starter, relayRandom))
+      this.commit(action);
+    this.broadcast(GAME_REMATCH, this.rematchStatus());
+    this.broadcastRps();
+    this.broadcastInfo();
   }
 
   private clientAction(client: Client, payload: unknown) {

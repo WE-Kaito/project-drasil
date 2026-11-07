@@ -570,3 +570,18 @@ describe('describeAction: attack / effect indicators (human 2026-10-27)', () => 
     expect(on(withOne, { type: 'clearIndicators', seat: 0 })).toBeNull();
   });
 });
+
+describe('describeAction: game end and rematch (human 2026-11-07, ADR-063)', () => {
+  const s = createInitialState();
+
+  it('finishing blow, objection, admission, surrender and rematch are logged for the acting seat', () => {
+    expect(on(s, { type: 'finishingBlow', seat: 0 })).toEqual({ kind: 'finishingBlow', seat: 0 });
+    expect(on(s, { type: 'objectFinishingBlow', seat: 1 })).toEqual({
+      kind: 'objectFinishingBlow',
+      seat: 1,
+    });
+    expect(on(s, { type: 'admitDefeat', seat: 1 })).toEqual({ kind: 'admitDefeat', seat: 1 });
+    expect(on(s, { type: 'surrender', seat: 0 })).toEqual({ kind: 'surrender', seat: 0 });
+    expect(on(s, { type: 'resetGame', seat: 1 })).toEqual({ kind: 'rematch', seat: 1 });
+  });
+});

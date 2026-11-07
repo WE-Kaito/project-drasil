@@ -145,6 +145,16 @@ export function soundForAction(
     case 'clearIndicators':
     case 'clearHighlight':
       return null;
+
+    // ---- game end and rematch (human 2026-11-07, ADR-063)
+    case 'finishingBlow':
+    case 'objectFinishingBlow':
+    case 'admitDefeat':
+    case 'surrender':
+      return null;
+    case 'resetGame':
+      // Once per client on the live restart (direct start and rock-paper-scissors path alike).
+      return 'rematch';
   }
 }
 

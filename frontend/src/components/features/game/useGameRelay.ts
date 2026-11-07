@@ -16,6 +16,7 @@ import {
   type GameRoomInfo,
   type GameSnapshot,
   type ReducerContext,
+  type RematchStatus,
   type RoomLogItem,
   type RpsChoice,
   type RpsPick,
@@ -88,6 +89,8 @@ interface SessionState {
    * the stage after its reveal (`finishRps`). Local games never have the stage.
    */
   rpsDone: boolean;
+  /** Online: the room's rematch votes per seat (ADR-063); local games never vote. */
+  rematchVotes: [boolean, boolean];
 }
 
 /** The test-mode solo opponent's sprite (human 2026-10-25); real opponents bring their own. */
@@ -116,6 +119,7 @@ const IDLE_SESSION: SessionState = {
   rps: null,
   rpsSent: null,
   rpsDone: true,
+  rematchVotes: [false, false],
 };
 
 /** Session metadata outside `GameState` (deck name, sleeves, opponent, role). */
@@ -126,6 +130,8 @@ interface Connection {
   sendAction(action: ClientAction): void;
   decideMulligan(wanted: boolean): void;
   pickRps(choice: RpsChoice): void;
+  /** Online: toggles the own rematch vote; local: restarts with the last deck (ADR-063). */
+  rematch(): void;
   sendChat(text: string): boolean;
   stop(): void;
 }
@@ -136,6 +142,59 @@ let active: Connection | null = null;
 let attempt = 0;
 /** Running reveal-flight id (`boardUi.revealing.id`). */
 let revealCount = 0;
+/** Running end-screen animation id (`boardUi.endPlay`). */
+let endCount = 0;
+
+/** Board UI that belongs to one game: closed again by a rematch reset or a new game. */
+const GAME_UI_RESET = {
+  stackDialog: null,
+  zoneDialog: null,
+  trashOpen: false,
+  oppTrashOpen: false,
+  securityPeek: false,
+  tokenOpen: false,
+  modifierUid: null,
+  battleModifiersOpen: false,
+  revealing: null,
+  finishingBlowPrompt: false,
+  endPlay: 0,
+  endClosed: false,
+} as const satisfies Partial<BoardUi>;
+
+/** The start burst a rematch replays (setup, start player, hands): silent, like the first one. */
+const START_BURST: ReadonlySet<string> = new Set([
+  'setup',
+  'setStartingPlayer',
+  'dealStartingHand',
+]);
+
+/**
+ * Game end UI from the live stream (human 2026-11-07, ADR-063), never from a snapshot: the
+ * defender's finishing-blow dialog opens on the attacker's `finishingBlow` and closes on the
+ * answer; a `result` that just appeared plays the end animation; a rematch reset closes
+ * everything of the old game.
+ */
+function gameEndUi(prev: GameState, action: ServerAction, next: GameState, viewer: Seat) {
+  const session = useGameSession.getState();
+  switch (action.type) {
+    case 'finishingBlow':
+      // Local (/test) the solo opponent admits at once: no dialog.
+      if (session.mode === 'online' && !session.spectator && action.seat !== viewer)
+        boardUi.set({ finishingBlowPrompt: true });
+      return;
+    case 'objectFinishingBlow':
+    case 'admitDefeat':
+      if (action.seat === viewer) boardUi.set({ finishingBlowPrompt: false });
+      break;
+    case 'resetGame':
+      boardUi.set(GAME_UI_RESET);
+      cancelCardFlights();
+      useGameSession.setState({ mulliganSent: false, rpsSent: null });
+      return;
+  }
+  if (!prev.result && next.result)
+    boardUi.set({ endPlay: ++endCount, endClosed: false, finishingBlowPrompt: false });
+}
 
 /**
  * Applies one sequenced action to the store, with its sound and the reveal flight. Both are
@@ -149,6 +208,7 @@ function applyIncoming(action: ServerAction) {
   const { game: prevGame } = useGameStore.getState();
   useGameStore.getState().applyServerAction(action);
   const { game: nextGame, seat } = useGameStore.getState();
+  gameEndUi(prevGame, action, nextGame, seat);
   if (nextGame === prevGame) return;
   // Before React commits the change (a microtask later): the old security positions to slide from.
   captureSecuritySlide(prevGame, nextGame, seat);
@@ -187,8 +247,16 @@ function revealFlightFor(
 
 const addChat = (message: ChatMessage) => useChatStore.getState().add(message);
 
-function startGame(deck: SessionDeck, index: CardIndex) {
+/** The deck and card data of the running local game (the /test end screen's Rematch). */
+let lastLocal: { deck: SessionDeck; index: CardIndex } | null = null;
+
+/**
+ * Starts a local (/test) game. `rematch` (ADR-063): the restart of the Rematch buttons, with the
+ * rematch sound; the solo game always starts with seat 0 (divergence #101).
+ */
+function startGame(deck: SessionDeck, index: CardIndex, options: { rematch?: boolean } = {}) {
   endGame();
+  lastLocal = { deck, index };
   const catalog = (id: string) => resolveCard(index, id);
   const ctx: ReducerContext = { catalog };
   useGameStore.getState().init({ seat: 0, ctx, describe: describeAction });
@@ -199,6 +267,9 @@ function startGame(deck: SessionDeck, index: CardIndex) {
     sendAction: (action) => relay.sendAction(action),
     decideMulligan: (wanted) => relay.decideMulligan(wanted),
     pickRps: () => undefined,
+    rematch: () => {
+      if (lastLocal) startGame(lastLocal.deck, lastLocal.index, { rematch: true });
+    },
     sendChat: (text) => relay.sendChat(text),
     stop: () => {
       relay.stop();
@@ -217,6 +288,7 @@ function startGame(deck: SessionDeck, index: CardIndex) {
   });
   // The start burst (setup, deals, solo opponent, starting player) is silent.
   silenced(() => relay.start({ seat: 0, deck: deck.main, egg: deck.egg, catalog }));
+  if (options.rematch) playSfx('rematch');
 }
 
 /** Session fields from the room's seat list, seen by `userId` (a spectator sees seat 0's side). */
@@ -305,16 +377,24 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
         game?.requestSnapshot();
         return;
       }
-      // The start burst after rock-paper-scissors is silent, like the local one.
-      if (useGameSession.getState().rpsDone) applyIncoming(action);
+      // The start burst after rock-paper-scissors (or a rematch) is silent, like the local one.
+      if (useGameSession.getState().rpsDone && !START_BURST.has(action.type)) applyIncoming(action);
       else silenced(() => applyIncoming(action));
     },
     onRps(status: RpsStatus) {
       if (!live()) return;
       const first = useGameSession.getState().rps === null;
+      // Undecided (first join, or a rematch while the game ran, ADR-063): the stage shows.
       useGameSession.setState(
-        first && status.startingPlayer !== null ? { rps: status, rpsDone: true } : { rps: status },
+        status.startingPlayer === null
+          ? { rps: status, rpsDone: false }
+          : first
+            ? { rps: status, rpsDone: true }
+            : { rps: status },
       );
+    },
+    onRematch(status: RematchStatus) {
+      if (live()) useGameSession.setState({ rematchVotes: [status.votes[0], status.votes[1]] });
     },
     onChat(message: ChatMessage) {
       if (live()) addChat(message);
@@ -366,6 +446,10 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
           useGameSession.setState({ rpsSent: { round: rps.round, choice } });
           joined.pickRps(rps.round, choice);
         },
+        rematch: () => {
+          const { rematchVotes, bottomSeat } = useGameSession.getState();
+          if (!readOnly()) joined.voteRematch(!rematchVotes[bottomSeat]);
+        },
         sendChat: (text) => {
           if (readOnly() || normalizeChatText(text) === null) return false;
           joined.sendChat(text);
@@ -401,7 +485,7 @@ function endGame() {
   useGameStore.getState().reset();
   useChatStore.getState().reset();
   chatRead.begin(null);
-  boardUi.set({ revealing: null });
+  boardUi.set({ revealing: null, finishingBlowPrompt: false, endPlay: 0, endClosed: false });
   cancelCardFlights();
   useGameSession.setState(IDLE_SESSION);
 }
@@ -427,6 +511,26 @@ function finishRps() {
   useGameSession.setState({ rpsDone: true });
 }
 
+/**
+ * Rematch (ADR-063): online the own vote toggles (both votes restart the game in the room);
+ * local (/test) the game restarts at once with the last deck.
+ */
+function rematch() {
+  active?.rematch();
+}
+
+/** The own seat gives up (ADR-063): `result` = the other seat wins. */
+function surrender() {
+  sendAction({ type: 'surrender', seat: useGameStore.getState().seat });
+}
+
+/** The defender's answer to a finishing blow (ADR-063): admit defeat, or object. */
+function answerFinishingBlow(admit: boolean) {
+  boardUi.set({ finishingBlowPrompt: false });
+  const seat = useGameStore.getState().seat;
+  sendAction({ type: admit ? 'admitDefeat' : 'objectFinishingBlow', seat });
+}
+
 /** False when the text was rejected (empty / too long, or a spectator); the input keeps it then. */
 function sendChat(text: string): boolean {
   return active?.sendChat(text) ?? false;
@@ -441,6 +545,9 @@ const api = {
   decideMulligan,
   pickRps,
   finishRps,
+  rematch,
+  surrender,
+  answerFinishingBlow,
   sendChat,
 } as const;
 export type GameRelayApi = typeof api;

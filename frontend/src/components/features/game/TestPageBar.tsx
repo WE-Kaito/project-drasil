@@ -1,16 +1,15 @@
 import { deckReadiness } from '@drasil/shared';
-import { faRotateRight } from '@fortawesome/free-solid-svg-icons';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { CardsUnavailable, loadCardIndex } from '../../../data/useCards';
 import { useMyDecks } from '../../../data/useMyDecks';
 import { useStarterDecks } from '../../../data/useStarterDecks';
-import { GlassButton } from '../../atoms/GlassButton';
 import { GlassDropdown, type GlassDropdownOption } from '../../molecules/GlassDropdown';
 import { PageBar } from '../shell/PageBar';
 import { SfxToggle } from '../sound/SfxToggle';
 import { boardUi } from './boardUiStore';
+import { RematchButton } from './end/RematchButton';
+import { SurrenderButton } from './end/SurrenderButton';
 import { useGameRelay, type SessionDeck } from './useGameRelay';
 
 interface DeckOption {
@@ -38,10 +37,12 @@ function toOption(kind: 'mine' | 'starter', d: SessionDeck & { id: string }): De
 /**
  * `/test` page bar (human 2026-10-24, replaces the start screen): back + title at the left edge,
  * the deck dropdown in the centre (`GlassDropdown`: my decks first, then the starter decks;
- * default = the first playable own deck, else the first starter), "New game" at the right edge.
+ * default = the first playable own deck, else the first starter), "Rematch?" at the right edge
+ * (human 2026-11-07, ADR-063: replaces "New game"; no vote in single player, one click restarts
+ * the selected deck with the rematch sound) next to "Surrender" while a game runs.
  * Once both deck lists are known the default deck starts automatically; card data is loaded by a
- * deck choice (that automatic one, a pick, or "New game"), never by the page before the lists.
- * Picking another deck restarts the game with it at once (like "New game").
+ * deck choice (that automatic one, a pick, or "Rematch?"), never by the page before the lists.
+ * Picking another deck restarts the game with it at once (silently).
  */
 export function TestPageBar() {
   const myDecks = useMyDecks();
@@ -69,7 +70,7 @@ export function TestPageBar() {
   const value = choice ?? fallback?.value ?? '';
   const decksPending = myDecks.isPending || starters.isPending;
 
-  const start = async (next: string) => {
+  const start = async (next: string, rematch = false) => {
     const option = all.find((o) => o.value === next);
     if (!option?.playable) return;
     setLoading(true);
@@ -78,7 +79,7 @@ export function TestPageBar() {
       const index = await loadCardIndex(queryClient);
       if (!mounted.current) return;
       boardUi.reset();
-      startGame(option.deck, index);
+      startGame(option.deck, index, { rematch });
     } catch (error) {
       console.error('[test] starting the game failed', error);
       setFailed(error instanceof CardsUnavailable ? 'cards' : 'start');
@@ -134,16 +135,12 @@ export function TestPageBar() {
         </span>
       )}
       <SfxToggle className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
-      <GlassButton
-        blur={false}
-        size="sm"
-        aria-label="New game"
+      <SurrenderButton />
+      <RematchButton
+        compactLabel
         disabled={!value || loading}
-        icon={<FontAwesomeIcon icon={faRotateRight} />}
-        onClick={() => void start(value)}
-      >
-        <span className="max-sm:hidden">New game</span>
-      </GlassButton>
+        onClick={() => void start(value, true)}
+      />
     </PageBar>
   );
 }

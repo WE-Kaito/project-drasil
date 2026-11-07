@@ -192,6 +192,24 @@
   font-display: swap;
 }
 
+/* Game end (human 2026-11-07, ADR-063): the "GAME" finishing-blow marker and the end screen
+   headline. The file name has a space, hence the encoded URL. */
+@font-face {
+  font-family: 'Pixel Digivolve';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/Pixel%20Digivolve.otf') format('opentype');
+  font-display: swap;
+}
+
+:root {
+  /* night blue: the "GAME" marker's text (`text-night-blue`) */
+  --night-blue: #1a2b6d;
+  /* end screen: dimming over the board, rematch accent */
+  --end-dim: rgb(0 0 0 / 0.75);
+  --rematch: aquamarine;
+}
+
 /* MagicLoader (atoms/MagicLoader.tsx): comet head, trail and glow */
 :root {
   --loader-head: #f8f8ff;

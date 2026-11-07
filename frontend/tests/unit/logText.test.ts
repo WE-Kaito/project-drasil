@@ -41,3 +41,15 @@ describe('log wording (legacy labels)', () => {
     ).toBeNull();
   });
 });
+
+describe('log wording: game end and rematch (ADR-063)', () => {
+  it('plain lines after the You / Opp tag', () => {
+    expect(plainText({ kind: 'finishingBlow', seat: 0 }, true)).toBe('attempts a finishing blow');
+    expect(plainText({ kind: 'objectFinishingBlow', seat: 1 }, false)).toBe(
+      'objected finishing blow',
+    );
+    expect(plainText({ kind: 'admitDefeat', seat: 1 }, false)).toBe('admitted defeat');
+    expect(plainText({ kind: 'surrender', seat: 0 }, true)).toBe('surrendered');
+    expect(plainText({ kind: 'rematch', seat: 0 }, true)).toBe('Rematch');
+  });
+});

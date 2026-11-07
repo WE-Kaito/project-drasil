@@ -53,21 +53,22 @@ test.describe('sound effects', () => {
     expect(await played(page)).toEqual([]);
   });
 
-  test('new game setup and the mulligan "keep" are silent; New game only clicks', async ({
+  test('new game setup and the mulligan "keep" are silent; Rematch plays only the rematch sound', async ({
     page,
   }) => {
     await enableSfx(page);
     await startGame(page, 'own');
     await expect(page.getByTestId('sfx-toggle')).toHaveAttribute('aria-pressed', 'true');
     expect(await played(page)).toEqual([]);
-    await page.getByRole('button', { name: 'New game' }).click();
+    await page.getByRole('button', { name: 'Rematch' }).click();
     await page
       .getByRole('dialog', { name: 'Keep this hand?' })
       .getByRole('button', { name: 'Keep' })
       .click();
     await expect(page.getByTestId('phase')).toContainText('BREEDING');
-    // The setup stays silent; the New game click sound (rule 6) is paused (human 2026-11-03).
-    expect(await played(page)).toEqual([]);
+    // The setup stays silent; the click sound (rule 6) is paused (human 2026-11-03); the restart
+    // plays the rematch sound once (human 2026-11-07, ADR-063).
+    expect(await played(page)).toEqual(['rematch']);
   });
 
   test('board interactions record the legacy sounds', async ({ page }) => {

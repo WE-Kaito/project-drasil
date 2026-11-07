@@ -110,7 +110,25 @@ export type Action =
    */
   | (Base<'addHighlight'> & { cardId: string; kind: 'effect' | 'target' })
   /** `kind` set: only that highlight of the card (the relay's timed clear); omitted: all of the card's. */
-  | (Base<'clearHighlight'> & { cardId: string; kind?: 'effect' | 'target' });
+  | (Base<'clearHighlight'> & { cardId: string; kind?: 'effect' | 'target' })
+  // ---- game end and rematch (human 2026-11-07, ADR-063) ----
+  /**
+   * The acting seat attacks the other seat's empty security: the defender is asked whether it
+   * admits defeat. Changes no state; the log line and the defender's dialog come from it.
+   */
+  | Base<'finishingBlow'>
+  /** The defender (acting seat) objects to the finishing blow: changes no state, logged. */
+  | Base<'objectFinishingBlow'>
+  /** The defender (acting seat) admits defeat: `result` = the other seat wins, `admitted`. */
+  | Base<'admitDefeat'>
+  /** The acting seat gives up: `result` = the other seat wins, `surrendered`. */
+  | Base<'surrender'>
+  /**
+   * Relay-only: a rematch starts from a fresh initial state (both seats empty, no result). The
+   * relay follows it with the start burst (`rematchActions`) or the rock-paper-scissors stage.
+   * `seat`: the seat whose vote completed the rematch.
+   */
+  | Base<'resetGame'>;
 
 export type ActionType = Action['type'];
 
@@ -121,7 +139,13 @@ type Of<T extends Action['type']> = Extract<Action, { type: T }>;
 
 /** Actions only the relay itself issues (game start, mulligan); a client sending one is rejected. */
 export type RelayOnlyActionType =
-  'setup' | 'mulligan' | 'dealStartingHand' | 'dealSecurity' | 'setBootStage' | 'setStartingPlayer';
+  | 'setup'
+  | 'mulligan'
+  | 'dealStartingHand'
+  | 'dealSecurity'
+  | 'setBootStage'
+  | 'setStartingPlayer'
+  | 'resetGame';
 
 /**
  * What a client sends: an `Action` without the fields the relay resolves (shuffle orders, uids,

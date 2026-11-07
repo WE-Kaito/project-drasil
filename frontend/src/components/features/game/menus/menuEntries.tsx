@@ -566,25 +566,33 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
         targetEntry(send, seat, card.uid),
       ];
       // Attack / effect arrows (human 2026-10-27): only from the top card of an own battle stack.
+      // "Attack…" only during the own turn (human 2026-11-07, divergence #100).
       const battleStack = p.battleArea.find((x) => x.id === stackId);
       const top = battleStack?.cards.at(-1)?.uid === card.uid;
       const lone = battleStack?.cards.length === 1;
-      if (top)
+      if (top) {
+        const ownTurn = s.turn === seat;
         entries.push(
-          {
-            id: 'attack',
-            label: 'Attack…',
-            icon: icon(faBurst),
-            separatorBefore: true,
-            onSelect: () => targetingStore.start('attack', card.uid),
-          },
+          ...(ownTurn
+            ? [
+                {
+                  id: 'attack',
+                  label: 'Attack…',
+                  icon: icon(faBurst),
+                  separatorBefore: true,
+                  onSelect: () => targetingStore.start('attack', card.uid),
+                },
+              ]
+            : []),
           {
             id: 'effect-on',
             label: 'Use effect on…',
             icon: icon(faWandMagicSparkles),
+            separatorBefore: !ownTurn,
             onSelect: () => targetingStore.start('effect', card.uid),
           },
         );
+      }
       if (isTamer)
         entries.push({
           id: 'stun',

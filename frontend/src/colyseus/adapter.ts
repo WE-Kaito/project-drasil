@@ -9,6 +9,7 @@ import {
   GAME_INFO,
   GAME_LOG,
   GAME_MULLIGAN,
+  GAME_REMATCH,
   GAME_RPS,
   GAME_SNAPSHOT,
   PRESENCE_MESSAGE,
@@ -28,6 +29,8 @@ import {
   type QuickPlayMatched,
   type RoomLogItem,
   type QuickPlayQueued,
+  type RematchStatus,
+  type RematchVote,
   type RpsChoice,
   type RpsPick,
   type RpsStatus,
@@ -201,6 +204,8 @@ export interface OnlineGameHandlers {
   onChat(message: ChatMessage): void;
   /** A room-made log line (e.g. a seat's "mulligan: no"); optional for older mocks. */
   onLog?(item: RoomLogItem): void;
+  /** Rematch votes (ADR-063), on join / reconnect and on every change; optional for older mocks. */
+  onRematch?(status: RematchStatus): void;
   /** `reconnecting` while the SDK retries a dropped socket; `closed` once the room is gone. */
   onConnection(status: 'online' | 'reconnecting' | 'closed'): void;
 }
@@ -210,6 +215,8 @@ export interface OnlineGame {
   decideMulligan(wanted: boolean): void;
   /** The seat's rock-paper-scissors move for `round` (the room keeps the first one). */
   pickRps(round: number, choice: RpsChoice): void;
+  /** The seat's rematch vote (ADR-063): true to vote, false to take it back. */
+  voteRematch(vote: boolean): void;
   sendChat(text: string): void;
   requestSnapshot(): void;
   leave(): void;
@@ -310,6 +317,7 @@ export async function joinGame(gameId: string, handlers: OnlineGameHandlers): Pr
   room.onMessage(GAME_RPS, (status: RpsStatus) => handlers.onRps(status));
   room.onMessage(CHAT_MESSAGE, (message: ChatMessage) => handlers.onChat(message));
   room.onMessage(GAME_LOG, (item: RoomLogItem) => handlers.onLog?.(item));
+  room.onMessage(GAME_REMATCH, (status: RematchStatus) => handlers.onRematch?.(status));
   room.onDrop(() => handlers.onConnection('reconnecting'));
   room.onReconnect(() => handlers.onConnection('online'));
   room.onLeave(() => {
@@ -326,6 +334,10 @@ export async function joinGame(gameId: string, handlers: OnlineGameHandlers): Pr
     pickRps: (round, choice) => {
       const pick: RpsPick = { round, choice };
       room.send(GAME_RPS, pick);
+    },
+    voteRematch: (vote) => {
+      const message: RematchVote = { vote };
+      room.send(GAME_REMATCH, message);
     },
     sendChat: (text) => room.send(CHAT_MESSAGE, { text }),
     requestSnapshot: () => room.send(GAME_SNAPSHOT),

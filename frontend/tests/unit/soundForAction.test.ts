@@ -548,3 +548,17 @@ describe('soundForAction', () => {
     });
   });
 });
+
+describe('soundForAction: game end and rematch (ADR-063)', () => {
+  it('the end actions are silent; the rematch reset plays the rematch sound for everyone', () => {
+    const s = started();
+    for (const type of [
+      'finishingBlow',
+      'objectFinishingBlow',
+      'admitDefeat',
+      'surrender',
+    ] as const)
+      expect(both(s, { type, seat: 0 })).toEqual([null, null]);
+    expect(both(s, { type: 'resetGame', seat: 1 })).toEqual(['rematch', 'rematch']);
+  });
+});

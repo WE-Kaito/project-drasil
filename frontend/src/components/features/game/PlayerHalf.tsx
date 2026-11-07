@@ -216,8 +216,10 @@ export function PlayerHalf({
           <z.Deck />
         </GlassTile>
         {/*
-          The avatar (no tile, no name, human 2026-10-25): the outer end of the bottom row, below
-          the security column and as wide as it, one card high; the sprite fills the cell. Compact
+          The avatar (no tile, human 2026-10-25): the outer end of the bottom row, below the
+          security column and as wide as it, one card high; the sprite (≤ 128 px) is centred in the
+          cell, the name at its end (human 2026-11-07, #102; compact: sideways beside the trash,
+          so the cell does not clip there). Compact
           landscape (human 2026-11-05): out of the grid flow, in the table plane just right of the
           field's edge (the board's right side column, like the phase button), so the trash can
           take the right column's lane down to the board edge. Own: its top edge on the trash's
@@ -227,7 +229,7 @@ export function PlayerHalf({
         <div
           {...cell('avatar')}
           className={cn(
-            'relative min-h-0 min-w-0 overflow-hidden [grid-area:avatar] compact:pointer-events-none compact:absolute compact:left-[calc(100%+2px)] compact:z-30 compact:h-[calc(var(--pivot-bottom)-2px)] compact:w-[calc(var(--table-side)-4px)] compact:[grid-area:auto]',
+            'relative min-h-0 min-w-0 overflow-hidden [grid-area:avatar] compact:overflow-visible compact:pointer-events-none compact:absolute compact:left-[calc(100%+2px)] compact:z-30 compact:h-[calc(var(--pivot-bottom)-2px)] compact:w-[calc(var(--table-side)-4px)] compact:[grid-area:auto]',
             mirrored
               ? 'compact:bottom-[calc(100%+var(--opp-hand-reserve)-2px-var(--trash-cell-h))]'
               : 'compact:top-[calc(100%+var(--pivot-bottom)-2px-var(--trash-cell-h))]',

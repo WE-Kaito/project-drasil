@@ -1,36 +1,32 @@
 import { useMe } from '../../../../data/useMe';
 import { Avatar } from '../../../atoms/Avatar';
 import { useGameSession } from '../useGameRelay';
+import { AVATAR_AREA, AVATAR_SPRITE, BADGE, NAME_OWN } from './boardAvatar';
 
 /**
- * The seat's player: the avatar sprite only (no name, no tile), scaled to fill its cell above the
- * trash. Outside compact the sprite is flipped horizontally (human 2026-11-05: the avatars stand
- * on the left side now), the image only. A spectator sees the
- * bottom seat's player instead of themselves.
+ * The seat's player: the avatar sprite (at most 128 px, centred in its cell) and the display name
+ * below it at the cell's bottom end, in the flow (compact: out of the flow, sideways beside the trash;
+ * `boardAvatar.ts`, human 2026-11-07, divergence #102). Outside compact the sprite is flipped
+ * horizontally (human 2026-11-05). A spectator sees the bottom seat's player instead of
+ * themselves (the room's seat info).
  */
 export function PlayerBadge() {
   const { data: me } = useMe();
   const seatAvatar = useGameSession((s) => s.bottomAvatarId);
   const seatName = useGameSession((s) => s.bottomName);
-  if (seatAvatar) {
-    return (
-      <div data-testid="player-badge" className="absolute inset-0">
-        <Avatar
-          avatarId={seatAvatar}
-          alt={seatName ?? ''}
-          className="block size-full -scale-x-100 compact:scale-none"
-        />
-      </div>
-    );
-  }
-  if (!me || me.banned) return null;
+  const avatarId = seatAvatar ?? (me && !me.banned ? me.avatarId : null);
+  const name = seatName ?? (me && !me.banned ? me.displayName : null);
+  if (!avatarId) return null;
   return (
-    <div data-testid="player-badge" className="absolute inset-0">
-      <Avatar
-        avatarId={me.avatarId}
-        alt={me.displayName}
-        className="block size-full -scale-x-100 compact:scale-none"
-      />
+    <div data-testid="player-badge" className={BADGE}>
+      <div className={AVATAR_AREA}>
+        <Avatar avatarId={avatarId} alt={name ?? ''} className={AVATAR_SPRITE} />
+      </div>
+      {name && (
+        <span data-testid="player-name" title={name} className={NAME_OWN}>
+          {name}
+        </span>
+      )}
     </div>
   );
 }

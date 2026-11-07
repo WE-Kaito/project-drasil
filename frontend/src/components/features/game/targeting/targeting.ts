@@ -1,4 +1,10 @@
-import { indicatorTargets, isBattleTopCard, isZoneMarker, type Indicator } from '@drasil/shared';
+import {
+  indicatorTargets,
+  isBattleTopCard,
+  isZoneMarker,
+  zoneMarkerId,
+  type Indicator,
+} from '@drasil/shared';
 import { useEffect, useRef } from 'react';
 import type { ClientAction } from '../../../../colyseus/relayTypes';
 import { cardRegistry } from '../../../../state/cardRegistry';
@@ -53,7 +59,8 @@ export function targetElement(id: string): HTMLElement | null {
  * sees it: pointer / touch / mouse down are stopped (no drag, no long-press menu), `contextmenu`
  * (right-click) and Escape cancel, a click on a valid target commits the indicator, any other
  * click cancels (the cancel chip, the source card, empty space). Clicks inside the board are
- * swallowed; clicks outside it cancel and pass through.
+ * swallowed; clicks outside it cancel and pass through. An attack on the opponent's empty
+ * security also sends `finishingBlow` (ADR-063); the "GAME" marker on that zone is pure CSS.
  */
 export function useTargeting(send: (action: ClientAction) => void) {
   // The latest sender, so a re-render with a new function never restarts (cancels) the mode.
@@ -144,9 +151,19 @@ function run(t: Targeting, send: (action: ClientAction) => void): () => void {
     }
     // The source itself cancels (touch: tap it again), even inside a zone that is a target.
     if (id && valid.has(id) && !el?.closest('[data-target-source]')) {
-      const seat = useGameStore.getState().seat;
+      const { seat, game } = useGameStore.getState();
+      const opp = seat === 0 ? 1 : 0;
       targetingStore.cancel();
       send({ type: 'addIndicator', seat, fromCardId: t.sourceUid, toCardId: id, kind: t.kind });
+      // An attack on the empty security is a finishing blow (human 2026-11-07, ADR-063) — only
+      // while the game has no result; afterwards it is a plain attack.
+      if (
+        t.kind === 'attack' &&
+        game.result === null &&
+        id === zoneMarkerId(opp, 'security') &&
+        game.players[opp].security.length === 0
+      )
+        send({ type: 'finishingBlow', seat });
       return;
     }
     targetingStore.cancel();

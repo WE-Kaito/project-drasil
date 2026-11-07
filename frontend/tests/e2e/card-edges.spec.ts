@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { loggedIn, SHOTS, startGame, type DevGame } from './gameFixtures';
+import { dealSoloSecurity, loggedIn, SHOTS, startGame, type DevGame } from './gameFixtures';
 
 /**
  * Field card shadow + under edge (human 2026-10-27): every field card casts a short dark shadow
@@ -130,6 +130,8 @@ test.describe('field card edges 1920×1080', () => {
   test('data-has-under only on cards with cards under them; edge side per rotation', async ({
     page,
   }) => {
+    // The solo opponent starts without security (#60 revision): deal it for this check.
+    await dealSoloSecurity(page);
     const ids = await setup(page);
     const battle = page.getByTestId('battle-area');
     const wrap = (uid: string) => battle.locator(`[data-uid="${uid}"]`);

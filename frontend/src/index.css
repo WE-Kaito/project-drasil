@@ -21,6 +21,8 @@
   --font-sakana: 'Sakana', sans-serif;
   --font-alarm: 'Alarm Clock', sans-serif;
   --font-frutiger: 'Frutiger', sans-serif;
+  --font-pixel: 'Pixel Digivolve', monospace;
+  --color-night-blue: var(--night-blue);
 }
 
 @layer base {

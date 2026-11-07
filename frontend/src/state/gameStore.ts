@@ -56,6 +56,7 @@ type GaugeSlices = Pick<
   | 'attackPhase'
   | 'indicators'
   | 'highlights'
+  | 'result'
 >;
 
 export interface GameSlices extends PlayerSlices, GaugeSlices {
@@ -120,6 +121,7 @@ const GAUGE_KEYS = [
   'attackPhase',
   'indicators',
   'highlights',
+  'result',
 ] as const satisfies readonly (keyof GaugeSlices)[];
 
 function computeStackInfo(

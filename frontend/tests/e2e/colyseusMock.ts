@@ -131,6 +131,7 @@ export async function installColyseusMock(page: Page, scenario: GameScenario | n
           sendAction: (action: unknown) => sent.push({ action }),
           decideMulligan: (wanted: boolean) => sent.push({ mulligan: wanted }),
           pickRps: (round: number, choice: string) => sent.push({ rps: { round, choice } }),
+          voteRematch: (vote: boolean) => sent.push({ rematch: vote }),
           sendChat: (text: string) => sent.push({ chat: text }),
           requestSnapshot: () => handlers.onSnapshot!(scenario.snapshot),
           leave: () => sent.push({ leave: true }),

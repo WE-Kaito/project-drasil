@@ -7,9 +7,11 @@
  * clears from shared `timedClearFor` (indicator 3.5 s, effect highlight 2.6 s; keyed,
  * so a re-trigger cancels the pending clear and restarts the full duration), and the solo
  * opponent on seat 1 (it passes straight back, see ADR-037). At every start the solo opponent gets
- * the player's deck, set up like a normal start (own shuffle, 5 hand cards, 5 security, egg deck;
- * no mulligan) plus one blank token in its battle area (human 2026-10-25, divergence #60). Chat
- * (ADR-045) is echoed back like the room's broadcast.
+ * the player's deck, set up like a normal start (own shuffle, 5 hand cards, egg deck; no mulligan)
+ * but without security (human 2026-11-07: its empty security makes the finishing blow reachable),
+ * plus one blank token in its battle area (human 2026-10-25, divergence #60). Chat
+ * (ADR-045) is echoed back like the room's broadcast. A finishing blow (ADR-063) is admitted by the
+ * solo opponent at once.
  */
 import {
   BLANK_TOKEN_ID,
@@ -90,11 +92,11 @@ export class LocalRelay implements GameRelay {
       eggOrder: shuffledOrder(egg.length),
     });
     this.commit(setup(seat));
-    // The solo opponent: the same deck, its own shuffle and uids, hand + security dealt at once
-    // (it never mulligans), a blank token on its battle area. Its cards stay seat-1 owned.
+    // The solo opponent: the same deck, its own shuffle and uids, the hand dealt at once (it never
+    // mulligans), no security (human 2026-11-07, #60: the finishing blow is reachable), a blank
+    // token on its battle area. Its cards stay seat-1 owned.
     this.commit(setup(opponent));
     this.commit({ type: 'dealStartingHand', seat: opponent });
-    this.commit({ type: 'dealSecurity', seat: opponent });
     this.commit({ type: 'createToken', seat: opponent, tokenId: BLANK_TOKEN_ID, uid: randomId() });
     // Single player: the local seat always starts (no coin flip to show).
     this.commit({ type: 'setStartingPlayer', seat, startingPlayer: seat });
@@ -119,6 +121,8 @@ export class LocalRelay implements GameRelay {
       console.debug('[relay] dropped action for a foreign seat', action.type);
       return;
     }
+    // A finished game takes no further finishing blow (human 2026-11-07): no line, no admission.
+    if (action.type === 'finishingBlow' && this.state.result !== null) return;
     this.commit(this.resolve(action));
   }
 
@@ -209,6 +213,12 @@ export class LocalRelay implements GameRelay {
       this.schedule(clear.key, clear.delayMs, () => {
         if (timedClearApplies(this.state, clear.action)) this.commit(clear.action);
       });
+    }
+
+    // Finishing blow in single player (human 2026-11-07, ADR-063): the solo opponent's security
+    // is the only one you can hit; it admits at once — you win, no dialog.
+    if (action.type === 'finishingBlow' && action.seat === this.seat) {
+      this.commit({ type: 'admitDefeat', seat: this.seat === 0 ? 1 : 0 });
     }
 
     const suggestion = suggestedAutomation(next, action, prev);

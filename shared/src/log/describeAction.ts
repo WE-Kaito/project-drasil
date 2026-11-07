@@ -111,7 +111,16 @@ export type LogEvent =
       target: { card: LogCard } | { zone: MarkerZone; owner: Seat };
     }
   /** Client-only line of the "Look at stack" toggle (no action is sent). */
-  | { kind: 'securityPeek'; open: boolean };
+  | { kind: 'securityPeek'; open: boolean }
+  /**
+   * Game end and rematch (human 2026-11-07, ADR-063): a finishing blow on the empty security, the
+   * defender's objection or admission, a surrender, and the rematch reset.
+   */
+  | { kind: 'finishingBlow' }
+  | { kind: 'objectFinishingBlow' }
+  | { kind: 'admitDefeat' }
+  | { kind: 'surrender' }
+  | { kind: 'rematch' };
 
 export type LogEntry = LogEvent & { seat: Seat };
 
@@ -374,6 +383,16 @@ function describeEvent(
       }
       return { kind: 'indicator', indicator: action.kind, source: ref(source.card), target };
     }
+    case 'finishingBlow':
+      return { kind: 'finishingBlow' };
+    case 'objectFinishingBlow':
+      return { kind: 'objectFinishingBlow' };
+    case 'admitDefeat':
+      return { kind: 'admitDefeat' };
+    case 'surrender':
+      return { kind: 'surrender' };
+    case 'resetGame':
+      return { kind: 'rematch' };
     default:
       return null;
   }

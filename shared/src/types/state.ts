@@ -8,6 +8,9 @@
  * - card instances reference the catalog by id instead of carrying a full card copy;
  * - suspension lives on the stack (legacy: only the top card was tiltable, tilt moved to the new top).
  *
+ * Added by ADR-063 (human 2026-11-07): `result`, the end of a game (finishing blow admitted or a
+ * surrender). Set by actions, cleared only by a rematch; it blocks no action (manual simulator).
+ *
  * Pure data: no classes, no functions, JSON-serialisable. Time and randomness never live here; they
  * arrive as action fields (handbook G1).
  */
@@ -100,6 +103,15 @@ export interface AttackPhase {
   step: 'WHEN_ATTACKING' | 'COUNTER_BLOCK' | 'RESOLVE_ATTACK';
 }
 
+/**
+ * How a game ended (human 2026-11-07, ADR-063): the defender admitted a finishing blow, or a seat
+ * surrendered. `winner` is the other seat in both cases.
+ */
+export interface GameResult {
+  winner: Seat;
+  reason: 'admitted' | 'surrendered';
+}
+
 /** The whole game. Plain object held by the room and every client; identical by construction (handbook D2). */
 export interface GameState {
   players: [PlayerState, PlayerState];
@@ -114,6 +126,11 @@ export interface GameState {
   attackPhase: AttackPhase | null;
   indicators: Indicator[];
   highlights: Highlight[];
+  /**
+   * The game's end, null while it runs (initial). Shown as the end screen; the board stays fully
+   * playable afterwards. A rematch starts from a fresh state (null again).
+   */
+  result: GameResult | null;
 }
 
 /** Sent on join/reconnect and on request (handbook D2). */

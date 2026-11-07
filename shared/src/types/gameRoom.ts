@@ -31,6 +31,15 @@ export const GAME_MULLIGAN = 'mulligan';
  */
 export const GAME_RPS = 'rps';
 
+/**
+ * Rematch votes (human 2026-11-07, ADR-063), both directions. Client → room: the seat's
+ * `RematchVote` (a toggle: `vote` false takes it back; spectators are ignored). Room → clients:
+ * `RematchStatus`, on join / reconnect and on every change. Once both seats voted the room
+ * resets the game (after a result: the loser starts, no rock-paper-scissors; otherwise
+ * rock-paper-scissors again) and clears the votes.
+ */
+export const GAME_REMATCH = 'rematch';
+
 /** Room → clients: `GameRoomInfo`, on join / reconnect, whenever a seat's connection changes and
  * when a seat takes its mulligan decision. */
 export const GAME_INFO = 'info';
@@ -147,4 +156,14 @@ export interface RpsStatus {
   last: RpsReveal | null;
   /** The winner of the deciding round; the start burst follows. Null while undecided. */
   startingPlayer: Seat | null;
+}
+
+/** Payload of a client's `GAME_REMATCH`. */
+export interface RematchVote {
+  vote: boolean;
+}
+
+/** Payload of the room's `GAME_REMATCH`. Index = `Seat`. */
+export interface RematchStatus {
+  votes: [boolean, boolean];
 }

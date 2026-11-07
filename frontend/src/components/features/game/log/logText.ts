@@ -61,6 +61,17 @@ export function plainText(entry: LogEntry, mine: boolean): string | null {
       return mine ? `Memory ${entry.from} ➟ ${entry.to}` : `Memory ${-entry.from} ➟ ${-entry.to}`;
     case 'securityPeek':
       return entry.open ? 'Opened Security' : 'Closed Security';
+    // Game end and rematch (human 2026-11-07, ADR-063); "You" / "Opp" in front names the seat.
+    case 'finishingBlow':
+      return 'attempts a finishing blow';
+    case 'objectFinishingBlow':
+      return 'objected finishing blow';
+    case 'admitDefeat':
+      return 'admitted defeat';
+    case 'surrender':
+      return 'surrendered';
+    case 'rematch':
+      return 'Rematch';
     default:
       return null;
   }

@@ -11,12 +11,14 @@ import {
   GAME_LOG_HISTORY,
   GAME_MULLIGAN,
   GAME_RECONNECT_SECONDS,
+  GAME_REMATCH,
   GAME_ROOM,
   GAME_RPS,
   GAME_SNAPSHOT,
   type ChatMessage,
   type GameRoomInfo,
   type GameSnapshot,
+  type RematchStatus,
   type RoomLogItem,
   type RpsStatus,
   type Seat,
@@ -103,6 +105,7 @@ interface Joined {
   actions: ServerAction[];
   chat: ChatMessage[];
   rps: RpsStatus[];
+  rematch: RematchStatus[];
 }
 
 async function join(gameId: string, token: string): Promise<Joined> {
@@ -115,6 +118,7 @@ async function join(gameId: string, token: string): Promise<Joined> {
     actions: collect<ServerAction>(room, GAME_ACTION),
     chat: collect<ChatMessage>(room, CHAT_MESSAGE),
     rps: collect<RpsStatus>(room, GAME_RPS),
+    rematch: collect<RematchStatus>(room, GAME_REMATCH),
   };
 }
 
@@ -660,5 +664,137 @@ describe('GameRoom reconnection and disposal', () => {
     await settle(400);
     const rooms = await matchMaker.query({ name: GAME_ROOM });
     expect(rooms.map((r) => r.roomId)).toContain(gameId);
+  });
+});
+
+describe('GameRoom game end and rematch (ADR-063)', () => {
+  it('authority: the end actions are relayed for the sending seat only', async () => {
+    const { a, b, seatA, seatB } = await pair();
+    a.room.send(GAME_ACTION, { type: 'finishingBlow', seat: seatA });
+    await until(() =>
+      expect(b.actions.at(-1)).toMatchObject({ type: 'finishingBlow', seat: seatA }),
+    );
+    // Bob cannot admit (or surrender) for Amy, Amy cannot admit for Bob.
+    b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatA });
+    a.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+    a.room.send(GAME_ACTION, { type: 'surrender', seat: seatB });
+    // Relay-only: nobody may reset the game by hand.
+    a.room.send(GAME_ACTION, { type: 'resetGame', seat: seatA });
+    b.room.send(GAME_ACTION, { type: 'objectFinishingBlow', seat: seatB });
+    await until(() => expect(a.actions.at(-1)?.type).toBe('objectFinishingBlow'));
+    expect(a.actions.map((x) => x.type)).toEqual(['finishingBlow', 'objectFinishingBlow']);
+    b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+    await until(() => expect(a.actions.at(-1)?.type).toBe('admitDefeat'));
+    expect(a.actions).toHaveLength(3);
+  });
+
+  it('admitDefeat and surrender set the result; it is in every later snapshot', async () => {
+    const { gameId, b, seatA, seatB } = await pair();
+    b.room.send(GAME_ACTION, { type: 'surrender', seat: seatB });
+    await until(() =>
+      expect(localRoom(gameId).snapshot().state.result).toEqual({
+        winner: seatA,
+        reason: 'surrendered',
+      }),
+    );
+    const cat = await join(gameId, 'tok-cat');
+    await until(() =>
+      expect(cat.snapshots.at(-1)?.state.result).toEqual({ winner: seatA, reason: 'surrendered' }),
+    );
+  });
+
+  it('sends the votes on join; a spectator cannot vote; votes toggle and broadcast', async () => {
+    const { gameId, a, b, seatA } = await pair();
+    expect(a.rematch.at(-1)).toEqual({ votes: [false, false] });
+    const cat = await join(gameId, 'tok-cat');
+    await until(() => expect(cat.rematch.at(-1)).toEqual({ votes: [false, false] }));
+    cat.room.send(GAME_REMATCH, { vote: true });
+    cat.room.send(GAME_REMATCH, 'junk');
+    await settle();
+    expect(localRoom(gameId).rematchStatus()).toEqual({ votes: [false, false] });
+    a.room.send(GAME_REMATCH, { vote: true });
+    const voted: [boolean, boolean] = [false, false];
+    voted[seatA] = true;
+    await until(() => expect(b.rematch.at(-1)).toEqual({ votes: voted }));
+    await until(() => expect(cat.rematch.at(-1)).toEqual({ votes: voted }));
+    a.room.send(GAME_REMATCH, { vote: false });
+    await until(() => expect(b.rematch.at(-1)).toEqual({ votes: [false, false] }));
+    expect(b.actions).toHaveLength(0);
+  });
+
+  it('no votes before the rock-paper-scissors result', async () => {
+    const { gameId, a, b } = await pairUndecided();
+    a.room.send(GAME_REMATCH, { vote: true });
+    b.room.send(GAME_REMATCH, { vote: true });
+    await settle();
+    expect(localRoom(gameId).rematchStatus()).toEqual({ votes: [false, false] });
+    expect(localRoom(gameId).snapshot().seq).toBe(0);
+  });
+
+  it('after a result: the loser starts at once, no rock-paper-scissors; log and chat kept', async () => {
+    const { gameId, a, b, seatA, seatB } = await pair();
+    a.room.send(CHAT_MESSAGE, { text: 'gg' });
+    // Amy (who started) wins: Bob admits defeat.
+    b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+    await until(() => expect(a.actions.at(-1)?.type).toBe('admitDefeat'));
+    const before = localRoom(gameId).snapshot();
+    const oldUids = new Set(before.state.players[seatA].hand.map((c) => c.uid));
+    a.room.send(GAME_REMATCH, { vote: true });
+    b.room.send(GAME_REMATCH, { vote: true });
+    await until(() => expect(a.actions.at(-1)).toMatchObject({ type: 'setBootStage', stage: 2 }));
+    expect(a.actions.slice(-7).map((x) => x.type)).toEqual([
+      'resetGame',
+      'setup',
+      'setup',
+      'setStartingPlayer',
+      'dealStartingHand',
+      'dealStartingHand',
+      'setBootStage',
+    ]);
+    const after = localRoom(gameId).snapshot();
+    expect(after.state.result).toBeNull();
+    expect(after.state.startingPlayer).toBe(seatB);
+    expect(after.state.turn).toBe(seatB);
+    expect(after.state.players[seatA].hand).toHaveLength(5);
+    expect(after.state.players[seatA].hand.some((c) => oldUids.has(c.uid))).toBe(false);
+    expect(after.seq).toBeGreaterThan(before.seq);
+    expect(after.log.some((l) => l.entry.kind === 'admitDefeat')).toBe(true);
+    expect(after.log.some((l) => l.entry.kind === 'rematch')).toBe(true);
+    expect(after.chat.map((m) => m.text)).toEqual(['gg']);
+    await until(() => expect(a.rematch.at(-1)).toEqual({ votes: [false, false] }));
+    await until(() => expect(a.rps.at(-1)?.startingPlayer).toBe(seatB));
+    expect(a.rps.at(-1)?.last).toBeNull();
+    // Mulligan again: the flags were cleared.
+    await until(() => expect(a.info.at(-1)?.seats.every((s) => !s.mulliganDecided)).toBe(true));
+    a.room.send(GAME_MULLIGAN, { wanted: false });
+    b.room.send(GAME_MULLIGAN, { wanted: false });
+    await until(() => expect(localRoom(gameId).snapshot().state.bootStage).toBe(3));
+  });
+
+  it('while the game runs: back to rock-paper-scissors (round 1, nobody locked)', async () => {
+    const { gameId, a, b, seatA } = await pair();
+    a.room.send(GAME_MULLIGAN, { wanted: false });
+    b.room.send(GAME_MULLIGAN, { wanted: false });
+    await until(() => expect(localRoom(gameId).snapshot().state.bootStage).toBe(3));
+    a.room.send(GAME_REMATCH, { vote: true });
+    b.room.send(GAME_REMATCH, { vote: true });
+    await until(() => expect(a.actions.at(-1)?.type).toBe('resetGame'));
+    await settle();
+    expect(localRoom(gameId).snapshot().state.bootStage).toBe(0);
+    expect(localRoom(gameId).snapshot().state.players[seatA].hand).toHaveLength(0);
+    await until(() =>
+      expect(a.rps.at(-1)).toMatchObject({
+        round: 1,
+        locked: [false, false],
+        own: null,
+        last: null,
+        startingPlayer: null,
+      }),
+    );
+    // A new round decides again; the start burst follows the result.
+    a.room.send(GAME_RPS, { round: 1, choice: 'paper' });
+    b.room.send(GAME_RPS, { round: 1, choice: 'stone' });
+    await until(() => expect(localRoom(gameId).snapshot().state.startingPlayer).toBe(seatA));
+    await until(() => expect(localRoom(gameId).snapshot().state.bootStage).toBe(2));
   });
 });

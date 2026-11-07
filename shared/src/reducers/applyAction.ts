@@ -16,6 +16,7 @@ import {
 } from '../automations/modifiers';
 import { makeStackId, unsuspendStacks } from '../automations/stacks';
 import { printedColors, resolveCard, tokenLookup, type ReducerContext } from './context';
+import { createInitialState } from './initialState';
 import {
   cardWith,
   findCard,
@@ -629,5 +630,21 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
       if (!state.highlights.some(hit)) return { state };
       return { state: { ...state, highlights: state.highlights.filter((h) => !hit(h)) } };
     }
+
+    // ------------------------------------------------------------------ game end and rematch
+    // Human 2026-11-07 (ADR-063): `result` blocks nothing; the board stays playable after it.
+    case 'finishingBlow':
+    case 'objectFinishingBlow':
+      // Log / dialog only (`describeAction`, the client's action stream).
+      return { state };
+
+    case 'admitDefeat':
+      return { state: { ...state, result: { winner: other(seat), reason: 'admitted' } } };
+
+    case 'surrender':
+      return { state: { ...state, result: { winner: other(seat), reason: 'surrendered' } } };
+
+    case 'resetGame':
+      return { state: createInitialState() };
   }
 }

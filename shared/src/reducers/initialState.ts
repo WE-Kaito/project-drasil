@@ -11,7 +11,7 @@ export const createEmptyPlayer = (): PlayerState => ({
   battleArea: [],
 });
 
-/** Legacy `fieldDefaultValues` + GameRoom defaults: memory 0, phase BREEDING, boot stage CLEAR. */
+/** Legacy `fieldDefaultValues` + GameRoom defaults: memory 0, phase BREEDING, boot stage CLEAR, no result. */
 export const createInitialState = (): GameState => ({
   players: [createEmptyPlayer(), createEmptyPlayer()],
   memory: 0,
@@ -22,4 +22,5 @@ export const createInitialState = (): GameState => ({
   attackPhase: null,
   indicators: [],
   highlights: [],
+  result: null,
 });

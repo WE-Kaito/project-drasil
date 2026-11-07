@@ -3,7 +3,7 @@
  * `RelayRandom`, which the room backs with the platform CSPRNG.
  */
 import type { Action, ClientAction, RelayOnlyActionType } from '../types/actions';
-import type { GameState, Seat } from '../types/state';
+import type { GameResult, GameState, Seat } from '../types/state';
 
 /** Server-side randomness, injected. */
 export interface RelayRandom {
@@ -20,6 +20,7 @@ const RELAY_ONLY: ReadonlySet<string> = new Set<RelayOnlyActionType>([
   'dealSecurity',
   'setBootStage',
   'setStartingPlayer',
+  'resetGame',
 ]);
 
 /**
@@ -109,4 +110,32 @@ export function mulliganActions(
   out.push({ type: 'dealSecurity', seat });
   if (last) out.push({ type: 'setBootStage', seat, stage: 3 });
   return out;
+}
+
+/**
+ * Who starts a rematch (human 2026-11-07, ADR-063): after a finished game (`result` set) the
+ * loser, without rock-paper-scissors; while the game was still running (`result` null) nobody
+ * yet — rock-paper-scissors decides again.
+ */
+export function rematchStarter(result: GameResult | null): Seat | null {
+  if (!result) return null;
+  return result.winner === 0 ? 1 : 0;
+}
+
+/**
+ * The rematch burst once both seats voted: a fresh state (`resetGame`, by `seat`, the vote that
+ * completed it), then — when `startingPlayer` is known — the normal start burst with freshly
+ * shuffled decks and new uids (`gameStartActions`). Without a starting player only the reset:
+ * the room runs rock-paper-scissors again.
+ */
+export function rematchActions(
+  decks: readonly [StartDeck, StartDeck],
+  seat: Seat,
+  startingPlayer: Seat | null,
+  random: RelayRandom,
+): Action[] {
+  const reset: Action = { type: 'resetGame', seat };
+  return startingPlayer === null
+    ? [reset]
+    : [reset, ...gameStartActions(decks, startingPlayer, random)];
 }

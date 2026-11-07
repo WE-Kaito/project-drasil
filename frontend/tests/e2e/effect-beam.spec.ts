@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { loggedIn, SHOTS, startGame, type DevGame } from './gameFixtures';
+import { dealSoloSecurity, loggedIn, SHOTS, startGame, type DevGame } from './gameFixtures';
 
 /**
  * Effect highlight = a light-blue border beam on the card (human 2026-10-26): `effectBeams.ts`
@@ -91,6 +91,8 @@ test.describe('effect beam 1920×1080', () => {
     page,
   }) => {
     const { bottom, top } = await setupField(page);
+    // The solo opponent starts without security (#60 revision): deal it for this check.
+    await dealSoloSecurity(page);
     await send(page, { type: 'addHighlight', seat: 0, cardId: bottom, kind: 'effect' });
     await expect(hostOf(page, top)).toHaveCount(1);
     await expect(beams(page)).toHaveCount(1);

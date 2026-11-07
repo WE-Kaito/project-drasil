@@ -13,6 +13,13 @@ export type { ReducerContext } from './context';
 export { createEmptyPlayer, createInitialState } from './initialState';
 export { findCard, findStack } from './zones';
 export type { Found } from './zones';
-export { gameStartActions, isClientAction, mulliganActions, resolveClientAction } from './relay';
+export {
+  gameStartActions,
+  isClientAction,
+  mulliganActions,
+  rematchActions,
+  rematchStarter,
+  resolveClientAction,
+} from './relay';
 export type { RelayRandom, StartDeck } from './relay';
 export { rpsWinner } from './rps';

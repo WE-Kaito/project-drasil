@@ -40,13 +40,12 @@ describe('LocalRelay', () => {
       ['setup', 0],
       ['setup', 1],
       ['dealStartingHand', 1],
-      ['dealSecurity', 1],
       ['createToken', 1],
       ['setStartingPlayer', 0],
       ['dealStartingHand', 0],
       ['setBootStage', 0],
     ]);
-    expect(log.map((a) => a.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(log.map((a) => a.seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     const s = relay.getSnapshot().state;
     expect(s.bootStage).toBe(2);
     expect(s.turn).toBe(0);
@@ -56,7 +55,7 @@ describe('LocalRelay', () => {
     expect(new Set(uids).size).toBe(22);
   });
 
-  it('the solo opponent gets the same deck with its own uids and shuffle, hand, security and a blank token', () => {
+  it('the solo opponent gets the same deck with its own uids and shuffle, hand, no security (human 2026-11-07) and a blank token', () => {
     const { relay, log } = started();
     const own = log[0] as Extract<ServerAction, { type: 'setup' }>;
     const theirs = log[1] as Extract<ServerAction, { type: 'setup' }>;
@@ -65,25 +64,25 @@ describe('LocalRelay', () => {
     expect(theirs.uids.some((u) => own.uids.includes(u))).toBe(false);
     const p1 = relay.getSnapshot().state.players[1];
     expect(p1.hand).toHaveLength(5);
-    expect(p1.security).toHaveLength(5);
+    expect(p1.security).toHaveLength(0);
     expect(p1.eggDeck).toHaveLength(own.egg.length);
-    expect(p1.deck).toHaveLength(own.deck.length - 10);
+    expect(p1.deck).toHaveLength(own.deck.length - 5);
     expect(p1.battleArea.map((st) => st.cards[0]!.cardId)).toEqual([BLANK_TOKEN_ID]);
     // the opponent never mulligans: the own decision deals only the own security
     relay.decideMulligan(false);
     const after = relay.getSnapshot().state;
     expect(after.players[0].security).toHaveLength(5);
-    expect(after.players[1].security).toHaveLength(5);
+    expect(after.players[1].security).toHaveLength(0);
   });
 
   it('mulligan NO deals security and starts; YES reshuffles first', () => {
     const a = started();
     a.relay.decideMulligan(false);
-    expect(a.log.slice(8).map((x) => x.type)).toEqual(['dealSecurity', 'setBootStage']);
+    expect(a.log.slice(7).map((x) => x.type)).toEqual(['dealSecurity', 'setBootStage']);
     expect(a.relay.getSnapshot().state).toMatchObject({ bootStage: 3, phase: 'BREEDING', turn: 0 });
     const b = started();
     b.relay.decideMulligan(true);
-    expect(b.log.slice(8).map((x) => x.type)).toEqual(['mulligan', 'dealSecurity', 'setBootStage']);
+    expect(b.log.slice(7).map((x) => x.type)).toEqual(['mulligan', 'dealSecurity', 'setBootStage']);
     expect(b.relay.getSnapshot().state.players[0].security).toHaveLength(5);
   });
 
@@ -262,5 +261,35 @@ describe('LocalRelay chat (ADR-045)', () => {
     off();
     relay.sendChat('after unsubscribe');
     expect(chat).toHaveLength(0);
+  });
+
+  it('a finishing blow in single player: the solo opponent admits at once (ADR-063)', () => {
+    const { relay, log } = started();
+    relay.sendAction({ type: 'finishingBlow', seat: 0 });
+    expect(log.slice(-2).map((a) => [a.type, a.seat])).toEqual([
+      ['finishingBlow', 0],
+      ['admitDefeat', 1],
+    ]);
+    expect(relay.getSnapshot().state.result).toEqual({ winner: 0, reason: 'admitted' });
+    // The local seat can never answer for the solo opponent.
+    relay.sendAction({ type: 'admitDefeat', seat: 1 });
+    expect(log.at(-1)?.type).toBe('admitDefeat');
+    expect(log.at(-1)?.seq).toBe(relay.getSnapshot().seq);
+  });
+
+  it('a finishing blow after a result is ignored: no line, no second admission (human 2026-11-07)', () => {
+    const { relay, log } = started();
+    relay.sendAction({ type: 'surrender', seat: 0 });
+    const seq = relay.getSnapshot().seq;
+    relay.sendAction({ type: 'finishingBlow', seat: 0 });
+    expect(relay.getSnapshot().seq).toBe(seq);
+    expect(log.some((a) => a.type === 'finishingBlow' || a.type === 'admitDefeat')).toBe(false);
+    expect(relay.getSnapshot().state.result).toEqual({ winner: 1, reason: 'surrendered' });
+  });
+
+  it('surrender: the solo opponent wins (ADR-063)', () => {
+    const { relay } = started();
+    relay.sendAction({ type: 'surrender', seat: 0 });
+    expect(relay.getSnapshot().state.result).toEqual({ winner: 1, reason: 'surrendered' });
   });
 });

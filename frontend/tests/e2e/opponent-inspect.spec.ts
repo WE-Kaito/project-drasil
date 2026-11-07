@@ -7,7 +7,7 @@ import {
   startedGame,
   type GameScenario,
 } from './colyseusMock';
-import { APPMON, CARDS, FIXTURE_DECK, loggedIn, startGame } from './gameFixtures';
+import { APPMON, CARDS, FIXTURE_DECK, dealSoloSecurity, loggedIn, startGame } from './gameFixtures';
 
 /*
  * Opponent cards (human 2026-11-05, divergence #92): every face-up opponent card is inspectable
@@ -53,12 +53,14 @@ test.describe('/test (solo opponent)', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
 
   /**
-   * The solo opponent (seat 1; the local relay accepts no seat-1 actions): hand and security dealt
-   * face down, a blank token face up on its battle area.
+   * The solo opponent (seat 1; the local relay accepts no seat-1 actions): hand dealt face down,
+   * a blank token face up on its battle area; its security (none at start since the #60 revision)
+   * dealt through the DEV hook.
    */
   async function opponentBoard(page: Page) {
     await loggedIn(page);
     await startGame(page, 'own');
+    await dealSoloSecurity(page);
     const opp = (await store(page)).game.players[1];
     const token = opp.battleArea[0]!.cards[0]!;
     await expect(cardImg(page, token.uid)).toHaveAttribute('data-face-up', 'true');
@@ -281,6 +283,7 @@ for (const size of [
     }) => {
       await loggedIn(page);
       await startGame(page, 'own');
+      await dealSoloSecurity(page);
       const s = (await store(page)).game;
       const cases = [
         s.players[0].security[0]!.uid,
