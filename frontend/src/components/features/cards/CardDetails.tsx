@@ -298,7 +298,7 @@ export function CardDetails({
             key={type}
             className="inline-block font-sans text-[1.25rem] leading-none font-light text-[whitesmoke]"
           >
-            {i !== 0 && ' | '}
+            {i !== 0 && <span className="whitespace-pre"> | </span>}
             {type}
           </span>
         ))}
