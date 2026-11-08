@@ -1,4 +1,4 @@
-import type { GlobalChatMessage, GlobalChatPage } from '@drasil/shared';
+import type { GlobalChatDeleted, GlobalChatMessage, GlobalChatPage } from '@drasil/shared';
 import { create } from 'zustand';
 
 export type GlobalChatStatus = 'connecting' | 'online' | 'offline';
@@ -26,9 +26,11 @@ interface GlobalChatState {
   notice: { text: string; seq: number } | null;
   /** Sends a post through the open room connection; false while not connected. */
   post: ((body: string, parentId?: string) => boolean) | null;
+  /** Asks the room to delete an own message; null while not connected. */
+  remove: ((id: string) => void) | null;
 }
 
-const initial = (): Omit<GlobalChatState, 'post'> => ({
+const initial = (): Omit<GlobalChatState, 'post' | 'remove'> => ({
   status: 'connecting',
   topIds: [],
   byId: {},
@@ -43,9 +45,19 @@ const initial = (): Omit<GlobalChatState, 'post'> => ({
  * Home-page global chat (ADR-071). Written by `features/home/chat/useGlobalChatConnection.ts` (room
  * callbacks) and the REST loaders there; rows subscribe to their own message by id.
  */
-export const useGlobalChat = create<GlobalChatState>()(() => ({ ...initial(), post: null }));
+export const useGlobalChat = create<GlobalChatState>()(() => ({
+  ...initial(),
+  post: null,
+  remove: null,
+}));
 
 const set = useGlobalChat.setState;
+
+/**
+ * Ids deleted since the last history: a REST thread that was already on its way when a reply was
+ * deleted must not bring it back. Not rendered, so kept outside the store.
+ */
+const deletedIds = new Set<string>();
 const get = useGlobalChat.getState;
 
 const byTime = (byId: Record<string, GlobalChatMessage>) => (a: string, b: string) => {
@@ -56,7 +68,8 @@ const byTime = (byId: Record<string, GlobalChatMessage>) => (a: string, b: strin
 
 export const globalChat = {
   reset() {
-    set({ ...initial(), post: null });
+    deletedIds.clear();
+    set({ ...initial(), post: null, remove: null });
   },
   setStatus(status: GlobalChatStatus) {
     set({ status });
@@ -64,8 +77,12 @@ export const globalChat = {
   setPost(post: GlobalChatState['post']) {
     set({ post });
   },
+  setRemove(remove: GlobalChatState['remove']) {
+    set({ remove });
+  },
   /** The join history: replaces everything (a re-join after a lost connection starts fresh). */
   setHistory(page: GlobalChatPage) {
+    deletedIds.clear();
     const byId: Record<string, GlobalChatMessage> = {};
     for (const m of page.messages) byId[m.id] = m;
     set({
@@ -84,7 +101,7 @@ export const globalChat = {
   prependOlder(page: GlobalChatPage) {
     const { byId, topIds } = get();
     const next = { ...byId };
-    const fresh = page.messages.filter((m) => !next[m.id]);
+    const fresh = page.messages.filter((m) => !next[m.id] && !deletedIds.has(m.id));
     for (const m of fresh) next[m.id] = m;
     set({
       byId: next,
@@ -96,7 +113,7 @@ export const globalChat = {
   /** A live message: a new top-level message, or a reply (bumps the parent's count). */
   receive(message: GlobalChatMessage) {
     const { byId, topIds, threads } = get();
-    if (byId[message.id]) return;
+    if (byId[message.id] || deletedIds.has(message.id)) return;
     const next = { ...byId, [message.id]: message };
     if (message.parentId === null) {
       set({ byId: next, topIds: [...topIds, message.id] });
@@ -109,6 +126,42 @@ export const globalChat = {
       byId: next,
       threads: thread
         ? { ...threads, [message.parentId]: { ...thread, ids: [...thread.ids, message.id] } }
+        : threads,
+    });
+  },
+  /**
+   * A deleted message: a top-level one leaves the list with its thread (replies, expansion); a
+   * reply leaves its thread and its parent's count drops by one (never below 0).
+   */
+  remove({ id, parentId }: GlobalChatDeleted) {
+    if (deletedIds.has(id)) return;
+    deletedIds.add(id);
+    const { byId, topIds, threads, expanded } = get();
+    const next = { ...byId };
+    delete next[id];
+    if (parentId === null) {
+      const thread = threads[id];
+      for (const replyId of thread?.ids ?? []) delete next[replyId];
+      const nextThreads = { ...threads };
+      delete nextThreads[id];
+      const nextExpanded = { ...expanded };
+      delete nextExpanded[id];
+      set({
+        byId: next,
+        topIds: topIds.filter((t) => t !== id),
+        threads: nextThreads,
+        expanded: nextExpanded,
+      });
+      return;
+    }
+    const parent = byId[parentId];
+    // A reply never loaded here (collapsed thread) still counted in the parent's number.
+    if (parent) next[parentId] = { ...parent, replyCount: Math.max(0, parent.replyCount - 1) };
+    const thread = threads[parentId];
+    set({
+      byId: next,
+      threads: thread
+        ? { ...threads, [parentId]: { ...thread, ids: thread.ids.filter((r) => r !== id) } }
         : threads,
     });
   },
@@ -125,6 +178,7 @@ export const globalChat = {
   setThread(parentId: string, replies: GlobalChatMessage[]) {
     const { byId, threads } = get();
     const next = { ...byId };
+    replies = replies.filter((r) => !deletedIds.has(r.id));
     for (const r of replies) next[r.id] = r;
     const live = threads[parentId]?.ids ?? [];
     const ids = [...new Set([...replies.map((r) => r.id), ...live])].sort(byTime(next));

@@ -2,6 +2,8 @@ import { Server } from '@colyseus/core';
 import { Client, type Room as ClientRoom } from '@colyseus/sdk';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import {
+  GLOBAL_CHAT_DELETE,
+  GLOBAL_CHAT_DELETED,
   GLOBAL_CHAT_ERROR,
   GLOBAL_CHAT_HISTORY,
   GLOBAL_CHAT_MAX_LENGTH,
@@ -9,12 +11,19 @@ import {
   GLOBAL_CHAT_PAGE_SIZE,
   GLOBAL_CHAT_POST,
   GLOBAL_CHAT_ROOM,
+  type GlobalChatDeleted,
   type GlobalChatError,
   type GlobalChatMessage,
   type GlobalChatPage,
 } from '@drasil/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { findMessage, insertMessage, listTopLevel, pruneChat } from '../src/chat/chatStore';
+import {
+  deleteMessage,
+  findMessage,
+  insertMessage,
+  listTopLevel,
+  pruneChat,
+} from '../src/chat/chatStore';
 import { GlobalChatRoom } from '../src/rooms/GlobalChatRoom';
 import { collect, fakeUsers, freePort, settle, until } from './roomHarness';
 
@@ -37,7 +46,16 @@ vi.mock('../src/chat/chatStore', () => ({
   }),
   findMessage: vi.fn(async (id: string) => {
     const m = stored.find((s) => s.id === id);
-    return m ? { id: m.id, parentId: m.parentId } : null;
+    return m ? { id: m.id, parentId: m.parentId, userId: m.author.id } : null;
+  }),
+  // Like the DB: only the author's row goes, a top-level message takes its replies (cascade).
+  deleteMessage: vi.fn(async (id: string, userId: string) => {
+    const m = stored.find((s) => s.id === id && s.author.id === userId);
+    if (!m) return false;
+    for (let i = stored.length - 1; i >= 0; i--) {
+      if (stored[i]!.id === id || stored[i]!.parentId === id) stored.splice(i, 1);
+    }
+    return true;
   }),
   insertMessage: vi.fn(async (m: Omit<GlobalChatMessage, 'replyCount'>) => {
     const message = { ...m, replyCount: 0 };
@@ -78,6 +96,7 @@ beforeEach(() => {
   clock += 60_000;
   vi.mocked(insertMessage).mockClear();
   vi.mocked(findMessage).mockClear();
+  vi.mocked(deleteMessage).mockClear();
 });
 
 afterEach(async () => {
@@ -97,6 +116,7 @@ async function join(token: string) {
     history: collect<GlobalChatPage>(room, GLOBAL_CHAT_HISTORY),
     messages: collect<GlobalChatMessage>(room, GLOBAL_CHAT_MESSAGE),
     errors: collect<GlobalChatError>(room, GLOBAL_CHAT_ERROR),
+    deleted: collect<GlobalChatDeleted>(room, GLOBAL_CHAT_DELETED),
   };
 }
 
@@ -222,6 +242,115 @@ describe('GlobalChatRoom', () => {
     amy.room.send(GLOBAL_CHAT_POST, { body: 'works' });
     await until(() => expect(amy.messages).toHaveLength(1));
     spy.mockRestore();
+  });
+
+  describe('delete', () => {
+    const AMY = { id: 'u-amy', displayName: 'Amy', avatarId: 'agumon', discordAvatarUrl: null };
+
+    it('the author deletes an own top-level message: broadcast to all, replies cascade', async () => {
+      stored.push(
+        message('top', { author: AMY, replyCount: 2 }),
+        message('r1', { parentId: 'top' }),
+        message('r2', { parentId: 'top', author: AMY }),
+        message('other'),
+      );
+      const amy = await join('tok-amy');
+      const bob = await join('tok-bob');
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 'top' });
+      await until(() => expect(bob.deleted).toHaveLength(1));
+      await until(() => expect(amy.deleted).toHaveLength(1));
+      expect(bob.deleted[0]).toEqual({ id: 'top', parentId: null });
+      expect(deleteMessage).toHaveBeenCalledWith('top', 'u-amy');
+      // The cascade took both replies (also Cat's reply in Amy's thread).
+      expect(stored.map((m) => m.id)).toEqual(['other']);
+      expect(amy.errors).toEqual([]);
+    });
+
+    it('deleting an own reply broadcasts its parent id (clients drop the count)', async () => {
+      stored.push(
+        message('top', { replyCount: 2 }),
+        message('r1', { parentId: 'top', author: AMY }),
+        message('r2', { parentId: 'top' }),
+      );
+      const amy = await join('tok-amy');
+      const bob = await join('tok-bob');
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 'r1' });
+      await until(() => expect(bob.deleted).toHaveLength(1));
+      expect(bob.deleted[0]).toEqual({ id: 'r1', parentId: 'top' });
+      expect(stored.map((m) => m.id)).toEqual(['top', 'r2']);
+    });
+
+    it("rejects another user's message with an error to the sender only", async () => {
+      stored.push(message('cats'));
+      const amy = await join('tok-amy');
+      const bob = await join('tok-bob');
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 'cats' });
+      await until(() => expect(amy.errors).toHaveLength(1));
+      expect(amy.errors[0]).toEqual({
+        code: 'not_allowed',
+        message: 'You can only delete your own messages.',
+      });
+      await settle();
+      expect(deleteMessage).not.toHaveBeenCalled();
+      expect(stored).toHaveLength(1);
+      expect(amy.deleted).toEqual([]);
+      expect(bob.deleted).toEqual([]);
+      expect(bob.errors).toEqual([]);
+    });
+
+    it('rejects an unknown id and a malformed payload', async () => {
+      const amy = await join('tok-amy');
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 'ghost' });
+      await until(() => expect(amy.errors).toHaveLength(1));
+      clock += 5000;
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 42 });
+      await until(() => expect(amy.errors).toHaveLength(2));
+      expect(amy.errors.map((e) => e.code)).toEqual(['not_found', 'not_found']);
+      expect(deleteMessage).not.toHaveBeenCalled();
+      expect(amy.deleted).toEqual([]);
+    });
+
+    it('a row gone between check and delete is not_found, no broadcast', async () => {
+      stored.push(message('mine', { author: AMY }));
+      vi.mocked(deleteMessage).mockResolvedValueOnce(false);
+      const amy = await join('tok-amy');
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 'mine' });
+      await until(() => expect(amy.errors).toHaveLength(1));
+      expect(amy.errors[0]).toMatchObject({ code: 'not_found' });
+      expect(amy.deleted).toEqual([]);
+    });
+
+    it('rate limits one delete per second per user', async () => {
+      stored.push(message('a', { author: AMY }), message('b', { author: AMY }));
+      const amy = await join('tok-amy');
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 'a' });
+      await until(() => expect(amy.deleted).toHaveLength(1));
+      clock += 999;
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 'b' });
+      await until(() => expect(amy.errors).toHaveLength(1));
+      expect(amy.errors[0]).toMatchObject({ code: 'delete_rate_limited' });
+      clock += 1;
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 'b' });
+      await until(() => expect(amy.deleted).toHaveLength(2));
+    });
+
+    it('a store failure becomes delete_failed; the room keeps running', async () => {
+      stored.push(message('a', { author: AMY }));
+      vi.mocked(deleteMessage).mockRejectedValueOnce(new Error('db down'));
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const amy = await join('tok-amy');
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 'a' });
+      await until(() => expect(amy.errors).toHaveLength(1));
+      expect(amy.errors[0]).toMatchObject({
+        code: 'delete_failed',
+        message: 'Message could not be deleted.',
+      });
+      expect(spy).toHaveBeenCalledWith('global chat: delete failed', expect.any(Error));
+      clock += 5000;
+      amy.room.send(GLOBAL_CHAT_DELETE, { id: 'a' });
+      await until(() => expect(amy.deleted).toHaveLength(1));
+      spy.mockRestore();
+    });
   });
 
   it('prunes on create and then on the room clock, with the room time', async () => {

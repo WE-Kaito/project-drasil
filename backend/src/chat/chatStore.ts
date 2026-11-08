@@ -102,12 +102,12 @@ export async function listReplies(parentId: string): Promise<GlobalChatMessage[]
   return rows.reverse().map(toMessage);
 }
 
-/** The message's parent link, or null when it does not exist (any more). */
+/** The message's parent link and author, or null when it does not exist (any more). */
 export async function findMessage(
   id: string,
-): Promise<{ id: string; parentId: string | null } | null> {
+): Promise<{ id: string; parentId: string | null; userId: string } | null> {
   const [row] = await db
-    .select({ id: chatMessages.id, parentId: chatMessages.parentId })
+    .select({ id: chatMessages.id, parentId: chatMessages.parentId, userId: chatMessages.userId })
     .from(chatMessages)
     .where(eq(chatMessages.id, id))
     .limit(1);
@@ -132,6 +132,18 @@ export async function insertMessage(message: NewChatMessage): Promise<GlobalChat
     createdAt: new Date(message.createdAt),
   });
   return { ...message, replyCount: 0 };
+}
+
+/**
+ * Hard delete of one message written by `userId` (the author check is repeated in the statement);
+ * a top-level message takes its replies with it (`parent_id` ON DELETE CASCADE). True when a row
+ * was deleted.
+ */
+export async function deleteMessage(id: string, userId: string): Promise<boolean> {
+  const result = await db.execute(
+    sql`delete from ${chatMessages} where ${chatMessages.id} = ${id} and ${chatMessages.userId} = ${userId}`,
+  );
+  return (result.rowCount ?? 0) > 0;
 }
 
 /**

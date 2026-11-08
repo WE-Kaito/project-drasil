@@ -14,6 +14,8 @@ import {
   GAME_REMATCH,
   GAME_RPS,
   GAME_SNAPSHOT,
+  GLOBAL_CHAT_DELETE,
+  GLOBAL_CHAT_DELETED,
   GLOBAL_CHAT_ERROR,
   GLOBAL_CHAT_HISTORY,
   GLOBAL_CHAT_MESSAGE,
@@ -31,6 +33,8 @@ import {
   type DeckPickStatus,
   type GameRoomInfo,
   type GameSnapshot,
+  type GlobalChatDelete,
+  type GlobalChatDeleted,
   type GlobalChatError,
   type GlobalChatMessage,
   type GlobalChatPage,
@@ -387,7 +391,9 @@ export interface GlobalChatHandlers {
   onHistory(page: GlobalChatPage): void;
   /** A new top-level message or reply from anyone (own posts included). */
   onMessage(message: GlobalChatMessage): void;
-  /** The room rejected this client's post. */
+  /** A message was deleted by its author (a top-level one with its replies). */
+  onDeleted(deleted: GlobalChatDeleted): void;
+  /** The room rejected this client's post or delete. */
   onError(error: GlobalChatError): void;
   /** The connection ended without `leave()` (server restart, network loss). */
   onClosed(): void;
@@ -395,6 +401,8 @@ export interface GlobalChatHandlers {
 
 export interface GlobalChatConnection {
   post(body: string, parentId?: string): void;
+  /** Asks the room to delete one of the user's own messages. */
+  remove(id: string): void;
   leave(): void;
 }
 
@@ -420,6 +428,7 @@ export async function joinGlobalChat(handlers: GlobalChatHandlers): Promise<Glob
   let left = false;
   room.onMessage(GLOBAL_CHAT_HISTORY, (page: GlobalChatPage) => handlers.onHistory(page));
   room.onMessage(GLOBAL_CHAT_MESSAGE, (message: GlobalChatMessage) => handlers.onMessage(message));
+  room.onMessage(GLOBAL_CHAT_DELETED, (deleted: GlobalChatDeleted) => handlers.onDeleted(deleted));
   room.onMessage(GLOBAL_CHAT_ERROR, (error: GlobalChatError) => handlers.onError(error));
   room.onLeave(() => {
     if (!left) handlers.onClosed();
@@ -428,6 +437,10 @@ export async function joinGlobalChat(handlers: GlobalChatHandlers): Promise<Glob
     post: (body, parentId) => {
       const message: GlobalChatPost = parentId === undefined ? { body } : { body, parentId };
       room.send(GLOBAL_CHAT_POST, message);
+    },
+    remove: (id) => {
+      const message: GlobalChatDelete = { id };
+      room.send(GLOBAL_CHAT_DELETE, message);
     },
     leave: () => {
       left = true;

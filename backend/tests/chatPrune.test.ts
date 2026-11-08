@@ -14,7 +14,7 @@ vi.mock('../src/db/client', () => ({
   },
 }));
 
-const { pruneChat } = await import('../src/chat/chatStore');
+const { deleteMessage, pruneChat } = await import('../src/chat/chatStore');
 const dialect = new PgDialect();
 
 describe('pruneChat (retention, ADR-071)', () => {
@@ -36,5 +36,17 @@ describe('pruneChat (retention, ADR-071)', () => {
     );
     expect(count.params).toEqual([GLOBAL_CHAT_MAX_MESSAGES]);
     expect(GLOBAL_CHAT_MAX_MESSAGES).toBe(10_000);
+  });
+});
+
+describe('deleteMessage', () => {
+  it('deletes one row by id and author (replies go by the parent_id cascade)', async () => {
+    executed.length = 0;
+    expect(await deleteMessage('m1', 'u1')).toBe(true);
+    const query = dialect.sqlToQuery(executed[0]!);
+    expect(query.sql).toBe(
+      'delete from "chat_messages" where "chat_messages"."id" = $1 and "chat_messages"."user_id" = $2',
+    );
+    expect(query.params).toEqual(['m1', 'u1']);
   });
 });

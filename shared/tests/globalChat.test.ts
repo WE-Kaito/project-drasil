@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GLOBAL_CHAT_DELETE_RATE_LIMIT_MS,
   GLOBAL_CHAT_MAX_LENGTH,
   GLOBAL_CHAT_RATE_LIMIT_MS,
+  checkGlobalChatDelete,
   checkGlobalChatPost,
   globalChatCursor,
   globalChatRateLimited,
@@ -53,6 +55,24 @@ describe('globalChatRateLimited', () => {
     expect(globalChatRateLimited(undefined, 1000)).toBe(false);
     expect(globalChatRateLimited(1000, 1000 + GLOBAL_CHAT_RATE_LIMIT_MS - 1)).toBe(true);
     expect(globalChatRateLimited(1000, 1000 + GLOBAL_CHAT_RATE_LIMIT_MS)).toBe(false);
+  });
+
+  it('takes another window for deletes (1 s)', () => {
+    expect(GLOBAL_CHAT_DELETE_RATE_LIMIT_MS).toBe(1000);
+    expect(globalChatRateLimited(1000, 1999, GLOBAL_CHAT_DELETE_RATE_LIMIT_MS)).toBe(true);
+    expect(globalChatRateLimited(1000, 2000, GLOBAL_CHAT_DELETE_RATE_LIMIT_MS)).toBe(false);
+  });
+});
+
+describe('checkGlobalChatDelete', () => {
+  it('returns the id and rejects malformed payloads', () => {
+    expect(checkGlobalChatDelete({ id: 'abc' })).toBe('abc');
+    expect(checkGlobalChatDelete({ id: '' })).toBeNull();
+    expect(checkGlobalChatDelete({ id: 'x'.repeat(65) })).toBeNull();
+    expect(checkGlobalChatDelete({ id: 5 })).toBeNull();
+    expect(checkGlobalChatDelete({})).toBeNull();
+    expect(checkGlobalChatDelete(null)).toBeNull();
+    expect(checkGlobalChatDelete('abc')).toBeNull();
   });
 });
 

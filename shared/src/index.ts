@@ -57,6 +57,9 @@ export type { ChatMessage, ChatRequest } from './types/chat';
 export type { PresenceMessage, PresenceUser } from './types/presence';
 export {
   GLOBAL_CHAT_ERROR,
+  GLOBAL_CHAT_DELETE,
+  GLOBAL_CHAT_DELETED,
+  GLOBAL_CHAT_DELETE_RATE_LIMIT_MS,
   GLOBAL_CHAT_ERROR_TEXT,
   GLOBAL_CHAT_HISTORY,
   GLOBAL_CHAT_MAX_AGE_MS,
@@ -67,6 +70,7 @@ export {
   GLOBAL_CHAT_POST,
   GLOBAL_CHAT_RATE_LIMIT_MS,
   GLOBAL_CHAT_ROOM,
+  checkGlobalChatDelete,
   checkGlobalChatPost,
   globalChatCursor,
   globalChatRateLimited,
@@ -75,6 +79,8 @@ export {
 } from './types/globalChat';
 export type {
   GlobalChatAuthor,
+  GlobalChatDelete,
+  GlobalChatDeleted,
   GlobalChatError,
   GlobalChatErrorCode,
   GlobalChatMessage,

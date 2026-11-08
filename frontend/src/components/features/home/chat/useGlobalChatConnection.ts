@@ -34,6 +34,9 @@ export function useGlobalChatConnection() {
         onMessage: (message) => {
           if (!disposed) globalChat.receive(message);
         },
+        onDeleted: (deleted) => {
+          if (!disposed) globalChat.remove(deleted);
+        },
         onError: (error) => {
           if (!disposed) globalChat.notify(error.message || GLOBAL_CHAT_ERROR_TEXT[error.code]);
         },
@@ -41,6 +44,7 @@ export function useGlobalChatConnection() {
           if (disposed) return;
           leave = undefined;
           globalChat.setPost(null);
+          globalChat.setRemove(null);
           retry();
         },
       }).then(
@@ -52,6 +56,7 @@ export function useGlobalChatConnection() {
             connection.post(body, parentId);
             return true;
           });
+          globalChat.setRemove(connection.remove);
           globalChat.setStatus('online');
         },
         (error: unknown) => {
@@ -103,6 +108,16 @@ export function sendGlobalChat(body: string, parentId?: string): boolean {
   if (!post(body, parentId)) return false;
   lastPostAt = now;
   return true;
+}
+
+/**
+ * Asks the room to delete an own message (after the confirmation). The row goes when the room's
+ * `deleted` broadcast arrives, like everyone else's view; a rejection shows as the notice.
+ */
+export function deleteGlobalChat(id: string) {
+  const remove = useGlobalChat.getState().remove;
+  if (remove) remove(id);
+  else globalChat.notify(GLOBAL_CHAT_ERROR_TEXT.delete_failed);
 }
 
 /** Loads the next older page (scrolled to the top); no-op while loading or when none is left. */

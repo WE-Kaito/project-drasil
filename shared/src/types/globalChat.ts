@@ -13,8 +13,12 @@ export const GLOBAL_CHAT_HISTORY = 'history';
 export const GLOBAL_CHAT_POST = 'post';
 /** Room → every client: one new message or reply (`GlobalChatMessage`). */
 export const GLOBAL_CHAT_MESSAGE = 'message';
-/** Room → the posting client: its post was rejected (`GlobalChatError`). */
+/** Room → the posting client: its post or delete was rejected (`GlobalChatError`). */
 export const GLOBAL_CHAT_ERROR = 'error';
+/** Client → room: delete one of the sender's own messages (`GlobalChatDelete`). */
+export const GLOBAL_CHAT_DELETE = 'delete';
+/** Room → every client: a message was deleted (`GlobalChatDeleted`); a top-level one with its replies. */
+export const GLOBAL_CHAT_DELETED = 'deleted';
 
 /** Longest accepted body, in UTF-16 code units after trimming. */
 export const GLOBAL_CHAT_MAX_LENGTH = 500;
@@ -22,6 +26,8 @@ export const GLOBAL_CHAT_MAX_LENGTH = 500;
 export const GLOBAL_CHAT_PAGE_SIZE = 50;
 /** At most one accepted post per user in this window, ms. */
 export const GLOBAL_CHAT_RATE_LIMIT_MS = 2000;
+/** At most one accepted delete per user in this window, ms. */
+export const GLOBAL_CHAT_DELETE_RATE_LIMIT_MS = 1000;
 /** Retention: at most this many rows (replies included) … */
 export const GLOBAL_CHAT_MAX_MESSAGES = 10_000;
 /** … and nothing older than this, ms (7 days). */
@@ -66,7 +72,29 @@ export interface GlobalChatReplies {
   messages: GlobalChatMessage[];
 }
 
-export type GlobalChatErrorCode = 'invalid_body' | 'invalid_parent' | 'rate_limited' | 'failed';
+/** Client → room payload of `GLOBAL_CHAT_DELETE`. */
+export interface GlobalChatDelete {
+  id: string;
+}
+
+/**
+ * Room → every client after a hard delete. `parentId` null: a top-level message, its replies are
+ * gone too (DB cascade); else a reply of that top-level message (its reply count drops by one).
+ */
+export interface GlobalChatDeleted {
+  id: string;
+  parentId: string | null;
+}
+
+export type GlobalChatErrorCode =
+  | 'invalid_body'
+  | 'invalid_parent'
+  | 'rate_limited'
+  | 'failed'
+  | 'not_found'
+  | 'not_allowed'
+  | 'delete_rate_limited'
+  | 'delete_failed';
 
 export interface GlobalChatError {
   code: GlobalChatErrorCode;
@@ -79,6 +107,10 @@ export const GLOBAL_CHAT_ERROR_TEXT: Record<GlobalChatErrorCode, string> = {
   invalid_parent: 'That message can no longer be replied to.',
   rate_limited: 'Slow down: one message every 2 seconds.',
   failed: 'Message could not be sent.',
+  not_found: 'That message no longer exists.',
+  not_allowed: 'You can only delete your own messages.',
+  delete_rate_limited: 'Slow down: one delete per second.',
+  delete_failed: 'Message could not be deleted.',
 };
 
 export type GlobalChatPostCheck =
@@ -106,12 +138,23 @@ export function checkGlobalChatPost(raw: unknown): GlobalChatPostCheck {
   return { ok: true, body: text, parentId };
 }
 
+/** Shape check of a client delete (pure): the message id, or null when malformed. */
+export function checkGlobalChatDelete(raw: unknown): string | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { id } = raw as { id?: unknown };
+  if (typeof id !== 'string' || id.length === 0 || id.length > 64) return null;
+  return id;
+}
+
 /**
  * Rate limit (pure): a post at `now` is allowed when the user's last accepted post (`lastAt`, ms;
  * undefined = none) lies at least `GLOBAL_CHAT_RATE_LIMIT_MS` back.
  */
-export const globalChatRateLimited = (lastAt: number | undefined, now: number) =>
-  lastAt !== undefined && now - lastAt < GLOBAL_CHAT_RATE_LIMIT_MS;
+export const globalChatRateLimited = (
+  lastAt: number | undefined,
+  now: number,
+  windowMs: number = GLOBAL_CHAT_RATE_LIMIT_MS,
+) => lastAt !== undefined && now - lastAt < windowMs;
 
 /** Cursor of an older page: the oldest loaded top-level message, `<createdAt>_<id>`. */
 export const globalChatCursor = (message: Pick<GlobalChatMessage, 'createdAt' | 'id'>) =>

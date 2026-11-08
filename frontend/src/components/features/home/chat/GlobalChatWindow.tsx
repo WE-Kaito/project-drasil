@@ -1,13 +1,15 @@
-import { faComments, faFlag, faUserPlus } from '@fortawesome/free-solid-svg-icons';
+import { faComments, faFlag, faTrash, faUserPlus } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { GlassMenu, type GlassMenuEntry } from '../../../atoms/GlassMenu';
 import { GlassWindow } from '../../../organisms/GlassWindow';
+import { useMe } from '../../../../data/useMe';
 import { useStickToBottom } from '../../../../hooks/useStickToBottom';
 import { globalChat, useGlobalChat } from '../../../../state/globalChatStore';
 import { ChatComposer } from './ChatComposer';
 import { ChatMessageRow } from './ChatRow';
+import { DeleteMessageDialog } from './DeleteMessageDialog';
 import { loadOlderGlobalChat, useGlobalChatConnection } from './useGlobalChatConnection';
 
 /** Distance from the top that loads the next older page, px. */
@@ -17,7 +19,7 @@ const LOAD_OLDER_AT = 48;
  * "Report" and "Add friend" are inert by design for now (human 2026-11-08): choosing one only
  * closes the menu.
  */
-const MENU_ENTRIES: GlassMenuEntry[] = [
+const BASE_ENTRIES: GlassMenuEntry[] = [
   {
     id: 'report',
     label: 'Report',
@@ -140,6 +142,25 @@ function MessageList({ onMenu }: { onMenu: (id: string, anchor: HTMLElement) => 
 export function GlobalChatWindow({ className }: { className?: string }) {
   useGlobalChatConnection();
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const me = useMe().data;
+  const meId = me && !me.banned ? me.id : null;
+  const ownMessage = useGlobalChat((s) =>
+    menu !== null && meId !== null ? s.byId[menu.id]?.author.id === meId : false,
+  );
+  const entries: GlassMenuEntry[] =
+    menu !== null && ownMessage
+      ? [
+          ...BASE_ENTRIES,
+          {
+            id: 'delete',
+            label: <span className="text-red-300">Delete</span>,
+            icon: <FontAwesomeIcon icon={faTrash} className="text-red-300" />,
+            separatorBefore: true,
+            onSelect: () => setConfirmId(menu.id),
+          },
+        ]
+      : BASE_ENTRIES;
   const openMenu = (id: string, anchor: HTMLElement) => {
     const rect = anchor.getBoundingClientRect();
     setMenu({ id, x: rect.left, y: rect.bottom });
@@ -170,8 +191,9 @@ export function GlobalChatWindow({ className }: { className?: string }) {
         y={menu?.y ?? 0}
         onClose={() => setMenu(null)}
         label="Message options"
-        entries={MENU_ENTRIES}
+        entries={entries}
       />
+      <DeleteMessageDialog id={confirmId} onClose={() => setConfirmId(null)} />
     </GlassWindow>
   );
 }

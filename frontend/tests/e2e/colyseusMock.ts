@@ -162,17 +162,23 @@ export const CHAT_ME = {
  * `installColyseusMock`): the room sends `history` 20 ms after the join; each post is recorded in
  * `window.__drasilChatSent` and echoed as a broadcast from `CHAT_ME` (ids `sent-1`, …);
  * `window.__drasilGlobalChat.handlers` can push server messages / errors. `leaves` counts leave().
+ * A delete is recorded in `window.__drasilChatDeleted` and echoed as `deleted` with the parent id
+ * the mock knows (sent replies, `replyParents` for REST thread replies; else top-level).
  */
 export async function installGlobalChatMock(
   page: Page,
   history: { messages: unknown[]; hasMore: boolean },
+  replyParents: Record<string, string> = {},
 ) {
   await page.addInitScript(
-    ({ history, me }) => {
+    ({ history, me, replyParents }) => {
       type Handlers = Record<string, (...args: unknown[]) => void>;
       const w = globalThis as unknown as Record<string, unknown>;
       const sent: unknown[] = [];
       w.__drasilChatSent = sent;
+      const deleted: string[] = [];
+      w.__drasilChatDeleted = deleted;
+      const parents: Record<string, string> = { ...replyParents };
       const state = { handlers: null as Handlers | null, joins: 0, leaves: 0 };
       w.__drasilGlobalChat = state;
       w.__drasilColyseusMock = {
@@ -184,6 +190,7 @@ export async function installGlobalChatMock(
           return Promise.resolve({
             post(body: string, parentId?: string) {
               sent.push(parentId === undefined ? { body } : { body, parentId });
+              if (parentId !== undefined) parents[`sent-${sent.length}`] = parentId;
               setTimeout(
                 () =>
                   handlers.onMessage!({
@@ -197,6 +204,10 @@ export async function installGlobalChatMock(
                 10,
               );
             },
+            remove(id: string) {
+              deleted.push(id);
+              setTimeout(() => handlers.onDeleted!({ id, parentId: parents[id] ?? null }), 10);
+            },
             leave() {
               state.leaves += 1;
             },
@@ -204,6 +215,6 @@ export async function installGlobalChatMock(
         },
       };
     },
-    { history, me: CHAT_ME },
+    { history, me: CHAT_ME, replyParents },
   );
 }
