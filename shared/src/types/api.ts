@@ -38,6 +38,11 @@ export interface UpdateMeError {
     | 'discord_avatar_locked';
 }
 
+/** `PATCH /api/me` 409 body: another user has that display name (case-insensitive). */
+export interface UpdateMeConflict {
+  error: 'name_taken';
+}
+
 /** `GET /api/me` 403 body. */
 export interface BannedResponse {
   error: 'banned';

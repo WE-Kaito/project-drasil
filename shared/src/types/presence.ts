@@ -8,6 +8,12 @@ export const PRESENCE_MESSAGE = 'presence';
 export interface PresenceUser {
   id: string;
   displayName: string;
+  /**
+   * Seated in a game room right now (ADR-076): from the seat's first join until its last
+   * connection left (a dropped seat counts until its reconnection window ran out) or the room
+   * closed. Disables invites / enables watching (part C).
+   */
+  inGame: boolean;
 }
 
 /** Payload of `PRESENCE_MESSAGE`: every online user, sorted by displayName (case-insensitive). */

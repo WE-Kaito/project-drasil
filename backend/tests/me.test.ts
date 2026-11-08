@@ -29,12 +29,33 @@ vi.mock('../src/auth/session', () => ({
 }));
 
 const set = vi.fn();
+/**
+ * Names other users hold: the fake update throws the unique violation the case-insensitive index
+ * (`users_display_name_lower_idx`, ADR-075) raises, wrapped like drizzle wraps driver errors.
+ */
+const otherNames: string[] = [];
+const uniqueViolation = () =>
+  Object.assign(new Error('Failed query'), {
+    cause: Object.assign(new Error('duplicate key'), {
+      code: '23505',
+      constraint: 'users_display_name_lower_idx',
+    }),
+  });
 vi.mock('../src/db/client', () => ({
   db: {
     update: () => ({
-      set: (values: object) => {
+      set: (values: { displayName?: string }) => {
         set(values);
-        return { where: () => ({ returning: async () => [{ ...user, ...values }] }) };
+        return {
+          where: () => ({
+            returning: async () => {
+              const name = values.displayName?.toLowerCase();
+              if (name !== undefined && otherNames.some((n) => n.toLowerCase() === name))
+                throw uniqueViolation();
+              return [{ ...user, ...values }];
+            },
+          }),
+        };
       },
     }),
   },
@@ -71,6 +92,7 @@ const me = (overrides: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
+  otherNames.length = 0;
   Object.assign(user, baseUser);
   set.mockClear();
   notify.mockClear();
@@ -199,6 +221,29 @@ describe('/api/me', () => {
     const res = await patch({ displayName: 'Tamer' });
     expect(res.status).toBe(200);
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('PATCH displayName taken by another user → 409 name_taken, case-insensitive, no notify', async () => {
+    otherNames.push('Kaito');
+    for (const name of ['Kaito', 'kaito', 'KAITO']) {
+      const res = await patch({ displayName: name });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'name_taken' });
+    }
+    expect(notify).not.toHaveBeenCalled();
+    // A free name still saves.
+    const ok = await patch({ displayName: 'Kaito1' });
+    expect(ok.status).toBe(200);
+    expect(notify).toHaveBeenCalledWith('u1', 'Kaito1');
+  });
+
+  it('PATCH: another unique violation (not the name index) is a 500, not name_taken', async () => {
+    const { isUniqueViolation } = await import('../src/db/errors');
+    expect(
+      isUniqueViolation({ code: '23505', constraint: 'other_idx' }, 'users_display_name_lower_idx'),
+    ).toBe(false);
+    expect(isUniqueViolation(uniqueViolation(), 'users_display_name_lower_idx')).toBe(true);
+    expect(isUniqueViolation(new Error('x'))).toBe(false);
   });
 
   it('CORS preflight allows PATCH from the frontend origin', async () => {

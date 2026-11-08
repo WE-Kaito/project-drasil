@@ -6,6 +6,7 @@ import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
 import { useCompact } from '../../../state/compact';
 import { DecodedTitle } from '../../molecules/DecodedTitle';
+import { FriendsButton } from '../friends/FriendsButton';
 
 export interface PageBarProps {
   /** Page title, rendered as the page's `h1`. */
@@ -208,7 +209,13 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
             ) : (
               <span />
             )}
-            <div className="flex items-center gap-2 justify-self-end">{children}</div>
+            <div className="flex items-center gap-2 justify-self-end">
+              {children}
+              {/* Game shell (no app header): the header's friends button lives here (ADR-075). */}
+              {pinned && (
+                <FriendsButton className="size-9 shrink-0 max-sm:min-h-9 max-sm:min-w-9" />
+              )}
+            </div>
           </div>
         </GlassPanel>
       </nav>

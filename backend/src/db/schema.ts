@@ -1,39 +1,51 @@
 import type { Card, DeckStatistics } from '@drasil/shared';
+import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
-export const users = pgTable('users', {
-  id: text('id').primaryKey(),
-  /** Discord user id (snowflake). Bans key on this. */
-  discordId: text('discord_id').notNull().unique(),
-  /** App display name. Set from Discord `global_name` ?? `username` on first login only, then user-editable. */
-  displayName: text('display_name').notNull(),
-  username: text('username').notNull(),
-  /** Discord avatar hash, not a URL. Refreshed on every login; exposed as a URL (ADR-065). */
-  discordAvatar: text('discord_avatar'),
-  /** Selected sprite avatar (`AVATARS` id from shared); `DEFAULT_AVATAR_ID` for new users. */
-  avatarId: text('avatar_id').notNull().default('pteromon'),
-  banned: boolean('banned').notNull().default(false),
-  banReason: text('ban_reason'),
-  /** Online games won in the standard format; counted by GameRoom on a result (ADR-064). */
-  winsStandard: integer('wins_standard').notNull().default(0),
-  /** Online games won in the starter-deck-pairs format; counted by GameRoom on a result (ADR-064). */
-  winsStarter: integer('wins_starter').notNull().default(0),
-  /** Online games played (won or lost); counted by GameRoom on a result (ADR-064). */
-  gamesPlayed: integer('games_played').notNull().default(0),
-  /** The Discord avatar replaces the sprite on the board / end screen; needs the unlock (ADR-065). */
-  useDiscordAvatar: boolean('use_discord_avatar').notNull().default(false),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  lastLoginAt: timestamp('last_login_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const users = pgTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    /** Discord user id (snowflake). Bans key on this. */
+    discordId: text('discord_id').notNull().unique(),
+    /**
+     * App display name. Set from Discord `global_name` ?? `username` on first login only (a taken
+     * name gets the lowest free number appended), then user-editable. Unique case-insensitively
+     * (`users_display_name_lower_idx`, migration 0010, ADR-075).
+     */
+    displayName: text('display_name').notNull(),
+    username: text('username').notNull(),
+    /** Discord avatar hash, not a URL. Refreshed on every login; exposed as a URL (ADR-065). */
+    discordAvatar: text('discord_avatar'),
+    /** Selected sprite avatar (`AVATARS` id from shared); `DEFAULT_AVATAR_ID` for new users. */
+    avatarId: text('avatar_id').notNull().default('pteromon'),
+    banned: boolean('banned').notNull().default(false),
+    banReason: text('ban_reason'),
+    /** Online games won in the standard format; counted by GameRoom on a result (ADR-064). */
+    winsStandard: integer('wins_standard').notNull().default(0),
+    /** Online games won in the starter-deck-pairs format; counted by GameRoom on a result (ADR-064). */
+    winsStarter: integer('wins_starter').notNull().default(0),
+    /** Online games played (won or lost); counted by GameRoom on a result (ADR-064). */
+    gamesPlayed: integer('games_played').notNull().default(0),
+    /** The Discord avatar replaces the sprite on the board / end screen; needs the unlock (ADR-065). */
+    useDiscordAvatar: boolean('use_discord_avatar').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('users_display_name_lower_idx').on(sql`lower(${t.displayName})`)],
+);
 
 export const sessions = pgTable(
   'sessions',
@@ -90,6 +102,12 @@ export const decks = pgTable(
       .$type<DeckStatistics | Record<string, never>>()
       .notNull()
       .default({}),
+    /**
+     * Display order among the owner's decks (ADR-074): ascending, ties by `created_at`, `id`. A new
+     * deck gets the owner's max + 1 (last); deletes leave gaps; `PUT /api/decks/order` rewrites
+     * 0..n-1. Migration 0009 backfilled the old creation order.
+     */
+    position: integer('position').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -122,6 +140,54 @@ export const chatMessages = pgTable(
     // A thread's replies (oldest first) and the reply counts.
     index('chat_messages_parent_id_idx').on(t.parentId, t.createdAt),
     index('chat_messages_user_id_idx').on(t.userId),
+  ],
+);
+
+/**
+ * Friend requests and friendships (ADR-075): one row per pair whatever the direction
+ * (`friendships_pair_idx` on least / greatest id), `requester_id` sent it; `pending` until the
+ * addressee accepts. Declining, cancelling and unfriending delete the row.
+ */
+export const friendships = pgTable(
+  'friendships',
+  {
+    requesterId: text('requester_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    addresseeId: text('addressee_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: text('status').$type<'pending' | 'accepted'>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.requesterId, t.addresseeId] }),
+    uniqueIndex('friendships_pair_idx').on(
+      sql`least(${t.requesterId}, ${t.addresseeId})`,
+      sql`greatest(${t.requesterId}, ${t.addresseeId})`,
+    ),
+    index('friendships_addressee_id_idx').on(t.addresseeId),
+    check('friendships_status_check', sql`${t.status} in ('pending', 'accepted')`),
+    check('friendships_not_self_check', sql`${t.requesterId} <> ${t.addresseeId}`),
+  ],
+);
+
+/** `blocker_id` blocks `blocked_id` (ADR-075). Blocking deletes the pair's friendship row. */
+export const blocks = pgTable(
+  'blocks',
+  {
+    blockerId: text('blocker_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blockedId: text('blocked_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockerId, t.blockedId] }),
+    index('blocks_blocked_id_idx').on(t.blockedId),
+    check('blocks_not_self_check', sql`${t.blockerId} <> ${t.blockedId}`),
   ],
 );
 

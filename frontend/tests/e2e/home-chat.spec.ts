@@ -291,13 +291,15 @@ test.describe('desktop 1440x900', () => {
     await expect(page.getByTestId('chat-message')).toHaveCount(30);
   });
 
-  test('ellipsis menu: Report and Add friend, both inert', async ({ page }) => {
+  test('ellipsis menu: Report (inert), Add friend, Block (friends: friends.spec.ts)', async ({
+    page,
+  }) => {
     await setup(page);
     await page.goto('/');
     const target = row(page, 'm28');
     await target.getByRole('button', { name: 'Message options' }).click();
     const menu = page.getByRole('menu', { name: 'Message options' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Add friend']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Add friend', 'Block']);
     // The ellipsis click does not toggle the thread.
     await expect(target.locator('[role=button][aria-expanded]')).toHaveAttribute(
       'aria-expanded',
@@ -308,9 +310,6 @@ test.describe('desktop 1440x900', () => {
     page.on('request', (r) => requests.push(r.url()));
     await menu.getByRole('menuitem', { name: 'Report' }).click();
     await expect(menu).toHaveCount(0);
-    await target.getByRole('button', { name: 'Message options' }).click();
-    await page.getByRole('menuitem', { name: 'Add friend' }).click();
-    await expect(page.getByRole('menu')).toHaveCount(0);
     expect(await sent(page)).toEqual([]);
     expect(requests.filter((u) => u.includes('/api/'))).toEqual([]);
     await expect(target.getByTestId('chat-thread')).toHaveCount(0);
@@ -321,12 +320,13 @@ test.describe('desktop 1440x900', () => {
     await page.goto('/');
     const menu = page.getByRole('menu', { name: 'Message options' });
     await row(page, 'm28').getByRole('button', { name: 'Message options' }).click();
-    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Add friend']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Add friend', 'Block']);
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
 
+    // Own messages: no Add friend / Block (ADR-075).
     await row(page, 'm25').getByRole('button', { name: 'Message options' }).click();
-    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Add friend', 'Delete']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Delete']);
     const del = menu.getByRole('menuitem', { name: 'Delete' });
     await expect(del.getByText('Delete')).toHaveCSS('color', 'oklch(0.808 0.114 19.571)');
     await page.screenshot({ path: `${SHOTS}/home-chat-menu-delete.png` });
@@ -336,10 +336,10 @@ test.describe('desktop 1440x900', () => {
     await row(page, 'm25').getByTestId('chat-body').click();
     await expect(reply(page, 'r6')).toBeVisible();
     await reply(page, 'r5').getByRole('button', { name: 'Message options' }).click();
-    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Add friend', 'Delete']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Delete']);
     await page.keyboard.press('Escape');
     await reply(page, 'r6').getByRole('button', { name: 'Message options' }).click();
-    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Add friend']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Add friend', 'Block']);
   });
 
   test('confirm: No keeps the message, Yes deletes it with its thread', async ({ page }) => {

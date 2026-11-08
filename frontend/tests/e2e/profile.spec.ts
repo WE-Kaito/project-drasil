@@ -235,6 +235,39 @@ test('a 400 from the server shows an inline error', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('Name must be 2 to 24 characters.');
 });
 
+test('a taken name (409 name_taken) marks the input and says so; editing clears it (ADR-075)', async ({
+  page,
+}) => {
+  await loggedIn(page);
+  await page.route('**/api/me', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'name_taken' }),
+    });
+  });
+  await page.goto('/profile');
+  const input = page.getByRole('textbox', { name: 'Display name' });
+  await input.fill('kaito');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alert')).toHaveText('This name is already taken.');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(input).toHaveAccessibleDescription('This name is already taken.');
+  const pill = page.locator('div:has(> div > input#display-name)');
+  // red-400 at 80 % (Chromium reports Tailwind v4 colours in oklab).
+  await expect(pill).toHaveCSS(
+    'border-top-color',
+    /oklab\(0\.704 .*\/ 0\.8\)|rgba\(248, 113, 113, 0\.8\)/,
+  );
+  await page.screenshot({
+    path: `${process.env.E2E_SHOTS ?? 'test-results/shots'}/profile-name-taken.png`,
+  });
+  await input.fill('Kaito7');
+  await expect(input).not.toHaveAttribute('aria-invalid');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test.describe('mobile 360x740', () => {
   test.use({ viewport: { width: 360, height: 740 } });
 

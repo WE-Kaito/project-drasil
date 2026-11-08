@@ -4,6 +4,7 @@ import {
   normalizeDisplayName,
   type BannedResponse,
   type MeUser,
+  type UpdateMeConflict,
   type UpdateMeError,
 } from '@drasil/shared';
 import { eq } from 'drizzle-orm';
@@ -11,6 +12,7 @@ import { Hono } from 'hono';
 import { discordAvatarUnlocked, usesDiscordAvatar } from '../auth/discordAvatar';
 import { requireSession, type SessionVariables } from '../auth/middleware';
 import { db } from '../db/client';
+import { DISPLAY_NAME_INDEX, isUniqueViolation } from '../db/errors';
 import { users, type User } from '../db/schema';
 import { notifyDisplayNameChanged } from '../rooms/presenceNotify';
 
@@ -81,7 +83,16 @@ meRoutes.patch('/', async (c) => {
     return c.json<UpdateMeError>({ error: 'nothing_to_update' }, 400);
   }
 
-  const [row] = await db.update(users).set(update).where(eq(users.id, user.id)).returning();
+  let row: User | undefined;
+  try {
+    [row] = await db.update(users).set(update).where(eq(users.id, user.id)).returning();
+  } catch (error) {
+    // Display names are unique case-insensitively (ADR-075); the index decides, race-free.
+    if (isUniqueViolation(error, DISPLAY_NAME_INDEX)) {
+      return c.json<UpdateMeConflict>({ error: 'name_taken' }, 409);
+    }
+    throw error;
+  }
   if (!row) return c.json({ error: 'unauthenticated' }, 401);
   if (update.displayName !== undefined && update.displayName !== user.displayName) {
     await notifyDisplayNameChanged(row.id, row.displayName);

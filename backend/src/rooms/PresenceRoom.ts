@@ -1,5 +1,12 @@
 import { Room, type AuthContext, type Client } from '@colyseus/core';
-import { PRESENCE_MESSAGE, type PresenceMessage, type PresenceUser } from '@drasil/shared';
+import {
+  FRIENDS_EVENT,
+  PRESENCE_MESSAGE,
+  type FriendsEvent,
+  type PresenceMessage,
+  type PresenceUser,
+} from '@drasil/shared';
+import { isInGame, onInGameChange } from './inGame';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
 /** What `onAuth` returns; Colyseus exposes it as `client.auth`. */
@@ -13,10 +20,14 @@ interface OnlineUser {
 
 /**
  * One global room that knows who is online. Presence travels as plain broadcast messages
- * (full sorted list on every change), not as `@colyseus/schema` state; see ADR-019.
+ * (full sorted list on every change), not as `@colyseus/schema` state; see ADR-019. Each entry
+ * says whether the user is seated in a game room (`inGame`, ADR-076; the process-local `inGame`
+ * registry tells the room about changes). Friends events (ADR-076) go only to the affected user's
+ * own connections (`sendFriendsEvent`), never as a broadcast.
  */
 export class PresenceRoom extends Room {
   private readonly online = new Map<string, OnlineUser>();
+  private stopInGame: (() => void) | null = null;
 
   /** Static (matchmaking-time) auth, Colyseus 0.18 (`authenticateRoomJoin`). */
   static override async onAuth(
@@ -30,6 +41,14 @@ export class PresenceRoom extends Room {
   override onCreate() {
     this.autoDispose = false;
     this.maxClients = 10000;
+    this.stopInGame = onInGameChange((userId) => {
+      if (this.online.has(userId)) this.broadcastPresence();
+    });
+  }
+
+  override onDispose() {
+    this.stopInGame?.();
+    this.stopInGame = null;
   }
 
   override onJoin(client: Client) {
@@ -66,9 +85,21 @@ export class PresenceRoom extends Room {
     this.broadcastPresence();
   }
 
+  /**
+   * Called via `matchMaker.remoteRoomCall` after a friends change (`notifyFriendsEvent`): sends the
+   * event to every connection of `userId` only. No-op when the user is offline.
+   */
+  sendFriendsEvent(userId: string, event: FriendsEvent) {
+    for (const client of this.clients) {
+      if ((client.auth as PresenceAuth | undefined)?.userId === userId) {
+        client.send(FRIENDS_EVENT, event);
+      }
+    }
+  }
+
   private broadcastPresence() {
     const users: PresenceUser[] = [...this.online]
-      .map(([id, { displayName }]) => ({ id, displayName }))
+      .map(([id, { displayName }]) => ({ id, displayName, inGame: isInGame(id) }))
       .sort(
         (a, b) =>
           a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }) ||

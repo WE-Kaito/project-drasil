@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { Avatar } from '../../../atoms/Avatar';
 import { RoundAvatar } from '../../../atoms/RoundAvatar';
 import { useGlobalChat } from '../../../../state/globalChatStore';
+import { useIsBlocked } from '../../friends/useFriendState';
 import { ChatThread } from './ChatThread';
 import { toggleGlobalChatThread } from './useGlobalChatConnection';
 
@@ -101,7 +102,9 @@ const selectingText = () => (window.getSelection()?.toString().length ?? 0) > 0;
 export function ChatMessageRow({ id, onMenu }: { id: string; onMenu: OpenMessageMenu }) {
   const message = useGlobalChat((s) => s.byId[id]);
   const expanded = useGlobalChat((s) => s.expanded[id] === true);
-  if (!message) return null;
+  // Blocked authors' messages are hidden for the blocker (ADR-075; client-side, also live ones).
+  const blocked = useIsBlocked(message?.author.id);
+  if (!message || blocked) return null;
   const replies = replyCountLabel(message.replyCount);
 
   const toggle = (event: MouseEvent) => {
@@ -151,7 +154,8 @@ export function ChatMessageRow({ id, onMenu }: { id: string; onMenu: OpenMessage
 /** One reply: the same layout, smaller; no thread of its own. */
 export function ChatReplyRow({ id, onMenu }: { id: string; onMenu: OpenMessageMenu }) {
   const message = useGlobalChat((s) => s.byId[id]);
-  if (!message) return null;
+  const blocked = useIsBlocked(message?.author.id);
+  if (!message || blocked) return null;
   return (
     <li data-testid="chat-reply" data-id={id} className="relative">
       <div className="flex gap-1.5 rounded-md py-1 pr-9 pl-1">

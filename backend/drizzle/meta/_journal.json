@@ -64,6 +64,20 @@
       "when": 1794109694648,
       "tag": "0008_global_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794172504082,
+      "tag": "0009_deck_position",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794174964487,
+      "tag": "0010_friends_unique_names",
+      "breakpoints": true
     }
   ]
 }

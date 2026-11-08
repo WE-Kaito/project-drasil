@@ -32,6 +32,8 @@ import { useSecuritySlide } from './securitySlide';
 import { TopBadges } from './TopBadges';
 import { AVATAR_AREA, AVATAR_ROUND, AVATAR_SPRITE, BADGE, NAME_OPP } from './boardAvatar';
 import { useTopDiscordAvatar } from './useDiscordAvatars';
+import { OpponentAvatarMenu } from './OpponentAvatarMenu';
+import { useMe } from '../../../../data/useMe';
 
 /** The other seat's sleeves (online: from the room's seat info; local: the defaults). */
 function useOpponentSleeves(): { main: string; egg: string } {
@@ -123,6 +125,12 @@ export function OpponentAvatar() {
   const avatarId = useGameSession((s) => s.opponentAvatarId);
   const discordUrl = useTopDiscordAvatar();
   const name = useGameSession((s) => (s.status === 'playing' ? (s.topName ?? 'Opponent') : null));
+  // Online with a real opponent only (not /test, never the own seat): the friend / block menu.
+  const { data: me } = useMe();
+  const meId = me && !me.banned ? me.id : null;
+  const menuUserId = useGameSession((s) =>
+    s.mode === 'online' && s.status === 'playing' && s.topUserId !== meId ? s.topUserId : null,
+  );
   return (
     <div data-testid="opp-badge" aria-label="Opponent" className={cn(BADGE, 'text-white/60')}>
       {name && (
@@ -141,6 +149,7 @@ export function OpponentAvatar() {
             className="absolute inset-0 m-auto text-[min(70cqh,70cqw)]"
           />
         )}
+        {menuUserId && name && <OpponentAvatarMenu userId={menuUserId} name={name} />}
       </div>
     </div>
   );

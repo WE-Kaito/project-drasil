@@ -68,6 +68,8 @@ interface SessionState {
   /** Online: the players' names, bottom seat first (spectators: seat 0 first). */
   bottomName: string | null;
   topName: string | null;
+  /** Online: the top seat's user id (the opponent avatar's friend / block menu, ADR-075). */
+  topUserId: string | null;
   /** Spectators: the bottom seat's avatar (the own `PlayerBadge` shows it instead of mine). */
   bottomAvatarId: string | null;
   /**
@@ -137,6 +139,7 @@ const IDLE_SESSION: SessionState = {
   opponentAvatarId: null,
   bottomName: null,
   topName: null,
+  topUserId: null,
   bottomAvatarId: null,
   bottomDiscordAvatarUrl: null,
   topDiscordAvatarUrl: null,
@@ -348,6 +351,7 @@ function sessionFromInfo(info: GameRoomInfo, userId: string): Partial<SessionSta
     opponentAvatarId: top.avatarId,
     bottomName: bottom.displayName,
     topName: top.displayName,
+    topUserId: top.userId,
     bottomAvatarId: seat === null ? bottom.avatarId : null,
     bottomDiscordAvatarUrl: bottom.discordAvatarUrl ?? null,
     topDiscordAvatarUrl: top.discordAvatarUrl ?? null,

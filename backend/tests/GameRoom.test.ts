@@ -38,6 +38,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { recordResult } from '../src/db/gameResults';
 import { registerGameSetup, type GameSetupPlayer } from '../src/rooms/gameSetups';
 import { GameRoom } from '../src/rooms/GameRoom';
+import { isSeatedIn } from '../src/rooms/inGame';
 import { collect, freePort, settle, until } from './roomHarness';
 
 vi.mock('../src/auth/session', async () => {
@@ -732,6 +733,31 @@ describe('GameRoom reconnection and disposal', () => {
       expect(rooms.map((r) => r.roomId)).not.toContain(gameId);
     });
     await until(() => expect(catLeft).toBe(true));
+  });
+
+  it("presence inGame (ADR-076): seated from the join until the seat's last tab left; spectators never", async () => {
+    const gameId = await createGame();
+    expect(isSeatedIn(gameId, 'u-amy')).toBe(false);
+    const a1 = await join(gameId, 'tok-amy');
+    const a2 = await join(gameId, 'tok-amy');
+    await join(gameId, 'tok-cat');
+    await until(() => expect(isSeatedIn(gameId, 'u-amy')).toBe(true));
+    expect(isSeatedIn(gameId, 'u-bob')).toBe(false);
+    expect(isSeatedIn(gameId, 'u-cat')).toBe(false);
+    await a1.room.leave();
+    await settle();
+    expect(isSeatedIn(gameId, 'u-amy')).toBe(true);
+    await a2.room.leave();
+    await until(() => expect(isSeatedIn(gameId, 'u-amy')).toBe(false));
+  });
+
+  it("presence inGame: the room's dispose releases its seats", async () => {
+    GameRoom.reconnectSeconds = 0.2;
+    const { gameId } = await pair();
+    expect(isSeatedIn(gameId, 'u-amy')).toBe(true);
+    await localRoom(gameId).disconnect();
+    await until(() => expect(isSeatedIn(gameId, 'u-amy')).toBe(false));
+    expect(isSeatedIn(gameId, 'u-bob')).toBe(false);
   });
 
   it('stays while one seat is connected', async () => {

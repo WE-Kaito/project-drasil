@@ -9,7 +9,7 @@ import { useMe } from '../../../data/useMe';
 import { usePortraitPhone } from '../../../state/compact';
 import { GlassPanel } from '../../atoms/GlassPanel';
 import { PageBar } from '../shell/PageBar';
-import { SfxToggle } from '../sound/SfxToggle';
+import { SoundControls } from '../sound/SoundControls';
 import { boardUi } from './boardUiStore';
 import { Board } from './Board';
 import { RotateScreen } from './RotateScreen';
@@ -174,7 +174,7 @@ function GamePageBar() {
           onClick={voteRematch}
         />
       )}
-      <SfxToggle className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
+      <SoundControls className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
     </PageBar>
   );
 }

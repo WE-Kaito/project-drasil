@@ -5,12 +5,14 @@ import {
   QUICK_PLAY_QUEUED,
   QUICK_PLAY_REPLACED_CODE,
   isQuickPlayFormat,
+  pairableIndices,
   quickPlayBlocker,
   type QuickPlayFormat,
   type QuickPlayMatched,
   type QuickPlayQueued,
 } from '@drasil/shared';
 import { getCardIndex } from '../cards/cardIndex';
+import { blockedEither } from '../friends/friendStore';
 import { registerGameSetup, takeGameSetup, type GameSetupPlayer } from './gameSetups';
 import { loadQuickPlayDeck, type QuickPlayDeck } from './quickPlayDecks';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
@@ -22,6 +24,8 @@ import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 export interface QuickPlayAuth extends RoomAuth {
   format: QuickPlayFormat;
   deck: QuickPlayDeck | null;
+  /** Users this one blocks or is blocked by, loaded on join: never paired with them (ADR-075). */
+  blockedIds: string[];
 }
 
 interface Waiting {
@@ -50,6 +54,10 @@ const MATCHED_LEAVE_FALLBACK_MS = 10_000;
  *   with a registered setup); both are taken out of the queue at once and receive
  *   `QUICK_PLAY_MATCHED { gameId }`; the client then leaves (closed by the server after 10 s
  *   otherwise). Leaving the room before that cancels the search.
+ * - Blocks (ADR-075): two users are never paired when either blocks the other (both formats).
+ *   `onAuth` loads the user's blocks in both directions; pairing takes the oldest waiting user
+ *   with the oldest one after them they may play (`pairableIndices`), so a blocked pair simply
+ *   keeps waiting for someone else. Blocks made while queued apply from the next search.
  */
 export class QuickPlayRoom extends Room {
   private format: QuickPlayFormat = 'standard';
@@ -64,7 +72,14 @@ export class QuickPlayRoom extends Room {
     const format = options?.format;
     if (!isQuickPlayFormat(format)) throw new ServerError(400, 'bad_format');
     if (!getCardIndex()) throw new ServerError(503, 'cards_unavailable');
-    if (format === 'starter') return { ...auth, format, deck: null };
+    let blockedIds: string[];
+    try {
+      blockedIds = await blockedEither(auth.userId);
+    } catch (error) {
+      console.error('quick play: loading the blocks failed', error);
+      throw new ServerError(503, 'blocks_unavailable');
+    }
+    if (format === 'starter') return { ...auth, format, deck: null, blockedIds };
     const deckKey = options?.deckKey;
     if (typeof deckKey !== 'string' || deckKey.length === 0 || deckKey.length > DECK_KEY_MAX)
       throw new ServerError(400, 'bad_deck');
@@ -77,7 +92,7 @@ export class QuickPlayRoom extends Room {
     }
     if (!deck) throw new ServerError(404, 'deck_not_found');
     if (quickPlayBlocker(format, deck) !== null) throw new ServerError(422, 'deck_not_eligible');
-    return { ...auth, format, deck };
+    return { ...auth, format, deck, blockedIds };
   }
 
   override onCreate(options: { format?: unknown } | undefined) {
@@ -118,9 +133,12 @@ export class QuickPlayRoom extends Room {
   }
 
   private pairUp() {
-    while (this.queue.length >= 2) {
-      const a = this.queue.shift()!;
-      const b = this.queue.shift()!;
+    for (;;) {
+      const pair = pairableIndices(this.queue.map((w) => w.auth));
+      if (!pair) return;
+      const [i, j] = pair;
+      const b = this.queue.splice(j, 1)[0]!;
+      const a = this.queue.splice(i, 1)[0]!;
       this.broadcastCount();
       this.match(a, b).catch((error: unknown) => console.error('quick play: match failed', error));
     }

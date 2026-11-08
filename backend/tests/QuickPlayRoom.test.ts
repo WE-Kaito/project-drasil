@@ -60,6 +60,14 @@ vi.mock('../src/rooms/quickPlayDecks', async (importOriginal) => {
   };
 });
 
+// Blocks (ADR-075): pairs `[blocker, blocked]`; `blockedEither` answers both directions.
+const blockPairs: [string, string][] = [];
+vi.mock('../src/friends/friendStore', () => ({
+  blockedEither: vi.fn(async (userId: string) =>
+    blockPairs.flatMap(([a, b]) => (a === userId ? [b] : b === userId ? [a] : [])),
+  ),
+}));
+
 const STARTER_KEY = 'starter:starter-gallantmon';
 
 let server: Server;
@@ -77,6 +85,7 @@ beforeAll(async () => {
 
 afterEach(async () => {
   cardsLoaded = true;
+  blockPairs.length = 0;
   const stillOpen = open.splice(0).filter((room) => room.connection.isOpen);
   await Promise.all(stillOpen.map((room) => room.leave()));
   await settle(30);
@@ -274,5 +283,40 @@ describe('QuickPlayRoom matching', () => {
     await until(() => expect(bob.matched).toHaveLength(1));
     const cat = await queue('tok-cat', 'starter');
     await until(() => expect(cat.queued.at(-1)).toEqual({ count: 1 }));
+  });
+
+  for (const [format, deck] of [
+    ['standard', 'mine:ready'],
+    ['starter', undefined],
+  ] as const) {
+    it(`${format}: never pairs two users when either blocks the other (ADR-075)`, async () => {
+      blockPairs.push(['u-bob', 'u-amy']);
+      const amy = await queue('tok-amy', format, deck);
+      await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+      const bob = await queue('tok-bob', format, deck);
+      await until(() => expect(bob.queued.at(-1)).toEqual({ count: 2 }));
+      await settle();
+      expect(amy.matched).toHaveLength(0);
+      expect(bob.matched).toHaveLength(0);
+      expect(await waiting(format)).toEqual(['u-amy', 'u-bob']);
+      // A third user gets the oldest waiting player; the blocked one keeps waiting.
+      const cat = await queue('tok-cat', format, deck);
+      await until(() => expect(cat.matched).toHaveLength(1));
+      expect(amy.matched).toEqual(cat.matched);
+      expect(bob.matched).toHaveLength(0);
+      expect(await waiting(format)).toEqual(['u-bob']);
+    });
+  }
+
+  it('the block direction does not matter: blocked by the newcomer, the oldest is skipped', async () => {
+    blockPairs.push(['u-cat', 'u-amy']);
+    const amy = await queue('tok-amy', 'starter');
+    await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+    const cat = await queue('tok-cat', 'starter');
+    await until(() => expect(cat.queued.at(-1)).toEqual({ count: 2 }));
+    const bob = await queue('tok-bob', 'starter');
+    await until(() => expect(bob.matched).toHaveLength(1));
+    expect(amy.matched).toEqual(bob.matched);
+    expect(cat.matched).toHaveLength(0);
   });
 });

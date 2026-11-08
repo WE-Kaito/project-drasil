@@ -71,6 +71,7 @@ import { getCardIndex } from '../cards/cardIndex';
 import { recordResult } from '../db/gameResults';
 import { takeGameSetup } from './gameSetups';
 import { randomIndex, randomSeat, relayRandom } from './random';
+import { releaseRoom, setSeated } from './inGame';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
 type SeatMeta = Omit<GameSeatInfo, 'connected' | 'mulliganDecided'>;
@@ -298,7 +299,11 @@ export class GameRoom extends Room {
     const auth = client.auth as RoomAuth;
     const seat = this.seatMeta ? seatOfUser({ seats: this.seatMeta }, auth.userId) : null;
     this.sessions.set(client.sessionId, seat);
-    if (seat !== null) this.clearAbandonTimer();
+    if (seat !== null) {
+      this.clearAbandonTimer();
+      // Presence `inGame` (ADR-076): seated from the first connection on.
+      setSeated(this.roomId, auth.userId, true);
+    }
     const pick = this.deckPickStatus();
     if (pick) client.send(GAME_DECK_PICK, pick);
     client.send(GAME_RPS, this.rpsStatus(seat));
@@ -336,12 +341,19 @@ export class GameRoom extends Room {
     const seat = this.sessions.get(client.sessionId);
     this.sessions.delete(client.sessionId);
     this.dropped.delete(client.sessionId);
-    if (seat !== null && seat !== undefined) this.guard('leave', () => this.seatLeft(seat));
+    if (seat !== null && seat !== undefined) {
+      this.guard('leave', () => this.seatLeft(seat));
+      // The seat's last connection is gone: no longer `inGame` (ADR-076).
+      if (![...this.sessions.values()].includes(seat)) {
+        setSeated(this.roomId, this.seatMeta![seat].userId, false);
+      }
+    }
     if (![...this.sessions.values()].some((seat) => seat !== null)) this.armAbandonTimer();
     this.broadcastInfo();
   }
 
   override onDispose() {
+    releaseRoom(this.roomId);
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.clearAbandonTimer();

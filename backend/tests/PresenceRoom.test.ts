@@ -3,9 +3,17 @@ import type { AddressInfo } from 'node:net';
 import { matchMaker, Server } from '@colyseus/core';
 import { Client, type Room as ClientRoom } from '@colyseus/sdk';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { PRESENCE_MESSAGE, PRESENCE_ROOM, type PresenceMessage } from '@drasil/shared';
+import {
+  FRIENDS_EVENT,
+  PRESENCE_MESSAGE,
+  PRESENCE_ROOM,
+  type FriendsEvent,
+  type PresenceMessage,
+} from '@drasil/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PresenceRoom } from '../src/rooms/PresenceRoom';
+import { releaseRoom, setSeated } from '../src/rooms/inGame';
+import { notifyFriendsEvent } from '../src/rooms/presenceNotify';
 
 /*
  * @colyseus/testing is not used: it imports @colyseus/tools, which loads backend/.env into the
@@ -114,18 +122,18 @@ describe('PresenceRoom', () => {
   it('sends the joining client a presence list containing itself', async () => {
     const amy = await join('tok-amy');
     const message = await until(amy.latest, (m) => m.users.length === 1);
-    expect(message.users).toEqual([{ id: 'u-amy', displayName: 'Amy' }]);
+    expect(message.users).toEqual([{ id: 'u-amy', displayName: 'Amy', inGame: false }]);
   });
 
   it('lists a user with two connections once', async () => {
     const first = await join('tok-amy');
     const second = await join('tok-amy');
     await until(second.latest, (m) => m.users.length === 1);
-    expect(first.latest()?.users).toEqual([{ id: 'u-amy', displayName: 'Amy' }]);
+    expect(first.latest()?.users).toEqual([{ id: 'u-amy', displayName: 'Amy', inGame: false }]);
     // closing one tab keeps the user online
     await second.room.leave();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(first.latest()?.users).toEqual([{ id: 'u-amy', displayName: 'Amy' }]);
+    expect(first.latest()?.users).toEqual([{ id: 'u-amy', displayName: 'Amy', inGame: false }]);
   });
 
   it('sorts different users alphabetically, case-insensitive', async () => {
@@ -155,8 +163,8 @@ describe('PresenceRoom', () => {
     ]);
     const message = await until(amy.latest, (m) => names(m).includes('Zora'));
     expect(message.users).toEqual([
-      { id: 'u-bob', displayName: 'bob' },
-      { id: 'u-amy', displayName: 'Zora' },
+      { id: 'u-bob', displayName: 'bob', inGame: false },
+      { id: 'u-amy', displayName: 'Zora', inGame: false },
     ]);
   });
 
@@ -183,5 +191,56 @@ describe('PresenceRoom', () => {
     expect(bob.room.roomId).toBe(roomId);
     const message = await until(bob.latest, (m) => m.users.length >= 1);
     expect(names(message)).toEqual(['bob']);
+  });
+
+  it('friends events reach only the affected user, on every one of their connections', async () => {
+    const amy1 = await join('tok-amy');
+    const amy2 = await join('tok-amy');
+    const bob = await join('tok-bob');
+    const got = (room: ClientRoom) => {
+      const out: FriendsEvent[] = [];
+      room.onMessage(FRIENDS_EVENT, (e: FriendsEvent) => out.push(e));
+      return out;
+    };
+    const [a1, a2, b] = [got(amy1.room), got(amy2.room), got(bob.room)];
+    await until(bob.latest, (m) => m.users.length === 2);
+    // Through the same path the REST routes use (matchMaker.remoteRoomCall).
+    await notifyFriendsEvent('u-amy', { kind: 'request', userId: 'u-bob' });
+    await vi.waitFor(() => {
+      expect(a1).toEqual([{ kind: 'request', userId: 'u-bob' }]);
+      expect(a2).toEqual([{ kind: 'request', userId: 'u-bob' }]);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(b).toEqual([]);
+    // An offline user: nothing is sent, nothing fails.
+    await notifyFriendsEvent('u-nobody', { kind: 'sync', userId: 'u-amy' });
+  });
+
+  it('inGame follows the seat registry and is re-broadcast on change', async () => {
+    const amy = await join('tok-amy');
+    await join('tok-bob');
+    await until(amy.latest, (m) => m.users.length === 2);
+    setSeated('game-1', 'u-bob', true);
+    let message = await until(amy.latest, (m) => m.users.some((u) => u.inGame));
+    expect(message.users).toEqual([
+      { id: 'u-amy', displayName: 'Amy', inGame: false },
+      { id: 'u-bob', displayName: 'bob', inGame: true },
+    ]);
+    // A second room seating bob keeps him in game until both released him.
+    setSeated('game-2', 'u-bob', true);
+    setSeated('game-1', 'u-bob', false);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(amy.latest()!.users.find((u) => u.id === 'u-bob')?.inGame).toBe(true);
+    releaseRoom('game-2');
+    message = await until(amy.latest, (m) => m.users.every((u) => !u.inGame));
+    expect(message.users.map((u) => u.inGame)).toEqual([false, false]);
+  });
+
+  it('a user who joins while seated is listed as in game', async () => {
+    setSeated('game-3', 'u-zed', true);
+    const zed = await join('tok-zed');
+    const message = await until(zed.latest, (m) => m.users.some((u) => u.id === 'u-zed'));
+    expect(message.users.find((u) => u.id === 'u-zed')?.inGame).toBe(true);
+    releaseRoom('game-3');
   });
 });

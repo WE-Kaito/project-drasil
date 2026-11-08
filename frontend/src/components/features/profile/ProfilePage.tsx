@@ -7,6 +7,7 @@ import {
 import { faUser } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId, useState, type FormEvent } from 'react';
+import { cn } from '@/lib/utils';
 import { useMe } from '../../../data/useMe';
 import { UpdateMeFailed, useUpdateMe } from '../../../data/useUpdateMe';
 import { Avatar } from '../../atoms/Avatar';
@@ -22,6 +23,7 @@ import { AvatarPicker } from './AvatarPicker';
 
 const errorText: Record<string, string> = {
   invalid_display_name: `Name must be 2 to ${DISPLAY_NAME_MAX} characters.`,
+  name_taken: 'This name is already taken.',
   nothing_to_update: 'Nothing to save.',
   discord_avatar_locked: `Unlocks at ${DISCORD_AVATAR_UNLOCK_WINS} wins.`,
 };
@@ -35,10 +37,15 @@ const errorOf = (error: unknown) =>
 
 function DisplayNameForm({ current }: { current: string }) {
   const [name, setName] = useState(current);
+  const errorId = useId();
   const update = useUpdateMe();
   const normalized = normalizeDisplayName(name);
   const canSave = normalized !== null && normalized !== current && !update.isPending;
   const error = errorOf(update.error);
+  // Unique names (ADR-075): a taken name marks the field itself until it is edited again.
+  const nameError =
+    update.error instanceof UpdateMeFailed &&
+    (update.error.code === 'name_taken' || update.error.code === 'invalid_display_name');
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -56,16 +63,26 @@ function DisplayNameForm({ current }: { current: string }) {
           autoComplete="nickname"
           maxLength={DISPLAY_NAME_MAX}
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          aria-invalid={nameError || undefined}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(event) => {
+            setName(event.target.value);
+            if (update.error) update.reset();
+          }}
           icon={<FontAwesomeIcon icon={faUser} className="text-neutral-300" />}
-          className="h-11 min-w-0 flex-1 px-4"
+          data-invalid={nameError || undefined}
+          className={cn(
+            'h-11 min-w-0 flex-1 px-4',
+            nameError &&
+              'border-red-400/80 shadow-[0_0_0_1px_rgb(248_113_113/0.6),0_0_12px_rgb(248_113_113/0.35)] dark:border-red-400/80',
+          )}
         />
         <GlassButton type="submit" blur={false} disabled={!canSave}>
           Save
         </GlassButton>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-red-300">
+        <p id={errorId} role="alert" className="text-sm text-red-300">
           {error}
         </p>
       )}

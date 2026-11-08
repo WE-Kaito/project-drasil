@@ -1,12 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { MeUser, UpdateMeError, UpdateMeRequest } from '@drasil/shared';
+import type { MeUser, UpdateMeConflict, UpdateMeError, UpdateMeRequest } from '@drasil/shared';
 import { meQueryKey, type Me } from './useMe';
 
-/** Rejection of `PATCH /api/me`; `code` is the server's 400 error code when there is one. */
-export class UpdateMeFailed extends Error {
-  readonly code: UpdateMeError['error'] | null;
+/**
+ * Rejection of `PATCH /api/me`; `code` is the server's 400 error code, or `name_taken` (409: the
+ * display name belongs to another user, ADR-075), when there is one.
+ */
+export type UpdateMeErrorCode = UpdateMeError['error'] | UpdateMeConflict['error'];
 
-  constructor(code: UpdateMeError['error'] | null) {
+export class UpdateMeFailed extends Error {
+  readonly code: UpdateMeErrorCode | null;
+
+  constructor(code: UpdateMeErrorCode | null) {
     super(code ?? 'update_failed');
     this.code = code;
   }
@@ -19,8 +24,8 @@ async function patchMe(body: UpdateMeRequest): Promise<MeUser> {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (res.status === 400) {
-    const { error } = (await res.json()) as UpdateMeError;
+  if (res.status === 400 || res.status === 409) {
+    const { error } = (await res.json()) as UpdateMeError | UpdateMeConflict;
     throw new UpdateMeFailed(error);
   }
   if (!res.ok) throw new UpdateMeFailed(null);

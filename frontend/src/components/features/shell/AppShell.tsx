@@ -1,15 +1,17 @@
-import { faBell, faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
+import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate } from 'react-router';
 import { disconnectPresence } from '../../../colyseus/adapter';
 import { logout as endSession } from '../../../data/auth';
 import { meQueryKey, useMe } from '../../../data/useMe';
+import { radio } from '../../../sound/radio';
 import { Avatar } from '../../atoms/Avatar';
 import { RoundAvatar } from '../../atoms/RoundAvatar';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassNav } from '../../atoms/GlassNav';
-import { SfxToggle } from '../sound/SfxToggle';
+import { FriendsButton } from '../friends/FriendsButton';
+import { SoundControls } from '../sound/SoundControls';
 import { PresenceIndicator } from './PresenceIndicator';
 
 /**
@@ -20,7 +22,7 @@ import { PresenceIndicator } from './PresenceIndicator';
  */
 export interface AppShellProps {
   /**
-   * `game`: no app header (avatar / name / bell / logout); the page's pinned `PageBar` takes its
+   * `game`: no app header (avatar / name / friends / logout); the page's pinned `PageBar` takes its
    * place (`/test`, later the game page).
    */
   variant?: 'default' | 'game';
@@ -33,6 +35,8 @@ export function AppShell({ variant = 'default' }: AppShellProps) {
 
   async function logout() {
     disconnectPresence();
+    // The login page has no radio controls (ADR-077).
+    radio.pause();
     await endSession();
     await queryClient.invalidateQueries({ queryKey: meQueryKey });
     await navigate('/login', { replace: true });
@@ -74,10 +78,9 @@ export function AppShell({ variant = 'default' }: AppShellProps) {
               </span>
             </Link>
             <PresenceIndicator />
-            <SfxToggle />
-            <GlassButton blur={false} size="icon" aria-label="Notifications">
-              <FontAwesomeIcon icon={faBell} />
-            </GlassButton>
+            <SoundControls />
+            {/* Friends (ADR-075) replaced the inert notifications bell. */}
+            <FriendsButton />
             <GlassButton
               blur={false}
               icon={<FontAwesomeIcon icon={faRightFromBracket} />}

@@ -1,4 +1,3 @@
-import { DEFAULT_AVATAR_ID } from '@drasil/shared';
 import { Discord, generateCodeVerifier, generateState } from 'arctic';
 import { Hono } from 'hono';
 import { requireSession } from '../auth/middleware';
@@ -11,8 +10,7 @@ import {
   setSessionCookie,
 } from '../auth/cookie';
 import { createSession, invalidateSession } from '../auth/session';
-import { db } from '../db/client';
-import { users } from '../db/schema';
+import { upsertUser, type DiscordProfile } from '../auth/upsertUser';
 import { env } from '../env';
 
 const discord = new Discord(
@@ -21,12 +19,7 @@ const discord = new Discord(
   `${env.backendOrigin}/api/auth/callback/discord`,
 );
 
-interface DiscordUser {
-  id: string;
-  username: string;
-  global_name: string | null;
-  avatar: string | null;
-}
+type DiscordUser = DiscordProfile;
 
 const loginFailedUrl = () => `${env.frontendOrigin}/login?error=oauth`;
 
@@ -36,31 +29,6 @@ async function fetchDiscordUser(accessToken: string): Promise<DiscordUser> {
   });
   if (!res.ok) throw new Error(`Discord /users/@me failed with ${res.status}`);
   return (await res.json()) as DiscordUser;
-}
-
-/**
- * Insert by discordId, or refresh the Discord fields of the existing row. `displayName` comes from
- * Discord on insert only; afterwards it belongs to the user (PATCH /api/me). Returns the user id.
- */
-async function upsertUser(profile: DiscordUser, now: Date): Promise<string> {
-  const discordFields = {
-    username: profile.username,
-    discordAvatar: profile.avatar,
-    lastLoginAt: now,
-  };
-  const [row] = await db
-    .insert(users)
-    .values({
-      id: crypto.randomUUID(),
-      discordId: profile.id,
-      displayName: profile.global_name ?? profile.username,
-      avatarId: DEFAULT_AVATAR_ID,
-      createdAt: now,
-      ...discordFields,
-    })
-    .onConflictDoUpdate({ target: users.discordId, set: discordFields })
-    .returning({ id: users.id });
-  return row!.id;
 }
 
 export const authRoutes = new Hono();

@@ -5,6 +5,7 @@
 import { Client, type Room } from '@colyseus/sdk';
 import {
   CHAT_MESSAGE,
+  FRIENDS_EVENT,
   GAME_ACTION,
   GAME_DECK_PICK,
   GAME_INACTIVITY,
@@ -30,6 +31,7 @@ import {
   type ChatMessage,
   type ClientAction,
   type DeckPickRequest,
+  type FriendsEvent,
   type DeckPickStatus,
   type GameRoomInfo,
   type GameSnapshot,
@@ -42,6 +44,7 @@ import {
   type InactivityStatus,
   type MulliganRequest,
   type PresenceMessage,
+  type PresenceUser,
   type QuickPlayFormat,
   type QuickPlayJoinOptions,
   type QuickPlayMatched,
@@ -69,7 +72,8 @@ const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 15_000;
 const RETRY_LIMIT = 10;
 
-let presenceRoom: Room | null = null;
+/** The open presence connection: a real room, or the e2e mock's handle. */
+let presenceRoom: { leave(): void; isOpen(): boolean } | null = null;
 /** True from connectPresence() until disconnectPresence(); false means "stay offline". */
 let wanted = false;
 /** True while a join is in flight, so concurrent connectPresence() calls do nothing. */
@@ -78,6 +82,39 @@ let retries = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
 const store = () => usePresenceStore.getState();
+
+/** Friends events (ADR-076) pushed to this user's presence connection; see `onFriendsEvent`. */
+const friendsListeners = new Set<(event: FriendsEvent) => void>();
+
+function emitFriendsEvent(event: FriendsEvent) {
+  for (const listener of friendsListeners) listener(event);
+}
+
+/**
+ * Subscribes to the presence room's friends events (someone sent me a request, accepted mine,
+ * ended a friendship; my own change in another tab). Returns the unsubscribe function.
+ */
+export function onFriendsEvent(listener: (event: FriendsEvent) => void): () => void {
+  friendsListeners.add(listener);
+  return () => friendsListeners.delete(listener);
+}
+
+/** Handlers of the presence connection (also the e2e mock's interface). */
+export interface PresenceHandlers {
+  onPresence(users: PresenceUser[]): void;
+  onFriendsEvent(event: FriendsEvent): void;
+  onClosed(): void;
+}
+
+const presenceHandlers = (isCurrent: () => boolean): PresenceHandlers => ({
+  onPresence: (users) => store().setUsers(users),
+  onFriendsEvent: emitFriendsEvent,
+  onClosed: () => {
+    if (!isCurrent()) return;
+    presenceRoom = null;
+    scheduleRetry();
+  },
+});
 
 async function fetchToken(): Promise<string | null> {
   const res = await fetch(`${import.meta.env.VITE_API_URL}/api/auth/token`, {
@@ -106,6 +143,16 @@ async function join() {
   if (!wanted || joining || presenceRoom) return;
   joining = true;
   try {
+    const fake = mock()?.joinPresence;
+    if (fake) {
+      let handle: { leave(): void } | null = null;
+      const conn = { leave: () => handle?.leave(), isOpen: () => presenceRoom === conn };
+      handle = await fake(presenceHandlers(() => presenceRoom === conn));
+      presenceRoom = conn;
+      retries = 0;
+      store().setStatus('online');
+      return;
+    }
     const token = await fetchToken();
     if (!token) {
       // Not logged in (or banned): stay offline quietly, no retries.
@@ -122,13 +169,17 @@ async function join() {
     }
     // Reconnects go through join() with a fresh token, not the SDK's own reconnection.
     room.reconnection.enabled = false;
-    room.onMessage(PRESENCE_MESSAGE, (message: PresenceMessage) => store().setUsers(message.users));
-    room.onLeave(() => {
-      if (presenceRoom !== room) return;
-      presenceRoom = null;
-      scheduleRetry();
-    });
-    presenceRoom = room;
+    const conn = {
+      leave: () => void room.leave(),
+      isOpen: () => room.connection.isOpen,
+    };
+    const handlers = presenceHandlers(() => presenceRoom === conn);
+    room.onMessage(PRESENCE_MESSAGE, (message: PresenceMessage) =>
+      handlers.onPresence(message.users),
+    );
+    room.onMessage(FRIENDS_EVENT, (event: FriendsEvent) => handlers.onFriendsEvent(event));
+    room.onLeave(() => handlers.onClosed());
+    presenceRoom = conn;
     retries = 0;
     store().setStatus('online');
   } catch (error) {
@@ -161,7 +212,7 @@ export function disconnectPresence() {
   retryTimer = undefined;
   const room = presenceRoom;
   presenceRoom = null;
-  if (room?.connection.isOpen) void room.leave();
+  if (room?.isOpen()) room.leave();
   store().setUsers([]);
   store().setStatus('offline');
 }
@@ -259,6 +310,8 @@ interface ColyseusMock {
   ): Promise<QuickPlaySearch>;
   joinGame?(gameId: string, handlers: OnlineGameHandlers): Promise<OnlineGame>;
   joinGlobalChat?(handlers: GlobalChatHandlers): Promise<GlobalChatConnection>;
+  /** Presence (ADR-019 / ADR-076): online list and friends events, no token. */
+  joinPresence?(handlers: PresenceHandlers): Promise<{ leave(): void }>;
 }
 
 const mock = (): ColyseusMock | undefined =>

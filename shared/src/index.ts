@@ -1,4 +1,10 @@
-export type { MeUser, BannedResponse, UpdateMeRequest, UpdateMeError } from './types/api';
+export type {
+  MeUser,
+  BannedResponse,
+  UpdateMeConflict,
+  UpdateMeRequest,
+  UpdateMeError,
+} from './types/api';
 export { PRESENCE_MESSAGE, PRESENCE_ROOM } from './types/presence';
 export {
   GAME_ACTION,
@@ -55,6 +61,37 @@ export type {
 export { CHAT_MAX_LENGTH, CHAT_MESSAGE, normalizeChatText } from './types/chat';
 export type { ChatMessage, ChatRequest } from './types/chat';
 export type { PresenceMessage, PresenceUser } from './types/presence';
+export {
+  FRIENDS_ERROR_TEXT,
+  FRIENDS_EVENT,
+  FRIENDS_MAX,
+  FRIEND_REQUESTS_PER_HOUR,
+  FRIEND_REQUEST_WINDOW_MS,
+} from './types/friends';
+export type {
+  FriendRequestResult,
+  FriendTargetBody,
+  FriendUser,
+  FriendsError,
+  FriendsErrorCode,
+  FriendsEvent,
+  FriendsList,
+} from './types/friends';
+export {
+  acceptDecision,
+  canPair,
+  friendRequestDecision,
+  friendState,
+  nextFreeDisplayName,
+  pairableIndices,
+  requestsInWindow,
+} from './friends/index';
+export type {
+  FriendRelation,
+  FriendRequestDecision,
+  FriendState,
+  PairCandidate,
+} from './friends/index';
 export {
   GLOBAL_CHAT_ERROR,
   GLOBAL_CHAT_DELETE,
@@ -117,6 +154,8 @@ export { STARTER_ID_PREFIX, isStarterDeckId } from './types/deck';
 export type {
   DeckDto,
   DeckNotFound,
+  DeckOrderError,
+  DeckOrderRequest,
   DeckQuota,
   DeckWriteError,
   DeckWriteRequest,

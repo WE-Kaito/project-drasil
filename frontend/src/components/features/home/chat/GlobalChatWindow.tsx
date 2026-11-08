@@ -1,10 +1,21 @@
-import { faComments, faFlag, faTrash, faUserPlus } from '@fortawesome/free-solid-svg-icons';
+import {
+  faBan,
+  faComments,
+  faFlag,
+  faTrash,
+  faUserCheck,
+  faUserClock,
+  faUserPlus,
+} from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { GlassMenu, type GlassMenuEntry } from '../../../atoms/GlassMenu';
 import { GlassWindow } from '../../../organisms/GlassWindow';
+import { friendsErrorText, useBlockUser, useSendFriendRequest } from '../../../../data/friends';
 import { useMe } from '../../../../data/useMe';
+import { ConfirmUserDialog, type ConfirmUserAction } from '../../friends/ConfirmUserDialog';
+import { useFriendState } from '../../friends/useFriendState';
 import { useStickToBottom } from '../../../../hooks/useStickToBottom';
 import { globalChat, useGlobalChat } from '../../../../state/globalChatStore';
 import { ChatComposer } from './ChatComposer';
@@ -15,24 +26,13 @@ import { loadOlderGlobalChat, useGlobalChatConnection } from './useGlobalChatCon
 /** Distance from the top that loads the next older page, px. */
 const LOAD_OLDER_AT = 48;
 
-/**
- * "Report" and "Add friend" are inert by design for now (human 2026-11-08): choosing one only
- * closes the menu.
- */
-const BASE_ENTRIES: GlassMenuEntry[] = [
-  {
-    id: 'report',
-    label: 'Report',
-    icon: <FontAwesomeIcon icon={faFlag} />,
-    onSelect: () => {},
-  },
-  {
-    id: 'add-friend',
-    label: 'Add friend',
-    icon: <FontAwesomeIcon icon={faUserPlus} />,
-    onSelect: () => {},
-  },
-];
+/** "Report" is inert by design for now (human 2026-11-08): choosing it only closes the menu. */
+const REPORT: GlassMenuEntry = {
+  id: 'report',
+  label: 'Report',
+  icon: <FontAwesomeIcon icon={faFlag} />,
+  onSelect: () => {},
+};
 
 function StatusLabel() {
   const status = useGlobalChat((s) => s.status);
@@ -145,22 +145,59 @@ export function GlobalChatWindow({ className }: { className?: string }) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const me = useMe().data;
   const meId = me && !me.banned ? me.id : null;
-  const ownMessage = useGlobalChat((s) =>
-    menu !== null && meId !== null ? s.byId[menu.id]?.author.id === meId : false,
-  );
-  const entries: GlassMenuEntry[] =
-    menu !== null && ownMessage
-      ? [
-          ...BASE_ENTRIES,
-          {
-            id: 'delete',
-            label: <span className="text-red-300">Delete</span>,
-            icon: <FontAwesomeIcon icon={faTrash} className="text-red-300" />,
-            separatorBefore: true,
-            onSelect: () => setConfirmId(menu.id),
-          },
-        ]
-      : BASE_ENTRIES;
+  const author = useGlobalChat((s) => (menu !== null ? s.byId[menu.id]?.author : undefined));
+  const ownMessage = meId !== null && author?.id === meId;
+  const relation = useFriendState(author?.id);
+  const sendRequest = useSendFriendRequest();
+  const block = useBlockUser();
+  const [confirmBlock, setConfirmBlock] = useState<ConfirmUserAction | null>(null);
+  /**
+   * Another user's message (ADR-075): "Add friend" sends a request (shows the state instead when
+   * already friends or pending; an incoming request is accepted), "Block" asks first. An own
+   * message: "Delete" instead.
+   */
+  const friendEntry = (): GlassMenuEntry | null => {
+    if (!author || ownMessage) return null;
+    if (relation === 'friend' || relation === 'outgoing') {
+      return {
+        id: 'add-friend',
+        label: relation === 'friend' ? 'Friends' : 'Request sent',
+        icon: <FontAwesomeIcon icon={relation === 'friend' ? faUserCheck : faUserClock} />,
+        disabled: true,
+        onSelect: () => {},
+      };
+    }
+    return {
+      id: 'add-friend',
+      label: relation === 'incoming' ? 'Accept friend request' : 'Add friend',
+      icon: <FontAwesomeIcon icon={faUserPlus} />,
+      onSelect: () =>
+        sendRequest.mutate(
+          { userId: author.id },
+          { onError: (error) => globalChat.notify(friendsErrorText(error)) },
+        ),
+    };
+  };
+  const friend = friendEntry();
+  const entries: GlassMenuEntry[] = [REPORT, ...(friend ? [friend] : [])];
+  if (menu !== null && author && !ownMessage) {
+    entries.push({
+      id: 'block',
+      label: 'Block',
+      icon: <FontAwesomeIcon icon={faBan} />,
+      onSelect: () =>
+        setConfirmBlock({ kind: 'block', userId: author.id, displayName: author.displayName }),
+    });
+  }
+  if (menu !== null && ownMessage) {
+    entries.push({
+      id: 'delete',
+      label: <span className="text-red-300">Delete</span>,
+      icon: <FontAwesomeIcon icon={faTrash} className="text-red-300" />,
+      separatorBefore: true,
+      onSelect: () => setConfirmId(menu.id),
+    });
+  }
   const openMenu = (id: string, anchor: HTMLElement) => {
     const rect = anchor.getBoundingClientRect();
     setMenu({ id, x: rect.left, y: rect.bottom });
@@ -194,6 +231,11 @@ export function GlobalChatWindow({ className }: { className?: string }) {
         entries={entries}
       />
       <DeleteMessageDialog id={confirmId} onClose={() => setConfirmId(null)} />
+      <ConfirmUserDialog
+        action={confirmBlock}
+        onClose={() => setConfirmBlock(null)}
+        onConfirm={(action) => block.mutate({ userId: action.userId })}
+      />
     </GlassWindow>
   );
 }
