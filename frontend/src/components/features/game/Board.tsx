@@ -16,6 +16,8 @@ import { useEffectBeams } from './effectBeams';
 import { MulliganDialog } from './MulliganDialog';
 import { FinishingBlowDialog } from './end/FinishingBlowDialog';
 import { GameEndOverlay } from './end/GameEndOverlay';
+import { InactivityNotice } from './inactivity/InactivityNotice';
+import { InactivityStopwatch } from './inactivity/InactivityStopwatch';
 import { BoardDnd } from './dnd/BoardDnd';
 import { BoardDialogs } from './menus/BoardDialogs';
 import { PlayerHalf } from './PlayerHalf';
@@ -165,6 +167,10 @@ export function Board() {
               {/* Game end (ADR-063): the defender's finishing-blow question, the end screen. */}
               <FinishingBlowDialog />
               <GameEndOverlay />
+              {/* Inactivity timer (ADR-067): the opponent's notice; compact: the countdown
+                  next to the memory column (the page bar hides behind its tab there). */}
+              <InactivityNotice />
+              <InactivityStopwatch placement="board" />
               {/* Compact: the chat drawer's handle in the bottom-left corner, the log tab at the
                   right edge below the page bar's tab (human 2026-10-30). */}
               {compact && <CompactChatHandle />}

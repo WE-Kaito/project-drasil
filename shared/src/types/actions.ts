@@ -124,6 +124,13 @@ export type Action =
   /** The acting seat gives up: `result` = the other seat wins, `surrendered`. */
   | Base<'surrender'>
   /**
+   * Relay-only (human 2026-11-07, #105): the acting `seat` loses the running online game because
+   * it left (`left`: consented leave or no reconnect within the window) or its inactivity
+   * countdown expired (`timeout`, ADR-067). `result` = the other seat wins with that reason; a
+   * no-op while a result already exists.
+   */
+  | (Base<'forfeit'> & { reason: 'left' | 'timeout' })
+  /**
    * Relay-only: a rematch starts from a fresh initial state (both seats empty, no result). The
    * relay follows it with the start burst (`rematchActions`) or the rock-paper-scissors stage.
    * `seat`: the seat whose vote completed the rematch.
@@ -145,7 +152,8 @@ export type RelayOnlyActionType =
   | 'dealSecurity'
   | 'setBootStage'
   | 'setStartingPlayer'
-  | 'resetGame';
+  | 'resetGame'
+  | 'forfeit';
 
 /**
  * What a client sends: an `Action` without the fields the relay resolves (shuffle orders, uids,

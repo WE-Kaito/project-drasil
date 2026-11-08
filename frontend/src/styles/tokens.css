@@ -242,3 +242,20 @@
   src: url('/fonts/alarm-clock.ttf') format('truetype');
   font-display: swap;
 }
+
+/* Deck-pick stage (Starter Quick Play, ADR-066): the logged-in deck's glow, a light pastel of its
+   primary card colour (the stripe colours in `COLOR_HEX`), and the golden-orange "VS". */
+:root {
+  --deck-glow-red: rgb(255 170 176);
+  --deck-glow-blue: rgb(166 206 255);
+  --deck-glow-yellow: rgb(255 236 160);
+  --deck-glow-green: rgb(168 238 182);
+  --deck-glow-black: rgb(206 208 218);
+  --deck-glow-purple: rgb(218 182 255);
+  --deck-glow-white: rgb(246 246 252);
+  /* faint glow of a hovered, not logged-in deck card */
+  --deck-hover-glow: rgb(148 224 255 / 0.3);
+  --vs-text: rgb(255 214 140);
+  --vs-glow: rgb(255 168 40 / 0.85);
+  --vs-glow-far: rgb(255 128 0 / 0.45);
+}

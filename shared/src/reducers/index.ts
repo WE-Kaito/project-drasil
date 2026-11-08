@@ -14,12 +14,15 @@ export { createEmptyPlayer, createInitialState } from './initialState';
 export { findCard, findStack } from './zones';
 export type { Found } from './zones';
 export {
+  EARLY_EXIT_GRACE_MS,
   gameStartActions,
   isClientAction,
   mulliganActions,
   rematchActions,
   rematchStarter,
   resolveClientAction,
+  resultCounts,
 } from './relay';
 export type { RelayRandom, StartDeck } from './relay';
 export { rpsWinner } from './rps';
+export { STARTER_MATCHUPS, isKnownStarterDeckId, nextMatchup, resolveDeckPick } from './deckPick';

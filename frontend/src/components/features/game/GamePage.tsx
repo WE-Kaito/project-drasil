@@ -16,6 +16,8 @@ import { RotateScreen } from './RotateScreen';
 import { RematchButton } from './end/RematchButton';
 import { SurrenderButton } from './end/SurrenderButton';
 import { useOnlineRematch } from './end/useEndControls';
+import { DeckPickStage } from './deckPick/DeckPickStage';
+import { InactivityStopwatch } from './inactivity/InactivityStopwatch';
 import { RpsStage } from './rps/RpsStage';
 import { PLAYER_NAME_FONT } from './zones/boardAvatar';
 import { useGameRelay, useGameSession, type GameError } from './useGameRelay';
@@ -31,7 +33,8 @@ const ERROR_TEXT: Record<GameError, string> = {
 /**
  * `/game/:gameId`: an online game (ADR-060). The board is the `/test` board, driven by the game
  * room through `useGameRelay().joinOnlineGame` (adapter → shared reducer → per-zone store),
- * after the rock-paper-scissors stage that decides the starting player (`RpsStage`, ADR-061). The
+ * after the rock-paper-scissors stage that decides the starting player (`RpsStage`, ADR-061);
+ * Starter games pick their decks before that (`DeckPickStage`, ADR-066). The
  * matched users play their seats; anyone else watches read-only from seat 0's side. Unknown or
  * ended games show a message and a way back to the lobby.
  */
@@ -44,7 +47,9 @@ export function GamePage() {
   const status = useGameSession((s) => s.status);
   const error = useGameSession((s) => s.error);
   const portraitPhone = usePortraitPhone();
-  // Rock-paper-scissors first (ADR-061); it works in portrait too, so no rotate screen yet.
+  // Starter games pick their decks first (ADR-066), then rock-paper-scissors (ADR-061); both
+  // work in portrait too, so no rotate screen yet.
+  const deckStage = useGameSession((s) => s.format === 'starter' && !s.deckPickDone);
   const rpsStage = useGameSession((s) => !s.rpsDone);
 
   useEffect(() => {
@@ -91,6 +96,8 @@ export function GamePage() {
             <p role="status" className="m-auto text-sm text-neutral-200">
               Joining the game…
             </p>
+          ) : deckStage ? (
+            <DeckPickStage />
           ) : rpsStage ? (
             <RpsStage />
           ) : portraitPhone ? (
@@ -105,8 +112,8 @@ export function GamePage() {
 }
 
 /**
- * Pinned page bar: who plays whom, spectator / connection hints, Surrender and Rematch? for the
- * seated players (ADR-063), the SFX toggle.
+ * Pinned page bar: who plays whom, spectator / connection hints, the running inactivity countdown
+ * (ADR-067), Surrender and Rematch? for the seated players (ADR-063), the SFX toggle.
  */
 function GamePageBar() {
   const rematch = useOnlineRematch();
@@ -153,6 +160,7 @@ function GamePageBar() {
           Opponent disconnected
         </span>
       )}
+      <InactivityStopwatch placement="bar" />
       <SurrenderButton />
       {rematch.offered && (
         <RematchButton

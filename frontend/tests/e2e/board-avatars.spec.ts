@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { RPS_DECIDED, installColyseusMock, seatInfo, startedGame } from './colyseusMock';
-import { FIXTURE_DECK, SHOTS, loggedIn, startGame } from './gameFixtures';
+import { DISCORD_AVATAR_URL, FIXTURE_DECK, SHOTS, loggedIn, startGame } from './gameFixtures';
 
 /*
  * Board avatars with names (human 2026-11-07, divergence #102): the sprite at most 128×128 and
@@ -163,5 +163,124 @@ test.describe('board avatars, compact 667×375', () => {
       }
     }
     await page.screenshot({ path: `${SHOTS}/board-avatars-667.png` });
+  });
+});
+
+// ------------------------------------------------------------- Discord avatar (ADR-065, #103)
+
+type Css = { getComputedStyle: (e: unknown) => Record<string, string> };
+/** Layout size (offsetWidth / offsetHeight): the compact table is tilted, projected boxes skew. */
+const layoutSize = (l: Locator) =>
+  l.evaluate((el) => {
+    const e = el as unknown as { offsetWidth: number; offsetHeight: number };
+    return { width: e.offsetWidth, height: e.offsetHeight };
+  });
+
+/**
+ * A round Discord avatar: the URL, square ≤ 128, circular, a 5 px ring, not mirrored (Tailwind's
+ * `-scale-x-100` is the `scale` property, so both `scale` and `transform` must be none).
+ */
+async function expectRound(page: Page, testId: string, url: string) {
+  const img = page.getByTestId(testId).locator('img');
+  await expect(img).toHaveAttribute('src', url);
+  await expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
+  await expect(img).not.toHaveAttribute('alt', /^$/);
+  await expect
+    .poll(() => img.evaluate((el) => (el as unknown as { naturalWidth: number }).naturalWidth))
+    .toBeGreaterThan(0);
+  await expect(img).toHaveCSS('transform', 'none');
+  await expect(img).toHaveCSS('scale', 'none');
+  await expect(img).toHaveCSS('border-top-width', '5px');
+  await expect(img).toHaveCSS('border-top-style', 'solid');
+  await expect(img).toHaveCSS('object-fit', 'cover');
+  const size = await layoutSize(img);
+  expect(size.width).toBe(size.height);
+  expect(size.width).toBeLessThanOrEqual(128);
+  const radius = await img.evaluate((el) =>
+    parseFloat((globalThis as unknown as Css).getComputedStyle(el).borderTopLeftRadius),
+  );
+  expect(radius).toBeGreaterThanOrEqual(size.width / 2);
+  return box(img);
+}
+
+test.describe('board avatars with the Discord avatar, desktop 1440', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('/test: the own seat shows the round Discord avatar when the option is on; the solo opponent keeps its sprite', async ({
+    page,
+  }) => {
+    await loggedIn(page, {
+      useDiscordAvatar: true,
+      discordAvatarUnlocked: true,
+      discordAvatarUrl: DISCORD_AVATAR_URL,
+    });
+    await startGame(page, 'own');
+    const own = await expectRound(page, 'player-badge', DISCORD_AVATAR_URL);
+    // the sprite's size and position rules: ≤ 128, centred in the avatar area above the name
+    const cell = await box(page.locator('[data-cell="avatar"]'));
+    const name = await box(page.getByTestId('player-name'));
+    expect(Math.abs(own.height - Math.min(128, cell.width, name.y - cell.y))).toBeLessThanOrEqual(
+      1,
+    );
+    expect(Math.abs(cx(own) - cx(cell))).toBeLessThanOrEqual(1);
+    expect(Math.abs(cy(own) - (cell.y + (name.y - cell.y) / 2))).toBeLessThanOrEqual(1);
+    // the opponent: still the mirrored sprite
+    const opp = page.getByTestId('opp-badge').locator('img');
+    await expect(opp).toHaveAttribute('src', '/avatars/elizamon.png');
+    await expect(opp).toHaveCSS('scale', '-1 1');
+    await page.screenshot({ path: `${SHOTS}/board-discord-avatar-1440.png` });
+  });
+
+  test('online: a seat with discordAvatarUrl shows it round; a seat without keeps the sprite', async ({
+    page,
+  }) => {
+    await loggedIn(page);
+    const amyUrl = 'https://cdn.discordapp.com/avatars/2/amy.png?size=128';
+    await installColyseusMock(page, {
+      gameId: 'g-discord',
+      rps: RPS_DECIDED,
+      snapshot: {
+        seq: 6,
+        state: startedGame(
+          FIXTURE_DECK.main,
+          FIXTURE_DECK.egg,
+          FIXTURE_DECK.main,
+          FIXTURE_DECK.egg,
+        ),
+      },
+      info: {
+        gameId: 'g-discord',
+        format: 'standard',
+        spectators: 0,
+        seats: [
+          seatInfo('u-amy', 'Amy', 'elizamon', "Amy's deck", undefined, amyUrl),
+          seatInfo('u1', 'Tamer', 'pteromon', 'Fixture Deck'),
+        ],
+      },
+    });
+    await page.goto('/game/g-discord');
+    await expectRound(page, 'opp-badge', amyUrl);
+    await expect(page.getByTestId('opp-badge').locator('img')).toHaveAttribute('alt', 'Amy');
+    const own = page.getByTestId('player-badge').locator('img');
+    await expect(own).toHaveAttribute('src', '/avatars/pteromon.png');
+  });
+});
+
+test.describe('board avatars with the Discord avatar, compact 667×375', () => {
+  test.use({ viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true });
+
+  test('the round avatar stays a circle in the side column', async ({ page }) => {
+    await loggedIn(page, {
+      useDiscordAvatar: true,
+      discordAvatarUnlocked: true,
+      discordAvatarUrl: DISCORD_AVATAR_URL,
+    });
+    await startGame(page, 'own');
+    await expectRound(page, 'player-badge', DISCORD_AVATAR_URL);
+    // the largest circle in the cell (layout sizes; the compact table is tilted)
+    const own = await layoutSize(page.getByTestId('player-badge').locator('img'));
+    const cell = await layoutSize(page.locator('[data-cell="avatar"]'));
+    expect(Math.abs(own.width - Math.min(cell.width, cell.height))).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `${SHOTS}/board-discord-avatar-667.png` });
   });
 });

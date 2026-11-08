@@ -18,6 +18,7 @@ import {
 } from '../../../../data/sleeves';
 import { useGameStore } from '../../../../state/gameStore';
 import { Avatar } from '../../../atoms/Avatar';
+import { RoundAvatar } from '../../../atoms/RoundAvatar';
 import { GameCard } from '../../../atoms/GameCard';
 import { GlassTile } from '../../../atoms/GlassTile';
 import { cn } from '@/lib/utils';
@@ -29,7 +30,8 @@ import { COUNT_ABOVE_COMPACT, COUNT_BADGE_COMPACT } from './Piles';
 import { HAND_SLOT, HAND_STACK_SLOT } from './Hand';
 import { useSecuritySlide } from './securitySlide';
 import { TopBadges } from './TopBadges';
-import { AVATAR_AREA, AVATAR_SPRITE, BADGE, NAME_OPP } from './boardAvatar';
+import { AVATAR_AREA, AVATAR_ROUND, AVATAR_SPRITE, BADGE, NAME_OPP } from './boardAvatar';
+import { useTopDiscordAvatar } from './useDiscordAvatars';
 
 /** The other seat's sleeves (online: from the room's seat info; local: the defaults). */
 function useOpponentSleeves(): { main: string; egg: string } {
@@ -114,10 +116,12 @@ function Face({
  * name above it at the cell's top end, in the flow (compact: out of the flow, sideways beside the trash;
  * `boardAvatar.ts`, human 2026-11-07, divergence #102). Online the name comes from the room's seat
  * info; the /test solo opponent is "Opponent". Like the own avatar the sprite is flipped
- * horizontally outside compact (human 2026-11-05).
+ * horizontally outside compact (human 2026-11-05). A seat with the Discord avatar option (ADR-065)
+ * shows that image instead, round with a glass ring and not flipped.
  */
 export function OpponentAvatar() {
   const avatarId = useGameSession((s) => s.opponentAvatarId);
+  const discordUrl = useTopDiscordAvatar();
   const name = useGameSession((s) => (s.status === 'playing' ? (s.topName ?? 'Opponent') : null));
   return (
     <div data-testid="opp-badge" aria-label="Opponent" className={cn(BADGE, 'text-white/60')}>
@@ -127,7 +131,9 @@ export function OpponentAvatar() {
         </span>
       )}
       <div className={AVATAR_AREA}>
-        {avatarId ? (
+        {discordUrl ? (
+          <RoundAvatar src={discordUrl} alt={name ?? 'Opponent'} className={AVATAR_ROUND} />
+        ) : avatarId ? (
           <Avatar avatarId={avatarId} alt="" className={AVATAR_SPRITE} />
         ) : (
           <FontAwesomeIcon

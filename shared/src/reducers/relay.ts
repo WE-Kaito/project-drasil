@@ -21,6 +21,7 @@ const RELAY_ONLY: ReadonlySet<string> = new Set<RelayOnlyActionType>([
   'setBootStage',
   'setStartingPlayer',
   'resetGame',
+  'forfeit',
 ]);
 
 /**
@@ -138,4 +139,26 @@ export function rematchActions(
   return startingPlayer === null
     ? [reset]
     : [reset, ...gameStartActions(decks, startingPlayer, random)];
+}
+
+/**
+ * Early exits are not counted (human 2026-11-07, #105, ADR-064 revision): a surrender, a leave or
+ * a timeout within this long after the game really started (both mulligans decided, boot stage
+ * GAME_IN_PROGRESS) counts no win and no game played for either seat. An admitted finishing blow
+ * always counts. The result itself still happens.
+ */
+export const EARLY_EXIT_GRACE_MS = 120_000;
+
+/**
+ * Whether a result is counted (ADR-064 revision). `startedAt`: when the game reached boot stage
+ * GAME_IN_PROGRESS (null: it never did — inside the grace window by definition); `at`: when the
+ * result was set. Both are the room's clock; this stays pure.
+ */
+export function resultCounts(
+  reason: GameResult['reason'],
+  startedAt: number | null,
+  at: number,
+): boolean {
+  if (reason === 'admitted') return true;
+  return startedAt !== null && at - startedAt >= EARLY_EXIT_GRACE_MS;
 }

@@ -11,7 +11,19 @@ import { expect, type Page } from '@playwright/test';
 /** Screenshot folder (outside the repo by default; override with E2E_SHOTS). */
 export const SHOTS = process.env.E2E_SHOTS ?? 'test-results/shots';
 
-const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
+const tamer = {
+  id: 'u1',
+  discordId: '1',
+  displayName: 'Tamer',
+  avatarId: 'pteromon',
+  winsStandard: 0,
+  winsStarter: 0,
+  winsTotal: 0,
+  gamesPlayed: 0,
+  useDiscordAvatar: false,
+  discordAvatarUnlocked: false,
+  discordAvatarUrl: 'https://cdn.discordapp.com/embed/avatars/0.png',
+};
 
 const card = (
   id: string,
@@ -110,8 +122,15 @@ const json = (body: unknown, status = 200) => ({
   body: JSON.stringify(body),
 });
 
-export async function loggedIn(page: Page) {
-  await page.route('**/api/me', (route) => route.fulfill(json(tamer)));
+/** Discord avatar of the fixtures (ADR-065); the CDN is served a local sprite by `loggedIn`. */
+export const DISCORD_AVATAR_URL = 'https://cdn.discordapp.com/avatars/1/abc.png?size=128';
+
+/** `me`: fields merged into the signed-in user (`MeUser`), e.g. the Discord avatar option. */
+export async function loggedIn(page: Page, me: Record<string, unknown> = {}) {
+  await page.route('**/api/me', (route) => route.fulfill(json({ ...tamer, ...me })));
+  await page.route('https://cdn.discordapp.com/**', (route) =>
+    route.fulfill({ path: 'public/avatars/airdramon.png' }),
+  );
   await page.route('**/api/cards', (route) => route.fulfill(json(CARDS)));
   await page.route('**/api/decks', (route) => route.fulfill(json([FIXTURE_DECK])));
   await page.route('**/api/decks/*', (route) => {

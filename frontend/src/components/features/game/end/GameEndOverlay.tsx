@@ -7,9 +7,12 @@ import { cn } from '@/lib/utils';
 import { useMe } from '../../../../data/useMe';
 import { useGameStore } from '../../../../state/gameStore';
 import { Avatar } from '../../../atoms/Avatar';
+import { GLASS_RING } from '../../../atoms/avatarRing';
+import { RoundAvatar } from '../../../atoms/RoundAvatar';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { boardUi, useBoardUi } from '../boardUiStore';
 import { useGameRelay, useGameSession } from '../useGameRelay';
+import { useBottomDiscordAvatar, useTopDiscordAvatar } from '../zones/useDiscordAvatars';
 import { FILLED, RematchButton } from './RematchButton';
 import { useOnlineRematch } from './useEndControls';
 
@@ -35,7 +38,8 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
  * The end screen (human 2026-11-07, ADR-063) over the board once `result` is set: 75 % black, the
  * two avatars facing each other (left: the viewer, mirrored; spectators: seat 0), a fireball
  * (`/animations/fire-ball.gif`) from the winner to the loser, a pixel explosion and the loser darkened
- * to 50 %, then the headline ("You win!" / "Game Over"; spectators "<name> wins") and Leave /
+ * to 50 %, then the headline ("You win!" / "Game Over"; spectators "<name> wins"), for a leave or
+ * a timeout a small reason line (#105, ADR-067), and Leave /
  * Rematch? / Close. Plays only for a result that arrived live (`boardUi.endPlay`); a snapshot /
  * reload, reduced motion or a remount shows the end state at once. Close hides it for this result
  * (client-only); the board stays playable. Outside the Card tree; reads primitives only.
@@ -52,12 +56,15 @@ function EndScreen({ winner }: { winner: Seat }) {
   const { data: me } = useMe();
   const { rematch } = useGameRelay();
   const viewer = useGameStore((s) => s.seat);
+  const reason = useGameStore((s) => s.result?.reason ?? null);
   const mode = useGameSession((s) => s.mode);
   const spectator = useGameSession((s) => s.spectator);
   const bottomAvatar = useGameSession((s) => s.bottomAvatarId);
   const topAvatar = useGameSession((s) => s.opponentAvatarId);
   const bottomName = useGameSession((s) => s.bottomName);
   const topName = useGameSession((s) => s.topName);
+  const leftDiscord = useBottomDiscordAvatar();
+  const rightDiscord = useTopDiscordAvatar();
   const online = useOnlineRematch();
   const titleId = useId();
 
@@ -134,6 +141,11 @@ function EndScreen({ winner }: { winner: Seat }) {
       ? 'You win!'
       : 'Game Over';
   const impacted = reached(stage, 'impact');
+  const reasonLine = endReasonLine(reason, {
+    spectator,
+    leftWins,
+    loserName: leftWins ? rightName : leftName,
+  });
 
   return (
     <div
@@ -153,6 +165,15 @@ function EndScreen({ winner }: { winner: Seat }) {
       >
         {headline}
       </h2>
+      {reasonLine && (
+        <p
+          data-testid="game-end-reason"
+          data-shown={reached(stage, 'headline')}
+          className="text-sm text-neutral-300 opacity-0 transition-opacity duration-400 data-[shown=true]:opacity-100 compact:text-xs"
+        >
+          {reasonLine}
+        </p>
+      )}
       {/*
         The avatar row (human 2026-11-07): in the column's flow, centred like the headline and the
         buttons; a fixed 280 px gap between the avatars, which the fireball crosses.
@@ -165,6 +186,7 @@ function EndScreen({ winner }: { winner: Seat }) {
         <EndAvatar
           ref={leftRef}
           avatarId={leftAvatar}
+          discordUrl={leftDiscord}
           name={leftName}
           side="left"
           lost={impacted && !leftWins}
@@ -174,6 +196,7 @@ function EndScreen({ winner }: { winner: Seat }) {
         <EndAvatar
           ref={rightRef}
           avatarId={rightAvatar}
+          discordUrl={rightDiscord}
           name={rightName}
           side="right"
           lost={impacted && leftWins}
@@ -233,9 +256,29 @@ function EndScreen({ winner }: { winner: Seat }) {
   );
 }
 
+/**
+ * The small line under the headline (#105, ADR-067) for the results the room made: a seat left
+ * the running game or ran out of time. None for an admitted finishing blow or a surrender.
+ */
+export function endReasonLine(
+  reason: 'admitted' | 'surrendered' | 'left' | 'timeout' | null,
+  view: { spectator: boolean; leftWins: boolean; loserName: string },
+): string | null {
+  if (reason !== 'left' && reason !== 'timeout') return null;
+  if (view.spectator)
+    return reason === 'left' ? `${view.loserName} left` : `${view.loserName} timed out`;
+  if (view.leftWins) return reason === 'left' ? 'Opponent left' : 'Opponent timed out';
+  return reason === 'left' ? 'You left the game' : 'You timed out';
+}
+
+/**
+ * One end-screen avatar: the sprite (left mirrored), or a seat's Discord avatar (ADR-065) round with
+ * the board's glass ring and never mirrored. The fireball and the pixel burst use this box either way.
+ */
 function EndAvatar({
   ref,
   avatarId,
+  discordUrl,
   name,
   side,
   lost,
@@ -244,6 +287,7 @@ function EndAvatar({
 }: {
   ref: Ref<HTMLDivElement>;
   avatarId: string;
+  discordUrl: string | null;
   name: string;
   side: 'left' | 'right';
   lost: boolean;
@@ -258,11 +302,15 @@ function EndAvatar({
       data-shown={shown}
       className="relative size-16 opacity-0 transition-[opacity,filter] duration-300 data-[lost=true]:brightness-50 data-[shown=true]:opacity-100"
     >
-      <Avatar
-        avatarId={avatarId}
-        alt={name}
-        className={cn('block size-full', side === 'left' && '-scale-x-100')}
-      />
+      {discordUrl ? (
+        <RoundAvatar src={discordUrl} alt={name} className={cn('block size-full', GLASS_RING)} />
+      ) : (
+        <Avatar
+          avatarId={avatarId}
+          alt={name}
+          className={cn('block size-full', side === 'left' && '-scale-x-100')}
+        />
+      )}
       {burst && (
         <span aria-hidden className="pixel-burst pointer-events-none absolute inset-0">
           {Array.from({ length: 10 }, (_, i) => (

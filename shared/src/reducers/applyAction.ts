@@ -644,6 +644,13 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
     case 'surrender':
       return { state: { ...state, result: { winner: other(seat), reason: 'surrendered' } } };
 
+    case 'forfeit':
+      // Relay-only (#105): a seat left / timed out. An existing result stays.
+      if (action.reason !== 'left' && action.reason !== 'timeout')
+        return reject(state, 'bad-reason');
+      if (state.result) return { state };
+      return { state: { ...state, result: { winner: other(seat), reason: action.reason } } };
+
     case 'resetGame':
       return { state: createInitialState() };
   }

@@ -4,6 +4,7 @@ import {
   gameStartActions,
   indexCards,
   resolveCard,
+  type DeckPickStatus,
   type GameRoomInfo,
   type GameState,
   type RelayRandom,
@@ -20,7 +21,7 @@ import { CARDS } from './gameFixtures';
  *   `matched` through `window.__drasilQueue.handlers`.
  * - Game rooms: only `scenario.gameId` exists (others fail with Colyseus' 522 "invalid room id");
  *   the room sends `info` + `rps` + `snapshot` after joining; sent actions / mulligans / RPS
- *   picks are recorded in `window.__drasilGameSent`, and `window.__drasilGameRoom.handlers` can
+ *   picks / deck picks are recorded in `window.__drasilGameSent`, and `window.__drasilGameRoom.handlers` can
  *   push server messages.
  */
 
@@ -30,6 +31,8 @@ export interface GameScenario {
   /** Rock-paper-scissors status (ADR-061); `RPS_DECIDED` skips the stage (reload after it). */
   rps: RpsStatus;
   snapshot: Snapshot;
+  /** Starter games (ADR-066): the deck-pick status sent before the rps status. */
+  deckPick?: DeckPickStatus;
 }
 
 /**
@@ -88,11 +91,13 @@ export function seatInfo(
   avatarId: string,
   deckName: string,
   sleeves: { main: string; egg: string } = { main: 'default', egg: 'default' },
+  discordAvatarUrl: string | null = null,
 ) {
   return {
     userId,
     displayName,
     avatarId,
+    discordAvatarUrl,
     deckName,
     mainSleeveId: sleeves.main,
     eggSleeveId: sleeves.egg,
@@ -124,6 +129,7 @@ export async function installColyseusMock(page: Page, scenario: GameScenario | n
         w.__drasilGameRoom = { handlers };
         setTimeout(() => {
           handlers.onInfo!(scenario.info);
+          if (scenario.deckPick) handlers.onDeckPick!(scenario.deckPick);
           handlers.onRps!(scenario.rps);
           handlers.onSnapshot!(scenario.snapshot);
         }, 20);
@@ -132,6 +138,8 @@ export async function installColyseusMock(page: Page, scenario: GameScenario | n
           decideMulligan: (wanted: boolean) => sent.push({ mulligan: wanted }),
           pickRps: (round: number, choice: string) => sent.push({ rps: { round, choice } }),
           voteRematch: (vote: boolean) => sent.push({ rematch: vote }),
+          sendDeckPick: (request: unknown) => sent.push({ deckPick: request }),
+          startInactivityTimer: () => sent.push({ inactivity: 'start' }),
           sendChat: (text: string) => sent.push({ chat: text }),
           requestSnapshot: () => handlers.onSnapshot!(scenario.snapshot),
           leave: () => sent.push({ leave: true }),

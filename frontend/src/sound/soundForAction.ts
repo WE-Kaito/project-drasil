@@ -151,6 +151,7 @@ export function soundForAction(
     case 'objectFinishingBlow':
     case 'admitDefeat':
     case 'surrender':
+    case 'forfeit':
       return null;
     case 'resetGame':
       // Once per client on the live restart (direct start and rock-paper-scissors path alike).

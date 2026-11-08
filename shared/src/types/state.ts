@@ -10,6 +10,9 @@
  *
  * Added by ADR-063 (human 2026-11-07): `result`, the end of a game (finishing blow admitted or a
  * surrender). Set by actions, cleared only by a rematch; it blocks no action (manual simulator).
+ * ADR-063 revision (human 2026-11-07, #105): two more `GameResult.reason` values, `left` (a seat
+ * left the running online game) and `timeout` (inactivity countdown expired), both set by the
+ * relay-only `forfeit`; a value extension, the shape is unchanged.
  *
  * Pure data: no classes, no functions, JSON-serialisable. Time and randomness never live here; they
  * arrive as action fields (handbook G1).
@@ -104,12 +107,14 @@ export interface AttackPhase {
 }
 
 /**
- * How a game ended (human 2026-11-07, ADR-063): the defender admitted a finishing blow, or a seat
- * surrendered. `winner` is the other seat in both cases.
+ * How a game ended (human 2026-11-07, ADR-063): the defender admitted a finishing blow, a seat
+ * surrendered, or (online, relay-issued `forfeit`, ADR-063 revision / #105) a seat left the running
+ * game (`left`) or ran out of time after the inactivity countdown (`timeout`, ADR-067). `winner`
+ * is the other seat in every case.
  */
 export interface GameResult {
   winner: Seat;
-  reason: 'admitted' | 'surrendered';
+  reason: 'admitted' | 'surrendered' | 'left' | 'timeout';
 }
 
 /** The whole game. Plain object held by the room and every client; identical by construction (handbook D2). */

@@ -1,7 +1,15 @@
 import { applyAction, indexCards, resolveCard, type GameState } from '@drasil/shared';
 import { expect, test, type Page } from '@playwright/test';
 import { RPS_DECIDED, installColyseusMock, seatInfo, startedGame } from './colyseusMock';
-import { CARDS, FIXTURE_DECK, SHOTS, loggedIn, startGame, type DevGame } from './gameFixtures';
+import {
+  CARDS,
+  DISCORD_AVATAR_URL,
+  FIXTURE_DECK,
+  SHOTS,
+  loggedIn,
+  startGame,
+  type DevGame,
+} from './gameFixtures';
 
 /*
  * Game end and rematch (human 2026-11-07, ADR-063): the finishing blow on the empty security
@@ -225,7 +233,7 @@ function running(result: GameState['result'] = null): GameState {
   return { ...s, result };
 }
 
-function scenario(state: GameState) {
+function scenario(state: GameState, discord: [string | null, string | null] = [null, null]) {
   return {
     gameId: GAME_ID,
     rps: RPS_DECIDED,
@@ -235,8 +243,14 @@ function scenario(state: GameState) {
       format: 'standard' as const,
       spectators: 0,
       seats: [
-        { ...seatInfo('u-amy', 'Amy', 'elizamon', "Amy's deck"), mulliganDecided: true },
-        { ...seatInfo('u1', 'Tamer', 'pteromon', 'Fixture Deck'), mulliganDecided: true },
+        {
+          ...seatInfo('u-amy', 'Amy', 'elizamon', "Amy's deck", undefined, discord[0]),
+          mulliganDecided: true,
+        },
+        {
+          ...seatInfo('u1', 'Tamer', 'pteromon', 'Fixture Deck', undefined, discord[1]),
+          mulliganDecided: true,
+        },
       ] as [ReturnType<typeof seatInfo>, ReturnType<typeof seatInfo>],
     },
   };
@@ -352,5 +366,73 @@ test.describe('game end online', () => {
     await expect.poll(async () => (await game(page)).phase).toBe('UNSUSPEND');
     await page.locator(`[data-uid="${uid}"]`).first().click({ button: 'right' });
     await expect(page.getByRole('menuitem', { name: 'Attack…' })).toBeVisible();
+  });
+});
+
+// ------------------------------------------------------------- Discord avatar (ADR-065, #103)
+
+/** An end-screen avatar shows the round Discord image with the 5 px ring, never mirrored. */
+async function expectRoundEnd(page: Page, side: 'left' | 'right', url: string, name: string) {
+  const img = page.getByTestId(`game-end-avatar-${side}`).locator('img');
+  await expect(img).toHaveAttribute('src', url);
+  await expect(img).toHaveAttribute('alt', name);
+  await expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
+  await expect(img).toHaveCSS('scale', 'none');
+  await expect(img).toHaveCSS('transform', 'none');
+  await expect(img).toHaveCSS('border-top-width', '5px');
+  const b = (await img.boundingBox())!;
+  expect(b.width).toBe(64);
+  expect(b.height).toBe(64);
+  const radius = await img.evaluate((el) =>
+    parseFloat(
+      (
+        globalThis as unknown as { getComputedStyle: (e: unknown) => Record<string, string> }
+      ).getComputedStyle(el).borderTopLeftRadius,
+    ),
+  );
+  expect(radius).toBeGreaterThanOrEqual(32);
+}
+
+test.describe('game end with the Discord avatar', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('/test: the own Discord avatar on the end screen; fireball and pixel explosion still play', async ({
+    page,
+  }) => {
+    await loggedIn(page, {
+      useDiscordAvatar: true,
+      discordAvatarUnlocked: true,
+      discordAvatarUrl: DISCORD_AVATAR_URL,
+    });
+    await startGame(page, 'own');
+    await page.getByRole('button', { name: 'Surrender' }).click();
+    await page.getByTestId('surrender-dialog').getByRole('button', { name: 'Surrender' }).click();
+    // the opponent (right) wins: the fireball flies to the own round avatar, which bursts
+    await expect(page.getByTestId('game-end-fireball')).toBeAttached();
+    await expect(page.getByTestId('game-end-avatar-left').locator('.pixel-burst')).toBeAttached();
+    await expect(page.getByTestId('game-end')).toHaveAttribute('data-stage', 'done');
+    await expect(page.getByTestId('game-end-avatar-left')).toHaveAttribute('data-lost', 'true');
+    await expectRoundEnd(page, 'left', DISCORD_AVATAR_URL, 'Tamer');
+    // the solo opponent keeps its sprite
+    await expect(page.getByTestId('game-end-avatar-right').locator('img')).toHaveAttribute(
+      'src',
+      '/avatars/elizamon.png',
+    );
+    await expectAvatarGap(page);
+    await page.screenshot({ path: `${SHOTS}/game-end-discord-avatar-1440.png` });
+  });
+
+  test('online: seats with discordAvatarUrl show it on the end screen', async ({ page }) => {
+    await loggedIn(page);
+    const amyUrl = 'https://cdn.discordapp.com/avatars/2/amy.png?size=128';
+    await installColyseusMock(
+      page,
+      scenario(running({ winner: 1, reason: 'surrendered' }), [amyUrl, DISCORD_AVATAR_URL]),
+    );
+    await page.goto(`/game/${GAME_ID}`);
+    await expect(page.getByTestId('game-end')).toHaveAttribute('data-stage', 'done');
+    await expectRoundEnd(page, 'left', DISCORD_AVATAR_URL, 'Tamer');
+    await expectRoundEnd(page, 'right', amyUrl, 'Amy');
+    await expectAvatarGap(page);
   });
 });

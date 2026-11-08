@@ -5,10 +5,23 @@ import { vi } from 'vitest';
 
 /* Shared by the room tests (ADR-020): real Server + transport, real SDK client. */
 
-/** token → user, for the mocked `validateSessionToken`. */
+/**
+ * token → user, for the mocked `validateSessionToken`. Discord avatar option (ADR-065): Amy has it
+ * on and unlocked, bob on but locked, Cat unlocked but off.
+ */
 export const fakeUsers: Record<
   string,
-  { id: string; discordId: string; displayName: string; avatarId: string; banned: boolean }
+  {
+    id: string;
+    discordId: string;
+    displayName: string;
+    avatarId: string;
+    banned: boolean;
+    discordAvatar?: string | null;
+    winsStandard?: number;
+    winsStarter?: number;
+    useDiscordAvatar?: boolean;
+  }
 > = {
   'tok-amy': {
     id: 'u-amy',
@@ -16,6 +29,10 @@ export const fakeUsers: Record<
     displayName: 'Amy',
     avatarId: 'agumon',
     banned: false,
+    discordAvatar: 'amyhash',
+    winsStandard: 100,
+    winsStarter: 0,
+    useDiscordAvatar: true,
   },
   'tok-bob': {
     id: 'u-bob',
@@ -23,6 +40,10 @@ export const fakeUsers: Record<
     displayName: 'bob',
     avatarId: 'gabumon',
     banned: false,
+    discordAvatar: null,
+    winsStandard: 50,
+    winsStarter: 49,
+    useDiscordAvatar: true,
   },
   'tok-cat': {
     id: 'u-cat',
@@ -30,6 +51,10 @@ export const fakeUsers: Record<
     displayName: 'Cat',
     avatarId: 'patamon',
     banned: false,
+    discordAvatar: 'cathash',
+    winsStandard: 0,
+    winsStarter: 100,
+    useDiscordAvatar: false,
   },
   'tok-banned': {
     id: 'u-ban',

@@ -12,9 +12,12 @@ import {
   seatOfUser,
   type CardIndex,
   type ChatMessage,
+  type DeckPickRequest,
+  type DeckPickStatus,
   type GameState,
   type GameRoomInfo,
   type GameSnapshot,
+  type InactivityStatus,
   type ReducerContext,
   type RematchStatus,
   type RoomLogItem,
@@ -67,6 +70,12 @@ interface SessionState {
   topName: string | null;
   /** Spectators: the bottom seat's avatar (the own `PlayerBadge` shows it instead of mine). */
   bottomAvatarId: string | null;
+  /**
+   * Online: the seats' Discord avatar URLs from the room's seat info (ADR-065; null: the sprite),
+   * bottom seat first. `/test` leaves them null; the own seat reads `MeUser` there.
+   */
+  bottomDiscordAvatarUrl: string | null;
+  topDiscordAvatarUrl: string | null;
   /** Online: whether the top seat (the opponent) has a live connection. */
   topConnected: boolean;
   /** Online: the top seat's deck sleeves (the room's seat info); local: the defaults. */
@@ -91,7 +100,27 @@ interface SessionState {
   rpsDone: boolean;
   /** Online: the room's rematch votes per seat (ADR-063); local games never vote. */
   rematchVotes: [boolean, boolean];
+  /** Online: the room's format (`GameRoomInfo.format`); null before the first info / local. */
+  format: 'standard' | 'starter' | null;
+  /** Online Starter games: the room's deck-pick status (ADR-066); null until it arrived. */
+  deckPick: DeckPickStatus | null;
+  /**
+   * Online Starter games: the deck-pick stage is over, rock-paper-scissors shows. Set at once when
+   * the first status already carries the resolution (reload: no hold, no sound) or when the
+   * resolution was not forced; after a live forced resolution once `DECK_PICK_HOLD_MS` passed.
+   */
+  deckPickDone: boolean;
+  /** Online: the room's inactivity timer status (ADR-067); null until it arrived / local. */
+  inactivity: InactivityStatus | null;
+  /**
+   * Online: the room's clock minus this device's (`serverNow` − `Date.now()` on arrival of the
+   * status), so the countdown display reads the room's deadline robustly.
+   */
+  clockOffset: number;
 }
+
+/** A live forced deck assignment stays on screen this long before rock-paper-scissors (ms). */
+export const DECK_PICK_HOLD_MS = 2500;
 
 /** The test-mode solo opponent's sprite (human 2026-10-25); real opponents bring their own. */
 export const TEST_OPPONENT_AVATAR = 'elizamon';
@@ -109,6 +138,8 @@ const IDLE_SESSION: SessionState = {
   bottomName: null,
   topName: null,
   bottomAvatarId: null,
+  bottomDiscordAvatarUrl: null,
+  topDiscordAvatarUrl: null,
   topConnected: false,
   topMainSleeveId: 'default',
   topEggSleeveId: 'default',
@@ -120,6 +151,11 @@ const IDLE_SESSION: SessionState = {
   rpsSent: null,
   rpsDone: true,
   rematchVotes: [false, false],
+  format: null,
+  deckPick: null,
+  deckPickDone: false,
+  inactivity: null,
+  clockOffset: 0,
 };
 
 /** Session metadata outside `GameState` (deck name, sleeves, opponent, role). */
@@ -132,6 +168,10 @@ interface Connection {
   pickRps(choice: RpsChoice): void;
   /** Online: toggles the own rematch vote; local: restarts with the last deck (ADR-063). */
   rematch(): void;
+  /** Online Starter games: a deck-pick message of the own seat (ADR-066). */
+  deckPick(request: DeckPickRequest): void;
+  /** Online: start the opponent's inactivity countdown (ADR-067). */
+  startInactivityTimer(): void;
   sendChat(text: string): boolean;
   stop(): void;
 }
@@ -267,6 +307,8 @@ function startGame(deck: SessionDeck, index: CardIndex, options: { rematch?: boo
     sendAction: (action) => relay.sendAction(action),
     decideMulligan: (wanted) => relay.decideMulligan(wanted),
     pickRps: () => undefined,
+    deckPick: () => undefined,
+    startInactivityTimer: () => undefined,
     rematch: () => {
       if (lastLocal) startGame(lastLocal.deck, lastLocal.index, { rematch: true });
     },
@@ -297,6 +339,7 @@ function sessionFromInfo(info: GameRoomInfo, userId: string): Partial<SessionSta
   const bottom = info.seats[seat ?? 0];
   const top = info.seats[seat === 1 ? 0 : 1];
   return {
+    format: info.format,
     spectator: seat === null,
     bottomSeat: seat ?? 0,
     deckName: bottom.deckName,
@@ -306,6 +349,8 @@ function sessionFromInfo(info: GameRoomInfo, userId: string): Partial<SessionSta
     bottomName: bottom.displayName,
     topName: top.displayName,
     bottomAvatarId: seat === null ? bottom.avatarId : null,
+    bottomDiscordAvatarUrl: bottom.discordAvatarUrl ?? null,
+    topDiscordAvatarUrl: top.discordAvatarUrl ?? null,
     topConnected: top.connected,
     topMainSleeveId: top.mainSleeveId,
     topEggSleeveId: top.eggSleeveId,
@@ -393,6 +438,30 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
             : { rps: status },
       );
     },
+    onDeckPick(status: DeckPickStatus) {
+      if (!live()) return;
+      const prev = useGameSession.getState().deckPick;
+      if (!status.resolved) {
+        useGameSession.setState({ deckPick: status, deckPickDone: false });
+        return;
+      }
+      // Resolved before this client saw the stage (reload, late join): no hold, no sound.
+      const seen = prev !== null && prev.resolved === null;
+      if (!seen || !status.resolved.forced) {
+        useGameSession.setState({ deckPick: status, deckPickDone: true });
+        return;
+      }
+      // Both picked the same deck: the coin decided (ADR-066). Hold the assignment on screen.
+      useGameSession.setState({ deckPick: status, deckPickDone: false });
+      playSfx('coin-flip');
+      setTimeout(() => {
+        if (live()) useGameSession.setState({ deckPickDone: true });
+      }, DECK_PICK_HOLD_MS);
+    },
+    onInactivity(status: InactivityStatus) {
+      if (!live()) return;
+      useGameSession.setState({ inactivity: status, clockOffset: status.serverNow - Date.now() });
+    },
     onRematch(status: RematchStatus) {
       if (live()) useGameSession.setState({ rematchVotes: [status.votes[0], status.votes[1]] });
     },
@@ -450,6 +519,22 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
           const { rematchVotes, bottomSeat } = useGameSession.getState();
           if (!readOnly()) joined.voteRematch(!rematchVotes[bottomSeat]);
         },
+        deckPick: (request) => {
+          const { deckPick: pick, bottomSeat } = useGameSession.getState();
+          if (readOnly() || !pick || pick.resolved) return;
+          // Same checks as the room (it drops anything else): no prediction, the status confirms.
+          if (request.kind === 'reroll' ? pick.rerolled : pick.ready[bottomSeat]) return;
+          if (request.kind === 'choose' && !pick.matchup.includes(request.deckId)) return;
+          if (request.kind === 'ready' && pick.chosen[bottomSeat] === null) return;
+          joined.sendDeckPick(request);
+        },
+        startInactivityTimer: () => {
+          const { inactivity, bottomSeat } = useGameSession.getState();
+          // Same checks as the room: only the inactive seat's opponent, once per notice.
+          if (readOnly() || !inactivity?.noticeAvailable) return;
+          if (inactivity.inactiveSeat === null || inactivity.inactiveSeat === bottomSeat) return;
+          joined.startInactivityTimer();
+        },
         sendChat: (text) => {
           if (readOnly() || normalizeChatText(text) === null) return false;
           joined.sendChat(text);
@@ -506,6 +591,16 @@ function pickRps(choice: RpsChoice) {
   active?.pickRps(choice);
 }
 
+/** Starter games (ADR-066): choose / lock the own deck or toggle the reroll vote. */
+function deckPick(request: DeckPickRequest) {
+  active?.deckPick(request);
+}
+
+/** Online (ADR-067): the opponent of the inactive seat starts its 60 s countdown. */
+function startInactivityTimer() {
+  active?.startInactivityTimer();
+}
+
 /** The rock-paper-scissors stage finished its reveal: the board (and mulligan) shows. */
 function finishRps() {
   useGameSession.setState({ rpsDone: true });
@@ -544,6 +639,8 @@ const api = {
   sendAction,
   decideMulligan,
   pickRps,
+  deckPick,
+  startInactivityTimer,
   finishRps,
   rematch,
   surrender,

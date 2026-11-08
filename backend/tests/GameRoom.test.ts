@@ -4,8 +4,11 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import {
   CHAT_MAX_LENGTH,
   CHAT_MESSAGE,
+  EARLY_EXIT_GRACE_MS,
   GAME_ACTION,
   GAME_CHAT_HISTORY,
+  GAME_DECK_PICK,
+  GAME_INACTIVITY,
   GAME_INFO,
   GAME_LOG,
   GAME_LOG_HISTORY,
@@ -15,9 +18,16 @@ import {
   GAME_ROOM,
   GAME_RPS,
   GAME_SNAPSHOT,
+  INACTIVITY_COUNTDOWN_MS,
+  INACTIVITY_NOTICE_MS,
+  STARTER_DECKS,
+  STARTER_MATCHUPS,
   type ChatMessage,
+  type DeckPickStatus,
   type GameRoomInfo,
   type GameSnapshot,
+  type InactivityStatus,
+  type QuickPlayFormat,
   type RematchStatus,
   type RoomLogItem,
   type RpsStatus,
@@ -25,6 +35,7 @@ import {
   type ServerAction,
 } from '@drasil/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { recordResult } from '../src/db/gameResults';
 import { registerGameSetup, type GameSetupPlayer } from '../src/rooms/gameSetups';
 import { GameRoom } from '../src/rooms/GameRoom';
 import { collect, freePort, settle, until } from './roomHarness';
@@ -46,6 +57,16 @@ vi.mock('../src/cards/cardIndex', async () => {
   return { getCardIndex: () => index, getStarterDtos: () => null };
 });
 
+// Win counters (ADR-064): the DB write is stubbed; the tests check who gets counted.
+vi.mock('../src/db/gameResults', () => ({
+  recordResult: vi.fn(async () => {}),
+}));
+const recordResultMock = vi.mocked(recordResult);
+
+/** The room's clock runs `offset` ms ahead of the real one (grace window tests, #105). */
+let offset = 0;
+GameRoom.now = () => Date.now() + offset;
+
 let server: Server;
 let client: Client;
 const open: ClientRoom[] = [];
@@ -60,6 +81,11 @@ beforeAll(async () => {
 
 afterEach(async () => {
   GameRoom.reconnectSeconds = GAME_RECONNECT_SECONDS;
+  GameRoom.inactivityNoticeMs = INACTIVITY_NOTICE_MS;
+  GameRoom.inactivityCountdownMs = INACTIVITY_COUNTDOWN_MS;
+  offset = 0;
+  recordResultMock.mockReset();
+  recordResultMock.mockImplementation(async () => {});
   const stillOpen = open.splice(0).filter((room) => room.connection.isOpen);
   await Promise.all(stillOpen.map((room) => room.leave()));
 });
@@ -81,18 +107,27 @@ const amy: GameSetupPlayer = {
   userId: 'u-amy',
   displayName: 'Amy',
   avatarId: 'agumon',
+  discordAvatarUrl: 'https://cdn.discordapp.com/avatars/d2/amyhash.png?size=128',
   deck: deck("Amy's deck", 'default-black', 'koromon'),
 };
 const bob: GameSetupPlayer = {
   userId: 'u-bob',
   displayName: 'bob',
   avatarId: 'gabumon',
+  discordAvatarUrl: null,
   deck: deck("bob's deck", 'default-white', 'tsunomon'),
 };
 
-/** A game room as the queue creates it. */
-async function createGame() {
-  const setupId = registerGameSetup({ format: 'standard', players: [amy, bob] });
+/** A game room as the queue creates it (Starter: no lobby decks, ADR-066). */
+async function createGame(format: QuickPlayFormat = 'standard') {
+  const players: [GameSetupPlayer, GameSetupPlayer] =
+    format === 'starter'
+      ? [
+          { ...amy, deck: null },
+          { ...bob, deck: null },
+        ]
+      : [amy, bob];
+  const setupId = registerGameSetup({ format, players });
   return (await matchMaker.createRoom(GAME_ROOM, { setupId })).roomId;
 }
 
@@ -106,6 +141,8 @@ interface Joined {
   chat: ChatMessage[];
   rps: RpsStatus[];
   rematch: RematchStatus[];
+  pick: DeckPickStatus[];
+  inactivity: InactivityStatus[];
 }
 
 async function join(gameId: string, token: string): Promise<Joined> {
@@ -119,12 +156,14 @@ async function join(gameId: string, token: string): Promise<Joined> {
     chat: collect<ChatMessage>(room, CHAT_MESSAGE),
     rps: collect<RpsStatus>(room, GAME_RPS),
     rematch: collect<RematchStatus>(room, GAME_REMATCH),
+    pick: collect<DeckPickStatus>(room, GAME_DECK_PICK),
+    inactivity: collect<InactivityStatus>(room, GAME_INACTIVITY),
   };
 }
 
-/** Both players in a fresh game before rock-paper-scissors, plus the seat each one got. */
-async function pairUndecided() {
-  const gameId = await createGame();
+/** Both players in a fresh game (Starter: still in the deck-pick stage), plus their seats. */
+async function pairPicking(format: QuickPlayFormat = 'standard') {
+  const gameId = await createGame(format);
   const a = await join(gameId, 'tok-amy');
   const b = await join(gameId, 'tok-bob');
   await until(() => expect(a.info.at(-1)?.seats.every((s) => s.connected)).toBe(true));
@@ -134,11 +173,29 @@ async function pairUndecided() {
 }
 
 /**
+ * Both players in a fresh game before rock-paper-scissors, plus the seat each one got. Starter:
+ * the deck-pick stage is resolved first (Amy the left deck, Bob the right one).
+ */
+async function pairUndecided(format: QuickPlayFormat = 'standard') {
+  const p = await pairPicking(format);
+  if (format === 'starter') {
+    await until(() => expect(p.a.pick.length).toBeGreaterThan(0));
+    const [left, right] = p.a.pick.at(-1)!.matchup;
+    p.a.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: left });
+    p.b.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: right });
+    p.a.room.send(GAME_DECK_PICK, { kind: 'ready' });
+    p.b.room.send(GAME_DECK_PICK, { kind: 'ready' });
+    await until(() => expect(p.a.pick.at(-1)?.resolved).not.toBeNull());
+  }
+  return p;
+}
+
+/**
  * Both players in a running game: Amy wins rock-paper-scissors (stone vs scissors) and starts;
  * the start burst (seq 1–6) has arrived and is cleared from the collected messages.
  */
-async function pair() {
-  const p = await pairUndecided();
+async function pair(format: QuickPlayFormat = 'standard') {
+  const p = await pairUndecided(format);
   p.a.room.send(GAME_RPS, { round: 1, choice: 'stone' });
   p.b.room.send(GAME_RPS, { round: 1, choice: 'scissors' });
   await until(() => expect(p.a.actions).toHaveLength(6));
@@ -147,6 +204,24 @@ async function pair() {
   p.b.actions.length = 0;
   return p;
 }
+
+/**
+ * Both players in a running game (boot stage GAME_IN_PROGRESS, Amy's turn): `pair` plus both
+ * mulligans "no"; the collected actions are cleared.
+ */
+async function playing(format: QuickPlayFormat = 'standard') {
+  const p = await pair(format);
+  p.a.room.send(GAME_MULLIGAN, { wanted: false });
+  p.b.room.send(GAME_MULLIGAN, { wanted: false });
+  await until(() => expect(p.a.actions.at(-1)).toMatchObject({ type: 'setBootStage', stage: 3 }));
+  await until(() => expect(p.b.actions.at(-1)).toMatchObject({ type: 'setBootStage', stage: 3 }));
+  p.a.actions.length = 0;
+  p.b.actions.length = 0;
+  return p;
+}
+
+/** Moves the room's clock past the early-exit grace window (#105). */
+const pastGrace = () => (offset = EARLY_EXIT_GRACE_MS + 1000);
 
 describe('GameRoom creation and auth', () => {
   it('cannot be created by a client (no matchmaking setup)', async () => {
@@ -185,6 +260,7 @@ describe('GameRoom seats and spectators', () => {
       userId: 'u-amy',
       displayName: 'Amy',
       avatarId: 'agumon',
+      discordAvatarUrl: 'https://cdn.discordapp.com/avatars/d2/amyhash.png?size=128',
       deckName: "Amy's deck",
       mainSleeveId: 'default-black',
       eggSleeveId: 'koromon',
@@ -193,6 +269,7 @@ describe('GameRoom seats and spectators', () => {
     });
     expect(info.seats[seatB]).toMatchObject({
       userId: 'u-bob',
+      discordAvatarUrl: null,
       deckName: "bob's deck",
       mainSleeveId: 'default-white',
       eggSleeveId: 'tsunomon',
@@ -796,5 +873,701 @@ describe('GameRoom game end and rematch (ADR-063)', () => {
     b.room.send(GAME_RPS, { round: 1, choice: 'stone' });
     await until(() => expect(localRoom(gameId).snapshot().state.startingPlayer).toBe(seatA));
     await until(() => expect(localRoom(gameId).snapshot().state.bootStage).toBe(2));
+  });
+});
+
+describe('GameRoom win counters (ADR-064)', () => {
+  it("admitDefeat: the other seat's user gets the win, both users a game played", async () => {
+    const { gameId, b, seatB } = await pair();
+    b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+    await until(() => expect(localRoom(gameId).snapshot().state.result).not.toBeNull());
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+    expect(recordResultMock).toHaveBeenCalledWith({
+      winnerUserId: 'u-amy',
+      loserUserId: 'u-bob',
+      format: 'standard',
+    });
+  });
+
+  it("surrender: the other seat's user gets the win, both users a game played", async () => {
+    const { gameId, a, seatA } = await playing();
+    pastGrace();
+    a.room.send(GAME_ACTION, { type: 'surrender', seat: seatA });
+    await until(() => expect(localRoom(gameId).snapshot().state.result).not.toBeNull());
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+    expect(recordResultMock).toHaveBeenCalledWith({
+      winnerUserId: 'u-bob',
+      loserUserId: 'u-amy',
+      format: 'standard',
+    });
+  });
+
+  it('a starter-deck-pairs room counts the win in the starter column', async () => {
+    const { b, seatB } = await playing('starter');
+    pastGrace();
+    b.room.send(GAME_ACTION, { type: 'surrender', seat: seatB });
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+    expect(recordResultMock).toHaveBeenCalledWith({
+      winnerUserId: 'u-amy',
+      loserUserId: 'u-bob',
+      format: 'starter',
+    });
+  });
+
+  it('a second result action while a result exists counts nothing', async () => {
+    const { a, b, seatA, seatB } = await pair();
+    b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+    await until(() => expect(a.actions.at(-1)?.type).toBe('admitDefeat'));
+    a.room.send(GAME_ACTION, { type: 'surrender', seat: seatA });
+    b.room.send(GAME_ACTION, { type: 'surrender', seat: seatB });
+    await until(() => expect(a.actions.filter((x) => x.type === 'surrender')).toHaveLength(2));
+    await settle();
+    expect(recordResultMock).toHaveBeenCalledTimes(1);
+    expect(recordResultMock).toHaveBeenCalledWith({
+      winnerUserId: 'u-amy',
+      loserUserId: 'u-bob',
+      format: 'standard',
+    });
+  });
+
+  it('after a rematch the next result counts again', async () => {
+    const { gameId, a, b, seatA, seatB } = await pair();
+    b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+    a.room.send(GAME_REMATCH, { vote: true });
+    b.room.send(GAME_REMATCH, { vote: true });
+    await until(() => expect(a.actions.at(-1)).toMatchObject({ type: 'setBootStage', stage: 2 }));
+    expect(localRoom(gameId).snapshot().state.result).toBeNull();
+    expect(recordResultMock).toHaveBeenCalledTimes(1);
+    a.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatA });
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(2));
+    expect(recordResultMock).toHaveBeenLastCalledWith({
+      winnerUserId: 'u-bob',
+      loserUserId: 'u-amy',
+      format: 'standard',
+    });
+  });
+
+  it('a failing count is only logged: the broadcast happens and the room keeps running', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    recordResultMock.mockImplementation(async () => {
+      throw new Error('db down');
+    });
+    try {
+      const { gameId, a, b, seatA, seatB } = await pair();
+      b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+      await until(() => expect(a.actions.at(-1)?.type).toBe('admitDefeat'));
+      await until(() =>
+        expect(errors).toHaveBeenCalledWith('[game] counting the result failed', expect.any(Error)),
+      );
+      // The room still relays.
+      a.room.send(GAME_ACTION, { type: 'finishingBlow', seat: seatA });
+      await until(() => expect(b.actions.at(-1)?.type).toBe('finishingBlow'));
+      expect(localRoom(gameId).snapshot().state.result).toEqual({
+        winner: seatA,
+        reason: 'admitted',
+      });
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('a spectator cannot cause a count', async () => {
+    const { gameId, seatA, seatB } = await pair();
+    const cat = await join(gameId, 'tok-cat');
+    await until(() => expect(cat.snapshots.length).toBeGreaterThan(0));
+    cat.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatA });
+    cat.room.send(GAME_ACTION, { type: 'surrender', seat: seatB });
+    await settle();
+    expect(localRoom(gameId).snapshot().state.result).toBeNull();
+    expect(recordResultMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('GameRoom deck-pick stage (Starter, ADR-066)', () => {
+  const last = (j: Joined) => j.pick.at(-1)!;
+  const isMatchup = (m: readonly string[]) =>
+    STARTER_MATCHUPS.some(([l, r]) => l === m[0] && r === m[1]);
+  const starter = (id: string) => STARTER_DECKS.find((d) => d.id === id)!;
+
+  it('a Standard game has no deck-pick stage', async () => {
+    const { gameId, a } = await pairPicking();
+    await until(() => expect(a.rps.length).toBeGreaterThan(0));
+    expect(a.pick).toHaveLength(0);
+    expect(localRoom(gameId).deckPickStatus()).toBeNull();
+  });
+
+  it('starts with a random fixed matchup, nothing chosen, the same for both seats', async () => {
+    const { a, b } = await pairPicking('starter');
+    await until(() => expect(b.pick.length).toBeGreaterThan(0));
+    expect(isMatchup(last(a).matchup)).toBe(true);
+    expect(last(a)).toEqual({
+      matchup: last(b).matchup,
+      chosen: [null, null],
+      ready: [false, false],
+      reroll: [false, false],
+      rerolled: false,
+      resolved: null,
+    });
+    // seat info carries no deck yet
+    expect(a.info.at(-1)!.seats.map((s) => s.deckName)).toEqual(['', '']);
+  });
+
+  it('draws the matchups at random (several rooms do not all get the same one)', async () => {
+    const seen = new Set<number>();
+    for (let i = 0; i < 12; i++) {
+      const gameId = await createGame('starter');
+      const m = localRoom(gameId).deckPickStatus()!.matchup;
+      seen.add(STARTER_MATCHUPS.findIndex(([l, r]) => l === m[0] && r === m[1]));
+      await localRoom(gameId).disconnect();
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    expect(seen.has(-1)).toBe(false);
+  });
+
+  it('choose / switch: the opponent sees the current choice live; rock-paper-scissors waits', async () => {
+    const { a, b, seatA, seatB } = await pairPicking('starter');
+    await until(() => expect(a.pick.length).toBeGreaterThan(0));
+    const [left, right] = last(a).matchup;
+    a.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: left });
+    await until(() => expect(last(b).chosen[seatA]).toBe(left));
+    a.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: right });
+    await until(() => expect(last(b).chosen[seatA]).toBe(right));
+    expect(last(b).chosen[seatB]).toBeNull();
+    // no rock-paper-scissors before the decks are settled
+    a.room.send(GAME_RPS, { round: 1, choice: 'stone' });
+    await settle();
+    expect(b.rps.at(-1)?.locked).toEqual([false, false]);
+  });
+
+  it('drops a deck outside the matchup, junk, ready without a choice and spectator messages', async () => {
+    const { gameId, a, b, seatA } = await pairPicking('starter');
+    await until(() => expect(b.pick.length).toBeGreaterThan(0));
+    const m = last(a).matchup;
+    const outside = STARTER_DECKS.find((d) => !m.includes(d.id))!.id;
+    const count = b.pick.length;
+    a.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: outside });
+    a.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: 'starter-nope' });
+    a.room.send(GAME_DECK_PICK, { kind: 'ready' });
+    a.room.send(GAME_DECK_PICK, { kind: 'shout' });
+    a.room.send(GAME_DECK_PICK, 'ready');
+    const cat = await join(gameId, 'tok-cat');
+    await until(() => expect(cat.pick.length).toBeGreaterThan(0));
+    cat.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: m[0] });
+    cat.room.send(GAME_DECK_PICK, { kind: 'reroll' });
+    await settle();
+    expect(b.pick).toHaveLength(count);
+    expect(last(b).chosen[seatA]).toBeNull();
+    expect(last(b).reroll).toEqual([false, false]);
+  });
+
+  it('ready locks the choice; different decks: each seat its own; seat info and RPS follow', async () => {
+    const { gameId, a, b, seatA, seatB } = await pairPicking('starter');
+    await until(() => expect(a.pick.length).toBeGreaterThan(0));
+    const [left, right] = last(a).matchup;
+    a.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: left });
+    a.room.send(GAME_DECK_PICK, { kind: 'ready' });
+    await until(() => expect(last(b).ready[seatA]).toBe(true));
+    a.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: right }); // locked: dropped
+    b.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: right });
+    await until(() => expect(last(a).chosen[seatB]).toBe(right));
+    expect(last(a).chosen[seatA]).toBe(left);
+    b.room.send(GAME_DECK_PICK, { kind: 'ready' });
+    await until(() => expect(last(a).resolved).not.toBeNull());
+    const decks: [string, string] = seatA === 0 ? [left, right] : [right, left];
+    expect(last(a).resolved).toEqual({ decks, forced: false });
+    expect(last(b).resolved).toEqual(last(a).resolved);
+    const seats = a.info.at(-1)!.seats;
+    for (const seat of [0, 1] as const) {
+      const d = starter(decks[seat]);
+      expect(seats[seat]).toMatchObject({
+        deckName: d.name,
+        mainSleeveId: d.mainSleeveId,
+        eggSleeveId: d.eggSleeveId,
+      });
+    }
+    // nothing after the resolution
+    const count = a.pick.length;
+    a.room.send(GAME_DECK_PICK, { kind: 'reroll' });
+    b.room.send(GAME_DECK_PICK, { kind: 'reroll' });
+    await settle();
+    expect(a.pick).toHaveLength(count);
+    // rock-paper-scissors runs; the start burst sets up the picked decks
+    a.room.send(GAME_RPS, { round: 1, choice: 'stone' });
+    b.room.send(GAME_RPS, { round: 1, choice: 'scissors' });
+    await until(() => expect(a.actions).toHaveLength(6));
+    const setups = a.actions.filter((x) => x.type === 'setup') as Extract<
+      ServerAction,
+      { type: 'setup' }
+    >[];
+    for (const seat of [0, 1] as const) {
+      const setup = setups.find((x) => x.seat === seat)!;
+      expect([...setup.deck].sort()).toEqual(
+        starter(decks[seat])
+          .main.flatMap((c) => Array<string>(c.count).fill(c.card))
+          .sort(),
+      );
+    }
+    expect(localRoom(gameId).snapshot().state.startingPlayer).toBe(seatA);
+  });
+
+  it('the same deck: both decks are assigned at random, forced', async () => {
+    const { a, b } = await pairPicking('starter');
+    await until(() => expect(a.pick.length).toBeGreaterThan(0));
+    const m = last(a).matchup;
+    for (const j of [a, b]) {
+      j.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: m[1] });
+      j.room.send(GAME_DECK_PICK, { kind: 'ready' });
+    }
+    await until(() => expect(last(a).resolved).not.toBeNull());
+    const { decks, forced } = last(a).resolved!;
+    expect(forced).toBe(true);
+    expect([...decks].sort()).toEqual([...m].sort());
+    expect(
+      a.info
+        .at(-1)!
+        .seats.map((s) => s.deckName)
+        .sort(),
+    ).toEqual(m.map((id) => starter(id).name).sort());
+  });
+
+  it('reroll needs both votes (toggle), draws another matchup and resets; only once per stage', async () => {
+    const { a, b, seatA, seatB } = await pairPicking('starter');
+    await until(() => expect(a.pick.length).toBeGreaterThan(0));
+    const first = last(a).matchup;
+    a.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: first[0] });
+    a.room.send(GAME_DECK_PICK, { kind: 'ready' });
+    a.room.send(GAME_DECK_PICK, { kind: 'reroll' });
+    await until(() => expect(last(b).reroll[seatA]).toBe(true));
+    a.room.send(GAME_DECK_PICK, { kind: 'reroll' }); // toggles back
+    await until(() => expect(last(b).reroll[seatA]).toBe(false));
+    a.room.send(GAME_DECK_PICK, { kind: 'reroll' });
+    b.room.send(GAME_DECK_PICK, { kind: 'reroll' });
+    await until(() => expect(last(a).rerolled).toBe(true));
+    expect(last(a).matchup).not.toEqual(first);
+    expect(isMatchup(last(a).matchup)).toBe(true);
+    expect(last(a)).toMatchObject({
+      chosen: [null, null],
+      ready: [false, false],
+      reroll: [false, false],
+      resolved: null,
+    });
+    // a second reroll attempt is dropped
+    const second = last(a).matchup;
+    const count = a.pick.length;
+    a.room.send(GAME_DECK_PICK, { kind: 'reroll' });
+    b.room.send(GAME_DECK_PICK, { kind: 'reroll' });
+    await settle();
+    expect(a.pick).toHaveLength(count);
+    expect(last(b).matchup).toEqual(second);
+    expect(last(b).reroll[seatB]).toBe(false);
+  });
+
+  it('a reconnect, a rejoin and a late spectator get the stage state', async () => {
+    const { gameId, a, b, seatA } = await pairPicking('starter');
+    await until(() => expect(a.pick.length).toBeGreaterThan(0));
+    const m = last(a).matchup;
+    a.room.send(GAME_DECK_PICK, { kind: 'choose', deckId: m[1] });
+    a.room.send(GAME_DECK_PICK, { kind: 'reroll' });
+    await until(() => expect(last(b).reroll[seatA]).toBe(true));
+    await a.room.leave();
+    const back = await join(gameId, 'tok-amy');
+    await until(() => expect(back.pick.length).toBeGreaterThan(0));
+    expect(last(back).chosen[seatA]).toBe(m[1]);
+    expect(last(back).reroll[seatA]).toBe(true);
+    // a dropped socket that reconnects
+    back.room.reconnection.enabled = false;
+    const token = back.room.reconnectionToken;
+    back.room.connection.close(4999);
+    await until(() => expect(b.info.at(-1)?.seats[seatA].connected).toBe(false));
+    const re = await client.reconnect(token);
+    open.push(re);
+    const picks = collect<DeckPickStatus>(re, GAME_DECK_PICK);
+    await until(() => expect(picks.at(-1)?.chosen[seatA]).toBe(m[1]));
+    const cat = await join(gameId, 'tok-cat');
+    await until(() => expect(last(cat).chosen[seatA]).toBe(m[1]));
+  });
+
+  it('a rematch keeps the picked decks: no new stage', async () => {
+    const { gameId, a, b, seatA, seatB } = await pair('starter');
+    const resolved = last(a).resolved!;
+    const count = a.pick.length;
+    b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+    await until(() => expect(a.actions.at(-1)?.type).toBe('admitDefeat'));
+    a.room.send(GAME_REMATCH, { vote: true });
+    b.room.send(GAME_REMATCH, { vote: true });
+    await until(() => expect(a.actions.at(-1)).toMatchObject({ type: 'setBootStage', stage: 2 }));
+    expect(a.pick).toHaveLength(count);
+    expect(localRoom(gameId).deckPickStatus()!.resolved).toEqual(resolved);
+    const setup = a.actions.find((x) => x.type === 'setup' && x.seat === seatA) as Extract<
+      ServerAction,
+      { type: 'setup' }
+    >;
+    expect([...setup.deck].sort()).toEqual(
+      starter(resolved.decks[seatA])
+        .main.flatMap((c) => Array<string>(c.count).fill(c.card))
+        .sort(),
+    );
+    expect(a.info.at(-1)!.seats[seatA].deckName).toBe(starter(resolved.decks[seatA]).name);
+  });
+});
+
+describe('GameRoom early exits (#105, ADR-064 revision)', () => {
+  it('the start time is set at boot stage GAME_IN_PROGRESS: a surrender at 1:59 counts nothing', async () => {
+    const { gameId, a, seatA, seatB } = await playing();
+    offset = 119_000;
+    a.room.send(GAME_ACTION, { type: 'surrender', seat: seatA });
+    await until(() =>
+      expect(localRoom(gameId).snapshot().state.result).toEqual({
+        winner: seatB,
+        reason: 'surrendered',
+      }),
+    );
+    await settle();
+    expect(recordResultMock).not.toHaveBeenCalled();
+  });
+
+  it('a surrender at 2:01 counts', async () => {
+    const { a, seatA } = await playing();
+    offset = 121_000;
+    a.room.send(GAME_ACTION, { type: 'surrender', seat: seatA });
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+    expect(recordResultMock).toHaveBeenCalledWith({
+      winnerUserId: 'u-bob',
+      loserUserId: 'u-amy',
+      format: 'standard',
+    });
+  });
+
+  it('an admitted finishing blow inside the window counts', async () => {
+    const { b, seatB } = await playing();
+    b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+    expect(recordResultMock).toHaveBeenCalledWith({
+      winnerUserId: 'u-amy',
+      loserUserId: 'u-bob',
+      format: 'standard',
+    });
+  });
+
+  it('a surrender before the game really started (mulligan) counts nothing', async () => {
+    const { gameId, a, seatA } = await pair();
+    offset = 10 * EARLY_EXIT_GRACE_MS;
+    a.room.send(GAME_ACTION, { type: 'surrender', seat: seatA });
+    await until(() => expect(localRoom(gameId).snapshot().state.result).not.toBeNull());
+    await settle();
+    expect(recordResultMock).not.toHaveBeenCalled();
+  });
+
+  it('a rematch resets the start time: an early surrender in the new game counts nothing', async () => {
+    const { gameId, a, b, seatA, seatB } = await playing();
+    pastGrace();
+    b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+    a.room.send(GAME_REMATCH, { vote: true });
+    b.room.send(GAME_REMATCH, { vote: true });
+    await until(() => expect(localRoom(gameId).snapshot().state.bootStage).toBe(2));
+    a.room.send(GAME_MULLIGAN, { wanted: false });
+    b.room.send(GAME_MULLIGAN, { wanted: false });
+    await until(() => expect(localRoom(gameId).snapshot().state.bootStage).toBe(3));
+    offset += 60_000;
+    a.room.send(GAME_ACTION, { type: 'surrender', seat: seatA });
+    await until(() => expect(localRoom(gameId).snapshot().state.result).not.toBeNull());
+    await settle();
+    expect(recordResultMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GameRoom leaving the running game (#105)', () => {
+  it('a consented leave: the other seat wins (left), logged, counted after the grace window', async () => {
+    const { gameId, a, b, seatA, seatB } = await playing();
+    pastGrace();
+    await a.room.leave();
+    await until(() =>
+      expect(b.actions.at(-1)).toMatchObject({ type: 'forfeit', seat: seatA, reason: 'left' }),
+    );
+    const snap = localRoom(gameId).snapshot();
+    expect(snap.state.result).toEqual({ winner: seatB, reason: 'left' });
+    expect(snap.log.at(-1)?.entry).toEqual({ kind: 'forfeit', reason: 'left', seat: seatA });
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+    expect(recordResultMock).toHaveBeenCalledWith({
+      winnerUserId: 'u-bob',
+      loserUserId: 'u-amy',
+      format: 'standard',
+    });
+  });
+
+  it('a leave inside the grace window: the result, but no count', async () => {
+    const { gameId, b, seatA, seatB } = await playing();
+    await b.room.leave();
+    await until(() =>
+      expect(localRoom(gameId).snapshot().state.result).toEqual({ winner: seatA, reason: 'left' }),
+    );
+    expect(seatB).not.toBe(seatA);
+    await settle();
+    expect(recordResultMock).not.toHaveBeenCalled();
+  });
+
+  it('a drop not reconnected within the window forfeits', async () => {
+    GameRoom.reconnectSeconds = 0.3;
+    const { gameId, a, b, seatA, seatB } = await playing();
+    pastGrace();
+    a.room.reconnection.enabled = false;
+    a.room.connection.close(4999); // not consented → onDrop
+    await until(() => expect(b.info.at(-1)?.seats[seatA].connected).toBe(false));
+    expect(localRoom(gameId).snapshot().state.result).toBeNull();
+    await until(() =>
+      expect(localRoom(gameId).snapshot().state.result).toEqual({ winner: seatB, reason: 'left' }),
+    );
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('a reconnect within the window: no forfeit', async () => {
+    const { gameId, a, b, seatA } = await playing();
+    a.room.reconnection.enabled = false;
+    const token = a.room.reconnectionToken;
+    a.room.connection.close(4999);
+    await until(() => expect(b.info.at(-1)?.seats[seatA].connected).toBe(false));
+    const back = await client.reconnect(token);
+    open.push(back);
+    await until(() => expect(b.info.at(-1)?.seats[seatA].connected).toBe(true));
+    await settle();
+    expect(localRoom(gameId).snapshot().state.result).toBeNull();
+    expect(b.actions.some((x) => x.type === 'forfeit')).toBe(false);
+  });
+
+  it('another tab of the seat still connected: no forfeit', async () => {
+    const { gameId, a } = await playing();
+    const second = await join(gameId, 'tok-amy');
+    await until(() => expect(second.snapshots.length).toBeGreaterThan(0));
+    await a.room.leave();
+    await settle();
+    expect(localRoom(gameId).snapshot().state.result).toBeNull();
+  });
+
+  it('a leave before boot stage GAME_IN_PROGRESS (mulligan, rock-paper-scissors) has no result', async () => {
+    const mull = await pair();
+    await mull.a.room.leave();
+    await settle();
+    expect(localRoom(mull.gameId).snapshot().state.result).toBeNull();
+    const rps = await pairUndecided();
+    await rps.b.room.leave();
+    await settle();
+    expect(localRoom(rps.gameId).snapshot().state.result).toBeNull();
+    expect(localRoom(rps.gameId).snapshot().seq).toBe(0);
+    expect(recordResultMock).not.toHaveBeenCalled();
+  });
+
+  it('a leave after the result changes nothing', async () => {
+    const { gameId, a, b, seatA, seatB } = await playing();
+    b.room.send(GAME_ACTION, { type: 'admitDefeat', seat: seatB });
+    await until(() => expect(a.actions.at(-1)?.type).toBe('admitDefeat'));
+    const seq = localRoom(gameId).snapshot().seq;
+    await a.room.leave();
+    await b.room.leave();
+    await settle();
+    expect(localRoom(gameId).snapshot().state.result).toEqual({
+      winner: seatA,
+      reason: 'admitted',
+    });
+    expect(localRoom(gameId).snapshot().seq).toBe(seq);
+    expect(recordResultMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GameRoom inactivity timer (ADR-067)', () => {
+  const NONE = { inactiveSeat: null, noticeAvailable: false, deadline: null };
+
+  /** A running game with a short notice / countdown; Amy's turn (she won rock-paper-scissors). */
+  async function idle(noticeMs = 250, countdownMs = 400) {
+    GameRoom.inactivityNoticeMs = noticeMs;
+    GameRoom.inactivityCountdownMs = countdownMs;
+    return playing();
+  }
+
+  const otherSeat = (seat: Seat): Seat => (seat === 0 ? 1 : 0);
+
+  it('the constants: 2 min notice, 60 s countdown', () => {
+    expect(INACTIVITY_NOTICE_MS).toBe(120_000);
+    expect(INACTIVITY_COUNTDOWN_MS).toBe(60_000);
+  });
+
+  it('notice after the window, only for the turn seat; everyone gets the status', async () => {
+    const { gameId, a, b, seatA } = await idle();
+    const cat = await join(gameId, 'tok-cat');
+    expect(localRoom(gameId).inactivityMeasure()?.seat).toBe(seatA);
+    await until(() =>
+      expect(b.inactivity.at(-1)).toMatchObject({
+        inactiveSeat: seatA,
+        noticeAvailable: true,
+        deadline: null,
+      }),
+    );
+    expect(a.inactivity.at(-1)).toMatchObject({ inactiveSeat: seatA, noticeAvailable: true });
+    await until(() => expect(cat.inactivity.at(-1)).toMatchObject({ inactiveSeat: seatA }));
+    expect(typeof b.inactivity.at(-1)?.serverNow).toBe('number');
+  });
+
+  it('nothing before the game runs (mulligan)', async () => {
+    GameRoom.inactivityNoticeMs = 100;
+    const { gameId, b } = await pair();
+    await settle(300);
+    expect(localRoom(gameId).inactivityMeasure()).toBeNull();
+    expect(b.inactivity.every((x) => x.inactiveSeat === null)).toBe(true);
+  });
+
+  it('chat and the other seat do not reset the measurement; an action of the turn seat does', async () => {
+    const { gameId, a, b, seatA, seatB } = await idle(5_000);
+    const room = localRoom(gameId);
+    const since = room.inactivityMeasure()!.since;
+    await settle(30);
+    a.room.send(CHAT_MESSAGE, { text: 'hi' });
+    await until(() => expect(b.chat).toHaveLength(1));
+    b.room.send(GAME_ACTION, { type: 'draw', seat: seatB });
+    await until(() => expect(a.actions.at(-1)?.type).toBe('draw'));
+    expect(room.inactivityMeasure()).toEqual({ seat: seatA, since });
+    // a rejected action of the turn seat is no activity either
+    a.room.send(GAME_ACTION, { type: 'clearIndicator', seat: seatA, id: 'nope' });
+    await settle(30);
+    expect(room.inactivityMeasure()).toEqual({ seat: seatA, since });
+    a.room.send(GAME_ACTION, { type: 'draw', seat: seatA });
+    await until(() => expect(room.inactivityMeasure()!.since).toBeGreaterThan(since));
+  });
+
+  it('an action of the turn seat clears a shown notice', async () => {
+    const { a, b, seatA } = await idle();
+    await until(() => expect(b.inactivity.at(-1)?.inactiveSeat).toBe(seatA));
+    a.room.send(GAME_ACTION, { type: 'draw', seat: seatA });
+    await until(() => expect(b.inactivity.at(-1)).toMatchObject(NONE));
+  });
+
+  it('only the opponent starts the countdown, once; the inactive seat and spectators cannot', async () => {
+    const { gameId, a, b, seatA } = await idle(200, 5_000);
+    const cat = await join(gameId, 'tok-cat');
+    await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
+    cat.room.send(GAME_INACTIVITY);
+    a.room.send(GAME_INACTIVITY);
+    await settle();
+    expect(localRoom(gameId).inactivityStatus()).toMatchObject({
+      inactiveSeat: seatA,
+      noticeAvailable: true,
+      deadline: null,
+    });
+    const before = Date.now() + offset;
+    b.room.send(GAME_INACTIVITY);
+    await until(() => expect(a.inactivity.at(-1)?.deadline).not.toBeNull());
+    const status = a.inactivity.at(-1)!;
+    expect(status).toMatchObject({ inactiveSeat: seatA, noticeAvailable: false });
+    expect(status.deadline! - before).toBeGreaterThanOrEqual(5_000 - 50);
+    expect(status.deadline! - status.serverNow).toBeLessThanOrEqual(5_000);
+    await until(() => expect(cat.inactivity.at(-1)?.deadline).toBe(status.deadline));
+    // a second start is ignored
+    const count = a.inactivity.length;
+    b.room.send(GAME_INACTIVITY);
+    await settle();
+    expect(a.inactivity).toHaveLength(count);
+  });
+
+  it('an action of the inactive seat during the countdown cancels it: no result', async () => {
+    const { gameId, a, b, seatA } = await idle(200, 300);
+    await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
+    b.room.send(GAME_INACTIVITY);
+    await until(() => expect(b.inactivity.at(-1)?.deadline).not.toBeNull());
+    a.room.send(GAME_ACTION, { type: 'draw', seat: seatA });
+    await until(() => expect(b.inactivity.at(-1)).toMatchObject(NONE));
+    await settle(150);
+    expect(localRoom(gameId).snapshot().state.result).toBeNull();
+    // Measurement restarted: the next episode can come (notice again later).
+    await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
+  });
+
+  it('expiry: the inactive seat loses (timeout), logged, counted after the grace window', async () => {
+    const { gameId, a, b, seatA, seatB } = await idle(200, 300);
+    await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
+    b.room.send(GAME_INACTIVITY);
+    await until(() => expect(b.inactivity.at(-1)?.deadline).not.toBeNull());
+    pastGrace();
+    await until(() =>
+      expect(a.actions.at(-1)).toMatchObject({ type: 'forfeit', seat: seatA, reason: 'timeout' }),
+    );
+    const snap = localRoom(gameId).snapshot();
+    expect(snap.state.result).toEqual({ winner: seatB, reason: 'timeout' });
+    expect(snap.log.at(-1)?.entry).toEqual({ kind: 'forfeit', reason: 'timeout', seat: seatA });
+    await until(() => expect(b.inactivity.at(-1)).toMatchObject(NONE));
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+    expect(recordResultMock).toHaveBeenCalledWith({
+      winnerUserId: 'u-bob',
+      loserUserId: 'u-amy',
+      format: 'standard',
+    });
+    expect(localRoom(gameId).inactivityMeasure()).toBeNull();
+  });
+
+  it('a timeout inside the grace window is not counted', async () => {
+    const { gameId, b } = await idle(100, 100);
+    await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
+    b.room.send(GAME_INACTIVITY);
+    await until(() => expect(localRoom(gameId).snapshot().state.result?.reason).toBe('timeout'));
+    await settle();
+    expect(recordResultMock).not.toHaveBeenCalled();
+  });
+
+  it('a turn change resets: the other seat is measured, notice and countdown cleared', async () => {
+    const { gameId, a, b, seatA, seatB } = await idle(300, 5_000);
+    await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
+    b.room.send(GAME_INACTIVITY);
+    await until(() => expect(b.inactivity.at(-1)?.deadline).not.toBeNull());
+    // Amy sets her memory below 0 and passes: BREEDING → MAIN → the turn goes to Bob.
+    a.room.send(GAME_ACTION, { type: 'setMemory', seat: seatA, value: -1 });
+    a.room.send(GAME_ACTION, { type: 'nextPhase', seat: seatA });
+    a.room.send(GAME_ACTION, { type: 'nextPhase', seat: seatA });
+    await until(() => expect(localRoom(gameId).snapshot().state.turn).toBe(seatB));
+    await until(() => expect(localRoom(gameId).inactivityMeasure()?.seat).toBe(seatB));
+    expect(b.inactivity.at(-1)).toMatchObject(NONE);
+    // Bob's notice now goes to Amy.
+    await until(() =>
+      expect(a.inactivity.at(-1)).toMatchObject({ inactiveSeat: seatB, noticeAvailable: true }),
+    );
+    expect(otherSeat(seatB)).toBe(seatA);
+  });
+
+  it('a rematch clears everything', async () => {
+    const { gameId, a, b } = await idle(200, 5_000);
+    await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
+    b.room.send(GAME_INACTIVITY);
+    await until(() => expect(b.inactivity.at(-1)?.deadline).not.toBeNull());
+    a.room.send(GAME_REMATCH, { vote: true });
+    b.room.send(GAME_REMATCH, { vote: true });
+    await until(() => expect(a.actions.at(-1)?.type).toBe('resetGame'));
+    await until(() => expect(b.inactivity.at(-1)).toMatchObject(NONE));
+    expect(localRoom(gameId).inactivityMeasure()).toBeNull();
+    expect(localRoom(gameId).inactivityStatus()).toMatchObject(NONE);
+  });
+
+  it('a reconnect, a late join and a snapshot request restore the status', async () => {
+    const { gameId, a, b, seatA } = await idle(200, 5_000);
+    await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
+    b.room.send(GAME_INACTIVITY);
+    await until(() => expect(b.inactivity.at(-1)?.deadline).not.toBeNull());
+    const deadline = b.inactivity.at(-1)!.deadline;
+    const cat = await join(gameId, 'tok-cat');
+    await until(() =>
+      expect(cat.inactivity.at(-1)).toMatchObject({ inactiveSeat: seatA, deadline }),
+    );
+    b.room.reconnection.enabled = false;
+    const token = b.room.reconnectionToken;
+    b.room.connection.close(4999);
+    const back = await client.reconnect(token);
+    open.push(back);
+    const restored = collect<InactivityStatus>(back, GAME_INACTIVITY);
+    back.send(GAME_SNAPSHOT);
+    await until(() =>
+      expect(restored.at(-1)).toMatchObject({
+        inactiveSeat: seatA,
+        noticeAvailable: false,
+        deadline,
+      }),
+    );
+    expect(a.inactivity.at(-1)?.deadline).toBe(deadline);
   });
 });

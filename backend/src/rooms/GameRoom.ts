@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
+import { Room, ServerError, type AuthContext, type Client, type Delayed } from '@colyseus/core';
 import {
   CHAT_MESSAGE,
+  DEFAULT_EGG_SLEEVE_ID,
+  DEFAULT_SLEEVE_ID,
   GAME_ACTION,
   GAME_CHAT_HISTORY,
+  GAME_DECK_PICK,
+  GAME_INACTIVITY,
   GAME_INFO,
   GAME_LOG,
   GAME_LOG_HISTORY,
@@ -13,19 +17,28 @@ import {
   GAME_REMATCH,
   GAME_RPS,
   GAME_SNAPSHOT,
+  INACTIVITY_COUNTDOWN_MS,
+  INACTIVITY_NOTICE_MS,
+  STARTER_DECKS,
+  STARTER_MATCHUPS,
   applyAction,
   automationDelayMs,
   createInitialState,
   describeAction,
+  expandDeck,
   gameStartActions,
   isClientAction,
+  isKnownStarterDeckId,
   isRpsChoice,
   mulliganActions,
+  nextMatchup,
   normalizeChatText,
   rematchActions,
   rematchStarter,
   resolveCard,
   resolveClientAction,
+  resolveDeckPick,
+  resultCounts,
   rpsWinner,
   seatOfUser,
   suggestedAutomation,
@@ -34,10 +47,14 @@ import {
   type Action,
   type ApplyResult,
   type ChatMessage,
+  type DeckPickResolution,
+  type DeckPickStatus,
+  type GameResult,
   type GameRoomInfo,
   type GameSeatInfo,
   type GameSnapshot,
   type GameState,
+  type InactivityStatus,
   type QuickPlayFormat,
   type ReducerContext,
   type RematchStatus,
@@ -47,14 +64,41 @@ import {
   type RpsStatus,
   type Seat,
   type StartDeck,
+  type StarterDeckId,
   type ServerAction,
 } from '@drasil/shared';
 import { getCardIndex } from '../cards/cardIndex';
+import { recordResult } from '../db/gameResults';
 import { takeGameSetup } from './gameSetups';
-import { randomSeat, relayRandom } from './random';
+import { randomIndex, randomSeat, relayRandom } from './random';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
 type SeatMeta = Omit<GameSeatInfo, 'connected' | 'mulliganDecided'>;
+
+/** The deck-pick stage of a Starter game (ADR-066). Index = `Seat`. */
+interface DeckPick {
+  /** Index into `STARTER_MATCHUPS`. */
+  matchup: number;
+  chosen: [StarterDeckId | null, StarterDeckId | null];
+  ready: [boolean, boolean];
+  reroll: [boolean, boolean];
+  rerolled: boolean;
+  resolved: DeckPickResolution | null;
+}
+
+/** The inactivity measurement of the turn seat (ADR-067). */
+interface Inactivity {
+  /** The seat measured: `state.turn` when the measurement (re)started. */
+  seat: Seat;
+  /** When its turn started (room clock). */
+  turnStart: number;
+  /** The notice went out (the opponent may start the countdown). */
+  notice: boolean;
+  /** End of the running countdown; null: none. */
+  deadline: number | null;
+  /** The pending notice or countdown timer (Colyseus clock). */
+  timer: Delayed | null;
+}
 
 /** Appends `value`, dropping the oldest entries beyond `cap` (in place). */
 function pushCapped<T>(list: T[], value: T, cap: number) {
@@ -69,6 +113,14 @@ function pushCapped<T>(list: T[], value: T, cap: number) {
  * - Created only by the Quick Play queue (`matchMaker.createRoom` with a registered setup id):
  *   both users' ids, names, avatars and server-loaded decks. Who sits on seat 0 is decided here
  *   with the CSPRNG; who starts is decided by rock-paper-scissors (ADR-061).
+ * - Starter games (ADR-066, human 2026-11-07) open with the deck-pick stage (`GAME_DECK_PICK`):
+ *   the room draws one of `STARTER_MATCHUPS` (CSPRNG); each seat logs in one of its two decks
+ *   (switching freely) and locks it with "ready"; everyone sees both current choices. One reroll
+ *   per stage: once both seats voted, another matchup is drawn (never the current one) and
+ *   choices, ready flags and votes reset; later votes are dropped. Both ready: different decks →
+ *   each its own; the same deck → the room assigns the two at random (`forced`). The starter decks
+ *   (with their sleeves) become the seats' decks and rock-paper-scissors opens. A rematch keeps
+ *   them. Until then rock-paper-scissors picks are ignored. Standard games skip the stage.
  * - `GAME_RPS`: each seat picks once per round (no take-back); until both picked the room only
  *   tells who locked in, never the move (`RpsStatus`, personalised: a seat's own connections see
  *   its move). Both picked: the reveal goes out; a tie opens the next round at once, otherwise the
@@ -96,6 +148,24 @@ function pushCapped<T>(list: T[], value: T, cap: number) {
  *   Both voted: the game restarts from a fresh state (`resetGame`), votes and mulligan flags
  *   cleared, log and chat kept. After a result the loser starts at once (new shuffles and uids,
  *   the normal start burst, mulligan); without one rock-paper-scissors runs again.
+ * - Win counters (ADR-064): when a committed action sets `state.result` (null → set), the
+ *   winner seat's user gets a win in the room's format and both seats' users a game played
+ *   (`recordResult`, fire-and-forget). A further result action counts nothing; after a rematch
+ *   reset the next result counts again.
+ *   Early exits (ADR-064 revision, #105): the room notes when the game really starts (boot stage
+ *   GAME_IN_PROGRESS, reset by a rematch); a surrender, leave or timeout within
+ *   `EARLY_EXIT_GRACE_MS` of it (or before it) counts nothing (`resultCounts`); admitted always
+ *   counts.
+ * - Leaving (human 2026-11-07, #105): once no connection of a seat is left (a consented leave, or a
+ *   drop not reconnected within the window) while the game runs (boot stage GAME_IN_PROGRESS, no
+ *   result), the room commits `forfeit` (`left`) for that seat: the other seat wins. Before boot
+ *   stage GAME_IN_PROGRESS or after a result leaving changes nothing.
+ * - Inactivity (human 2026-11-07, ADR-067): while the game runs, the turn seat is measured from its
+ *   turn start or its last applied client action, whichever is later (chat does not count). After
+ *   `INACTIVITY_NOTICE_MS` the status (`GAME_INACTIVITY`) offers the opponent the countdown; once
+ *   it starts it (`GAME_INACTIVITY`, once per episode), `INACTIVITY_COUNTDOWN_MS` later the room
+ *   commits `forfeit` (`timeout`). Any applied action of the inactive seat, a turn change, a
+ *   result, a rematch or the dispose clears it. Timers run on the room clock.
  * - A dropped seat may reconnect for `GAME_RECONNECT_SECONDS` (120 s); once no seated user is
  *   connected for that long, the room disconnects everyone and disposes.
  *
@@ -105,6 +175,11 @@ function pushCapped<T>(list: T[], value: T, cap: number) {
 export class GameRoom extends Room {
   /** Reconnection / abandon window in seconds (tests shorten it). */
   static reconnectSeconds = GAME_RECONNECT_SECONDS;
+  /** Inactivity notice / countdown (ms; tests shorten them, ADR-067). */
+  static inactivityNoticeMs = INACTIVITY_NOTICE_MS;
+  static inactivityCountdownMs = INACTIVITY_COUNTDOWN_MS;
+  /** The room's wall clock (epoch ms); tests move it. Never used in shared code. */
+  static now: () => number = () => Date.now();
 
   private state0: GameState = createInitialState();
   private seq = 0;
@@ -125,6 +200,8 @@ export class GameRoom extends Room {
   private readonly decided = new Set<Seat>();
   /** Rematch votes per seat (ADR-063). */
   private rematchVotes: [boolean, boolean] = [false, false];
+  /** Starter games: the deck-pick stage (ADR-066); null for Standard. */
+  private pick: DeckPick | null = null;
   /** Keyed relay timers (timed clears, automations); a new timer under a key replaces the old. */
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private timerKey = 0;
@@ -132,6 +209,12 @@ export class GameRoom extends Room {
   /** Game log and chat history (newest last, capped). */
   private readonly logHistory: RoomLogItem[] = [];
   private readonly chatHistory: ChatMessage[] = [];
+  /** When the current game reached boot stage GAME_IN_PROGRESS (#105); null before / after a reset. */
+  private startedAt: number | null = null;
+  /** The turn seat's inactivity measurement while the game runs (ADR-067); null otherwise. */
+  private inactivity: Inactivity | null = null;
+  /** Each seat's last applied client action (room clock, ADR-067). */
+  private readonly lastActivity: [number, number] = [0, 0];
 
   static override async onAuth(
     token: string,
@@ -159,17 +242,35 @@ export class GameRoom extends Room {
       userId: p.userId,
       displayName: p.displayName,
       avatarId: p.avatarId,
-      deckName: p.deck.name,
-      mainSleeveId: p.deck.mainSleeveId,
-      eggSleeveId: p.deck.eggSleeveId,
+      discordAvatarUrl: p.discordAvatarUrl,
+      // Starter: no deck until the deck-pick stage is resolved.
+      deckName: p.deck?.name ?? '',
+      mainSleeveId: p.deck?.mainSleeveId ?? DEFAULT_SLEEVE_ID,
+      eggSleeveId: p.deck?.eggSleeveId ?? DEFAULT_EGG_SLEEVE_ID,
     })) as [SeatMeta, SeatMeta];
-    this.decks = [seated[0].deck, seated[1].deck];
+    if (this.format === 'starter') {
+      this.pick = {
+        matchup: nextMatchup(null, randomIndex(STARTER_MATCHUPS.length)),
+        chosen: [null, null],
+        ready: [false, false],
+        reroll: [false, false],
+        rerolled: false,
+        resolved: null,
+      };
+    } else {
+      const [d0, d1] = [seated[0].deck, seated[1].deck];
+      if (!d0 || !d1) throw new ServerError(400, 'standard games need both decks');
+      this.decks = [d0, d1];
+    }
 
     this.onMessage(GAME_ACTION, (client, payload: unknown) =>
       this.guard('action', () => this.clientAction(client, payload)),
     );
     this.onMessage(GAME_MULLIGAN, (client, payload: unknown) =>
       this.guard('mulligan', () => this.mulligan(client, payload)),
+    );
+    this.onMessage(GAME_DECK_PICK, (client, payload: unknown) =>
+      this.guard('deckPick', () => this.deckPick(client, payload)),
     );
     this.onMessage(GAME_RPS, (client, payload: unknown) =>
       this.guard('rps', () => this.rps(client, payload)),
@@ -178,7 +279,13 @@ export class GameRoom extends Room {
       this.guard('rematch', () => this.rematch(client, payload)),
     );
     this.onMessage(GAME_SNAPSHOT, (client) =>
-      this.guard('snapshot', () => client.send(GAME_SNAPSHOT, this.snapshot())),
+      this.guard('snapshot', () => {
+        client.send(GAME_SNAPSHOT, this.snapshot());
+        client.send(GAME_INACTIVITY, this.inactivityStatus());
+      }),
+    );
+    this.onMessage(GAME_INACTIVITY, (client) =>
+      this.guard('inactivity', () => this.startCountdown(client)),
     );
     this.onMessage(CHAT_MESSAGE, (client, payload: unknown) =>
       this.guard('chat', () => this.chat(client, payload)),
@@ -192,9 +299,12 @@ export class GameRoom extends Room {
     const seat = this.seatMeta ? seatOfUser({ seats: this.seatMeta }, auth.userId) : null;
     this.sessions.set(client.sessionId, seat);
     if (seat !== null) this.clearAbandonTimer();
+    const pick = this.deckPickStatus();
+    if (pick) client.send(GAME_DECK_PICK, pick);
     client.send(GAME_RPS, this.rpsStatus(seat));
     client.send(GAME_REMATCH, this.rematchStatus());
     client.send(GAME_SNAPSHOT, this.snapshot());
+    client.send(GAME_INACTIVITY, this.inactivityStatus());
     this.broadcastInfo();
   }
 
@@ -209,15 +319,24 @@ export class GameRoom extends Room {
   override onReconnect(client: Client) {
     this.dropped.delete(client.sessionId);
     const seat = this.sessions.get(client.sessionId) ?? null;
+    const pick = this.deckPickStatus();
+    if (pick) client.send(GAME_DECK_PICK, pick);
     client.send(GAME_RPS, this.rpsStatus(seat));
     client.send(GAME_REMATCH, this.rematchStatus());
     client.send(GAME_SNAPSHOT, this.snapshot());
+    client.send(GAME_INACTIVITY, this.inactivityStatus());
     this.broadcastInfo();
   }
 
+  /**
+   * A consented leave, or a drop whose reconnection window ran out. When it was the seat's last
+   * connection while the game runs, the seat forfeits (`left`, #105).
+   */
   override onLeave(client: Client) {
+    const seat = this.sessions.get(client.sessionId);
     this.sessions.delete(client.sessionId);
     this.dropped.delete(client.sessionId);
+    if (seat !== null && seat !== undefined) this.guard('leave', () => this.seatLeft(seat));
     if (![...this.sessions.values()].some((seat) => seat !== null)) this.armAbandonTimer();
     this.broadcastInfo();
   }
@@ -226,6 +345,7 @@ export class GameRoom extends Room {
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.clearAbandonTimer();
+    this.stopInactivity();
   }
 
   /** The seat of a connection, null for a spectator, undefined when unknown (tests). */
@@ -251,6 +371,38 @@ export class GameRoom extends Room {
       own: seat === null ? null : (this.rpsPicks.get(seat) ?? null),
       last: this.rpsLast,
       startingPlayer: this.startingPlayer,
+    };
+  }
+
+  /** The deck-pick stage (ADR-066), the same for everyone; null in a Standard game. */
+  deckPickStatus(): DeckPickStatus | null {
+    const p = this.pick;
+    if (!p) return null;
+    const m = STARTER_MATCHUPS[p.matchup]!;
+    return {
+      matchup: [m[0], m[1]],
+      chosen: [p.chosen[0], p.chosen[1]],
+      ready: [p.ready[0], p.ready[1]],
+      reroll: [p.reroll[0], p.reroll[1]],
+      rerolled: p.rerolled,
+      resolved: p.resolved,
+    };
+  }
+
+  /** Tests: the measured seat and since when (the later of turn start and its last action). */
+  inactivityMeasure(): { seat: Seat; since: number } | null {
+    const i = this.inactivity;
+    return i ? { seat: i.seat, since: Math.max(i.turnStart, this.lastActivity[i.seat]) } : null;
+  }
+
+  /** The inactivity status (ADR-067), the same for everyone. */
+  inactivityStatus(): InactivityStatus {
+    const i = this.inactivity;
+    return {
+      inactiveSeat: i && i.notice ? i.seat : null,
+      noticeAvailable: !!i && i.notice && i.deadline === null,
+      deadline: i?.deadline ?? null,
+      serverNow: GameRoom.now(),
     };
   }
 
@@ -292,9 +444,75 @@ export class GameRoom extends Room {
     }
   }
 
+  /**
+   * A seat's deck-pick message (ADR-066). Dropped: spectators, a Standard game, after the
+   * resolution, a deck outside the current matchup, any change after the seat's "ready", "ready"
+   * without a choice, a reroll vote after the stage's one reroll.
+   */
+  private deckPick(client: Client, payload: unknown) {
+    const seat = this.sessions.get(client.sessionId);
+    const p = this.pick;
+    if (seat === null || seat === undefined || !p || p.resolved) return;
+    if (typeof payload !== 'object' || payload === null) return;
+    const { kind, deckId } = payload as { kind?: unknown; deckId?: unknown };
+    const matchup = STARTER_MATCHUPS[p.matchup]!;
+    if (kind === 'choose') {
+      if (p.ready[seat] || !isKnownStarterDeckId(deckId) || !matchup.includes(deckId)) return;
+      if (p.chosen[seat] === deckId) return;
+      p.chosen[seat] = deckId;
+    } else if (kind === 'ready') {
+      if (p.ready[seat] || p.chosen[seat] === null) return;
+      p.ready[seat] = true;
+      const [c0, c1] = p.chosen;
+      if (p.ready[0] && p.ready[1] && c0 && c1) {
+        this.resolveDeckPick(resolveDeckPick(matchup, [c0, c1], randomSeat()));
+        return;
+      }
+    } else if (kind === 'reroll') {
+      if (p.rerolled) return;
+      p.reroll[seat] = !p.reroll[seat];
+      if (p.reroll[0] && p.reroll[1]) {
+        p.matchup = nextMatchup(p.matchup, randomIndex(STARTER_MATCHUPS.length - 1));
+        p.chosen = [null, null];
+        p.ready = [false, false];
+        p.reroll = [false, false];
+        p.rerolled = true;
+      }
+    } else {
+      return;
+    }
+    this.broadcast(GAME_DECK_PICK, this.deckPickStatus());
+  }
+
+  /** Both seats ready: the starter decks (with their sleeves) become the seats' decks. */
+  private resolveDeckPick(resolution: DeckPickResolution) {
+    const p = this.pick!;
+    const meta = this.seatMeta!;
+    const decks = resolution.decks.map((id) => STARTER_DECKS.find((d) => d.id === id)!);
+    p.resolved = resolution;
+    p.reroll = [false, false];
+    this.decks = [
+      { main: expandDeck(decks[0]!.main), egg: expandDeck(decks[0]!.egg) },
+      { main: expandDeck(decks[1]!.main), egg: expandDeck(decks[1]!.egg) },
+    ];
+    for (const seat of [0, 1] as const) {
+      const deck = decks[seat]!;
+      meta[seat] = {
+        ...meta[seat],
+        deckName: deck.name,
+        mainSleeveId: deck.mainSleeveId,
+        eggSleeveId: deck.eggSleeveId,
+      };
+    }
+    this.broadcastInfo();
+    this.broadcast(GAME_DECK_PICK, this.deckPickStatus());
+  }
+
   private rps(client: Client, payload: unknown) {
     const seat = this.sessions.get(client.sessionId);
     if (seat === null || seat === undefined || this.startingPlayer !== null) return;
+    // Starter: no rock-paper-scissors before both decks are settled (ADR-066).
+    if (!this.decks) return;
     const { round, choice } =
       typeof payload === 'object' && payload !== null
         ? (payload as { round?: unknown; choice?: unknown })
@@ -348,6 +566,8 @@ export class GameRoom extends Room {
     this.rpsPicks.clear();
     this.rpsLast = null;
     this.startingPlayer = starter;
+    // The next game's start time comes with its boot stage GAME_IN_PROGRESS (#105).
+    this.startedAt = null;
     for (const action of rematchActions(this.decks!, seat, starter, relayRandom))
       this.commit(action);
     this.broadcast(GAME_REMATCH, this.rematchStatus());
@@ -369,7 +589,8 @@ export class GameRoom extends Room {
     } catch {
       return;
     }
-    this.commit(action);
+    // Any applied game action of the seat is activity (ADR-067); a rejected one is not.
+    if (this.commit(action)) this.syncInactivity(seat);
   }
 
   private mulligan(client: Client, payload: unknown) {
@@ -433,8 +654,33 @@ export class GameRoom extends Room {
     const sequenced: ServerAction = { ...action, seq: this.seq };
     this.recordAction(prev, sequenced, next);
     this.broadcast(GAME_ACTION, sequenced);
+    if (prev.bootStage !== 3 && next.bootStage === 3) this.startedAt = GameRoom.now();
+    if (action.type === 'resetGame') this.startedAt = null;
+    if (prev.result === null && next.result !== null) this.countResult(next.result);
     this.afterCommit(action, prev, next);
+    this.syncInactivity(null);
     return true;
+  }
+
+  /**
+   * Counts the result for the two seats' users in the room's format (ADR-064), unless it is an
+   * early exit (`resultCounts`, #105). Fire-and-forget: never awaited, never throws into the
+   * room; a failure is only logged.
+   */
+  private countResult(result: GameResult) {
+    const meta = this.seatMeta;
+    if (!meta) return;
+    if (!resultCounts(result.reason, this.startedAt, GameRoom.now())) return;
+    const winner = result.winner;
+    const winnerId = meta[winner].userId;
+    const loserId = meta[winner === 0 ? 1 : 0].userId;
+    try {
+      recordResult({ winnerUserId: winnerId, loserUserId: loserId, format: this.format }).catch(
+        (error: unknown) => console.error('[game] counting the result failed', error),
+      );
+    } catch (error) {
+      console.error('[game] counting the result failed', error);
+    }
   }
 
   /** The log line of a committed action, as every client derives it from the same stream. */
@@ -476,6 +722,90 @@ export class GameRoom extends Room {
     }
     const suggestion = suggestedAutomation(next, action, prev);
     if (suggestion) this.schedule(null, automationDelayMs(action), () => this.commit(suggestion));
+  }
+
+  /** The game runs: boot stage GAME_IN_PROGRESS, no result. */
+  private running(): boolean {
+    return this.state0.bootStage === 3 && this.state0.result === null;
+  }
+
+  /** A seated session left for good: the seat forfeits when it has no connection left (#105). */
+  private seatLeft(seat: Seat) {
+    if ([...this.sessions.values()].includes(seat)) return; // another tab still holds the seat
+    if (!this.running()) return;
+    this.commit({ type: 'forfeit', seat, reason: 'left' });
+  }
+
+  /**
+   * Keeps the inactivity measurement in step with the state (ADR-067), after every commit and
+   * every applied client action (`actor`: its seat). Stops it once the game does not run; a turn
+   * change or an action of the measured seat restarts it (notice and countdown cleared).
+   */
+  private syncInactivity(actor: Seat | null) {
+    if (!this.running() || this.startedAt === null) {
+      if (this.inactivity) {
+        this.stopInactivity();
+        this.broadcast(GAME_INACTIVITY, this.inactivityStatus());
+      }
+      return;
+    }
+    const turn = this.state0.turn;
+    const i = this.inactivity;
+    if (i && i.seat === turn && actor !== turn) return;
+    const shown = !!i && (i.notice || i.deadline !== null);
+    const now = GameRoom.now();
+    this.stopInactivity();
+    // A new turn starts the measurement; an action of the turn seat restarts it from now.
+    this.inactivity = {
+      seat: turn,
+      turnStart: i && i.seat === turn ? i.turnStart : now,
+      notice: false,
+      deadline: null,
+      timer: null,
+    };
+    this.lastActivity[turn] = actor === turn ? now : this.lastActivity[turn];
+    this.armNotice();
+    if (shown) this.broadcast(GAME_INACTIVITY, this.inactivityStatus());
+  }
+
+  /** The notice timer: from the later of the turn start and the seat's last action. */
+  private armNotice() {
+    const i = this.inactivity;
+    if (!i) return;
+    const since = Math.max(i.turnStart, this.lastActivity[i.seat]);
+    const wait = Math.max(0, since + GameRoom.inactivityNoticeMs - GameRoom.now());
+    i.timer = this.clock.setTimeout(() => {
+      this.guard('inactivity notice', () => {
+        if (this.inactivity !== i) return;
+        i.timer = null;
+        i.notice = true;
+        this.broadcast(GAME_INACTIVITY, this.inactivityStatus());
+      });
+    }, wait);
+  }
+
+  /** The opponent of the inactive seat starts the countdown (once per episode). */
+  private startCountdown(client: Client) {
+    const seat = this.sessions.get(client.sessionId);
+    const i = this.inactivity;
+    if (seat === null || seat === undefined || !i || !i.notice || i.deadline !== null) return;
+    if (seat === i.seat || !this.running()) return;
+    i.timer?.clear();
+    i.deadline = GameRoom.now() + GameRoom.inactivityCountdownMs;
+    i.timer = this.clock.setTimeout(() => {
+      this.guard('inactivity timeout', () => {
+        if (this.inactivity !== i) return;
+        i.timer = null;
+        // The commit's sync stops the measurement (result set) and broadcasts the reset.
+        this.commit({ type: 'forfeit', seat: i.seat, reason: 'timeout' });
+      });
+    }, GameRoom.inactivityCountdownMs);
+    this.broadcast(GAME_INACTIVITY, this.inactivityStatus());
+  }
+
+  private stopInactivity() {
+    this.inactivity?.timer?.clear();
+    this.inactivity = null;
   }
 
   private armAbandonTimer() {

@@ -120,6 +120,8 @@ export type LogEvent =
   | { kind: 'objectFinishingBlow' }
   | { kind: 'admitDefeat' }
   | { kind: 'surrender' }
+  /** Relay-issued (#105): the seat left the running game, or ran out of time (ADR-067). */
+  | { kind: 'forfeit'; reason: 'left' | 'timeout' }
   | { kind: 'rematch' };
 
 export type LogEntry = LogEvent & { seat: Seat };
@@ -391,6 +393,11 @@ function describeEvent(
       return { kind: 'admitDefeat' };
     case 'surrender':
       return { kind: 'surrender' };
+    case 'forfeit':
+      // Only the forfeit that ended the game is a line; one after a result changed nothing.
+      return prev.result === null && next.result !== null
+        ? { kind: 'forfeit', reason: action.reason }
+        : null;
     case 'resetGame':
       return { kind: 'rematch' };
     default:

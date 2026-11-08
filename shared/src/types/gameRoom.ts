@@ -4,6 +4,7 @@
  * shared reducer and broadcasts the `ServerAction`. Room metadata (seats, names, connection
  * status) travels as plain messages, like presence (ADR-019), never inside `GameState`.
  */
+import type { StarterDeckId } from '../data/starterDecks';
 import type { LogEntry } from '../log/describeAction';
 import type { ChatMessage } from './chat';
 import type { Seat, Snapshot } from './state';
@@ -39,6 +40,40 @@ export const GAME_RPS = 'rps';
  * rock-paper-scissors again) and clears the votes.
  */
 export const GAME_REMATCH = 'rematch';
+
+/**
+ * Deck-pick stage of a Starter Quick Play game (human 2026-11-07, ADR-066), both directions;
+ * before rock-paper-scissors. Client → room: a seat's `DeckPickRequest`. Room → client:
+ * `DeckPickStatus`, on join / reconnect and on every change (the same for everyone: the
+ * opponent's current choice is visible live). Standard games never send it.
+ */
+export const GAME_DECK_PICK = 'deckPick';
+
+/**
+ * Inactivity timer (human 2026-11-07, ADR-067), both directions. Room → clients:
+ * `InactivityStatus` (the same for everyone), on join / reconnect / snapshot request and on every
+ * change. Client → room: no payload — the opponent of the inactive seat starts the countdown
+ * (only while `noticeAvailable`; anyone else is ignored).
+ */
+export const GAME_INACTIVITY = 'inactivity';
+
+/** Without a game action of the seat whose turn it is for this long, its opponent is told (ms). */
+export const INACTIVITY_NOTICE_MS = 120_000;
+
+/** The countdown the opponent can start; at zero the inactive seat loses (`timeout`, ms). */
+export const INACTIVITY_COUNTDOWN_MS = 60_000;
+
+/** Payload of the room's `GAME_INACTIVITY`. Times are the room's clock (epoch ms). */
+export interface InactivityStatus {
+  /** The turn seat that was inactive for `INACTIVITY_NOTICE_MS`; null: nobody (or reset). */
+  inactiveSeat: Seat | null;
+  /** The opponent may start the countdown now (notice shown, no countdown yet). */
+  noticeAvailable: boolean;
+  /** When the running countdown ends; null: none running. */
+  deadline: number | null;
+  /** The room's clock when this status was sent (clients derive their offset from it). */
+  serverNow: number;
+}
 
 /** Room → clients: `GameRoomInfo`, on join / reconnect, whenever a seat's connection changes and
  * when a seat takes its mulligan decision. */
@@ -93,6 +128,11 @@ export interface GameSeatInfo {
   userId: string;
   displayName: string;
   avatarId: string;
+  /**
+   * The seat user's Discord avatar URL when they turned the option on (ADR-065), as stored when
+   * the seat was created; null: the sprite `avatarId` shows.
+   */
+  discordAvatarUrl: string | null;
   deckName: string;
   /** Sleeves of the seat's server-loaded deck (main deck / egg deck); every client shows them. */
   mainSleeveId: string;
@@ -166,4 +206,34 @@ export interface RematchVote {
 /** Payload of the room's `GAME_REMATCH`. Index = `Seat`. */
 export interface RematchStatus {
   votes: [boolean, boolean];
+}
+
+/**
+ * Payload of a client's `GAME_DECK_PICK`: log in one of the matchup's decks (switching is free
+ * until ready), lock the choice, or toggle the reroll vote (once per stage, until both are ready).
+ */
+export type DeckPickRequest =
+  { kind: 'choose'; deckId: StarterDeckId } | { kind: 'ready' } | { kind: 'reroll' };
+
+/** The decks each seat plays once the stage is resolved. Index = `Seat`. */
+export interface DeckPickResolution {
+  decks: [StarterDeckId, StarterDeckId];
+  /** Both seats chose the same deck: the room assigned the two decks at random. */
+  forced: boolean;
+}
+
+/** Payload of the room's `GAME_DECK_PICK`. Index = `Seat`. */
+export interface DeckPickStatus {
+  /** The two decks on offer, in display order (left, right); the same for every client. */
+  matchup: readonly [StarterDeckId, StarterDeckId];
+  /** Each seat's current choice (visible to everyone), null before it chose. */
+  chosen: [StarterDeckId | null, StarterDeckId | null];
+  /** Seats that locked their choice. */
+  ready: [boolean, boolean];
+  /** Reroll votes of the current matchup. */
+  reroll: [boolean, boolean];
+  /** The one reroll of this stage happened; no further votes are accepted. */
+  rerolled: boolean;
+  /** Set once both seats are ready; the room then runs rock-paper-scissors. */
+  resolved: DeckPickResolution | null;
 }

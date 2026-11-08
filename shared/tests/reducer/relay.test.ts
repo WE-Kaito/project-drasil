@@ -134,15 +134,15 @@ describe('client actions', () => {
 
 describe('quick play rules', () => {
   const ready = { kind: 'mine' as const, main: Array<string>(50).fill('ST7-02'), egg: [] };
-  it('Standard needs a ready deck, Starter Deck only a starter deck', () => {
+  it('Standard needs a ready deck; Starter Deck only needs no deck (ADR-066)', () => {
     expect(quickPlayBlocker('standard', ready)).toBeNull();
     expect(quickPlayBlocker('standard', { ...ready, main: ready.main.slice(1) })).not.toBeNull();
     expect(
       quickPlayBlocker('standard', { ...ready, main: [...ready.main.slice(1), 'BT5-109'] }),
     ).not.toBeNull();
     expect(quickPlayBlocker('standard', undefined)).not.toBeNull();
-    expect(quickPlayBlocker('starter', ready)).toBe('Pick a starter deck');
-    expect(quickPlayBlocker('starter', { ...ready, kind: 'starter' })).toBeNull();
+    expect(quickPlayBlocker('starter', undefined)).toBeNull();
+    expect(quickPlayBlocker('starter', ready)).toBeNull();
   });
 
   it('seatOfUser maps seat user ids, everyone else is a spectator', () => {

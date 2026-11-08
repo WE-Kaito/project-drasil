@@ -3,6 +3,8 @@ export { PRESENCE_MESSAGE, PRESENCE_ROOM } from './types/presence';
 export {
   GAME_ACTION,
   GAME_CHAT_HISTORY,
+  GAME_DECK_PICK,
+  GAME_INACTIVITY,
   GAME_INFO,
   GAME_LOG,
   GAME_LOG_HISTORY,
@@ -13,14 +15,20 @@ export {
   GAME_ROOM,
   GAME_RPS,
   GAME_SNAPSHOT,
+  INACTIVITY_COUNTDOWN_MS,
+  INACTIVITY_NOTICE_MS,
   RPS_CHOICES,
   isRpsChoice,
   seatOfUser,
 } from './types/gameRoom';
 export type {
+  DeckPickRequest,
+  DeckPickResolution,
+  DeckPickStatus,
   GameRoomInfo,
   GameSeatInfo,
   GameSnapshot,
+  InactivityStatus,
   RoomLogItem,
   MulliganRequest,
   RematchStatus,
@@ -49,6 +57,7 @@ export type { ChatMessage, ChatRequest } from './types/chat';
 export type { PresenceMessage, PresenceUser } from './types/presence';
 export { AVATARS, DEFAULT_AVATAR_ID, isAvatarId } from './data/avatars';
 export type { AvatarMeta } from './data/avatars';
+export { DISCORD_AVATAR_UNLOCK_WINS, discordAvatarUrl } from './data/discordAvatar';
 export { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, normalizeDisplayName } from './data/displayName';
 export {
   CARD_IMAGE_BASE_URL,

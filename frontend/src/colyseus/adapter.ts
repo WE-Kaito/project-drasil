@@ -6,6 +6,8 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   CHAT_MESSAGE,
   GAME_ACTION,
+  GAME_DECK_PICK,
+  GAME_INACTIVITY,
   GAME_INFO,
   GAME_LOG,
   GAME_MULLIGAN,
@@ -20,8 +22,11 @@ import {
   QUICK_PLAY_ROOM,
   type ChatMessage,
   type ClientAction,
+  type DeckPickRequest,
+  type DeckPickStatus,
   type GameRoomInfo,
   type GameSnapshot,
+  type InactivityStatus,
   type MulliganRequest,
   type PresenceMessage,
   type QuickPlayFormat,
@@ -206,6 +211,10 @@ export interface OnlineGameHandlers {
   onLog?(item: RoomLogItem): void;
   /** Rematch votes (ADR-063), on join / reconnect and on every change; optional for older mocks. */
   onRematch?(status: RematchStatus): void;
+  /** Starter games: the deck-pick stage (ADR-066), on join / reconnect and on every change. */
+  onDeckPick?(status: DeckPickStatus): void;
+  /** The inactivity timer status (ADR-067), on join / reconnect / snapshot and on every change. */
+  onInactivity?(status: InactivityStatus): void;
   /** `reconnecting` while the SDK retries a dropped socket; `closed` once the room is gone. */
   onConnection(status: 'online' | 'reconnecting' | 'closed'): void;
 }
@@ -217,6 +226,10 @@ export interface OnlineGame {
   pickRps(round: number, choice: RpsChoice): void;
   /** The seat's rematch vote (ADR-063): true to vote, false to take it back. */
   voteRematch(vote: boolean): void;
+  /** The seat's deck-pick message (ADR-066): choose a deck, lock it, toggle the reroll vote. */
+  sendDeckPick(request: DeckPickRequest): void;
+  /** The opponent of the inactive seat starts its countdown (ADR-067); the room checks it. */
+  startInactivityTimer(): void;
   sendChat(text: string): void;
   requestSnapshot(): void;
   leave(): void;
@@ -241,25 +254,28 @@ const mock = (): ColyseusMock | undefined =>
 
 /**
  * Enters the `format` queue with the deck behind `deckKey` (`mine:<id>` / `starter:<id>`); the
- * server loads and checks the deck itself. Resolves once the server accepted the join (the
+ * server loads and checks the deck itself. Starter searches pass null: no deck (ADR-066). Resolves once the server accepted the join (the
  * acknowledgement the lobby waits for before it shows "searching"); rejects with a
  * `RoomJoinError` otherwise (422 deck not eligible, 404 unknown deck, 503 card data not loaded,
  * 401 / 403 session).
  */
 export async function joinQuickPlay(
   format: QuickPlayFormat,
-  deckKey: string,
+  deckKey: string | null,
   handlers: QuickPlayHandlers,
 ): Promise<QuickPlaySearch> {
   const fake = mock()?.joinQuickPlay;
   if (fake)
-    return fake({ format, deckKey }, handlers).catch((error: unknown) => {
-      throw joinError(error);
-    });
+    return fake(deckKey === null ? { format } : { format, deckKey }, handlers).catch(
+      (error: unknown) => {
+        throw joinError(error);
+      },
+    );
   const token = await sessionToken();
   let room: Room;
   try {
-    const options: QuickPlayJoinOptions = { token, format, deckKey };
+    const options: QuickPlayJoinOptions =
+      deckKey === null ? { token, format } : { token, format, deckKey };
     room = await client.joinOrCreate(QUICK_PLAY_ROOM, options);
   } catch (error) {
     throw joinError(error);
@@ -318,6 +334,8 @@ export async function joinGame(gameId: string, handlers: OnlineGameHandlers): Pr
   room.onMessage(CHAT_MESSAGE, (message: ChatMessage) => handlers.onChat(message));
   room.onMessage(GAME_LOG, (item: RoomLogItem) => handlers.onLog?.(item));
   room.onMessage(GAME_REMATCH, (status: RematchStatus) => handlers.onRematch?.(status));
+  room.onMessage(GAME_DECK_PICK, (status: DeckPickStatus) => handlers.onDeckPick?.(status));
+  room.onMessage(GAME_INACTIVITY, (status: InactivityStatus) => handlers.onInactivity?.(status));
   room.onDrop(() => handlers.onConnection('reconnecting'));
   room.onReconnect(() => handlers.onConnection('online'));
   room.onLeave(() => {
@@ -339,6 +357,8 @@ export async function joinGame(gameId: string, handlers: OnlineGameHandlers): Pr
       const message: RematchVote = { vote };
       room.send(GAME_REMATCH, message);
     },
+    sendDeckPick: (request) => room.send(GAME_DECK_PICK, request),
+    startInactivityTimer: () => room.send(GAME_INACTIVITY),
     sendChat: (text) => room.send(CHAT_MESSAGE, { text }),
     requestSnapshot: () => room.send(GAME_SNAPSHOT),
     leave: () => {
