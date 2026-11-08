@@ -1,4 +1,10 @@
-import type { DeckDto, DeckWriteError, DeckWriteRequest } from '@drasil/shared';
+import {
+  applyDeckOrder,
+  type DeckDto,
+  type DeckOrderRequest,
+  type DeckWriteError,
+  type DeckWriteRequest,
+} from '@drasil/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deckQuotaQueryKey } from './useDeckQuota';
 import { myDecksQueryKey } from './useMyDecks';
@@ -77,6 +83,38 @@ export function useDeleteDeck(id: string) {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: myDecksQueryKey });
       void client.invalidateQueries({ queryKey: deckQuotaQueryKey });
+    },
+  });
+}
+
+/**
+ * `PUT /api/decks/order` with the full ordered id list (ADR-074). Optimistic: the `['decks']` cache
+ * is rearranged at once and restored on error (then refetched, in case the server's list changed);
+ * success sends no follow-up request. One scope, so quick successive drops reach the server in
+ * order.
+ */
+export function useReorderDecks() {
+  const client = useQueryClient();
+  return useMutation({
+    scope: { id: 'deck-order' },
+    mutationFn: async (deckIds: string[]) => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/decks/order`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deckIds } satisfies DeckOrderRequest),
+      });
+      if (!res.ok) throw new DeckWriteFailed(res.status, null);
+    },
+    onMutate: async (deckIds) => {
+      await client.cancelQueries({ queryKey: myDecksQueryKey });
+      const previous = client.getQueryData<DeckDto[]>(myDecksQueryKey);
+      if (previous) client.setQueryData(myDecksQueryKey, applyDeckOrder(previous, deckIds));
+      return { previous };
+    },
+    onError: (_error, _ids, context) => {
+      if (context?.previous) client.setQueryData(myDecksQueryKey, context.previous);
+      void client.invalidateQueries({ queryKey: myDecksQueryKey });
     },
   });
 }

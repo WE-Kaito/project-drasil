@@ -61,6 +61,16 @@ export type DeckWriteError =
   | { error: 'deck_limit' }
   | { error: 'cards_unavailable' };
 
+/** `PUT /api/decks/order` body: every own deck id exactly once, in display order (ADR-074). */
+export interface DeckOrderRequest {
+  deckIds: string[];
+}
+
+/** `PUT /api/decks/order` 400 body: not exactly the session user's deck ids. */
+export interface DeckOrderError {
+  error: 'invalid_order';
+}
+
 /** `GET /api/decks/:id` 404 body (unknown, foreign or starter id). */
 export interface DeckNotFound {
   error: 'not_found';

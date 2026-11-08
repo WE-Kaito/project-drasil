@@ -7,18 +7,20 @@ import {
   deckStatistics,
   defaultCover,
   isDeckStatistics,
+  isDeckOrderOf,
   isEggSleeveId,
   isSleeveId,
   isStarterDeckId,
   validateDeck,
   type DeckDto,
   type DeckNotFound,
+  type DeckOrderError,
   type DeckQuota,
   type DeckStatistics,
   type DeckWriteError,
   type StarterDeckDto,
 } from '@drasil/shared';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { requireSession, type SessionVariables } from '../auth/middleware';
 import { getCardIndex, getStarterDtos } from '../cards/cardIndex';
@@ -114,8 +116,16 @@ async function readInput(c: Context) {
 const invalid = (c: Context, issues: Issues) =>
   c.json<DeckWriteError>({ error: 'invalid_deck', issues }, 400);
 
-const ownDeckIds = (ownerId: string) =>
-  db.select({ id: decks.id }).from(decks).where(eq(decks.ownerId, ownerId));
+const ownDecks = (ownerId: string) =>
+  db
+    .select({ id: decks.id, position: decks.position })
+    .from(decks)
+    .where(eq(decks.ownerId, ownerId));
+
+/** Display order (ADR-074): position, ties (concurrent creates) by creation, then id. */
+const displayOrder = [asc(decks.position), asc(decks.createdAt), asc(decks.id)];
+
+const invalidOrder = { error: 'invalid_order' } as const satisfies DeckOrderError;
 
 export const deckRoutes = new Hono<{ Variables: SessionVariables }>();
 
@@ -128,19 +138,19 @@ deckRoutes.on(['POST', 'PUT', 'DELETE'], '*', async (c, next) => {
   await next();
 });
 
-/** The session user's decks, oldest first. */
+/** The session user's decks in their display order (ADR-074). */
 deckRoutes.get('/', async (c) => {
   const rows = await db
     .select()
     .from(decks)
     .where(eq(decks.ownerId, c.get('user').id))
-    .orderBy(asc(decks.createdAt));
+    .orderBy(...displayOrder);
   return c.json<DeckDto[]>(rows.map(toDeckDto));
 });
 
 /** Number of own decks and the per-account limit. */
 deckRoutes.get('/quota', async (c) => {
-  const rows = await ownDeckIds(c.get('user').id);
+  const rows = await ownDecks(c.get('user').id);
   return c.json<DeckQuota>({ count: rows.length, max: MAX_DECKS });
 });
 
@@ -178,9 +188,12 @@ deckRoutes.post('/', async (c) => {
   const index = getCardIndex();
   if (!index) return c.json(cardsUnavailable, 503);
   const ownerId = c.get('user').id;
-  if ((await ownDeckIds(ownerId)).length >= MAX_DECKS) {
+  const owned = await ownDecks(ownerId);
+  if (owned.length >= MAX_DECKS) {
     return c.json<DeckWriteError>({ error: 'deck_limit' }, 409);
   }
+  // Appended last (ADR-074); the same query serves the limit check, so no extra round trip.
+  const position = owned.reduce((max, d) => Math.max(max, d.position), -1) + 1;
   const { name, main, egg } = parsed.input;
   const [row] = await db
     .insert(decks)
@@ -189,6 +202,7 @@ deckRoutes.post('/', async (c) => {
       name,
       main,
       egg,
+      position,
       coverCardNumber: parsed.input.coverCardNumber ?? defaultCover(main, egg, index) ?? '',
       mainSleeveId: parsed.input.mainSleeveId ?? DEFAULT_SLEEVE_ID,
       eggSleeveId: parsed.input.eggSleeveId ?? DEFAULT_EGG_SLEEVE_ID,
@@ -197,6 +211,46 @@ deckRoutes.post('/', async (c) => {
     .returning();
   if (!row) throw new Error('deck insert returned no row');
   return c.json<DeckDto>(toDeckDto(row), 201);
+});
+
+/**
+ * Reorders the own decks (ADR-074): the body lists every own deck id exactly once (400
+ * `invalid_order` otherwise: missing, foreign, unknown or duplicate ids). One transaction locks the
+ * owner's rows, checks the list and rewrites positions 0..n-1 in a single UPDATE. Registered before
+ * `/:id` so "order" is never taken for a deck id.
+ */
+deckRoutes.put('/order', async (c) => {
+  const body: unknown = await c.req.json().catch(() => null);
+  const deckIds =
+    typeof body === 'object' && body !== null ? (body as { deckIds?: unknown }).deckIds : undefined;
+  if (!Array.isArray(deckIds) || deckIds.length > MAX_DECKS) return c.json(invalidOrder, 400);
+  const ownerId = c.get('user').id;
+  const ok = await db.transaction(async (tx) => {
+    const owned = await tx
+      .select({ id: decks.id })
+      .from(decks)
+      .where(eq(decks.ownerId, ownerId))
+      .for('update');
+    if (
+      !isDeckOrderOf(
+        deckIds,
+        owned.map((d) => d.id),
+      )
+    )
+      return false;
+    if (deckIds.length === 0) return true;
+    const cases = sql.join(
+      deckIds.map((id, i) => sql`when ${id} then ${i}`),
+      sql` `,
+    );
+    await tx
+      .update(decks)
+      .set({ position: sql`(case ${decks.id} ${cases} end)::integer` })
+      .where(eq(decks.ownerId, ownerId));
+    return true;
+  });
+  if (!ok) return c.json(invalidOrder, 400);
+  return c.body(null, 204);
 });
 
 /** Replaces name and lists of an own deck; cover and sleeves only when given. 404 otherwise. */

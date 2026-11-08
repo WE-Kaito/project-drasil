@@ -38,6 +38,7 @@ const row = (id: string, ownerId: string, over: Partial<Row> = {}): Row => ({
   mainSleeveId: 'default',
   eggSleeveId: 'default',
   statistics: STATS,
+  position: 0,
   createdAt: new Date('2026-10-18T10:00:00Z'),
   updatedAt: new Date('2026-10-18T11:00:00Z'),
   ...over,
@@ -64,15 +65,42 @@ const matching = (where: unknown) => {
   );
 };
 
-vi.mock('../src/db/client', () => ({
-  db: {
+// Every bound param of a drizzle SQL object in order (strings and numbers).
+function allParams(node: unknown, out: unknown[] = []): unknown[] {
+  // `sql` template values that are not SQL / columns stay raw (string, number) in queryChunks.
+  if (typeof node === 'string' || typeof node === 'number') {
+    out.push(node);
+    return out;
+  }
+  if (!node || typeof node !== 'object') return out;
+  const n = node as { queryChunks?: unknown[]; value?: unknown; constructor: { name: string } };
+  if (n.constructor.name === 'Param') out.push(n.value);
+  n.queryChunks?.forEach((chunk) => allParams(chunk, out));
+  return out;
+}
+
+/** The display order the list route asks for: position, creation, id. */
+const byDisplayOrder = (a: Row, b: Row) =>
+  (a.position as number) - (b.position as number) ||
+  (a.createdAt as Date).getTime() - (b.createdAt as Date).getTime() ||
+  a.id.localeCompare(b.id);
+
+let transactions = 0;
+let lockedSelects = 0;
+
+vi.mock('../src/db/client', () => {
+  const fake = {
     select: () => ({
       from: () => ({
         where: (where: unknown) => {
           const result = matching(where);
           return Object.assign(Promise.resolve(result), {
-            orderBy: async () => result,
+            orderBy: async () => [...result].sort(byDisplayOrder),
             limit: async () => result,
+            for: async () => {
+              lockedSelects++;
+              return result;
+            },
           });
         },
       }),
@@ -92,15 +120,29 @@ vi.mock('../src/db/client', () => ({
       }),
     }),
     update: () => ({
-      set: (values: Record<string, unknown>) => ({
-        where: (where: unknown) => ({
-          returning: async () => {
-            const hit = matching(where);
-            hit.forEach((r) => Object.assign(r, values));
-            return hit;
-          },
-        }),
-      }),
+      set: (values: Record<string, unknown>) => {
+        // `position: case id when $id then $i … end` (the order route): evaluated per row.
+        const caseParams = typeof values.position === 'object' ? allParams(values.position) : null;
+        const apply = (r: Row) => {
+          if (!caseParams) return Object.assign(r, values);
+          const at = caseParams.indexOf(r.id);
+          Object.assign(r, { position: at < 0 ? null : caseParams[at + 1] });
+        };
+        const run = (where: unknown) => {
+          const hit = matching(where);
+          hit.forEach(apply);
+          return hit;
+        };
+        return {
+          where: (where: unknown) =>
+            Object.assign(
+              Promise.resolve().then(() => run(where)),
+              {
+                returning: async () => run(where),
+              },
+            ),
+        };
+      },
     }),
     delete: () => ({
       where: (where: unknown) => ({
@@ -111,8 +153,13 @@ vi.mock('../src/db/client', () => ({
         },
       }),
     }),
-  },
-}));
+    transaction: async <T>(fn: (tx: unknown) => Promise<T>) => {
+      transactions++;
+      return fn(fake);
+    },
+  };
+  return { db: fake };
+});
 
 const { app } = await import('../src/http/app');
 const { resetCardStore, setCards } = await import('../src/cards/cardStore');
@@ -146,6 +193,8 @@ const valid = { name: 'My Deck', main: ['ST1-16', 'BT1-009', 'ST7-09'], egg: ['S
 
 beforeEach(() => {
   rows = [row('d1', 'u1'), row('d2', 'u2')];
+  transactions = 0;
+  lockedSelects = 0;
   resetCardStore();
   setCards(CARDS);
 });
@@ -414,5 +463,138 @@ describe('DELETE /api/decks/:id', () => {
 
   it('403 for a banned user', async () => {
     expect((await send('DELETE', '/api/decks/d1', undefined, 'ban')).status).toBe(403);
+  });
+});
+
+describe('deck order (ADR-074)', () => {
+  const ids = async (cookie = 'tok') =>
+    ((await (await send('GET', '/api/decks', undefined, cookie)).json()) as DeckDto[]).map(
+      (d) => d.id,
+    );
+  const own = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      row(`o${i}`, 'u1', { position: i, createdAt: new Date(Date.UTC(2026, 9, 1 + i)) }),
+    );
+
+  it('GET lists by position, ties by creation then id', async () => {
+    rows = [
+      row('c', 'u1', { position: 1, createdAt: new Date('2026-10-02') }),
+      row('b', 'u1', { position: 0, createdAt: new Date('2026-10-05') }),
+      row('a', 'u1', { position: 1, createdAt: new Date('2026-10-02') }),
+      row('z', 'u1', { position: 1, createdAt: new Date('2026-10-01') }),
+    ];
+    expect(await ids()).toEqual(['b', 'z', 'a', 'c']);
+  });
+
+  it('PUT /order rewrites positions 0..n-1 in one locked transaction; GET follows', async () => {
+    rows = [...own(3), row('f', 'u2', { position: 7 })];
+    const res = await send('PUT', '/api/decks/order', { deckIds: ['o2', 'o0', 'o1'] });
+    expect(res.status).toBe(204);
+    expect(transactions).toBe(1);
+    expect(lockedSelects).toBe(1);
+    expect(await ids()).toEqual(['o2', 'o0', 'o1']);
+    expect(rows.map((r) => [r.id, r.position])).toEqual([
+      ['o0', 1],
+      ['o1', 2],
+      ['o2', 0],
+      ['f', 7],
+    ]);
+  });
+
+  it('does not touch updatedAt (order is not deck content)', async () => {
+    rows = own(2);
+    await send('PUT', '/api/decks/order', { deckIds: ['o1', 'o0'] });
+    expect(
+      rows.every((r) => (r.updatedAt as Date).toISOString() === '2026-10-18T11:00:00.000Z'),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['a missing id', ['o0', 'o1']],
+    ['a foreign id', ['o0', 'o1', 'o2', 'f']],
+    ['a foreign id in place of an own one', ['o0', 'o1', 'f']],
+    ['an unknown id', ['o0', 'o1', 'nope']],
+    ['a duplicate id', ['o0', 'o1', 'o1']],
+    ['a non-string id', ['o0', 'o1', 2]],
+    ['no list', undefined],
+    ['a string', 'o0,o1,o2'],
+  ])('400 invalid_order for %s, nothing changed', async (_, deckIds) => {
+    rows = [...own(3), row('f', 'u2', { position: 7 })];
+    const res = await send('PUT', '/api/decks/order', { deckIds });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_order' });
+    expect(rows.map((r) => r.position)).toEqual([0, 1, 2, 7]);
+  });
+
+  it('400 for a missing or non-JSON body', async () => {
+    expect((await send('PUT', '/api/decks/order')).status).toBe(400);
+    expect((await send('PUT', '/api/decks/order', ['o0'])).status).toBe(400);
+  });
+
+  it('400 for a list over the deck limit, without opening a transaction', async () => {
+    const res = await send('PUT', '/api/decks/order', {
+      deckIds: Array.from({ length: MAX_DECKS + 1 }, (_, i) => `x${i}`),
+    });
+    expect(res.status).toBe(400);
+    expect(transactions).toBe(0);
+  });
+
+  it('204 for an empty list when the user has no decks', async () => {
+    rows = [row('f', 'u2')];
+    expect((await send('PUT', '/api/decks/order', { deckIds: [] })).status).toBe(204);
+  });
+
+  it('401 without a session, 403 for a banned user', async () => {
+    rows = own(2);
+    expect((await send('PUT', '/api/decks/order', { deckIds: ['o1', 'o0'] }, 'nope')).status).toBe(
+      401,
+    );
+    expect((await send('PUT', '/api/decks/order', { deckIds: [] }, 'ban')).status).toBe(403);
+    expect(rows.map((r) => r.position)).toEqual([0, 1]);
+  });
+
+  it('a new deck is appended after the highest position (gaps from deletes kept)', async () => {
+    rows = [
+      row('a', 'u1', { position: 4 }),
+      row('b', 'u1', { position: 1 }),
+      row('f', 'u2', { position: 9 }),
+    ];
+    const res = await send('POST', '/api/decks', valid);
+    const created = (await res.json()) as DeckDto;
+    expect(rows.find((r) => r.id === created.id)!.position).toBe(5);
+    expect(await ids()).toEqual(['b', 'a', created.id]);
+  });
+
+  it('the first deck gets position 0', async () => {
+    rows = [row('f', 'u2', { position: 9 })];
+    await send('POST', '/api/decks', valid);
+    expect(rows.find((r) => r.ownerId === 'u1')!.position).toBe(0);
+  });
+
+  it('delete leaves a gap; the order stays; the next reorder renumbers 0..n-1', async () => {
+    rows = own(4);
+    await send('PUT', '/api/decks/order', { deckIds: ['o3', 'o1', 'o2', 'o0'] });
+    expect((await send('DELETE', '/api/decks/o1')).status).toBe(204);
+    expect(await ids()).toEqual(['o3', 'o2', 'o0']);
+    // the deleted id is no longer accepted, the remaining ones are
+    expect(
+      (await send('PUT', '/api/decks/order', { deckIds: ['o3', 'o1', 'o2', 'o0'] })).status,
+    ).toBe(400);
+    expect((await send('PUT', '/api/decks/order', { deckIds: ['o0', 'o2', 'o3'] })).status).toBe(
+      204,
+    );
+    expect(rows.map((r) => [r.id, r.position])).toEqual([
+      ['o0', 0],
+      ['o2', 1],
+      ['o3', 2],
+    ]);
+  });
+
+  it('PUT /order is not taken for a deck id', async () => {
+    rows = [row('order', 'u1')];
+    const res = await send('PUT', '/api/decks/order', valid);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_order' });
+    expect(rows[0]!.name).toBe('Deck order');
   });
 });

@@ -10,6 +10,7 @@ import { SegmentedSwitch } from '../../molecules/SegmentedSwitch';
 import { PageBar } from '../shell/PageBar';
 import { DeckPanel } from './DeckPanel';
 import { NewDeckTile } from './NewDeckTile';
+import { SortableDeckList } from './SortableDeckList';
 import { playSfx } from '../../../sound/sfx';
 
 type View = 'own' | 'starter';
@@ -28,7 +29,8 @@ function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
 }
 
 /**
- * `/decks`: own decks (`GET /api/decks`) plus the new-deck tile, or the four starter decks
+ * `/decks`: own decks (`GET /api/decks`, in the user's order, reorderable by handle — ADR-074)
+ * plus the new-deck tile, or the four starter decks
  * (`GET /api/decks/starters`); a panel's action opens the deck. Panels render from the stored
  * statistics, so this page never loads the card list (ADR-034).
  */
@@ -68,25 +70,14 @@ export function DecksPage() {
           <LoadingView label="Loading decks…" />
         ) : view === 'own' ? (
           <section aria-label="My decks" className="flex flex-wrap justify-center gap-4">
-            {myDecks.data?.map((deck) => (
-              <DeckPanel
-                key={deck.id}
-                name={deck.name}
-                main={deck.main}
-                egg={deck.egg}
-                coverCardNumber={deck.coverCardNumber}
-                mainSleeveId={deck.mainSleeveId}
-                eggSleeveId={deck.eggSleeveId}
-                statistics={deck.statistics}
-                actionIcon={faPen}
-                actionLabel={`Open ${deck.name}`}
-                onAction={() => {
-                  // Legacy deck panel: opening a deck played the draw sound.
-                  playSfx('draw-card');
-                  void navigate(`/decks/${deck.id}`);
-                }}
-              />
-            ))}
+            <SortableDeckList
+              decks={myDecks.data ?? []}
+              onOpen={(deck) => {
+                // Legacy deck panel: opening a deck played the draw sound.
+                playSfx('draw-card');
+                void navigate(`/decks/${deck.id}`);
+              }}
+            />
             <NewDeckTile quota={quota.data} onClick={() => void navigate('/decks/new')} />
           </section>
         ) : (
