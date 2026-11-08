@@ -1,0 +1,72 @@
+/*
+ * Deck-pick stage (Starter Quick Play, ADR-066): the glow colour of a deck card follows its primary
+ * card colour (`data-deck-color`, the lower-case stripe colour); tokens in tokens.css.
+ */
+[data-deck-color='red'] {
+  --deck-glow: var(--deck-glow-red);
+}
+[data-deck-color='blue'] {
+  --deck-glow: var(--deck-glow-blue);
+}
+[data-deck-color='yellow'] {
+  --deck-glow: var(--deck-glow-yellow);
+}
+[data-deck-color='green'] {
+  --deck-glow: var(--deck-glow-green);
+}
+[data-deck-color='black'] {
+  --deck-glow: var(--deck-glow-black);
+}
+[data-deck-color='purple'] {
+  --deck-glow: var(--deck-glow-purple);
+}
+[data-deck-color='white'] {
+  --deck-glow: var(--deck-glow-white);
+}
+
+.deck-pick-vs {
+  color: var(--vs-text);
+  text-shadow:
+    0 0 6px var(--vs-glow),
+    0 0 18px var(--vs-glow-far);
+}
+
+/*
+ * Deck card states (human 2026-11-07). Only an enabled card (`data-interactive`) reacts: hover
+ * (pointer devices) brightens a dimmed card towards normal, lifts it 3 px and adds a faint glow
+ * (the logged-in card keeps its own glow); a press shrinks it to 98 %. Reduced motion: no lift or
+ * press, the colour change stays, no transitions. The keyboard ring is on the overlay button.
+ */
+.deck-choice {
+  transition:
+    filter 200ms ease-out,
+    box-shadow 200ms ease-out,
+    translate 200ms ease-out,
+    scale 120ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-choice {
+    transition: none;
+  }
+}
+@media (hover: hover) {
+  .deck-choice[data-interactive='true']:hover {
+    filter: brightness(0.97);
+  }
+  .deck-choice[data-interactive='true'][data-chosen='true']:hover {
+    filter: brightness(1.06);
+  }
+  .deck-choice[data-interactive='true'][data-chosen='false']:hover {
+    box-shadow: 0 0 12px 1px var(--deck-hover-glow);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .deck-choice[data-interactive='true']:hover {
+    translate: 0 -3px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deck-choice[data-interactive='true']:active {
+    scale: 0.98;
+  }
+}

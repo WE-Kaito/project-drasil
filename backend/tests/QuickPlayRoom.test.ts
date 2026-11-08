@@ -16,6 +16,7 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GameRoom } from '../src/rooms/GameRoom';
 import { QuickPlayRoom } from '../src/rooms/QuickPlayRoom';
+import { loadQuickPlayDeck } from '../src/rooms/quickPlayDecks';
 import { collect, freePort, settle, until } from './roomHarness';
 
 vi.mock('../src/auth/session', async () => {
@@ -85,8 +86,9 @@ afterAll(async () => {
   await server.gracefullyShutdown(false);
 });
 
-async function queue(token: string, format: string, deckKey: string) {
-  const room = await client.joinOrCreate(QUICK_PLAY_ROOM, { token, format, deckKey });
+async function queue(token: string, format: string, deckKey?: string) {
+  const options = deckKey === undefined ? { token, format } : { token, format, deckKey };
+  const room = await client.joinOrCreate(QUICK_PLAY_ROOM, options);
   room.reconnection.enabled = false;
   open.push(room);
   const queued = collect<QuickPlayQueued>(room, QUICK_PLAY_QUEUED);
@@ -139,16 +141,21 @@ describe('QuickPlayRoom eligibility', () => {
     await until(() => expect(starter.queued.at(-1)).toEqual({ count: 1 }));
   });
 
-  it('Starter Deck only: a starter deck is accepted, an own deck is rejected', async () => {
-    await expect(
-      client.joinOrCreate(QUICK_PLAY_ROOM, {
-        token: 'tok-amy',
-        format: 'starter',
-        deckKey: 'mine:ready',
-      }),
-    ).rejects.toMatchObject({ code: 422 });
-    const amy = await queue('tok-amy', 'starter', STARTER_KEY);
+  it('Starter Deck only: no deck needed, none loaded; a sent deck key is ignored (ADR-066)', async () => {
+    const loads = vi.mocked(loadQuickPlayDeck);
+    loads.mockClear();
+    const amy = await queue('tok-amy', 'starter');
     await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+    await amy.room.leave();
+    const bob = await queue('tok-bob', 'starter', 'mine:incomplete');
+    await until(() => expect(bob.queued.at(-1)).toEqual({ count: 1 }));
+    expect(loads).not.toHaveBeenCalled();
+  });
+
+  it('Standard still needs a deck key', async () => {
+    await expect(
+      client.joinOrCreate(QUICK_PLAY_ROOM, { token: 'tok-amy', format: 'standard' }),
+    ).rejects.toMatchObject({ code: 400 });
   });
 
   it('rejects with 503 while the card data is not loaded', async () => {
@@ -196,6 +203,11 @@ describe('QuickPlayRoom matching', () => {
       mainSleeveId: starter.mainSleeveId,
       eggSleeveId: starter.eggSleeveId,
     });
+    // the Discord avatar only for a user who has the option on and unlocked (ADR-065)
+    expect(seatOf('u-amy').discordAvatarUrl).toBe(
+      'https://cdn.discordapp.com/avatars/d2/amyhash.png?size=128',
+    );
+    expect(seatOf('u-bob').discordAvatarUrl).toBeNull();
     // and the matched users can join it
     const joined = await client.joinById(gameId, { token: 'tok-bob' });
     open.push(joined);
@@ -203,9 +215,32 @@ describe('QuickPlayRoom matching', () => {
     await until(() => expect(info.length).toBeGreaterThan(0));
   });
 
+  it('Starter: two deckless users are matched; the game room opens the deck-pick stage', async () => {
+    const amy = await queue('tok-amy', 'starter');
+    await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+    const bob = await queue('tok-bob', 'starter');
+    await until(() => expect(amy.matched).toHaveLength(1));
+    await until(() => expect(bob.matched).toHaveLength(1));
+    const game = matchMaker.getLocalRoomById(amy.matched[0]!.gameId) as GameRoom;
+    expect(game.info().format).toBe('starter');
+    expect(game.info().seats.map((s) => s.deckName)).toEqual(['', '']);
+    expect(game.deckPickStatus()).toMatchObject({ chosen: [null, null], resolved: null });
+  });
+
+  it('an unlocked user with the Discord avatar option off gets no URL in the seat info', async () => {
+    const amy = await queue('tok-amy', 'standard', 'mine:ready');
+    await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+    await queue('tok-cat', 'standard', 'mine:ready');
+    await until(() => expect(amy.matched).toHaveLength(1));
+    const game = matchMaker.getLocalRoomById(amy.matched[0]!.gameId) as GameRoom;
+    const seatOf = (userId: string) => game.info().seats.find((s) => s.userId === userId)!;
+    expect(seatOf('u-cat').discordAvatarUrl).toBeNull();
+    expect(seatOf('u-amy').discordAvatarUrl).toMatch(/^https:\/\/cdn\.discordapp\.com\//);
+  });
+
   it('formats are separate queues', async () => {
     await queue('tok-amy', 'standard', STARTER_KEY);
-    const bob = await queue('tok-bob', 'starter', STARTER_KEY);
+    const bob = await queue('tok-bob', 'starter');
     await settle();
     expect(bob.matched).toHaveLength(0);
     expect(await waiting('standard')).toEqual(['u-amy']);
@@ -232,12 +267,12 @@ describe('QuickPlayRoom matching', () => {
   });
 
   it('broadcasts the queue size to everyone waiting', async () => {
-    const amy = await queue('tok-amy', 'starter', STARTER_KEY);
+    const amy = await queue('tok-amy', 'starter');
     await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
     // a third user arrives after a pair: count drops back after matching
-    const bob = await queue('tok-bob', 'starter', STARTER_KEY);
+    const bob = await queue('tok-bob', 'starter');
     await until(() => expect(bob.matched).toHaveLength(1));
-    const cat = await queue('tok-cat', 'starter', STARTER_KEY);
+    const cat = await queue('tok-cat', 'starter');
     await until(() => expect(cat.queued.at(-1)).toEqual({ count: 1 }));
   });
 });

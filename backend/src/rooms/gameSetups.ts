@@ -7,7 +7,10 @@ export interface GameSetupPlayer {
   userId: string;
   displayName: string;
   avatarId: string;
-  deck: QuickPlayDeck;
+  /** `GameSeatInfo.discordAvatarUrl` as it was when the player queued (ADR-065). */
+  discordAvatarUrl: string | null;
+  /** The server-loaded lobby deck; null in a Starter game (decks are picked in the room, ADR-066). */
+  deck: QuickPlayDeck | null;
 }
 
 /** Everything a new game room is created from (ADR-060). Player order is queue order. */

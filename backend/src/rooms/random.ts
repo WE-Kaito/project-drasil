@@ -16,3 +16,6 @@ export const relayRandom: RelayRandom = { id: randomUUID, order: shuffledOrder }
 
 /** A fair coin: seat 0 or seat 1. */
 export const randomSeat = (): Seat => (randomInt(2) === 0 ? 0 : 1);
+
+/** A uniform index in [0, n) from the platform CSPRNG. */
+export const randomIndex = (n: number): number => randomInt(n);

@@ -29,8 +29,11 @@ export const isQuickPlayFormat = (value: unknown): value is QuickPlayFormat =>
 export interface QuickPlayJoinOptions {
   token: string;
   format: QuickPlayFormat;
-  /** `mine:<deck id>` or `starter:<starter id>` (the lobby's deck select value). */
-  deckKey: string;
+  /**
+   * `mine:<deck id>` or `starter:<starter id>` (the lobby's deck select value). Standard only:
+   * a Starter search carries no deck; the decks are picked in the game room (ADR-066).
+   */
+  deckKey?: string;
 }
 
 export interface QuickPlayQueued {
@@ -45,14 +48,14 @@ export interface QuickPlayMatched {
 
 /**
  * Why `deck` may not search in `format`, or null when it may (human 2026-11-04): Standard needs a
- * complete deck that keeps the ban / restriction list (`deckReadiness` = `ready`); "Starter Deck
- * only" needs one of the starter decks.
+ * complete deck that keeps the ban / restriction list (`deckReadiness` = `ready`). "Starter Deck
+ * only" needs no deck at all (ADR-066): both players pick from a matchup in the game room.
  */
 export function quickPlayBlocker(
   format: QuickPlayFormat,
   deck: { kind: 'mine' | 'starter'; main: readonly string[]; egg: readonly string[] } | undefined,
 ): string | null {
-  if (format === 'starter') return deck?.kind === 'starter' ? null : 'Pick a starter deck';
+  if (format === 'starter') return null;
   return deck && deckReadiness(deck.main, deck.egg) === 'ready'
     ? null
     : 'Pick a complete, ban-list-legal deck';

@@ -15,10 +15,13 @@ import { registerGameSetup, takeGameSetup, type GameSetupPlayer } from './gameSe
 import { loadQuickPlayDeck, type QuickPlayDeck } from './quickPlayDecks';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
-/** `client.auth` of a queued client: the user plus the server-loaded, eligible deck. */
+/**
+ * `client.auth` of a queued client: the user plus the server-loaded, eligible deck (Standard);
+ * null for Starter, whose decks are picked in the game room (ADR-066).
+ */
 export interface QuickPlayAuth extends RoomAuth {
   format: QuickPlayFormat;
-  deck: QuickPlayDeck;
+  deck: QuickPlayDeck | null;
 }
 
 interface Waiting {
@@ -34,10 +37,11 @@ const MATCHED_LEAVE_FALLBACK_MS = 10_000;
  * Quick Play queue, one room per format (`define(...).filterBy(['format'])`, ADR-060). Plain
  * messages, no schema state.
  *
- * - `onAuth` signs the user in (session token), then loads the chosen deck server-side
+ * - `onAuth` signs the user in (session token). Standard: it loads the chosen deck server-side
  *   (`loadQuickPlayDeck`: own deck from the DB, starter from the registry) and checks it with the
- *   shared `quickPlayBlocker`, the lobby UI's own rule. Rejections: 400 bad format / deck key,
- *   404 unknown deck, 422 deck not eligible, 503 card data not loaded yet.
+ *   shared `quickPlayBlocker`, the lobby UI's own rule. Starter (ADR-066): no deck; a `deckKey`
+ *   is ignored, the players pick their decks in the game room. Rejections: 400 bad format / deck
+ *   key, 404 unknown deck, 422 deck not eligible, 503 card data not loaded yet.
  * - A successful join is the server's acknowledgement: the client shows "searching" only then.
  * - The same user queuing again (another tab) replaces the older connection, which is closed
  *   with `QUICK_PLAY_REPLACED_CODE`.
@@ -59,10 +63,11 @@ export class QuickPlayRoom extends Room {
     const auth = await authenticateRoomJoin(token, options);
     const format = options?.format;
     if (!isQuickPlayFormat(format)) throw new ServerError(400, 'bad_format');
+    if (!getCardIndex()) throw new ServerError(503, 'cards_unavailable');
+    if (format === 'starter') return { ...auth, format, deck: null };
     const deckKey = options?.deckKey;
     if (typeof deckKey !== 'string' || deckKey.length === 0 || deckKey.length > DECK_KEY_MAX)
       throw new ServerError(400, 'bad_deck');
-    if (!getCardIndex()) throw new ServerError(503, 'cards_unavailable');
     let deck: QuickPlayDeck | null;
     try {
       deck = await loadQuickPlayDeck(auth.userId, deckKey);
@@ -130,6 +135,7 @@ export class QuickPlayRoom extends Room {
       userId: w.auth.userId,
       displayName: w.auth.displayName,
       avatarId: w.auth.avatarId,
+      discordAvatarUrl: w.auth.discordAvatarUrl,
       deck: w.auth.deck,
     });
     const setupId = registerGameSetup({ format: this.format, players: [player(a), player(b)] });
