@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { env } from '../env';
 import { authRoutes } from './auth';
 import { cardRoutes } from './cards';
+import { chatRoutes } from './chat';
 import { deckRoutes } from './decks';
 import { meRoutes } from './me';
 
@@ -26,3 +27,5 @@ app.route('/api/me', meRoutes);
 app.route('/api/cards', cardRoutes);
 
 app.route('/api/decks', deckRoutes);
+
+app.route('/api/chat', chatRoutes);

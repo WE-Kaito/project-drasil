@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
-const WIDGET_SRC = 'https://discord.com/widget?id=1150647855426568224&theme=dark';
-const SANDBOX = 'allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts';
-
-/** Logged-in session without a backend; the Discord widget is answered with an empty page. */
+/**
+ * Logged-in session without a backend; Discord's widget.json is answered with an HTML page (the
+ * bar falls back to "Discord"). The chat room join gets 401 (chat offline); see home-chat.spec.ts.
+ */
 async function loggedIn(page: Page) {
   await page.route('**/api/me', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tamer) }),
@@ -43,28 +43,25 @@ const scrollWidth = (page: Page) =>
 test.describe('desktop 1440x900', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('menu left, divider, Discord widget right', async ({ page }) => {
+  test('menu left, divider, Discord bar right, chat window below', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/');
     const nav = page.getByRole('navigation', { name: 'Main' });
-    const frame = page.getByTitle('Discord server');
+    const bar = page.getByTestId('discord-bar');
     const divider = page.getByTestId('home-divider');
     await expect(nav.getByRole('link')).toHaveText(['Decks', 'Test', 'Game']);
-    await expect(frame).toHaveAttribute('src', WIDGET_SRC);
-    await expect(frame).toHaveAttribute('sandbox', SANDBOX);
-    await expect(frame).toHaveAttribute('width', '350');
-    await expect(frame).toHaveAttribute('height', '500');
-    await expect(frame).toHaveAttribute('frameborder', '0');
-    await expect(frame).toHaveAttribute('allowtransparency', 'true');
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(bar.getByRole('link', { name: 'Join' })).toBeVisible();
 
     const n = (await nav.boundingBox())!;
     const d = (await divider.boundingBox())!;
-    const f = (await frame.boundingBox())!;
+    const b = (await bar.boundingBox())!;
+    const w = (await page.getByTestId('chat-window').boundingBox())!;
     expect(n.x + n.width).toBeLessThanOrEqual(d.x);
-    expect(d.x + d.width).toBeLessThanOrEqual(f.x);
+    expect(d.x + d.width).toBeLessThanOrEqual(b.x);
     expect(d.width).toBe(1);
-    expect(d.height).toBeGreaterThan(400);
-    expect(f.width).toBe(350);
+    expect(d.height).toBeGreaterThanOrEqual(n.height - 1);
+    expect(w.y).toBeGreaterThanOrEqual(n.y + n.height);
     const image = (await divider.evaluate(computed)).backgroundImage;
     expect(image).toMatch(/linear-gradient\(rgba\(0, 0, 0, 0\), (rgb\(255, 255, 255\)|white)/);
   });
@@ -112,14 +109,14 @@ test.describe('desktop 1440x900', () => {
 test.describe('mobile 390x844', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('stacked: menu, horizontal divider, widget; no horizontal overflow', async ({ page }) => {
+  test('stacked: menu, horizontal divider, Discord bar; no horizontal overflow', async ({
+    page,
+  }) => {
     await loggedIn(page);
     await page.goto('/');
     const n = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
     const d = (await page.getByTestId('home-divider').boundingBox())!;
-    const frame = page.getByTitle('Discord server');
-    await frame.scrollIntoViewIfNeeded();
-    const f = (await frame.boundingBox())!;
+    const f = (await page.getByTestId('discord-bar').boundingBox())!;
     const dTop = d.y;
     expect(n.y + n.height).toBeLessThanOrEqual(dTop);
     expect(d.height).toBe(1);
@@ -135,7 +132,7 @@ test.describe('mobile 375x667', () => {
   test('no horizontal overflow at 375', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/');
-    await expect(page.getByTitle('Discord server')).toBeAttached();
+    await expect(page.getByTestId('discord-bar')).toBeAttached();
     expect(await scrollWidth(page)).toBeLessThanOrEqual(375);
   });
 });

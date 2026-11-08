@@ -2,13 +2,14 @@ import { createServer, type RequestListener } from 'node:http';
 import { matchMaker, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { getRequestListener } from '@hono/node-server';
-import { GAME_ROOM, PRESENCE_ROOM, QUICK_PLAY_ROOM } from '@drasil/shared';
+import { GAME_ROOM, GLOBAL_CHAT_ROOM, PRESENCE_ROOM, QUICK_PLAY_ROOM } from '@drasil/shared';
 import { env } from './env';
 import { cardDb } from './cards/cardDb';
 import { startCardSync } from './cards/cardSync';
 import { app } from './http/app';
 import { installProcessGuards } from './process';
 import { GameRoom } from './rooms/GameRoom';
+import { GlobalChatRoom } from './rooms/GlobalChatRoom';
 import { PresenceRoom } from './rooms/PresenceRoom';
 import { QuickPlayRoom } from './rooms/QuickPlayRoom';
 
@@ -48,6 +49,8 @@ gameServer.define(PRESENCE_ROOM, PresenceRoom);
 // process's memory: one backend instance (Railway), a restart ends running games.
 gameServer.define(QUICK_PLAY_ROOM, QuickPlayRoom).filterBy(['format']);
 gameServer.define(GAME_ROOM, GameRoom);
+// One shared home-page chat room (ADR-071); prunes the chat table on its clock.
+gameServer.define(GLOBAL_CHAT_ROOM, GlobalChatRoom);
 
 await gameServer.listen(port);
 

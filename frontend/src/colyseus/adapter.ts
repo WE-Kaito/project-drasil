@@ -14,6 +14,11 @@ import {
   GAME_REMATCH,
   GAME_RPS,
   GAME_SNAPSHOT,
+  GLOBAL_CHAT_ERROR,
+  GLOBAL_CHAT_HISTORY,
+  GLOBAL_CHAT_MESSAGE,
+  GLOBAL_CHAT_POST,
+  GLOBAL_CHAT_ROOM,
   PRESENCE_MESSAGE,
   PRESENCE_ROOM,
   QUICK_PLAY_MATCHED,
@@ -26,6 +31,10 @@ import {
   type DeckPickStatus,
   type GameRoomInfo,
   type GameSnapshot,
+  type GlobalChatError,
+  type GlobalChatMessage,
+  type GlobalChatPage,
+  type GlobalChatPost,
   type InactivityStatus,
   type MulliganRequest,
   type PresenceMessage,
@@ -245,6 +254,7 @@ interface ColyseusMock {
     handlers: QuickPlayHandlers,
   ): Promise<QuickPlaySearch>;
   joinGame?(gameId: string, handlers: OnlineGameHandlers): Promise<OnlineGame>;
+  joinGlobalChat?(handlers: GlobalChatHandlers): Promise<GlobalChatConnection>;
 }
 
 const mock = (): ColyseusMock | undefined =>
@@ -361,6 +371,64 @@ export async function joinGame(gameId: string, handlers: OnlineGameHandlers): Pr
     startInactivityTimer: () => room.send(GAME_INACTIVITY),
     sendChat: (text) => room.send(CHAT_MESSAGE, { text }),
     requestSnapshot: () => room.send(GAME_SNAPSHOT),
+    leave: () => {
+      left = true;
+      if (room.connection.isOpen) room.leave().catch(() => undefined);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Global chat on the home page (ADR-071). Callback based like the game room: the home chat hook
+// owns the store. Joined only while the home page is mounted.
+
+export interface GlobalChatHandlers {
+  /** The newest top-level page, sent by the room right after the join. */
+  onHistory(page: GlobalChatPage): void;
+  /** A new top-level message or reply from anyone (own posts included). */
+  onMessage(message: GlobalChatMessage): void;
+  /** The room rejected this client's post. */
+  onError(error: GlobalChatError): void;
+  /** The connection ended without `leave()` (server restart, network loss). */
+  onClosed(): void;
+}
+
+export interface GlobalChatConnection {
+  post(body: string, parentId?: string): void;
+  leave(): void;
+}
+
+/**
+ * Joins the shared global chat room. No SDK reconnection (the room keeps no per-client state):
+ * after `onClosed` the caller joins again and gets a fresh history. Rejects with a
+ * `RoomJoinError` (401 / 403 session).
+ */
+export async function joinGlobalChat(handlers: GlobalChatHandlers): Promise<GlobalChatConnection> {
+  const fake = mock()?.joinGlobalChat;
+  if (fake)
+    return fake(handlers).catch((error: unknown) => {
+      throw joinError(error);
+    });
+  const token = await sessionToken();
+  let room: Room;
+  try {
+    room = await client.joinOrCreate(GLOBAL_CHAT_ROOM, { token });
+  } catch (error) {
+    throw joinError(error);
+  }
+  room.reconnection.enabled = false;
+  let left = false;
+  room.onMessage(GLOBAL_CHAT_HISTORY, (page: GlobalChatPage) => handlers.onHistory(page));
+  room.onMessage(GLOBAL_CHAT_MESSAGE, (message: GlobalChatMessage) => handlers.onMessage(message));
+  room.onMessage(GLOBAL_CHAT_ERROR, (error: GlobalChatError) => handlers.onError(error));
+  room.onLeave(() => {
+    if (!left) handlers.onClosed();
+  });
+  return {
+    post: (body, parentId) => {
+      const message: GlobalChatPost = parentId === undefined ? { body } : { body, parentId };
+      room.send(GLOBAL_CHAT_POST, message);
+    },
     leave: () => {
       left = true;
       if (room.connection.isOpen) room.leave().catch(() => undefined);

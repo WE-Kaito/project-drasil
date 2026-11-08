@@ -4,8 +4,8 @@ import { defineConfig, devices } from '@playwright/test';
 // A dedicated port with --strictPort, so a dev server already running on 5173 is never reused.
 const port = 5179;
 
-// The home page embeds the Discord server widget (iframe on discord.com): specs stay offline, so
-// Chromium resolves discord.com to nothing (the frame fails fast, the page is unaffected).
+// The home page fetches Discord's widget.json (ADR-072): specs stay offline, so Chromium resolves
+// discord.com to nothing (unrouted requests fail fast; the bar falls back to "Discord").
 const offline = { launchOptions: { args: ['--host-resolver-rules=MAP discord.com ~NOTFOUND'] } };
 
 export default defineConfig({

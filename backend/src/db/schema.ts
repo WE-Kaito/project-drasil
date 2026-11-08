@@ -1,5 +1,14 @@
 import type { Card, DeckStatistics } from '@drasil/shared';
-import { boolean, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  type AnyPgColumn,
+} from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
@@ -87,6 +96,36 @@ export const decks = pgTable(
   (t) => [index('decks_owner_id_idx').on(t.ownerId)],
 );
 
+/**
+ * Global chat (ADR-071). `parent_id` null = top-level message, else the top-level message it replies
+ * to (one level; the room checks it). Deleting a top-level message deletes its replies (cascade),
+ * deleting a user deletes their messages. Retention (ADR-071): at most `GLOBAL_CHAT_MAX_MESSAGES`
+ * rows and nothing older than `GLOBAL_CHAT_MAX_AGE_MS`, pruned by `GlobalChatRoom`.
+ */
+export const chatMessages = pgTable(
+  'chat_messages',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    parentId: text('parent_id').references((): AnyPgColumn => chatMessages.id, {
+      onDelete: 'cascade',
+    }),
+    body: text('body').notNull(),
+    /** Set by the room (ms precision, so the `<createdAt>_<id>` cursor compares exactly). */
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Top-level pages (newest first) and the age / count prune.
+    index('chat_messages_created_at_idx').on(t.createdAt, t.id),
+    // A thread's replies (oldest first) and the reply counts.
+    index('chat_messages_parent_id_idx').on(t.parentId, t.createdAt),
+    index('chat_messages_user_id_idx').on(t.userId),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Deck = typeof decks.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
+export type ChatMessageRow = typeof chatMessages.$inferSelect;

@@ -55,6 +55,34 @@ export type {
 export { CHAT_MAX_LENGTH, CHAT_MESSAGE, normalizeChatText } from './types/chat';
 export type { ChatMessage, ChatRequest } from './types/chat';
 export type { PresenceMessage, PresenceUser } from './types/presence';
+export {
+  GLOBAL_CHAT_ERROR,
+  GLOBAL_CHAT_ERROR_TEXT,
+  GLOBAL_CHAT_HISTORY,
+  GLOBAL_CHAT_MAX_AGE_MS,
+  GLOBAL_CHAT_MAX_LENGTH,
+  GLOBAL_CHAT_MAX_MESSAGES,
+  GLOBAL_CHAT_MESSAGE,
+  GLOBAL_CHAT_PAGE_SIZE,
+  GLOBAL_CHAT_POST,
+  GLOBAL_CHAT_RATE_LIMIT_MS,
+  GLOBAL_CHAT_ROOM,
+  checkGlobalChatPost,
+  globalChatCursor,
+  globalChatRateLimited,
+  parseGlobalChatCursor,
+  replyCountLabel,
+} from './types/globalChat';
+export type {
+  GlobalChatAuthor,
+  GlobalChatError,
+  GlobalChatErrorCode,
+  GlobalChatMessage,
+  GlobalChatPage,
+  GlobalChatPost,
+  GlobalChatPostCheck,
+  GlobalChatReplies,
+} from './types/globalChat';
 export { AVATARS, DEFAULT_AVATAR_ID, isAvatarId } from './data/avatars';
 export type { AvatarMeta } from './data/avatars';
 export { DISCORD_AVATAR_UNLOCK_WINS, discordAvatarUrl } from './data/discordAvatar';

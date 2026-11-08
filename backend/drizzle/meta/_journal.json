@@ -57,6 +57,13 @@
       "when": 1794069765234,
       "tag": "0007_user_win_counters",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794109694648,
+      "tag": "0008_global_chat",
+      "breakpoints": true
     }
   ]
 }

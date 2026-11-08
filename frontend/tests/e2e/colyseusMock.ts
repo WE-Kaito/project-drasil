@@ -148,3 +148,62 @@ export async function installColyseusMock(page: Page, scenario: GameScenario | n
     };
   }, scenario);
 }
+
+/** Author of mocked global chat posts (the fixtures' signed-in user). */
+export const CHAT_ME = {
+  id: 'u1',
+  displayName: 'Tamer',
+  avatarId: 'pteromon',
+  discordAvatarUrl: null,
+};
+
+/**
+ * Global chat room mock (ADR-071), merged into `__drasilColyseusMock` (works with or without
+ * `installColyseusMock`): the room sends `history` 20 ms after the join; each post is recorded in
+ * `window.__drasilChatSent` and echoed as a broadcast from `CHAT_ME` (ids `sent-1`, …);
+ * `window.__drasilGlobalChat.handlers` can push server messages / errors. `leaves` counts leave().
+ */
+export async function installGlobalChatMock(
+  page: Page,
+  history: { messages: unknown[]; hasMore: boolean },
+) {
+  await page.addInitScript(
+    ({ history, me }) => {
+      type Handlers = Record<string, (...args: unknown[]) => void>;
+      const w = globalThis as unknown as Record<string, unknown>;
+      const sent: unknown[] = [];
+      w.__drasilChatSent = sent;
+      const state = { handlers: null as Handlers | null, joins: 0, leaves: 0 };
+      w.__drasilGlobalChat = state;
+      w.__drasilColyseusMock = {
+        ...((w.__drasilColyseusMock as object | undefined) ?? {}),
+        joinGlobalChat(handlers: Handlers) {
+          state.handlers = handlers;
+          state.joins += 1;
+          setTimeout(() => handlers.onHistory!(history), 20);
+          return Promise.resolve({
+            post(body: string, parentId?: string) {
+              sent.push(parentId === undefined ? { body } : { body, parentId });
+              setTimeout(
+                () =>
+                  handlers.onMessage!({
+                    id: `sent-${sent.length}`,
+                    parentId: parentId ?? null,
+                    body: body.trim(),
+                    createdAt: Date.now(),
+                    author: me,
+                    replyCount: 0,
+                  }),
+                10,
+              );
+            },
+            leave() {
+              state.leaves += 1;
+            },
+          });
+        },
+      };
+    },
+    { history, me: CHAT_ME },
+  );
+}
