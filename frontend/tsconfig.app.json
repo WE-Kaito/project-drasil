@@ -23,5 +23,8 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  /* Lightswind CLI files that fail strict checks stay untouched and unchecked; each has a typed
+     ambient module (src/lightswind.d.ts) and a Vite alias (ADR-077). */
+  "exclude": ["src/components/atoms/lightswind/range-slider.tsx"]
 }

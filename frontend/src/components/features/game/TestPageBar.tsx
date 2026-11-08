@@ -6,7 +6,7 @@ import { useMyDecks } from '../../../data/useMyDecks';
 import { useStarterDecks } from '../../../data/useStarterDecks';
 import { GlassDropdown, type GlassDropdownOption } from '../../molecules/GlassDropdown';
 import { PageBar } from '../shell/PageBar';
-import { SfxToggle } from '../sound/SfxToggle';
+import { SoundControls } from '../sound/SoundControls';
 import { boardUi } from './boardUiStore';
 import { RematchButton } from './end/RematchButton';
 import { SurrenderButton } from './end/SurrenderButton';
@@ -134,7 +134,7 @@ export function TestPageBar() {
           {failed === 'cards' ? 'Card data is unavailable' : 'Could not start the game'}
         </span>
       )}
-      <SfxToggle className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
+      <SoundControls className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
       <SurrenderButton />
       <RematchButton
         compactLabel

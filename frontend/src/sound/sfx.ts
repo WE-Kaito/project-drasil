@@ -2,8 +2,10 @@
  * Sound effect playback, outside React (ADR-051). Web Audio: one `AudioContext`, each file fetched
  * and decoded once (lazily, `decodeAudioData` runs off the main thread), every play a fresh
  * fire-and-forget `AudioBufferSourceNode` → `GainNode`, so plays overlap freely like the legacy
- * `new Audio(src).play()`. The context is created / resumed on a user gesture (autoplay policy):
- * the first pointer / key press after SFX were turned on, or the toggle click itself. Plays
+ * `new Audio(src).play()`. The gain is the sound's own volume × the SFX slider factor
+ * (`sfxGainFactor`, read at play time; ADR-077). The context is created / resumed on a user
+ * gesture (autoplay policy): the first pointer / key press while the volume is above 0, or the
+ * volume slider itself. Plays
  * before that are dropped, as the browser would drop them. A sound that is still loading plays
  * once decoded (legacy `canplay`), unless it would be more than `STALE_MS` late.
  *
@@ -14,6 +16,7 @@
  */
 import { SOUNDS, SOUND_IDS, soundUrl, type SoundId } from './sounds';
 import { sfxSettings } from './sfxSettings';
+import { sfxGainFactor } from './volume';
 
 const STALE_MS = 1000;
 
@@ -79,7 +82,9 @@ function start(c: AudioContext, buffer: AudioBuffer, id: SoundId) {
   const source = c.createBufferSource();
   source.buffer = buffer;
   const gain = c.createGain();
-  gain.gain.value = volume;
+  // The slider (ADR-077): × 1 at the 80 % default, so 80 % is exactly the pre-slider level; a
+  // GainNode may go above 1, so 100 % is louder (× 1.25).
+  gain.gain.value = volume * sfxGainFactor(sfxSettings.getVolume());
   source.connect(gain).connect(c.destination);
   source.onended = () => gain.disconnect();
   source.start(c.currentTime + delayMs / 1000);

@@ -69,7 +69,13 @@ export default defineConfig({
   plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss(), pwa],
   resolve: {
     // Lightswind CLI files import `@/lib/utils`.
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // Untouched CLI file outside the strict typecheck, typed by src/lightswind.d.ts (ADR-077).
+      '@lightswind/range-slider': fileURLToPath(
+        new URL('./src/components/atoms/lightswind/range-slider.tsx', import.meta.url),
+      ),
+    },
   },
   server: {
     // Listen on all interfaces so the dev app is reachable from phones in the LAN.

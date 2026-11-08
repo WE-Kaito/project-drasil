@@ -1,7 +1,8 @@
 /**
- * The game's sound effects: the legacy `useSound` SFX, copied verbatim to `public/sounds/` (the radio
- * / music player is not ported, human 2026-10-28). Volume and delay per sound are the legacy
- * `playSound(src, volume, delay)` arguments; there is no volume setting (legacy had none for SFX).
+ * The game's sound effects: the legacy `useSound` SFX, copied verbatim to `public/sounds/` (the
+ * radio is `radio.ts`, ADR-077). Volume and delay per sound are the legacy
+ * `playSound(src, volume, delay)` arguments; the SFX slider scales them (`sfxGainFactor`, × 1 at
+ * its 80 % default; legacy had no SFX volume).
  */
 export const SOUNDS = {
   'draw-card': { volume: 0.25 },

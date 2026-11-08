@@ -52,7 +52,16 @@ export interface GlassDropdownProps {
    * blur of its own (one glass layer per pixel). The popover opens left-aligned below it.
    */
   variant?: 'pill' | 'bare' | 'sheen';
+  /**
+   * `false`: the popover list has no backdrop blur and the dark tone, for a dropdown inside a glass
+   * popover (the radio menu), whose list would otherwise be a second glass layer. Default `true`.
+   */
+  popoverBlur?: boolean;
 }
+
+/** The `sheen` bar's static shine in both top corners (also the lobby's Starter Matchups bar). */
+export const SHEEN_CORNER_SHINE =
+  'pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_0_0,rgba(255,255,255,0.3)_0,rgba(255,255,255,0)_26px),radial-gradient(circle_at_100%_0,rgba(255,255,255,0.3)_0,rgba(255,255,255,0)_26px)]';
 
 /**
  * Standalone glass dropdown (forms keep the native `GlassSelect`): a glass pill trigger in the
@@ -72,6 +81,7 @@ export function GlassDropdown({
   disabled = false,
   className,
   variant = 'pill',
+  popoverBlur = true,
 }: GlassDropdownProps) {
   const bare = variant === 'bare';
   const sheen = variant === 'sheen';
@@ -171,11 +181,7 @@ export function GlassDropdown({
         {sheen && (
           <>
             {/* static shine: both top corners alike (human 2026-11-05: none in the middle) */}
-            <span
-              aria-hidden
-              data-testid="select-corner-shine"
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_0_0,rgba(255,255,255,0.3)_0,rgba(255,255,255,0)_26px),radial-gradient(circle_at_100%_0,rgba(255,255,255,0.3)_0,rgba(255,255,255,0)_26px)]"
-            />
+            <span aria-hidden data-testid="select-corner-shine" className={SHEEN_CORNER_SHINE} />
             {/* diagonal sheen: rests off the left edge, sweeps across on hover / focus; jumps back
                 without a transition once disabled (no visible slide when a search starts) */}
             <span
@@ -228,6 +234,8 @@ export function GlassDropdown({
             >
               <GlassPanel
                 glare={false}
+                blur={popoverBlur}
+                tone={popoverBlur ? 'blue' : 'dark'}
                 className="min-h-0 w-full overflow-y-auto overscroll-contain rounded-xl p-1 text-[ghostwhite]"
               >
                 {groups.map((group, g) => {

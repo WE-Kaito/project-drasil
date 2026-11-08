@@ -34,20 +34,19 @@ test.describe('sound effects', () => {
     await loggedIn(page);
   });
 
-  test('on by default (human 2026-10-29): nothing stored → the toggle is on and sounds play', async ({
+  test('on by default (human 2026-10-29): nothing stored → 80 % and sounds play', async ({
     page,
   }) => {
     await startGame(page, 'own');
-    const toggle = page.getByTestId('sfx-toggle');
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
     await page.getByTestId('deck').click();
     await expect.poll(() => played(page)).toEqual(['draw-card']);
   });
 
-  test('a stored "off" mutes from the start', async ({ page }) => {
+  test('a stored old "off" flag migrates to 0 % and mutes from the start', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('drasil.sfxEnabled', 'false'));
     await startGame(page, 'own');
-    await expect(page.getByTestId('sfx-toggle')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'off');
     await page.getByTestId('deck').click();
     await expect(page.getByTestId('deck-count')).toHaveText('39');
     expect(await played(page)).toEqual([]);
@@ -58,7 +57,7 @@ test.describe('sound effects', () => {
   }) => {
     await enableSfx(page);
     await startGame(page, 'own');
-    await expect(page.getByTestId('sfx-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
     expect(await played(page)).toEqual([]);
     await page.getByRole('button', { name: 'Rematch' }).click();
     await page
@@ -158,29 +157,32 @@ test.describe('sound effects', () => {
     expect(await played(page)).toEqual(['card-to-hand']);
   });
 
-  test('mute silences and is remembered across reloads', async ({ page }) => {
+  test('0 % silences and is remembered across reloads', async ({ page }) => {
     await enableSfx(page);
     await startGame(page, 'own');
-    const toggle = page.getByTestId('sfx-toggle');
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    const button = page.getByTestId('sfx-button');
+    await button.click();
+    await page.getByRole('slider', { name: 'Sound effects volume' }).press('Home');
+    await expect(button).toHaveAttribute('data-level', 'off');
+    await page.keyboard.press('Escape');
     await page.getByTestId('deck').click();
     await expect(page.getByTestId('deck-count')).toHaveText('39');
     expect(await played(page)).toEqual([]);
 
     await page.reload();
-    await expect(page.getByTestId('sfx-toggle')).toHaveAttribute('aria-pressed', 'false');
-    await page.getByTestId('sfx-toggle').click();
-    await expect(page.getByTestId('sfx-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'off');
+    await page.getByTestId('sfx-button').click();
+    await page.getByRole('slider', { name: 'Sound effects volume' }).press('End');
+    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
     await page.reload();
-    await expect(page.getByTestId('sfx-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
   });
 
   // UI click sound paused (human 2026-11-03), see main.tsx.
   test.skip('app header toggle and the back button click', async ({ page }) => {
     await enableSfx(page);
     await page.goto('/decks');
-    await expect(page.getByTestId('sfx-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
     await page.getByRole('button', { name: 'Back' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect.poll(() => played(page)).toEqual(['button-press-new']);
@@ -203,16 +205,9 @@ test.describe('sound effects', () => {
     await page.getByRole('menuitem', { name: 'Shuffle Deck' }).click();
     await expect.poll(() => played(page)).toEqual(['draw-card', 'next-phase', 'shuffle-deck']);
 
-    // Page bar: the deck dropdown and its option click; turning SFX off is silent, on clicks.
+    // Page bar: the deck dropdown and its option click.
     await clearPlayed(page);
     await page.getByRole('combobox', { name: 'Deck' }).click();
-    await expect.poll(() => played(page)).toEqual(['button-press-new']);
-    await page.keyboard.press('Escape');
-    await clearPlayed(page);
-    await page.getByTestId('sfx-toggle').click();
-    await expect(page.getByTestId('sfx-toggle')).toHaveAttribute('aria-pressed', 'false');
-    expect(await played(page)).toEqual([]);
-    await page.getByTestId('sfx-toggle').click();
     await expect.poll(() => played(page)).toEqual(['button-press-new']);
   });
 
