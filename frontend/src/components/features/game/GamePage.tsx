@@ -18,6 +18,7 @@ import { SurrenderButton } from './end/SurrenderButton';
 import { useOnlineRematch } from './end/useEndControls';
 import { DeckPickStage } from './deckPick/DeckPickStage';
 import { InactivityStopwatch } from './inactivity/InactivityStopwatch';
+import { LeaveGameGuard } from './LeaveGameGuard';
 import { RpsStage } from './rps/RpsStage';
 import { PLAYER_NAME_FONT } from './zones/boardAvatar';
 import { useGameRelay, useGameSession, type GameError } from './useGameRelay';
@@ -36,7 +37,8 @@ const ERROR_TEXT: Record<GameError, string> = {
  * after the rock-paper-scissors stage that decides the starting player (`RpsStage`, ADR-061);
  * Starter games pick their decks before that (`DeckPickStage`, ADR-066). The
  * matched users play their seats; anyone else watches read-only from seat 0's side. Unknown or
- * ended games show a message and a way back to the lobby.
+ * ended games show a message and a way back to the lobby. Leaving a running game asks first
+ * (`LeaveGameGuard`, ADR-070).
  */
 export function GamePage() {
   const { gameId = '' } = useParams();
@@ -74,6 +76,7 @@ export function GamePage() {
   return (
     <>
       <GamePageBar />
+      <LeaveGameGuard />
       {status === 'error' && error ? (
         <main className="mx-auto w-full max-w-screen-sm p-4 pt-8">
           <GlassPanel>
