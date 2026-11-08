@@ -54,6 +54,29 @@
     rgba(94, 187, 245, 0.06) 100%
   );
   --glass-border-clear: rgba(255, 255, 255, 0.18);
+  /* clear-glass row shadows (GlassRow, Quick Play pills): resting hairline highlight + drop
+     shadow; the glowing state (hover / focus / selected) adds the inner and outer --glass-glow */
+  --glass-row-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.16), 0 6px 18px -12px rgba(0, 0, 0, 0.6);
+  --glass-row-glow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.24), inset 0 0 14px 0 var(--glass-glow),
+    0 0 18px -2px var(--glass-glow);
+  /* Regular glass buttons (GlassButton `glass` variant, human 2026-11-08, ADR-073): the page-bar
+     toggles' look instead of Lightswind's glossy bubble — flat token surface, no glare layers, a
+     faint inner light like the switch's selected pill (`SEGMENT_PILL`) at rest, that pill's full
+     --glass-glow on hover, and the switch track's recessed inner shadow (`SEGMENT_TRACK`) while
+     pressed; a small drop shadow keeps the button lifted off the pane. */
+  --glass-button-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 6px 0 rgba(148, 224, 255, 0.22),
+    0 4px 12px -6px rgba(0, 0, 0, 0.5);
+  --glass-button-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 10px 0 var(--glass-glow),
+    0 4px 14px -6px rgba(0, 0, 0, 0.55);
+  --glass-button-shadow-active:
+    inset 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 0 6px 0 rgba(148, 224, 255, 0.18);
+  /* Quick Play headline (human 2026-11-08): pastel dodger blue with a soft dodger-blue glow */
+  --headline-dodger: #8ecbff;
+  --headline-dodger-glow: 0 0 6px rgb(30 144 255 / 0.85), 0 0 16px rgb(30 144 255 / 0.5);
   /* glow accent (hover / focus): the luminous blue of the deck panel edge */
   --glass-glow: rgba(148, 224, 255, 0.55);
   --glass-border-glow: rgba(148, 224, 255, 0.8);

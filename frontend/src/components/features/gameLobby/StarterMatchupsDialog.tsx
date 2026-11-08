@@ -8,7 +8,8 @@ import { GlassDialog } from '../../atoms/GlassDialog';
 const deckName = (id: string) => STARTER_DECKS.find((d) => d.id === id)?.name ?? id;
 
 /**
- * "About Starter Matchups" (human 2026-11-08): how the mode works and the fixed matchups
+ * "Starter Matchups" dialog (human 2026-11-08, intro reworded the same day): one sentence on how
+ * a game starts and the fixed matchups
  * (`STARTER_MATCHUPS`, newest first) by deck name. A viewport dialog in the top layer.
  */
 export function StarterMatchupsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -25,9 +26,10 @@ export function StarterMatchupsDialog({ open, onClose }: { open: boolean; onClos
       }
     >
       <div data-testid="starter-matchups-dialog" className="flex flex-col gap-4 p-2">
-        <p className="text-sm text-white/85">
-          Both players get a random pair of starter decks. In the game each player picks one deck;
-          one reroll per game is possible.
+        <p data-testid="starter-matchups-intro" className="text-sm text-white/85">
+          Both players get the same random matchup and each picks one of its two decks (one reroll
+          per game), then rock-paper-scissors decides who goes first; for now, the decks are the
+          full official starter decks with a few extras.
         </p>
         <ul aria-label="Matchups" className="flex flex-col gap-1.5 text-sm">
           {STARTER_MATCHUPS.map(([left, right]) => (

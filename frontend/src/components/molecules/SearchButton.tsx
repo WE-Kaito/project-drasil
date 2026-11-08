@@ -2,20 +2,23 @@ import { faCirclePlay, faCircleStop } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
+import { GLASS_ROW_SURFACE } from '../atoms/GlassRow';
 
 export type SearchButtonProps = Omit<ComponentProps<'button'>, 'children' | 'type'> & {
-  /** `true`: stop icon, the spinner ring runs around it, the name becomes `stopLabel`. */
+  /** `true`: stop icon and text, the spinner runs, the name becomes `stopLabel`. */
   searching: boolean;
   startLabel?: string;
   stopLabel?: string;
 };
 
 /**
- * Big icon-only start / stop button (Quick Play): just the circle icon, no pill around it; the
- * icon stands out of the glass neumorphically (light / dark drop-shadow pair). Hover
- * and keyboard focus make it glow like the home menu rows (`--glass-glow`, `--glass-border-glow`).
- * While `searching` a thin ring spins around the icon's edge; under `prefers-reduced-motion` the
- * ring stands still (a full dim circle with a bright arc). Dumb: native button props spread.
+ * Quick Play start / stop pill (human 2026-11-08): the home menu rows' clear-glass look
+ * (`GLASS_ROW_SURFACE`, no backdrop blur: it sits on a pane), 44 px high with a fixed width, so
+ * it never changes size; icon + "Play" / "Cancel" centred. Hover and keyboard focus glow like a
+ * home row. While `searching` a spinner ring sits in the right round end (36 px = the 42 px
+ * inner height minus a 3 px inset all round, centred in the right semicircle); the side padding
+ * keeps the text clear of it. Under `prefers-reduced-motion` the ring stands still. Dumb: native
+ * button props spread.
  */
 export function SearchButton({
   searching,
@@ -30,10 +33,10 @@ export function SearchButton({
       aria-label={searching ? stopLabel : startLabel}
       data-searching={searching}
       className={cn(
-        'group relative grid size-[94px] cursor-pointer place-items-center rounded-full outline-none',
-        'text-sky-100 transition-[color,filter] duration-200 ease-out motion-reduce:transition-none',
-        'enabled:hover:text-[color:var(--glass-border-glow)] enabled:hover:drop-shadow-[0_0_14px_var(--glass-glow)]',
-        'focus-visible:text-[color:var(--glass-border-glow)] focus-visible:drop-shadow-[0_0_14px_var(--glass-glow)] focus-visible:ring-1 focus-visible:ring-[color:var(--glass-border-glow)]',
+        GLASS_ROW_SURFACE,
+        'flex h-11 w-[200px] max-w-full cursor-pointer items-center justify-center gap-2 rounded-full px-12 text-base font-semibold tracking-wide text-sky-100 outline-none',
+        'enabled:hover:border-[color:var(--glass-border-glow)] enabled:hover:text-[ghostwhite] enabled:hover:shadow-(--glass-row-glow)',
+        'focus-visible:border-[color:var(--glass-border-glow)] focus-visible:shadow-(--glass-row-glow)',
         'disabled:cursor-not-allowed disabled:text-neutral-500',
         className,
       )}
@@ -43,15 +46,14 @@ export function SearchButton({
         icon={searching ? faCircleStop : faCirclePlay}
         aria-hidden
         data-testid="search-icon"
-        // Neumorphic: the icon steps out of the glass with a soft light (top left) and dark
-        // (bottom right) shadow pair; flatter while disabled.
-        className="h-[80px]! w-[80px]! [filter:drop-shadow(-2px_-2px_3px_rgba(255,255,255,0.22))_drop-shadow(3px_4px_6px_rgba(0,0,0,0.6))] group-disabled:[filter:drop-shadow(1px_2px_3px_rgba(0,0,0,0.45))]"
+        className="text-lg"
       />
+      <span aria-hidden>{searching ? 'Cancel' : 'Play'}</span>
       {searching && (
         <span
           aria-hidden
           data-testid="search-spinner"
-          className="pointer-events-none absolute inset-0 animate-spin rounded-full border-[3px] border-white/10 border-t-[color:var(--glass-border-glow)] shadow-[0_0_12px_-2px_var(--glass-glow)] [animation-duration:1.1s] motion-reduce:animate-none"
+          className="pointer-events-none absolute top-[3px] right-[3px] size-9 animate-spin rounded-full border-[3px] border-white/10 border-t-[color:var(--glass-border-glow)] shadow-[0_0_10px_-2px_var(--glass-glow)] [animation-duration:1.1s] motion-reduce:animate-none"
         />
       )}
     </button>

@@ -248,10 +248,16 @@ test.describe('desktop 1440x900', () => {
     await expect(panel.getByRole('button', { name: 'View deck' })).toBeVisible();
     await expect(panel.getByRole('button', { name: /^(Open|Use) / })).toHaveCount(0);
 
-    // Quick Play: Frutiger headline centred on top, radios left, the button right
+    // Quick Play (human 2026-11-08): the board fields' underlay (tint-only tile, no blur), one
+    // centred column: glowing headline, mode pills, play pill
     const quick = page.getByTestId('quick-play-column');
+    expect(await cssOf(quick, 'backgroundImage')).toContain('linear-gradient');
+    const quickBlur = await cssOf(quick, 'backdropFilter');
+    expect(quickBlur === 'none' || quickBlur === '').toBe(true);
     const heading = quick.getByRole('heading', { name: 'Quick Play' });
     expect(await cssOf(heading, 'fontFamily')).toContain('Frutiger');
+    expect(await cssOf(heading, 'color')).toBe('rgb(142, 203, 255)');
+    expect(await cssOf(heading, 'textShadow')).toContain('rgba(30, 144, 255');
     await expect
       .poll(() => page.evaluate<boolean>(`document.fonts.check('700 18px Frutiger')`))
       .toBe(true);
@@ -272,32 +278,36 @@ test.describe('desktop 1440x900', () => {
       const b = r.getBoundingClientRect();
       return { x: b.x, width: b.width };
     });
-    expect(
-      Math.abs(titleText.x + titleText.width / 2 - (quickBox.x + quickBox.width / 2)),
-    ).toBeLessThanOrEqual(1);
-    const standard = (await quick.getByText('Standard', { exact: true }).boundingBox())!;
-    const starterOnly = (await quick.getByText('Starter Matchups', { exact: true }).boundingBox())!;
+    const centreX = quickBox.x + quickBox.width / 2;
+    expect(Math.abs(titleText.x + titleText.width / 2 - centreX)).toBeLessThanOrEqual(1);
+    // no visible "Mode" caption, only the screen-reader legend; no info icon in the radios
+    await expect(quick.getByText('Mode', { exact: true })).toHaveClass(/sr-only/);
+    await expect(page.getByRole('button', { name: 'About Starter Matchups' })).toHaveCount(0);
+    const group = quick.getByRole('radiogroup', { name: 'Mode' });
+    const pills = group.getByTestId('pill-radio');
+    await expect(pills).toHaveText(['Standard', 'Starter Matchups']);
+    const groupBox = (await group.boundingBox())!;
     const button = (await playButton(page).boundingBox())!;
-    expect(standard.y).toBeGreaterThan(title.y + title.height);
-    expect(starterOnly.y).toBeGreaterThan(standard.y + standard.height - 1);
-    expect(Math.abs(starterOnly.x - standard.x)).toBeLessThanOrEqual(1);
-    expect(button.x).toBeGreaterThan(
-      Math.max(standard.x + standard.width, starterOnly.x + starterOnly.width),
-    );
-    // the info button follows the Starter Matchups label on its line, left of the play button
-    const info = (await quick
-      .getByRole('button', { name: 'About Starter Matchups' })
-      .boundingBox())!;
-    expect(info.x).toBeGreaterThanOrEqual(starterOnly.x + starterOnly.width);
-    expect(
-      Math.abs(info.y + info.height / 2 - (starterOnly.y + starterOnly.height / 2)),
-    ).toBeLessThanOrEqual(2);
-    expect(button.x).toBeGreaterThan(info.x + info.width);
-    // the play icon steps out of the glass (light / dark shadow pair)
-    expect(await cssOf(playButton(page).getByTestId('search-icon'), 'filter')).toContain(
-      'drop-shadow',
-    );
+    expect(groupBox.y).toBeGreaterThan(title.y + title.height);
+    expect(button.y).toBeGreaterThan(groupBox.y + groupBox.height);
+    expect(Math.abs(groupBox.x + groupBox.width / 2 - centreX)).toBeLessThanOrEqual(1);
+    expect(Math.abs(button.x + button.width / 2 - centreX)).toBeLessThanOrEqual(1);
+    // pills: fully rounded, in the home rows' clear glass; the selected one glows
+    for (const loc of [pills.first(), pills.last(), playButton(page)]) {
+      const box = (await loc.boundingBox())!;
+      expect(parseFloat(await cssOf(loc, 'borderTopLeftRadius'))).toBeGreaterThanOrEqual(
+        box.height / 2,
+      );
+      expect(await cssOf(loc, 'backgroundImage')).toContain('linear-gradient');
+    }
+    expect(button.height).toBe(44);
     await expect(format(page, 'Standard')).toBeChecked();
+    expect(await cssOf(pills.first(), 'borderTopColor')).toBe('rgba(148, 224, 255, 0.8)');
+    expect(await cssOf(pills.last(), 'borderTopColor')).toBe('rgba(255, 255, 255, 0.18)');
+    expect(await cssOf(pills.first(), 'boxShadow')).not.toBe(
+      await cssOf(pills.last(), 'boxShadow'),
+    );
+    await expect(playButton(page)).toHaveText('Play');
     await expect(playButton(page)).toBeEnabled();
     await page.mouse.move(0, 0);
     await page.waitForTimeout(400); // colour transitions settle
@@ -369,42 +379,60 @@ test.describe('desktop 1440x900', () => {
     await expect(page.getByText('Decks are picked in the game')).toHaveCount(0);
   });
 
-  test('Starter Matchups hides the deck block; the Quick Play card keeps its width and place', async ({
+  test("Starter Matchups: an info card in the deck block's place, exactly its size", async ({
     page,
   }) => {
     await loggedIn(page);
     await page.goto('/game');
     await expect(deckSelect(page)).toHaveText('Ready Deck');
+    await expect(page.getByTestId('starter-column')).toBeHidden();
     const before = (await page.getByTestId('quick-play-column').boundingBox())!;
+    const deckBox = (await page.getByTestId('lobby-deck').boundingBox())!;
+    const deckBg = await cssOf(page.getByTestId('lobby-deck'), 'backgroundImage');
     await modeLabel(page, 'Starter Matchups').click();
+    await expect(format(page, 'Starter Matchups')).toBeChecked();
     await expect(page.getByTestId('deck-column')).toBeHidden();
     await expect(deckSelect(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'View deck' })).toHaveCount(0);
+    const card = page.getByTestId('starter-card');
+    await expect(card).toBeVisible();
+    await expect(card).toContainText(
+      'Beginner friendly, randomly selected pair of balanced starter decks from the same era.',
+    );
+    const info = card.getByRole('button', { name: 'Possible Games' });
+    await expect(info.locator('svg[data-icon="circle-info"]')).toHaveCount(1);
+    const cardBox = (await card.boundingBox())!;
+    for (const k of ['x', 'y', 'width', 'height'] as const)
+      expect(Math.abs(cardBox[k] - deckBox[k])).toBeLessThanOrEqual(0.5);
+    // the deck frame's background and corners
+    expect(await cssOf(card, 'backgroundImage')).toBe(deckBg);
+    expect(await cssOf(card, 'borderTopLeftRadius')).toBe('12px');
     const after = (await page.getByTestId('quick-play-column').boundingBox())!;
-    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(0.5);
+    for (const k of ['x', 'y', 'width', 'height'] as const)
+      expect(Math.abs(after[k] - before[k])).toBeLessThanOrEqual(0.5);
     await page.mouse.move(0, 0);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}/game-lobby-1440-starter.png` });
     // back to Standard: the deck block returns
     await modeLabel(page, 'Standard').click();
     await expect(page.getByTestId('deck-column')).toBeVisible();
+    await expect(card).toBeHidden();
     await expect(deckSelect(page)).toHaveText('Ready Deck');
   });
 
-  test('the info button explains Starter Matchups and lists the matchups newest first', async ({
+  test('Possible Games explains Starter Matchups and lists the matchups newest first', async ({
     page,
   }) => {
     await loggedIn(page);
     await page.goto('/game');
-    await expect(format(page, 'Standard')).toBeChecked();
-    await page.getByRole('button', { name: 'About Starter Matchups' }).click();
+    await modeLabel(page, 'Starter Matchups').click();
+    await page.getByRole('button', { name: 'Possible Games' }).click();
     const dialog = page.getByRole('dialog', { name: 'Starter Matchups' });
     await expect(dialog).toBeVisible();
-    // the click never changes the mode
-    await expect(format(page, 'Standard')).toBeChecked();
-    await expect(dialog).toContainText(
-      'Both players get a random pair of starter decks. In the game each player picks one deck; one reroll per game is possible.',
+    await expect(format(page, 'Starter Matchups')).toBeChecked();
+    // one sentence: how a game starts, and the decks are the official starters plus extras
+    await expect(dialog.getByTestId('starter-matchups-intro')).toHaveText(
+      'Both players get the same random matchup and each picks one of its two decks (one reroll per game), then rock-paper-scissors decides who goes first; for now, the decks are the full official starter decks with a few extras.',
     );
     const items = dialog.getByRole('list', { name: 'Matchups' }).getByRole('listitem');
     await expect(items).toHaveCount(STARTER_MATCHUPS.length);
@@ -417,7 +445,18 @@ test.describe('desktop 1440x900', () => {
     await page.screenshot({ path: `${SHOTS}/game-lobby-1440-starter-info.png` });
     await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
     await expect(dialog).toBeHidden();
-    await expect(format(page, 'Standard')).toBeChecked();
+    await expect(format(page, 'Starter Matchups')).toBeChecked();
+  });
+
+  test('Possible Games stays usable while a Starter search runs', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/game');
+    await modeLabel(page, 'Starter Matchups').click();
+    await playButton(page).click();
+    await expect(stopButton(page)).toBeVisible();
+    await expect(format(page, 'Standard')).toBeDisabled();
+    await page.getByRole('button', { name: 'Possible Games' }).click();
+    await expect(page.getByRole('dialog', { name: 'Starter Matchups' })).toBeVisible();
   });
 
   test('search: stop icon, spinner, status text, locked inputs; cancel returns to idle', async ({
@@ -429,6 +468,36 @@ test.describe('desktop 1440x900', () => {
     await expect(stopButton(page)).toBeVisible();
     await expect(stopButton(page).locator('svg[data-icon="circle-stop"]')).toHaveCount(1);
     await expect(page.getByTestId('search-spinner')).toBeVisible();
+    await expect(stopButton(page)).toHaveText('Cancel');
+    // the spinner fits the pill's right round end: diameter = height − 2 × 4 px, centred in the
+    // right semicircle (layout boxes: the bounding box of the spinning ring is rotated)
+    const geo = await page.getByTestId('search-spinner').evaluate((el) => {
+      const e = el as unknown as {
+        offsetLeft: number;
+        offsetTop: number;
+        offsetWidth: number;
+        offsetHeight: number;
+        parentElement: {
+          offsetWidth: number;
+          offsetHeight: number;
+          clientLeft: number;
+          clientTop: number;
+        };
+      };
+      const p = e.parentElement;
+      return {
+        h: p.offsetHeight,
+        w: p.offsetWidth,
+        d: e.offsetWidth,
+        dh: e.offsetHeight,
+        cx: p.clientLeft + e.offsetLeft + e.offsetWidth / 2,
+        cy: p.clientTop + e.offsetTop + e.offsetHeight / 2,
+      };
+    });
+    expect(geo.d).toBe(geo.h - 8);
+    expect(geo.dh).toBe(geo.d);
+    expect(geo.cy).toBe(geo.h / 2);
+    expect(geo.cx).toBe(geo.w - geo.h / 2);
     await expect(
       page.getByRole('status').filter({ hasText: 'Searching for players…' }),
     ).toBeVisible();
@@ -487,13 +556,10 @@ test.describe('desktop 1440x900', () => {
     await expect(playButton(page)).toBeEnabled();
     const idle = (await playButton(page).boundingBox())!;
     const column = (await page.getByTestId('quick-play-column').boundingBox())!;
-    // idle: button and radio group share one centre line, the centre of the area below the
-    // headline (the status area hangs below the button out of the flow)
+    // idle: the pill sits right below the radios, the column is centred in the card
     const radios = (await page.getByRole('radiogroup', { name: 'Mode' }).boundingBox())!;
-    const body = (await page.getByTestId('quick-play-body').boundingBox())!;
-    const mid = (b: { y: number; height: number }) => b.y + b.height / 2;
-    expect(Math.abs(mid(idle) - mid(radios))).toBeLessThanOrEqual(2);
-    expect(Math.abs(mid(idle) - mid(body))).toBeLessThanOrEqual(1);
+    expect(idle.y).toBeGreaterThan(radios.y + radios.height);
+    expect(idle.y - (radios.y + radios.height)).toBeLessThanOrEqual(16);
 
     await playButton(page).click();
     await expect(
@@ -545,14 +611,12 @@ test.describe('desktop 1440x900', () => {
 test.describe('compact 667x375', () => {
   test.use({ viewport: { width: 667, height: 375 } });
 
-  test('Starter Matchups: only the Quick Play card, no deck block, no horizontal scroll', async ({
+  test('Standard, Starter Matchups (info card = deck block size), searching, dialog', async ({
     page,
   }) => {
     await loggedIn(page);
     await page.goto('/game');
     await expect(deckSelect(page)).toHaveText('Ready Deck');
-    await modeLabel(page, 'Starter Matchups').click();
-    await expect(page.getByTestId('deck-column')).toBeHidden();
     const quick = (await page.getByTestId('quick-play-column').boundingBox())!;
     const button = (await playButton(page).boundingBox())!;
     expect(quick.x).toBeGreaterThanOrEqual(0);
@@ -561,7 +625,29 @@ test.describe('compact 667x375', () => {
     expect(scrollWidth).toBeLessThanOrEqual(667);
     await page.mouse.move(0, 0);
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `${SHOTS}/game-lobby-667-starter.png` });
+    await page.screenshot({ path: `${SHOTS}/game-lobby-667-standard.png`, fullPage: true });
+
+    const deckBox = (await page.getByTestId('lobby-deck').boundingBox())!;
+    await modeLabel(page, 'Starter Matchups').click();
+    await expect(page.getByTestId('deck-column')).toBeHidden();
+    const cardBox = (await page.getByTestId('starter-card').boundingBox())!;
+    for (const k of ['x', 'y', 'width', 'height'] as const)
+      expect(Math.abs(cardBox[k] - deckBox[k])).toBeLessThanOrEqual(0.5);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-667-starter.png`, fullPage: true });
+
+    await playButton(page).click();
+    await expect(page.getByTestId('search-spinner')).toBeVisible();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-667-searching.png`, fullPage: true });
+
+    await page.getByRole('button', { name: 'Possible Games' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Starter Matchups' });
+    await expect(dialog).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-667-dialog.png` });
   });
 });
 
@@ -590,12 +676,10 @@ test.describe('mobile 390x844', () => {
     expect(Math.abs(select.x - frame.x)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(select.width - frame.width)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(select.y + select.height - grid.y)).toBeLessThanOrEqual(0.5);
-    // the Quick Play button and the radios share one centre line at rest
+    // the play pill sits below the mode pills
     const btn = (await playButton(page).boundingBox())!;
     const radios = (await page.getByRole('radiogroup', { name: 'Mode' }).boundingBox())!;
-    expect(Math.abs(btn.y + btn.height / 2 - (radios.y + radios.height / 2))).toBeLessThanOrEqual(
-      2,
-    );
+    expect(btn.y).toBeGreaterThan(radios.y + radios.height);
     await page.waitForTimeout(400); // colour transitions settle
     await page.screenshot({ path: `${SHOTS}/game-lobby-390-idle.png`, fullPage: true });
     await page.screenshot({
@@ -645,12 +729,15 @@ test.describe('mobile 360x740', () => {
     const select = (await deckSelect(page).boundingBox())!;
     expect(select.x).toBeGreaterThanOrEqual(0);
     expect(select.x + select.width).toBeLessThanOrEqual(360);
-    // the Quick Play card keeps its two columns and fits
+    // the Quick Play card fits, the mode pills on one line
     const quick = (await page.getByTestId('quick-play-column').boundingBox())!;
     const button = (await playButton(page).boundingBox())!;
     expect(quick.x + quick.width).toBeLessThanOrEqual(360);
     expect(button.x + button.width).toBeLessThanOrEqual(quick.x + quick.width);
-    expect(button.y).toBeLessThan(quick.y + quick.height / 2);
+    const pills = page.getByTestId('pill-radio');
+    const p0 = (await pills.first().boundingBox())!;
+    const p1 = (await pills.last().boundingBox())!;
+    expect(Math.abs(p0.y - p1.y)).toBeLessThanOrEqual(0.5);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}/game-lobby-360-idle.png`, fullPage: true });
     const scrollWidth = await page.evaluate<number>('document.documentElement.scrollWidth');

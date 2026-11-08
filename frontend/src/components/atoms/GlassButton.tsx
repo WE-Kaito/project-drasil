@@ -8,9 +8,12 @@ export type GlassButtonProps = ComponentProps<typeof LiquidGlassButton> & {
 };
 
 /**
- * Vanilla Lightswind liquid-glass-button. Overrides: blur from `--glass-blur` (0 on mobile), the
- * `blur` prop, the `--glass-gradient` surface on the `glass` variant, and a 44px touch target
- * below `sm` for the `icon` and `sm` sizes.
+ * Lightswind liquid-glass-button. Overrides: blur from `--glass-blur` (0 on mobile), the `blur`
+ * prop, and a 44px touch target below `sm` for the `icon` and `sm` sizes. The `glass` variant
+ * (every regular button) takes the page-bar toggles' look (human 2026-11-08, ADR-073): the
+ * `--glass-gradient` surface (hover `--glass-gradient-hover`), no
+ * glare layers (the first two spans; the content span stays) and the `--glass-button-shadow*`
+ * tokens for rest / hover / pressed. Colour fills passed in `className` (`FILLED`) keep winning.
  */
 export function GlassButton({
   className,
@@ -25,9 +28,14 @@ export function GlassButton({
       variant={variant}
       className={cn(
         blur ? 'backdrop-blur-[var(--glass-blur)]' : 'backdrop-blur-none',
-        // `!`: tailwind-merge keeps the legacy `bg-gradient-to-b`, so the token must win by importance
-        variant === 'glass' &&
+        // `!`: tailwind-merge keeps the legacy `bg-gradient-to-b` and the `dark:` shadows, so the
+        // tokens must win by importance
+        variant === 'glass' && [
           'saturate-[var(--glass-saturate)] bg-[image:var(--glass-gradient)]! hover:bg-[image:var(--glass-gradient-hover)]!',
+          // the Lightswind dark border is already white/25 = --glass-border; FILLED edges override it
+          '[&>span:nth-child(-n+2)]:hidden',
+          'shadow-(--glass-button-shadow)! hover:shadow-(--glass-button-shadow-hover)! active:shadow-(--glass-button-shadow-active)!',
+        ],
         size === 'sm' && 'max-sm:min-h-11',
         size === 'icon' && 'max-sm:min-h-11 max-sm:min-w-11',
         className,
