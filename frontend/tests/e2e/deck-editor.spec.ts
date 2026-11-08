@@ -669,7 +669,7 @@ test.describe('import / export dialog', () => {
     await page.screenshot({ path: `${SHOTS}/deck-io-dialog-starter.png` });
     await dialog.getByRole('button', { name: 'Add to my collection' }).click();
     await expect(page).toHaveURL(/\/decks\/d1$/);
-    const starter = STARTER_DECKS[0]!;
+    const starter = STARTER_DECKS.find((d) => d.id === 'starter-gallantmon')!;
     expect(fake.posts).toEqual([
       {
         name: starter.name,

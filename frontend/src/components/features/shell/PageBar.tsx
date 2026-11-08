@@ -172,7 +172,9 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
         <GlassPanel glare={false} className={barSurface}>
           <div
             className={[
-              `mx-auto grid h-full w-full grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 px-3 transition-[padding] group-data-[scrolled=true]:px-4 ${morph}`,
+              // Floating pill: the outer controls sit 3px inside the rounded edge (human 2026-11-08);
+              // pinned / scrolled (full-bleed) keep 16px.
+              `mx-auto grid h-full w-full grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 px-[3px] transition-[padding] group-data-[scrolled=true]:px-4 ${morph}`,
               // Pinned (game shell, human 2026-10-24): full width — back + title at the left edge,
               // `center` in the middle, the actions at the right edge.
               pinned ? 'max-w-none' : 'max-w-screen-md',

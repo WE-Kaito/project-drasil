@@ -1,5 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { STARTER_DECKS, deckStatistics, expandDeck, indexCards } from '@drasil/shared';
+import {
+  STARTER_DECKS,
+  STARTER_MATCHUPS,
+  deckStatistics,
+  expandDeck,
+  indexCards,
+} from '@drasil/shared';
 import { installColyseusMock } from './colyseusMock';
 import { CARDS } from './gameFixtures';
 
@@ -81,8 +87,12 @@ async function loggedIn(page: Page, decks: unknown[] = [READY, RESTRICTED, INCOM
 const deckSelect = (page: Page) => page.getByRole('combobox', { name: 'Deck' });
 const playButton = (page: Page) => page.getByRole('button', { name: 'Start search' });
 const stopButton = (page: Page) => page.getByRole('button', { name: 'Cancel search' });
-const format = (page: Page, name: 'Standard' | 'Starter Deck only') =>
+const format = (page: Page, name: 'Standard' | 'Starter Matchups') =>
   page.getByRole('radio', { name });
+
+/** The visible radio label (the native radio is visually hidden): click it like a user. */
+const modeLabel = (page: Page, name: 'Standard' | 'Starter Matchups') =>
+  page.getByRole('radiogroup', { name: 'Mode' }).getByText(name, { exact: true });
 
 async function pickDeck(page: Page, name: string) {
   await deckSelect(page).click();
@@ -131,6 +141,32 @@ test.describe('desktop 1440x900', () => {
     await expect(sw).toHaveAttribute('aria-checked', 'false');
   });
 
+  test('page bar pill: back button and switch nestle 3px inside the rounded edge', async ({
+    page,
+  }) => {
+    await loggedIn(page);
+    await page.goto('/game');
+    const bar = page.getByRole('navigation', { name: 'Page' });
+    await expect(bar).toHaveAttribute('data-scrolled', 'false');
+    const back = bar.getByRole('button', { name: 'Back' });
+    const pill = back.locator('xpath=ancestor::*[contains(@class,"rounded-full")][1]');
+    await expect(pill).toHaveClass(/translate-y-3/);
+    const p = (await pill.boundingBox())!;
+    const b = (await back.boundingBox())!;
+    const sw = (await bar.getByRole('switch', { name: 'Watch' }).boundingBox())!;
+    // 1px border + 3px padding (human 2026-11-08)
+    expect(b.x - p.x).toBeGreaterThanOrEqual(3);
+    expect(b.x - p.x).toBeLessThanOrEqual(5);
+    expect(p.x + p.width - (sw.x + sw.width)).toBeGreaterThanOrEqual(3);
+    expect(p.x + p.width - (sw.x + sw.width)).toBeLessThanOrEqual(5);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    await page.screenshot({
+      path: `${SHOTS}/game-lobby-1440-page-bar-pill.png`,
+      clip: { x: p.x - 12, y: p.y - 12, width: p.width + 24, height: p.height + 24 },
+    });
+  });
+
   test('page bar switch: reduced motion switches at once', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await loggedIn(page);
@@ -144,7 +180,7 @@ test.describe('desktop 1440x900', () => {
     expect(await cssOf(sw.getByTestId('switch-pill'), 'transitionProperty')).toBe('none');
   });
 
-  test('two columns: deck block (glass select on the tile) left, Quick Play right, same height', async ({
+  test('two columns: Quick Play left, deck block (glass select on the tile) right, same height', async ({
     page,
   }) => {
     await loggedIn(page);
@@ -152,7 +188,8 @@ test.describe('desktop 1440x900', () => {
     const deckCol = (await page.getByTestId('deck-column').boundingBox())!;
     const playCol = (await page.getByTestId('quick-play-column').boundingBox())!;
     expect(Math.abs(deckCol.y - playCol.y)).toBeLessThanOrEqual(1);
-    expect(playCol.x).toBeGreaterThan(deckCol.x + deckCol.width - 1);
+    // human 2026-11-08: the Quick Play card comes first
+    expect(deckCol.x).toBeGreaterThan(playCol.x + playCol.width - 1);
     // the Quick Play card is exactly as tall as the deck block
     expect(Math.abs(deckCol.height - playCol.height)).toBeLessThanOrEqual(1);
 
@@ -239,9 +276,7 @@ test.describe('desktop 1440x900', () => {
       Math.abs(titleText.x + titleText.width / 2 - (quickBox.x + quickBox.width / 2)),
     ).toBeLessThanOrEqual(1);
     const standard = (await quick.getByText('Standard', { exact: true }).boundingBox())!;
-    const starterOnly = (await quick
-      .getByText('Starter Deck only', { exact: true })
-      .boundingBox())!;
+    const starterOnly = (await quick.getByText('Starter Matchups', { exact: true }).boundingBox())!;
     const button = (await playButton(page).boundingBox())!;
     expect(standard.y).toBeGreaterThan(title.y + title.height);
     expect(starterOnly.y).toBeGreaterThan(standard.y + standard.height - 1);
@@ -249,6 +284,15 @@ test.describe('desktop 1440x900', () => {
     expect(button.x).toBeGreaterThan(
       Math.max(standard.x + standard.width, starterOnly.x + starterOnly.width),
     );
+    // the info button follows the Starter Matchups label on its line, left of the play button
+    const info = (await quick
+      .getByRole('button', { name: 'About Starter Matchups' })
+      .boundingBox())!;
+    expect(info.x).toBeGreaterThanOrEqual(starterOnly.x + starterOnly.width);
+    expect(
+      Math.abs(info.y + info.height / 2 - (starterOnly.y + starterOnly.height / 2)),
+    ).toBeLessThanOrEqual(2);
+    expect(button.x).toBeGreaterThan(info.x + info.width);
     // the play icon steps out of the glass (light / dark shadow pair)
     expect(await cssOf(playButton(page).getByTestId('search-icon'), 'filter')).toContain(
       'drop-shadow',
@@ -272,7 +316,7 @@ test.describe('desktop 1440x900', () => {
       const deckCol = (await page.getByTestId('deck-column').boundingBox())!;
       const playCol = (await page.getByTestId('quick-play-column').boundingBox())!;
       expect(Math.abs(deckCol.height - playCol.height)).toBeLessThanOrEqual(1);
-      expect(playCol.x).toBeGreaterThan(deckCol.x + deckCol.width - 1);
+      expect(deckCol.x).toBeGreaterThan(playCol.x + playCol.width - 1);
       const frame = (await page.getByTestId('lobby-deck').boundingBox())!;
       const select = (await deckSelect(page).boundingBox())!;
       const grid = (await page.getByTestId('deck-panel-grid').boundingBox())!;
@@ -313,16 +357,67 @@ test.describe('desktop 1440x900', () => {
     await expect(page.getByText('Pick a complete, ban-list-legal deck')).toBeVisible();
   });
 
-  test('Starter Deck only: own decks blocked, a starter deck may search', async ({ page }) => {
+  test('Starter Matchups: no deck needed, whatever is selected (ADR-066)', async ({ page }) => {
+    await loggedIn(page, [INCOMPLETE]);
+    await page.route('**/api/decks/starters', (route) => route.fulfill(json([])));
+    await page.goto('/game');
+    await expect(playButton(page)).toBeDisabled();
+    // the native radio is visually hidden: click its label like a user
+    await modeLabel(page, 'Starter Matchups').click();
+    await expect(playButton(page)).toBeEnabled();
+    // no hint line any more (human 2026-11-08)
+    await expect(page.getByText('Decks are picked in the game')).toHaveCount(0);
+  });
+
+  test('Starter Matchups hides the deck block; the Quick Play card keeps its width and place', async ({
+    page,
+  }) => {
     await loggedIn(page);
     await page.goto('/game');
-    // the native radio is visually hidden: click its label like a user
-    await page.getByText('Starter Deck only', { exact: true }).click();
-    await expect(playButton(page)).toBeDisabled();
-    await expect(page.getByText('Pick a starter deck')).toBeVisible();
-    await pickDeck(page, STARTER_NAME);
-    await expect(playButton(page)).toBeEnabled();
-    await expect(page.getByText('Pick a starter deck')).toHaveCount(0);
+    await expect(deckSelect(page)).toHaveText('Ready Deck');
+    const before = (await page.getByTestId('quick-play-column').boundingBox())!;
+    await modeLabel(page, 'Starter Matchups').click();
+    await expect(page.getByTestId('deck-column')).toBeHidden();
+    await expect(deckSelect(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'View deck' })).toHaveCount(0);
+    const after = (await page.getByTestId('quick-play-column').boundingBox())!;
+    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(0.5);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-1440-starter.png` });
+    // back to Standard: the deck block returns
+    await modeLabel(page, 'Standard').click();
+    await expect(page.getByTestId('deck-column')).toBeVisible();
+    await expect(deckSelect(page)).toHaveText('Ready Deck');
+  });
+
+  test('the info button explains Starter Matchups and lists the matchups newest first', async ({
+    page,
+  }) => {
+    await loggedIn(page);
+    await page.goto('/game');
+    await expect(format(page, 'Standard')).toBeChecked();
+    await page.getByRole('button', { name: 'About Starter Matchups' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Starter Matchups' });
+    await expect(dialog).toBeVisible();
+    // the click never changes the mode
+    await expect(format(page, 'Standard')).toBeChecked();
+    await expect(dialog).toContainText(
+      'Both players get a random pair of starter decks. In the game each player picks one deck; one reroll per game is possible.',
+    );
+    const items = dialog.getByRole('list', { name: 'Matchups' }).getByRole('listitem');
+    await expect(items).toHaveCount(STARTER_MATCHUPS.length);
+    await expect(items.first()).toHaveText('Seven Code vs Gaiamon');
+    await expect(items.nth(1)).toHaveText(
+      'Digimon Beatbreak (ST-23) vs Digimon Data Squad (ST-24)',
+    );
+    await expect(items.last()).toHaveText('Gallantmon (ST-7) vs UlforceVeedramon (ST-8)');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-1440-starter-info.png` });
+    await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
+    await expect(dialog).toBeHidden();
+    await expect(format(page, 'Standard')).toBeChecked();
   });
 
   test('search: stop icon, spinner, status text, locked inputs; cancel returns to idle', async ({
@@ -339,7 +434,7 @@ test.describe('desktop 1440x900', () => {
     ).toBeVisible();
     await expect(deckSelect(page)).toBeDisabled();
     await expect(format(page, 'Standard')).toBeDisabled();
-    await expect(format(page, 'Starter Deck only')).toBeDisabled();
+    await expect(format(page, 'Starter Matchups')).toBeDisabled();
     await page.waitForTimeout(400); // colour transitions settle
     await page.screenshot({ path: `${SHOTS}/game-lobby-1440-searching.png` });
 
@@ -349,7 +444,7 @@ test.describe('desktop 1440x900', () => {
     await expect(page.getByTestId('search-spinner')).toHaveCount(0);
     await expect(page.getByText('Searching for players…')).toHaveCount(0);
     await expect(deckSelect(page)).toBeEnabled();
-    await expect(format(page, 'Starter Deck only')).toBeEnabled();
+    await expect(format(page, 'Starter Matchups')).toBeEnabled();
   });
 
   test('View deck opens the deck window read-only in a dialog', async ({ page }) => {
@@ -394,7 +489,7 @@ test.describe('desktop 1440x900', () => {
     const column = (await page.getByTestId('quick-play-column').boundingBox())!;
     // idle: button and radio group share one centre line, the centre of the area below the
     // headline (the status area hangs below the button out of the flow)
-    const radios = (await page.getByRole('radiogroup', { name: 'Format' }).boundingBox())!;
+    const radios = (await page.getByRole('radiogroup', { name: 'Mode' }).boundingBox())!;
     const body = (await page.getByTestId('quick-play-body').boundingBox())!;
     const mid = (b: { y: number; height: number }) => b.y + b.height / 2;
     expect(Math.abs(mid(idle) - mid(radios))).toBeLessThanOrEqual(2);
@@ -413,20 +508,20 @@ test.describe('desktop 1440x900', () => {
     expect((await page.getByTestId('quick-play-column').boundingBox())!.height).toBe(column.height);
 
     await stopButton(page).click();
-    // a blocker hint (other format) appears in the same reserved space
-    await page.getByText('Starter Deck only', { exact: true }).click();
-    await expect(page.getByText('Pick a starter deck')).toBeVisible();
+    await expect(playButton(page)).toBeEnabled();
     expect((await playButton(page).boundingBox())!).toEqual(idle);
   });
 
   test('last format and deck are remembered', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/game');
-    // the native radio is visually hidden: click its label like a user
-    await page.getByText('Starter Deck only', { exact: true }).click();
     await pickDeck(page, STARTER_NAME);
+    // the native radio is visually hidden: click its label like a user
+    await modeLabel(page, 'Starter Matchups').click();
     await page.reload();
-    await expect(format(page, 'Starter Deck only')).toBeChecked();
+    await expect(format(page, 'Starter Matchups')).toBeChecked();
+    // the deck block is hidden in this mode; Standard shows the remembered deck again
+    await modeLabel(page, 'Standard').click();
     await expect(deckSelect(page)).toHaveText(STARTER_NAME);
   });
 
@@ -447,6 +542,29 @@ test.describe('desktop 1440x900', () => {
   });
 });
 
+test.describe('compact 667x375', () => {
+  test.use({ viewport: { width: 667, height: 375 } });
+
+  test('Starter Matchups: only the Quick Play card, no deck block, no horizontal scroll', async ({
+    page,
+  }) => {
+    await loggedIn(page);
+    await page.goto('/game');
+    await expect(deckSelect(page)).toHaveText('Ready Deck');
+    await modeLabel(page, 'Starter Matchups').click();
+    await expect(page.getByTestId('deck-column')).toBeHidden();
+    const quick = (await page.getByTestId('quick-play-column').boundingBox())!;
+    const button = (await playButton(page).boundingBox())!;
+    expect(quick.x).toBeGreaterThanOrEqual(0);
+    expect(button.x + button.width).toBeLessThanOrEqual(quick.x + quick.width);
+    const scrollWidth = await page.evaluate<number>('document.documentElement.scrollWidth');
+    expect(scrollWidth).toBeLessThanOrEqual(667);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-667-starter.png` });
+  });
+});
+
 test.describe('mobile 390x844', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -458,7 +576,8 @@ test.describe('mobile 390x844', () => {
     await expect(deckSelect(page)).toHaveText('Ready Deck');
     const deckCol = (await page.getByTestId('deck-column').boundingBox())!;
     const playCol = (await page.getByTestId('quick-play-column').boundingBox())!;
-    expect(playCol.y).toBeGreaterThanOrEqual(deckCol.y + deckCol.height - 1);
+    // Quick Play on top, the deck block below (human 2026-11-08)
+    expect(deckCol.y).toBeGreaterThanOrEqual(playCol.y + playCol.height - 1);
     expect(Math.abs(playCol.x - deckCol.x)).toBeLessThanOrEqual(1);
     const scrollWidth = await page.evaluate<number>('document.documentElement.scrollWidth');
     expect(scrollWidth).toBeLessThanOrEqual(390);
@@ -473,7 +592,7 @@ test.describe('mobile 390x844', () => {
     expect(Math.abs(select.y + select.height - grid.y)).toBeLessThanOrEqual(0.5);
     // the Quick Play button and the radios share one centre line at rest
     const btn = (await playButton(page).boundingBox())!;
-    const radios = (await page.getByRole('radiogroup', { name: 'Format' }).boundingBox())!;
+    const radios = (await page.getByRole('radiogroup', { name: 'Mode' }).boundingBox())!;
     expect(Math.abs(btn.y + btn.height / 2 - (radios.y + radios.height / 2))).toBeLessThanOrEqual(
       2,
     );

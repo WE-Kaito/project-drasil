@@ -249,7 +249,9 @@ describe('GET /api/decks/starters', () => {
     const after = (await (
       await app.request('/api/decks/starters', { headers: auth })
     ).json()) as StarterDeckDto[];
-    expect(after[0]!.statistics).not.toEqual(before[0]!.statistics);
+    // ST7-02 is in Gallantmon (ST-7), the last deck since the list runs newest first
+    const gallantmon = (list: StarterDeckDto[]) => list.find((d) => d.id === 'starter-gallantmon')!;
+    expect(gallantmon(after).statistics).not.toEqual(gallantmon(before).statistics);
   });
 
   it('503 before the card set is loaded', async () => {

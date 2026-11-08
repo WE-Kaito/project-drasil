@@ -6,7 +6,7 @@ export type { QuickPlayFormat };
 
 export const QUICK_PLAY_FORMATS: readonly { value: QuickPlayFormat; label: string }[] = [
   { value: 'standard', label: 'Standard' },
-  { value: 'starter', label: 'Starter Deck only' },
+  { value: 'starter', label: 'Starter Matchups' },
 ];
 
 /** The deck a search runs with: everything the game room needs to set up this seat. */
@@ -30,7 +30,7 @@ export type QuickPlayStatus = 'idle' | 'joining' | 'searching' | 'matched';
 
 interface QuickPlayState {
   status: QuickPlayStatus;
-  /** Format and deck of the running search (`null` while idle). */
+  /** Format and deck of the running search (`null` while idle; the deck also for Starter). */
   format: QuickPlayFormat | null;
   deck: QuickPlayDeck | null;
   /** Users in the queue (self included) while searching; null before the server said. */
@@ -44,7 +44,8 @@ interface QuickPlayState {
 /**
  * Why `deck` may not start a `format` search, or `null` when it may (human 2026-11-04):
  * Standard needs a complete deck that keeps the ban / restriction list (`deckReadiness` =
- * `ready`); "Starter Deck only" needs one of the starter decks.
+ * `ready`); "Starter Matchups" needs no deck: both players pick from a fixed matchup in the game
+ * room (human 2026-11-07, ADR-066).
  */
 export function searchBlocker(
   format: QuickPlayFormat,
@@ -88,15 +89,24 @@ function failure(error: unknown): string {
  * Enter the Quick Play queue with `deck` in `format`. Ignored while a search runs or when the deck
  * does not qualify. The single place a search starts (ADR-059): it joins the format's queue room
  * through `colyseus/adapter.ts` with the deck key (the server loads and checks the deck) and
- * shows `searching` only once the server accepted the join.
+ * shows `searching` only once the server accepted the join. A Starter search carries no deck
+ * (ADR-066): the decks are picked in the game room.
  */
-export function startSearch(deck: QuickPlayDeck, format: QuickPlayFormat): void {
+export function startSearch(deck: QuickPlayDeck | null | undefined, format: QuickPlayFormat): void {
   if (useQuickPlayStore.getState().status !== 'idle') return;
-  if (searchBlocker(format, deck) !== null) return;
+  if (searchBlocker(format, deck ?? undefined) !== null) return;
+  const deckKey = format === 'starter' ? null : (deck?.key ?? null);
+  if (format !== 'starter' && deckKey === null) return;
   const mine = ++attempt;
-  set({ ...IDLE, status: 'joining', format, deck, error: null });
+  set({
+    ...IDLE,
+    status: 'joining',
+    format,
+    deck: format === 'starter' ? null : (deck ?? null),
+    error: null,
+  });
   const live = () => mine === attempt;
-  joinQuickPlay(format, deck.key, {
+  joinQuickPlay(format, deckKey, {
     onQueued: (count) => {
       if (live()) set({ queueCount: count });
     },

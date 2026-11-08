@@ -1,5 +1,5 @@
 import { deckReadiness, type DeckDto, type StarterDeckDto } from '@drasil/shared';
-import { faUser } from '@fortawesome/free-solid-svg-icons';
+import { faCircleInfo, faUser } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId, useState } from 'react';
 import { useMyDecks } from '../../../data/useMyDecks';
@@ -10,6 +10,7 @@ import { type GlassDropdownOption } from '../../molecules/GlassDropdown';
 import { SearchButton } from '../../molecules/SearchButton';
 import { LobbyDeckCard } from './LobbyDeckCard';
 import { LobbyDeckDialog } from './LobbyDeckDialog';
+import { StarterMatchupsDialog } from './StarterMatchupsDialog';
 import {
   QUICK_PLAY_FORMATS,
   cancelSearch,
@@ -56,13 +57,16 @@ const toItem = (o: DeckOption): GlassDropdownOption => ({
 });
 
 /**
- * `/game` Play view (layout: human 2026-11-04): the deck block (no card around it: the glassy deck
- * select bar on top of the `/decks` deck tile, whose "View deck" action opens the deck window in a
- * dialog) and the Quick Play card at the same height, two columns inside: title + format radios
- * stacked on the left, the start / stop button over a fixed-height status area on the right. Two
- * columns from `md`, stacked below.
- * The search itself lives in `quickPlayStore`; while it runs, deck and format are locked. Last
- * format and deck are remembered per user.
+ * `/game` Play view (layout: human 2026-11-04, columns swapped 2026-11-08): the Quick Play card
+ * first (left / top), two columns inside: title + mode radios stacked on the left, the start / stop
+ * button over a fixed-height status area on the right; then the deck block at the same height (no
+ * card around it: the glassy deck select bar on top of the `/decks` deck tile, whose "View deck"
+ * action opens the deck window in a dialog). Two columns from `md`, stacked below.
+ * The search itself lives in `quickPlayStore`; while it runs, deck and mode are locked. Last
+ * mode and deck are remembered per user. "Starter Matchups" searches without a deck (human
+ * 2026-11-07, ADR-066): the deck block is hidden then (human 2026-11-08) — the Quick Play card
+ * keeps its column — and the players pick in the game room; the info button next to the radio
+ * explains the mode and lists the matchups.
  */
 export function PlayView({ userId }: { userId: string }) {
   const myDecks = useMyDecks();
@@ -77,6 +81,8 @@ export function PlayView({ userId }: { userId: string }) {
   const [prefs, setPrefs] = useState<QuickPlayPrefs>(() => readQuickPlayPrefs(userId));
   const hintId = useId();
   const [viewing, setViewing] = useState(false);
+  const [aboutStarter, setAboutStarter] = useState(false);
+  const starterMode = prefs.format === 'starter';
 
   const mine = (myDecks.data ?? []).map((d) => toOption('mine', d));
   const starter = (starters.data ?? []).map((d) => toOption('starter', d));
@@ -101,38 +107,6 @@ export function PlayView({ userId }: { userId: string }) {
 
   return (
     <div className="grid w-full gap-4 md:grid-cols-2" data-testid="play-view">
-      <section
-        aria-label="Deck"
-        data-testid="deck-column"
-        className="flex flex-col items-center justify-center gap-3"
-      >
-        <LobbyDeckCard
-          deck={deck?.dto}
-          select={{
-            value: deck?.key ?? '',
-            onChange: (key) => update({ deckKey: key }),
-            disabled: locked || decksPending || all.length === 0,
-            placeholder: decksPending
-              ? 'Loading decks…'
-              : all.length > 0
-                ? 'Pick a deck'
-                : 'No decks',
-            groups: [
-              ...(mine.length > 0 ? [{ label: 'My decks', options: mine.map(toItem) }] : []),
-              ...(starter.length > 0
-                ? [{ label: 'Starter decks', options: starter.map(toItem) }]
-                : []),
-            ],
-          }}
-          onView={() => setViewing(true)}
-        />
-        {decksFailed && (
-          <p role="alert" className="text-sm text-red-200">
-            Decks are unavailable right now.
-          </p>
-        )}
-      </section>
-
       {/* Stretched by the grid row to the deck block's height. */}
       <GlassPanel data-testid="quick-play-column" className="h-full">
         {/* Headline centred on top; below it the radios and the button share one centre line
@@ -143,27 +117,42 @@ export function PlayView({ userId }: { userId: string }) {
             data-testid="quick-play-body"
             className="grid flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3"
           >
-            <fieldset disabled={locked} className="min-w-0">
-              <legend className="sr-only">Format</legend>
+            {/* Not `disabled` itself: the info button stays usable while a search runs. */}
+            <fieldset className="min-w-0">
+              <legend className="sr-only">Mode</legend>
               <div className="relative">
                 {/* Visible caption above the radios, out of the flow: the radios alone are centred. */}
                 <span
                   aria-hidden
                   className="absolute bottom-full left-0 mb-2 text-sm text-neutral-300"
                 >
-                  Format
+                  Mode
                 </span>
-                <div role="radiogroup" aria-label="Format" className="flex flex-col gap-2">
+                <div role="radiogroup" aria-label="Mode" className="flex flex-col gap-2">
                   {QUICK_PLAY_FORMATS.map((format) => (
-                    <GlassRadio
-                      key={format.value}
-                      name="quick-play-format"
-                      value={format.value}
-                      label={format.label}
-                      labelClassName="text-sm"
-                      checked={prefs.format === format.value}
-                      onChange={() => update({ format: format.value })}
-                    />
+                    <div key={format.value} className="flex items-center gap-1.5">
+                      <GlassRadio
+                        name="quick-play-format"
+                        value={format.value}
+                        label={format.label}
+                        labelClassName="text-sm"
+                        disabled={locked}
+                        checked={prefs.format === format.value}
+                        onChange={() => update({ format: format.value })}
+                      />
+                      {format.value === 'starter' && (
+                        // Beside the radio's label, not in it: a click never selects the mode.
+                        <button
+                          type="button"
+                          aria-label="About Starter Matchups"
+                          data-testid="starter-info"
+                          onClick={() => setAboutStarter(true)}
+                          className="grid size-6 cursor-pointer place-items-center rounded-full text-sm text-sky-200 outline-none hover:text-sky-100 focus-visible:ring-2 focus-visible:ring-sky-300"
+                        >
+                          <FontAwesomeIcon icon={faCircleInfo} aria-hidden />
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
               </div>
@@ -175,13 +164,13 @@ export function PlayView({ userId }: { userId: string }) {
                 disabled={
                   status === 'joining' ||
                   status === 'matched' ||
-                  (!locked && (decksPending || blocker !== null))
+                  (!locked && ((decksPending && prefs.format !== 'starter') || blocker !== null))
                 }
                 aria-busy={status === 'joining' || undefined}
                 aria-describedby={blocker && !locked ? hintId : undefined}
                 onClick={() => {
                   if (searching) cancelSearch();
-                  else if (deck) startSearch(deck, prefs.format);
+                  else if (deck || prefs.format === 'starter') startSearch(deck, prefs.format);
                 }}
               />
               {/* Out of the flow, three lines reserved: the button never moves. */}
@@ -219,8 +208,43 @@ export function PlayView({ userId }: { userId: string }) {
         </section>
       </GlassPanel>
 
+      {/* Starter Matchups: no deck to pick, the block is gone (human 2026-11-08). */}
+      <section
+        aria-label="Deck"
+        data-testid="deck-column"
+        hidden={starterMode}
+        className="flex flex-col items-center justify-center gap-3"
+      >
+        <LobbyDeckCard
+          deck={deck?.dto}
+          select={{
+            value: deck?.key ?? '',
+            onChange: (key) => update({ deckKey: key }),
+            disabled: locked || decksPending || all.length === 0,
+            placeholder: decksPending
+              ? 'Loading decks…'
+              : all.length > 0
+                ? 'Pick a deck'
+                : 'No decks',
+            groups: [
+              ...(mine.length > 0 ? [{ label: 'My decks', options: mine.map(toItem) }] : []),
+              ...(starter.length > 0
+                ? [{ label: 'Starter decks', options: starter.map(toItem) }]
+                : []),
+            ],
+          }}
+          onView={() => setViewing(true)}
+        />
+        {decksFailed && (
+          <p role="alert" className="text-sm text-red-200">
+            Decks are unavailable right now.
+          </p>
+        )}
+      </section>
+
       {/* Top-layer dialogs, kept outside the panels' backdrop filters. */}
       <LobbyDeckDialog deck={deck?.dto ?? null} open={viewing} onClose={() => setViewing(false)} />
+      <StarterMatchupsDialog open={aboutStarter} onClose={() => setAboutStarter(false)} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STARTER_DECKS, expandDeck, isEggSleeveId, isSleeveId } from '../src';
+import { STARTER_DECKS, deckReadiness, expandDeck, isEggSleeveId, isSleeveId } from '../src';
 
 describe('STARTER_DECKS', () => {
   it('contains the legacy starter decks and has unique ids', () => {
@@ -23,6 +23,34 @@ describe('STARTER_DECKS', () => {
       for (const entry of [...deck.main, ...deck.egg]) expect(entry.count).toBeGreaterThan(0);
     },
   );
+
+  it('lists the decks newest first: Seven Code, Gaiamon, then ST-24 down to ST-7 (human 2026-11-08)', () => {
+    const labels = STARTER_DECKS.map((d) => d.name.match(/\(ST-(\d+)\)/)?.[1] ?? d.name);
+    expect(labels).toEqual([
+      'Seven Code',
+      'Gaiamon',
+      ...['24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '10', '9'],
+      ...['8', '7'],
+    ]);
+  });
+
+  it('Seven Code and Gaiamon pass the deck rules (ready)', () => {
+    for (const id of ['starter-seven-code', 'starter-gaiamon']) {
+      const deck = STARTER_DECKS.find((d) => d.id === id)!;
+      expect(deckReadiness(expandDeck(deck.main), expandDeck(deck.egg)), deck.name).toBe('ready');
+    }
+  });
+
+  it('Seven Code and Gaiamon: sleeves, covers and Digi-Egg decks (human 2026-11-08)', () => {
+    const seven = STARTER_DECKS.find((d) => d.id === 'starter-seven-code')!;
+    expect(seven).toMatchObject({ name: 'Seven Code', mainSleeveId: 'rainbow' });
+    expect(seven.coverCardNumber).toBe('BT26-086');
+    expect(seven.egg).toEqual([{ card: 'BT26-007', count: 4 }]);
+    const gaia = STARTER_DECKS.find((d) => d.id === 'starter-gaiamon')!;
+    expect(gaia).toMatchObject({ name: 'Gaiamon', mainSleeveId: 'recomon' });
+    expect(gaia.coverCardNumber).toBe('BT21-101');
+    expect(gaia.egg).toEqual([{ card: 'BT21-005', count: 4 }]);
+  });
 
   it('sleeves exist', () => {
     for (const deck of STARTER_DECKS) {
