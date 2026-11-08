@@ -1,16 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // No DB: session validation, the users update and the presence notification are mocked.
-const user = {
+const baseUser = {
   id: 'u1',
-  discordId: 'd1',
+  discordId: '80351110224678912',
   displayName: 'Tamer',
   username: 'tamer',
-  discordAvatar: null,
+  discordAvatar: null as string | null,
   avatarId: 'pteromon',
   banned: false,
   banReason: null,
+  winsStandard: 3,
+  winsStarter: 2,
+  gamesPlayed: 9,
+  useDiscordAvatar: false,
 };
+const user = { ...baseUser };
+
+// Admins (ADR-065), read once when the app is imported below.
+process.env.ADMIN_DISCORD_IDS = ' 111 , ,222222 ';
 
 vi.mock('../src/auth/session', () => ({
   validateSessionToken: vi.fn(async (token: string) =>
@@ -45,21 +53,107 @@ function patch(body: unknown, cookie = 'drasil_session=tok') {
   });
 }
 
+const DEFAULT_URL = 'https://cdn.discordapp.com/embed/avatars/5.png';
+
+const me = (overrides: Record<string, unknown> = {}) => ({
+  id: 'u1',
+  discordId: '80351110224678912',
+  displayName: 'Tamer',
+  avatarId: 'pteromon',
+  winsStandard: 3,
+  winsStarter: 2,
+  winsTotal: 5,
+  gamesPlayed: 9,
+  useDiscordAvatar: false,
+  discordAvatarUnlocked: false,
+  discordAvatarUrl: DEFAULT_URL,
+  ...overrides,
+});
+
 beforeEach(() => {
+  Object.assign(user, baseUser);
   set.mockClear();
   notify.mockClear();
 });
 
 describe('/api/me', () => {
-  it('GET returns avatarId, not the Discord avatar', async () => {
+  it('GET returns the profile, counters and the Discord avatar option', async () => {
     const res = await app.request('/api/me', { headers: { Cookie: 'drasil_session=tok' } });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      id: 'u1',
-      discordId: 'd1',
-      displayName: 'Tamer',
-      avatarId: 'pteromon',
-    });
+    expect(await res.json()).toEqual(me());
+  });
+
+  it('GET winsTotal is the sum of both formats (no column)', async () => {
+    Object.assign(user, { winsStandard: 41, winsStarter: 17 });
+    const res = await app.request('/api/me', { headers: { Cookie: 'drasil_session=tok' } });
+    expect(await res.json()).toMatchObject({ winsStandard: 41, winsStarter: 17, winsTotal: 58 });
+  });
+
+  it('GET builds the Discord avatar URL from the stored hash', async () => {
+    user.discordAvatar = 'abc123';
+    const res = await app.request('/api/me', { headers: { Cookie: 'drasil_session=tok' } });
+    expect(((await res.json()) as { discordAvatarUrl: string }).discordAvatarUrl).toBe(
+      'https://cdn.discordapp.com/avatars/80351110224678912/abc123.png?size=128',
+    );
+  });
+
+  it.each([
+    ['99 wins: locked', { winsStandard: 60, winsStarter: 39 }, false],
+    ['100 wins across both formats: unlocked', { winsStandard: 60, winsStarter: 40 }, true],
+    ['100 standard wins: unlocked', { winsStandard: 100, winsStarter: 0 }, true],
+    [
+      'an admin with no wins: unlocked',
+      { discordId: '222222', winsStandard: 0, winsStarter: 0 },
+      true,
+    ],
+    ['neither: locked', { discordId: '333', winsStandard: 0, winsStarter: 0 }, false],
+  ])('GET discordAvatarUnlocked, %s', async (_label, overrides, unlocked) => {
+    Object.assign(user, overrides);
+    const res = await app.request('/api/me', { headers: { Cookie: 'drasil_session=tok' } });
+    expect(((await res.json()) as { discordAvatarUnlocked: boolean }).discordAvatarUnlocked).toBe(
+      unlocked,
+    );
+  });
+
+  it('GET reports a stored option without the unlock as off', async () => {
+    Object.assign(user, { useDiscordAvatar: true });
+    const res = await app.request('/api/me', { headers: { Cookie: 'drasil_session=tok' } });
+    expect(((await res.json()) as { useDiscordAvatar: boolean }).useDiscordAvatar).toBe(false);
+  });
+
+  it('PATCH useDiscordAvatar: true while locked → 400 discord_avatar_locked, nothing saved', async () => {
+    const res = await patch({ useDiscordAvatar: true });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'discord_avatar_locked' });
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('PATCH useDiscordAvatar: true with 100 wins → 200 and saved', async () => {
+    Object.assign(user, { winsStandard: 100 });
+    const res = await patch({ useDiscordAvatar: true });
+    expect(res.status).toBe(200);
+    expect(set).toHaveBeenCalledWith({ useDiscordAvatar: true });
+    expect(await res.json()).toEqual(
+      me({
+        winsStandard: 100,
+        winsTotal: 102,
+        useDiscordAvatar: true,
+        discordAvatarUnlocked: true,
+      }),
+    );
+  });
+
+  it('PATCH useDiscordAvatar: true as an admin → 200 and saved', async () => {
+    Object.assign(user, { discordId: '111' });
+    const res = await patch({ useDiscordAvatar: true });
+    expect(res.status).toBe(200);
+    expect(set).toHaveBeenCalledWith({ useDiscordAvatar: true });
+  });
+
+  it('PATCH useDiscordAvatar: false is always allowed, also while locked', async () => {
+    const res = await patch({ useDiscordAvatar: false });
+    expect(res.status).toBe(200);
+    expect(set).toHaveBeenCalledWith({ useDiscordAvatar: false });
   });
 
   it('PATCH without a session → 401', async () => {
@@ -75,6 +169,7 @@ describe('/api/me', () => {
     ['unknown avatar', { avatarId: 'not-a-mon' }, 'invalid_avatar'],
     ['placeholder avatar', { avatarId: 'placeholder' }, 'invalid_avatar'],
     ['null avatar', { avatarId: null }, 'invalid_avatar'],
+    ['useDiscordAvatar not a boolean', { useDiscordAvatar: 'yes' }, 'invalid_discord_avatar'],
     ['empty body', {}, 'nothing_to_update'],
     ['non-JSON body', 'nope', 'nothing_to_update'],
   ])('PATCH %s → 400', async (_label, body, error) => {
@@ -87,12 +182,7 @@ describe('/api/me', () => {
   it('PATCH avatarId → 200 full MeUser, no presence notification', async () => {
     const res = await patch({ avatarId: 'guilmon' });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      id: 'u1',
-      discordId: 'd1',
-      displayName: 'Tamer',
-      avatarId: 'guilmon',
-    });
+    expect(await res.json()).toEqual(me({ avatarId: 'guilmon' }));
     expect(set).toHaveBeenCalledWith({ avatarId: 'guilmon' });
     expect(notify).not.toHaveBeenCalled();
   });

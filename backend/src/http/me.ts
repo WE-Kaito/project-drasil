@@ -1,4 +1,5 @@
 import {
+  discordAvatarUrl,
   isAvatarId,
   normalizeDisplayName,
   type BannedResponse,
@@ -7,6 +8,7 @@ import {
 } from '@drasil/shared';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { discordAvatarUnlocked, usesDiscordAvatar } from '../auth/discordAvatar';
 import { requireSession, type SessionVariables } from '../auth/middleware';
 import { db } from '../db/client';
 import { users, type User } from '../db/schema';
@@ -17,6 +19,14 @@ const toMeUser = (user: User): MeUser => ({
   discordId: user.discordId,
   displayName: user.displayName,
   avatarId: user.avatarId,
+  winsStandard: user.winsStandard,
+  winsStarter: user.winsStarter,
+  winsTotal: user.winsStandard + user.winsStarter,
+  gamesPlayed: user.gamesPlayed,
+  // As it takes effect: a stored `true` whose unlock went away (admin removed) reads false.
+  useDiscordAvatar: usesDiscordAvatar(user),
+  discordAvatarUnlocked: discordAvatarUnlocked(user),
+  discordAvatarUrl: discordAvatarUrl(user.discordId, user.discordAvatar),
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -42,7 +52,7 @@ meRoutes.patch('/', async (c) => {
   const body: unknown = await c.req.json().catch(() => null);
   if (!isRecord(body)) return c.json<UpdateMeError>({ error: 'nothing_to_update' }, 400);
 
-  const update: { displayName?: string; avatarId?: string } = {};
+  const update: { displayName?: string; avatarId?: string; useDiscordAvatar?: boolean } = {};
   if (body.displayName !== undefined) {
     const name =
       typeof body.displayName === 'string' ? normalizeDisplayName(body.displayName) : null;
@@ -55,6 +65,17 @@ meRoutes.patch('/', async (c) => {
       return c.json<UpdateMeError>({ error: 'invalid_avatar' }, 400);
     }
     update.avatarId = id;
+  }
+  if (body.useDiscordAvatar !== undefined) {
+    const use = body.useDiscordAvatar;
+    if (typeof use !== 'boolean') {
+      return c.json<UpdateMeError>({ error: 'invalid_discord_avatar' }, 400);
+    }
+    // Switching on needs the unlock (ADR-065); switching off is always allowed.
+    if (use && !discordAvatarUnlocked(user)) {
+      return c.json<UpdateMeError>({ error: 'discord_avatar_locked' }, 400);
+    }
+    update.useDiscordAvatar = use;
   }
   if (Object.keys(update).length === 0) {
     return c.json<UpdateMeError>({ error: 'nothing_to_update' }, 400);

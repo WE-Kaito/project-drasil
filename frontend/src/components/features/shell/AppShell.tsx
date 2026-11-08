@@ -6,6 +6,7 @@ import { disconnectPresence } from '../../../colyseus/adapter';
 import { logout as endSession } from '../../../data/auth';
 import { meQueryKey, useMe } from '../../../data/useMe';
 import { Avatar } from '../../atoms/Avatar';
+import { RoundAvatar } from '../../atoms/RoundAvatar';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassNav } from '../../atoms/GlassNav';
 import { SfxToggle } from '../sound/SfxToggle';
@@ -52,7 +53,17 @@ export function AppShell({ variant = 'default' }: AppShellProps) {
               className="group flex min-w-0 flex-1 items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >
               <span className="shrink-0">
-                <Avatar avatarId={me.avatarId} alt={me.displayName} />
+                {/* The Discord avatar option (ADR-065): round, no ring, the sprite's 36 px. */}
+                {me.useDiscordAvatar ? (
+                  <RoundAvatar
+                    src={me.discordAvatarUrl}
+                    alt={me.displayName}
+                    data-testid="header-discord-avatar"
+                    className="size-9"
+                  />
+                ) : (
+                  <Avatar avatarId={me.avatarId} alt={me.displayName} />
+                )}
               </span>
               {/* Hover / focus: the name glows like the home menu rows (no pen overlay). */}
               <span

@@ -8,12 +8,20 @@ export const users = pgTable('users', {
   /** App display name. Set from Discord `global_name` ?? `username` on first login only, then user-editable. */
   displayName: text('display_name').notNull(),
   username: text('username').notNull(),
-  /** Discord avatar hash, not a URL. Refreshed on every login; kept for later, not exposed. */
+  /** Discord avatar hash, not a URL. Refreshed on every login; exposed as a URL (ADR-065). */
   discordAvatar: text('discord_avatar'),
   /** Selected sprite avatar (`AVATARS` id from shared); `DEFAULT_AVATAR_ID` for new users. */
   avatarId: text('avatar_id').notNull().default('pteromon'),
   banned: boolean('banned').notNull().default(false),
   banReason: text('ban_reason'),
+  /** Online games won in the standard format; counted by GameRoom on a result (ADR-064). */
+  winsStandard: integer('wins_standard').notNull().default(0),
+  /** Online games won in the starter-deck-pairs format; counted by GameRoom on a result (ADR-064). */
+  winsStarter: integer('wins_starter').notNull().default(0),
+  /** Online games played (won or lost); counted by GameRoom on a result (ADR-064). */
+  gamesPlayed: integer('games_played').notNull().default(0),
+  /** The Discord avatar replaces the sprite on the board / end screen; needs the unlock (ADR-065). */
+  useDiscordAvatar: boolean('use_discord_avatar').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }).notNull().defaultNow(),
 });

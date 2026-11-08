@@ -4,14 +4,31 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 const AVATAR_COUNT = 131;
 const target = { id: 'guilmon', artist: 'Tortoiseshel' };
 
-const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
+const DISCORD_URL = 'https://cdn.discordapp.com/avatars/1/abc.png?size=128';
+
+const tamer = {
+  id: 'u1',
+  discordId: '1',
+  displayName: 'Tamer',
+  avatarId: 'pteromon',
+  winsStandard: 12,
+  winsStarter: 3,
+  winsTotal: 15,
+  gamesPlayed: 20,
+  useDiscordAvatar: false,
+  discordAvatarUnlocked: false,
+  discordAvatarUrl: DISCORD_URL,
+};
 
 /**
  * Logged-in session without a backend. GET /api/me returns the current user; PATCH merges the body
- * into it and records each request body.
+ * into it and records each request body. The Discord CDN answers with a local sprite.
  */
-async function loggedIn(page: Page) {
-  let me: Record<string, unknown> = { ...tamer };
+async function loggedIn(page: Page, overrides: Record<string, unknown> = {}) {
+  let me: Record<string, unknown> = { ...tamer, ...overrides };
+  await page.route('https://cdn.discordapp.com/**', (route) =>
+    route.fulfill({ path: 'public/avatars/airdramon.png' }),
+  );
   const patches: unknown[] = [];
   await page.route('**/api/me', async (route) => {
     const request = route.request();
@@ -221,6 +238,20 @@ test('a 400 from the server shows an inline error', async ({ page }) => {
 test.describe('mobile 360x740', () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
+  test('the single wins line stays inside the card', async ({ page }) => {
+    await loggedIn(page, { winsStandard: 12345, winsStarter: 6789, winsTotal: 19134 });
+    await page.goto('/profile');
+    const wins = page.getByTestId('profile-wins');
+    await expect(wins).toHaveText('Wins: 19134');
+    const card = (await page.getByRole('main').locator('div.p-5').first().boundingBox())!;
+    const line = (await wins.boundingBox())!;
+    expect(line.x).toBeGreaterThanOrEqual(card.x);
+    expect(line.x + line.width).toBeLessThanOrEqual(card.x + card.width);
+    await page.screenshot({
+      path: `${process.env.E2E_SHOTS ?? 'test-results/shots'}/profile-360.png`,
+    });
+  });
+
   test('/profile has no horizontal scroll', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/profile');
@@ -232,4 +263,102 @@ test.describe('mobile 360x740', () => {
     );
     expect(scrollWidth).toBeLessThanOrEqual(360);
   });
+});
+
+// ------------------------------------------------- profile card and Discord avatar (#103, ADR-065)
+
+const DISPLAY_NAME_SHOT = `${process.env.E2E_SHOTS ?? 'test-results/shots'}`;
+
+test('profile card: no visible "Display name" label, input top = avatar top, total wins line at the avatar bottom', async ({
+  page,
+}) => {
+  await loggedIn(page);
+  await page.goto('/profile');
+  const card = page.getByRole('main').locator('div.p-5').first();
+  await expect(card.getByText('Display name', { exact: true })).toHaveCount(0);
+  await expect(page.locator('label[for="display-name"]')).toHaveCount(0);
+  const input = page.getByRole('textbox', { name: 'Display name' });
+  await expect(input).toHaveValue('Tamer');
+  const avatar = (await page.getByRole('main').getByRole('img', { name: 'Tamer' }).boundingBox())!;
+  // the visible field is the glass pill around the native input
+  const field = (await input
+    .locator('xpath=ancestor::*[contains(@class,"h-11")][1]')
+    .boundingBox())!;
+  expect(Math.abs(field.y - avatar.y)).toBeLessThanOrEqual(1);
+  const wins = page.getByTestId('profile-wins');
+  // one total line (human 2026-11-08), no per-format parts
+  await expect(wins).toHaveText('Wins: 15');
+  await expect(wins.locator('span')).toHaveCount(0);
+  const line = (await wins.boundingBox())!;
+  expect(Math.abs(line.y + line.height - (avatar.y + avatar.height))).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: `${DISPLAY_NAME_SHOT}/profile-card.png` });
+});
+
+test('Discord avatar option locked: disabled with the unlock hint, the accordion still works', async ({
+  page,
+}) => {
+  await loggedIn(page);
+  await page.goto('/profile');
+  const option = page.getByRole('checkbox', { name: 'Use Discord avatar' });
+  await expect(option).toBeDisabled();
+  await expect(option).not.toBeChecked();
+  await expect(page.getByText('Unlocks at 100 wins')).toBeVisible();
+  await expect(option).toHaveAccessibleDescription('Unlocks at 100 wins');
+  // above the avatar selection
+  const optionBox = (await page.getByText('Use Discord avatar').boundingBox())!;
+  const accordion = page.getByRole('button', { name: 'Avatar selection' });
+  expect(optionBox.y).toBeLessThan((await accordion.boundingBox())!.y);
+  await expect(accordion).toBeEnabled();
+  await openPicker(page);
+});
+
+test('Discord avatar option unlocked: checking saves it, disables the accordion and shows the round Discord avatar', async ({
+  page,
+}) => {
+  const patches = await loggedIn(page, { discordAvatarUnlocked: true, winsStandard: 100 });
+  await page.goto('/profile');
+  const option = page.getByRole('checkbox', { name: 'Use Discord avatar' });
+  await expect(option).toBeEnabled();
+  await expect(page.getByText('Unlocks at 100 wins')).toHaveCount(0);
+  const accordion = page.getByRole('button', { name: 'Avatar selection' });
+  await accordion.click();
+  await expect(page.getByRole('group', { name: 'Avatar selection' })).toBeVisible();
+
+  const request = page.waitForRequest(isPatch);
+  await page.getByText('Use Discord avatar').click();
+  expect((await request).postDataJSON()).toEqual({ useDiscordAvatar: true });
+  await expect(option).toBeChecked();
+  await expect(accordion).toBeDisabled();
+  await expect(accordion).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('group', { name: 'Avatar selection' })).toBeHidden();
+
+  const preview = page.getByTestId('profile-discord-avatar');
+  await expect(preview).toHaveAttribute('src', DISCORD_URL);
+  await expect(preview).toHaveAttribute('alt', 'Tamer');
+  await expect(preview).toHaveAttribute('referrerpolicy', 'no-referrer');
+  await expect(preview).not.toHaveCSS('border-top-left-radius', '0px');
+  // the board's 5 px glass ring (human 2026-11-07, #103 (f) revised)
+  await expect(preview).toHaveCSS('border-top-width', '5px');
+  await expect(preview).toHaveCSS('border-top-style', 'solid');
+  // the header shows it too: round, no ring, the sprite's 36 px
+  const header = page.getByRole('banner').getByRole('img', { name: 'Tamer' });
+  await expect(header).toHaveAttribute('src', DISCORD_URL);
+  await expect(header).toHaveAttribute('referrerpolicy', 'no-referrer');
+  await expect(header).toHaveCSS('border-top-width', '0px');
+  await expect(header).toHaveCSS('box-shadow', 'none');
+  await expect(header).not.toHaveCSS('border-top-left-radius', '0px');
+  const headerBox = (await header.boundingBox())!;
+  expect(headerBox.width).toBe(36);
+  expect(headerBox.height).toBe(36);
+  await page
+    .getByRole('banner')
+    .screenshot({ path: `${DISPLAY_NAME_SHOT}/header-discord-avatar.png` });
+  await page.screenshot({ path: `${DISPLAY_NAME_SHOT}/profile-discord-avatar.png` });
+
+  const off = page.waitForRequest(isPatch);
+  await page.getByText('Use Discord avatar').click();
+  expect((await off).postDataJSON()).toEqual({ useDiscordAvatar: false });
+  await expect(accordion).toBeEnabled();
+  await expect(header).toHaveAttribute('src', '/avatars/pteromon.png');
+  expect(patches).toHaveLength(2);
 });
