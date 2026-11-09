@@ -1,4 +1,4 @@
-import type { CardIndex } from '@drasil/shared';
+import type { CardIndex, DeckFormat } from '@drasil/shared';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { CardDetailsDialog } from '../../cards/CardDetailsDialog';
@@ -10,6 +10,8 @@ export interface DeckViewProps {
   main: readonly string[];
   egg: readonly string[];
   index: CardIndex;
+  /** Stored allowed formats (view of a saved deck); left out they are computed (`DeckWindow`). */
+  allowedFormats?: readonly DeckFormat[];
   /** Deck editor: +/− per stack. */
   editing?: StacksEditing;
   /** Deck editor: third column (assets, search, results). */
@@ -25,7 +27,7 @@ export interface DeckViewProps {
  * horizontally scrolling row each; the page scrolls vertically if needed. Below xl the details
  * come from the dialog.
  */
-export function DeckView({ main, egg, index, editing, aside }: DeckViewProps) {
+export function DeckView({ main, egg, index, allowedFormats, editing, aside }: DeckViewProps) {
   const editor = aside !== undefined;
 
   return (
@@ -59,6 +61,7 @@ export function DeckView({ main, egg, index, editing, aside }: DeckViewProps) {
           main={main}
           egg={egg}
           index={index}
+          allowedFormats={allowedFormats}
           editing={editing}
           rowOnMobile={editor}
           className="min-h-0 flex-1"

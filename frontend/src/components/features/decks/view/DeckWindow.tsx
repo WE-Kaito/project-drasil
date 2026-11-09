@@ -1,4 +1,5 @@
 import {
+  allowedFormats as computeAllowedFormats,
   deckCard,
   groupStacks,
   isOverCopyLimit,
@@ -6,6 +7,7 @@ import {
   sortStacks,
   type Card,
   type CardIndex,
+  type DeckFormat,
 } from '@drasil/shared';
 import { useState } from 'react';
 import { GlassWindow } from '../../../organisms/GlassWindow';
@@ -17,6 +19,12 @@ export interface DeckWindowProps {
   main: readonly string[];
   egg: readonly string[];
   index: CardIndex;
+  /**
+   * The deck's stored `allowedFormats` (server-computed) for the title bar's format icons. Left out
+   * (editor: unsaved lists; starter decks; lobby dialog) they are computed here from the current
+   * lists and the card set with the same pure `allowedFormats`.
+   */
+  allowedFormats?: readonly DeckFormat[];
   /** Deck editor: +/− per stack. */
   editing?: StacksEditing;
   /** Editor below md: the stacks as one horizontally scrolling row. */
@@ -38,6 +46,7 @@ export function DeckWindow({
   main: mainIds,
   egg: eggIds,
   index,
+  allowedFormats,
   editing,
   rowOnMobile = false,
   blur = true,
@@ -50,6 +59,7 @@ export function DeckWindow({
   const stacks = groupStacks(sortDeck([...egg, ...main]));
   const lists = { main: mainIds, egg: eggIds };
   const isWarned = (card: Card) => isOverCopyLimit(card, lists, index);
+  const allowed = allowedFormats ?? computeAllowedFormats(lists, index);
   const [sort, setSort] = useState<DeckSort>({ key: null, dir: null });
 
   return (
@@ -58,7 +68,7 @@ export function DeckWindow({
       blur={blur}
       wrapControls={wrapControls}
       className={className}
-      title={<DeckStatsBar main={main} egg={egg} />}
+      title={<DeckStatsBar main={main} egg={egg} formats={{ ...lists, allowed }} />}
       controls={<DeckSortButtons sort={sort} onChange={setSort} />}
     >
       <DeckStacks

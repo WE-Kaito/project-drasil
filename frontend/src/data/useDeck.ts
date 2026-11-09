@@ -1,4 +1,10 @@
-import { STARTER_DECKS, expandDeck, isStarterDeckId, type DeckDto } from '@drasil/shared';
+import {
+  STARTER_DECKS,
+  expandDeck,
+  isStarterDeckId,
+  type DeckDto,
+  type DeckFormat,
+} from '@drasil/shared';
 import { useQuery } from '@tanstack/react-query';
 
 /** A deck to show: an own deck from the API, or a starter deck from code (`ownerId: null`). */
@@ -7,6 +13,8 @@ export type ViewDeck = Omit<
   'ownerId' | 'statistics' | 'allowedFormats' | 'createdAt' | 'updatedAt'
 > & {
   ownerId: string | null;
+  /** Stored, server-computed formats of an own deck from the API; starter decks have none. */
+  allowedFormats?: readonly DeckFormat[];
 };
 
 export type DeckResult =

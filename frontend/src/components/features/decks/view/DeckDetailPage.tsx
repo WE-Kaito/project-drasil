@@ -114,7 +114,12 @@ function ExistingDeckPage({ id }: { id: string }) {
       <PageBar title={deck.name} to={back}>
         <DeckIoButton mode="view" deck={deck} index={cards.data} />
       </PageBar>
-      <DeckView main={deck.main} egg={deck.egg} index={cards.data} />
+      <DeckView
+        main={deck.main}
+        egg={deck.egg}
+        index={cards.data}
+        allowedFormats={deck.allowedFormats}
+      />
     </>
   );
 }

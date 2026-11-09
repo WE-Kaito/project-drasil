@@ -24,6 +24,13 @@
   --font-frutiger: 'Frutiger', sans-serif;
   --font-pixel: 'Pixel Digivolve', monospace;
   --color-night-blue: var(--night-blue);
+  /* MarqueeStrip: content + copy scroll left by one copy; MarqueeStrip sets the duration. */
+  --animate-marquee: marquee var(--marquee-duration, 20s) linear infinite;
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
 }
 
 @layer base {

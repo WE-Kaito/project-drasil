@@ -454,7 +454,7 @@ test.describe('desktop', () => {
   test('deck panel actions open the deck view; back returns to the list', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/decks?view=starter');
-    await page.getByRole('button', { name: `Use ${GALLANTMON_DECK}` }).click();
+    await page.getByRole('button', { name: `See ${GALLANTMON_DECK}` }).click();
     await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Gallantmon' })).toBeVisible();
     await page.getByRole('button', { name: 'Back' }).click();
@@ -830,5 +830,181 @@ test.describe('phone', () => {
       'document.documentElement.scrollWidth - document.documentElement.clientWidth',
     );
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
+
+// Title-bar format icons and the stats marquee (divergence #118).
+test.describe('deck window title bar: format icons and marquee', () => {
+  const GALLANTMON_STARTER = STARTERS.find((d) => d.id === 'starter-gallantmon')!;
+  const FORMATS = ['standard', 'highlander', 'pauper', 'unlimited'];
+
+  /** The four icons in the title bar's stats (not the marquee copy). */
+  const formatIcons = (page: Page) =>
+    page.getByTestId('deck-window').getByTestId('deck-formats').getByRole('img');
+
+  async function expectIconsRightOfDigimon(page: Page) {
+    const window = page.getByTestId('deck-window');
+    const digimon = (await window.getByTestId('stat-digimon').boundingBox())!;
+    const formats = (await window.getByTestId('deck-formats').boundingBox())!;
+    expect(formats.x).toBeGreaterThanOrEqual(digimon.x + digimon.width);
+    expect(formats.x - (digimon.x + digimon.width)).toBeLessThanOrEqual(16);
+    expect(
+      Math.abs(formats.y + formats.height / 2 - (digimon.y + digimon.height / 2)),
+    ).toBeLessThanOrEqual(3);
+    // All four the same small size.
+    const sizes = await formatIcons(page).evaluateAll((els) =>
+      els.map((el) => `${el.getBoundingClientRect().width}x${el.getBoundingClientRect().height}`),
+    );
+    expect(sizes).toEqual(['14x14', '14x14', '14x14', '14x14']);
+  }
+
+  const track = (page: Page) => page.getByTestId('deck-stats').locator('> div');
+  const copy = (page: Page) => page.getByTestId('deck-stats').locator('[data-marquee-copy]');
+
+  test('view 1440: icons right of the Digimon count, computed formats, no fade, no loop', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+    const allowed = GALLANTMON_STARTER.allowedFormats as string[];
+    const icons = formatIcons(page);
+    await expect(icons).toHaveCount(4);
+    expect(
+      await icons.evaluateAll((els) => els.map((el) => el.getAttribute('data-format'))),
+    ).toEqual(FORMATS);
+    for (const [i, format] of FORMATS.entries()) {
+      await expect(icons.nth(i)).toHaveAttribute('data-allowed', String(allowed.includes(format)));
+    }
+    // No rarity in the mocked cards: Pauper fails; Highlander fails on the duplicates.
+    await expect(icons.nth(0)).toHaveAccessibleName('Standard: allowed');
+    await expect(icons.nth(0)).toHaveCSS('color', 'rgb(127, 255, 212)');
+    await expect(icons.nth(1)).toHaveAccessibleName('Highlander: not allowed (duplicate cards)');
+    await expect(icons.nth(1)).toHaveAttribute(
+      'title',
+      'Highlander: not allowed (duplicate cards)',
+    );
+    await expect(icons.nth(1)).toHaveCSS('color', 'rgb(255, 127, 80)');
+    await expect(icons.nth(2)).toHaveAccessibleName('Pauper: not allowed (rare cards)');
+    await expect(icons.nth(3)).toHaveAccessibleName('Unlimited: allowed');
+    await expectIconsRightOfDigimon(page);
+
+    const stats = page.getByTestId('deck-stats');
+    await expect(stats).toHaveAttribute('data-overflow', 'false');
+    await expect(stats).toHaveCSS('mask-image', 'none');
+    await expect(track(page)).toHaveCSS('animation-name', 'none');
+    await expect(copy(page)).toBeHidden();
+    // The content ends left of the sort buttons.
+    const row = (await page.getByTestId('deck-stats-row').boundingBox())!;
+    const group = (await page.getByRole('group', { name: 'Sort stacks' }).boundingBox())!;
+    expect(row.x + row.width).toBeLessThan(group.x);
+    await page.screenshot({ path: `${SHOTS}/deck-window-formats-1440.png` });
+  });
+
+  test('view: a saved deck shows its stored formats', async ({ page }) => {
+    await loggedIn(page);
+    // Someone else's deck (view-only) whose stored list differs from what the lists would give.
+    await page.route('**/api/decks/d2', (route) =>
+      route.fulfill(json({ ...OWN_DECK, id: 'd2', ownerId: 'u2', allowedFormats: ['unlimited'] })),
+    );
+    await page.goto('/decks/d2');
+    const icons = formatIcons(page);
+    await expect(icons).toHaveCount(4);
+    await expect(icons.nth(3)).toHaveAccessibleName('Unlimited: allowed');
+    await expect(icons.nth(0)).toHaveAccessibleName(
+      'Standard: not allowed (main deck not 50 cards)',
+    );
+  });
+
+  test('editor: formats follow the unsaved lists', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loggedIn(page);
+    const full = {
+      ...OWN_DECK,
+      main: GALLANTMON_STARTER.main,
+      egg: GALLANTMON_STARTER.egg,
+      allowedFormats: GALLANTMON_STARTER.allowedFormats,
+    };
+    await page.route('**/api/decks/d1', (route) => route.fulfill(json(full)));
+    await page.goto('/decks/d1');
+    await expect(page.getByTestId('save-deck')).toBeVisible();
+    const icons = formatIcons(page);
+    await expect(icons.nth(0)).toHaveAccessibleName('Standard: allowed');
+    await expect(icons.nth(3)).toHaveAccessibleName('Unlimited: allowed');
+    await expectIconsRightOfDigimon(page);
+
+    // One card less: computed client-side, no save needed.
+    await page.getByRole('button', { name: 'Remove Gallantmon' }).first().click();
+    await expect(page.getByTestId('stat-main')).toHaveText('49 / 50');
+    for (const [i] of FORMATS.entries()) {
+      await expect(icons.nth(i)).toHaveAttribute('data-allowed', 'false');
+    }
+    await expect(icons.nth(0)).toHaveAccessibleName(
+      'Standard: not allowed (main deck not 50 cards)',
+    );
+  });
+
+  for (const width of [800, 390]) {
+    test(`view ${width}: clipped with a fade towards the buttons, looping; buttons clickable`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await loggedIn(page);
+      await page.goto('/decks/starter-gallantmon');
+      await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+      const stats = page.getByTestId('deck-stats');
+      await expect(stats).toHaveAttribute('data-overflow', 'true');
+      await expect(stats).toHaveCSS('overflow-x', 'hidden');
+      await expect(stats).toHaveCSS('mask-image', /linear-gradient/);
+      await expect(track(page)).toHaveCSS('animation-name', 'marquee');
+      await expect(track(page)).toHaveCSS('animation-iteration-count', 'infinite');
+      // Content duplicated for the seamless loop; the copy is hidden from assistive tech.
+      await expect(copy(page)).toBeVisible();
+      await expect(copy(page)).toHaveAttribute('aria-hidden', 'true');
+      await expect(copy(page).locator('[data-format]')).toHaveCount(4);
+      await expect(
+        copy(page).getByRole('img', { name: 'Level distribution', includeHidden: true }),
+      ).toHaveCount(width >= 768 ? 1 : 0);
+      await expect(page.getByTestId('deck-formats')).toHaveCount(1);
+      const [first, second] = await track(page)
+        .locator('> div')
+        .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+      expect(second).toBeCloseTo(first!, 0);
+      // The strip ends where the buttons start; nothing of it reaches under them.
+      const strip = (await stats.boundingBox())!;
+      const group = page.getByRole('group', { name: 'Sort stacks' });
+      const groupBox = (await group.boundingBox())!;
+      expect(strip.x + strip.width).toBeLessThanOrEqual(groupBox.x);
+      expect(groupBox.x + groupBox.width).toBeLessThanOrEqual(width);
+      // Hover pauses the loop (pure CSS).
+      await stats.hover();
+      await expect(track(page)).toHaveCSS('animation-play-state', 'paused');
+      await page.mouse.move(0, 0);
+      await expect(track(page)).toHaveCSS('animation-play-state', 'running');
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: `${SHOTS}/deck-window-marquee-${width}.png` });
+
+      const dp = group.getByRole('button', { name: /^Sort by DP/ });
+      await dp.click();
+      await expect(dp).toHaveAttribute('aria-pressed', 'true');
+    });
+  }
+
+  test('390, reduced motion: fade and clip only, no loop, no copy', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 800 });
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+    const stats = page.getByTestId('deck-stats');
+    await expect(stats).toHaveAttribute('data-overflow', 'true');
+    await expect(stats).toHaveCSS('mask-image', /linear-gradient/);
+    await expect(track(page)).toHaveCSS('animation-name', 'none');
+    await expect(copy(page)).toBeHidden();
+    await page
+      .getByRole('group', { name: 'Sort stacks' })
+      .getByRole('button', { name: /^Sort by Lv/ })
+      .click();
   });
 });
