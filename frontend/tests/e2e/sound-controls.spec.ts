@@ -5,21 +5,54 @@ import { SHOTS, loggedIn, startGame } from './gameFixtures';
  * SFX volume popover and the radio (ADR-077). Playwright never plays audio: `play()` is stubbed
  * (resolves, records the source) so the radio's state can be driven without sound.
  */
-const stubPlay = (page: Page) =>
-  page.addInitScript(() => {
-    type Media = { getAttribute(name: string): string | null };
+const stubPlay = (page: Page, { blockAutoplay = false } = {}) =>
+  page.addInitScript((block) => {
+    type Media = { getAttribute(name: string): string | null; currentTime: number };
     const g = globalThis as unknown as {
       __plays: string[];
+      __playTimes: number[];
+      __audio: Media | null;
       HTMLMediaElement: { prototype: { play: (this: Media) => Promise<void> } };
     };
     g.__plays = [];
+    g.__playTimes = [];
+    g.__audio = null;
     g.HTMLMediaElement.prototype.play = function play(this: Media) {
+      g.__audio = this;
+      // The autoplay policy: without a user activation `play()` rejects.
+      const nav = navigator as unknown as { userActivation: { isActive: boolean } };
+      if (block && !nav.userActivation.isActive) {
+        return Promise.reject(new DOMException('blocked', 'NotAllowedError'));
+      }
       g.__plays.push(this.getAttribute('src') ?? '');
+      g.__playTimes.push(this.currentTime);
       return Promise.resolve();
     };
-  });
+  }, blockAutoplay);
 const plays = (page: Page) =>
   page.evaluate(() => (globalThis as unknown as { __plays: string[] }).__plays);
+const playTimes = (page: Page) =>
+  page.evaluate(() => (globalThis as unknown as { __playTimes: number[] }).__playTimes);
+const audioTime = (page: Page) =>
+  page.evaluate(
+    () =>
+      (globalThis as unknown as { __audio: { currentTime: number } | null }).__audio?.currentTime,
+  );
+/** "Advances" the stubbed playback: a seek on the radio's element once its metadata loaded. */
+const seekTo = async (page: Page, seconds: number) => {
+  await expect
+    .poll(() =>
+      page.evaluate((s) => {
+        const a = (
+          globalThis as unknown as { __audio: { currentTime: number; readyState: number } }
+        ).__audio;
+        if (a.readyState < 1) return false;
+        a.currentTime = s;
+        return true;
+      }, seconds),
+    )
+    .toBe(true);
+};
 const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key);
 
 test.describe('SFX volume', () => {
@@ -140,15 +173,73 @@ test.describe('radio', () => {
     await expect(button).toHaveAttribute('data-playing', 'false');
     await expect(page.getByTestId('radio-badge')).toHaveCount(0);
 
-    // volume / mute / playlist persist, the playing state does not
-    await menu.getByRole('button', { name: 'Play' }).click();
+    // volume / mute / playlist persist; paused before the reload → no resume
     await page.reload();
     await expect(page.getByTestId('radio-button')).toHaveAttribute('data-playing', 'false');
+    await page.waitForTimeout(300);
+    expect(await plays(page)).toEqual([]);
     await page.getByTestId('radio-button').click();
     await expect(page.getByRole('slider', { name: 'Radio volume' })).toHaveAttribute(
       'aria-valuenow',
       '51',
     );
+  });
+
+  test('a reload resumes the same track at the saved second and keeps playing', async ({
+    page,
+  }) => {
+    await page.goto('/decks');
+    await page.getByTestId('radio-button').click();
+    await page.getByTestId('radio-popover').getByRole('button', { name: 'Next track' }).click();
+    await page.getByTestId('radio-popover').getByRole('button', { name: 'Play' }).click();
+    const title = await page.getByTestId('radio-title').textContent();
+    const [src] = await plays(page);
+    await seekTo(page, 42);
+    await page.keyboard.press('Escape');
+
+    await page.reload();
+    await expect(page.getByTestId('radio-badge')).toBeVisible();
+    await expect(page.getByTestId('radio-button')).toHaveAttribute('data-playing', 'true');
+    expect(await plays(page)).toEqual([src]);
+    await expect.poll(() => audioTime(page)).toBeCloseTo(42, 0);
+    await page.getByTestId('radio-button').click();
+    await expect(page.getByTestId('radio-title')).toHaveText(title!);
+    await expect(page.getByTestId('radio-popover').getByText('2 / 12')).toBeVisible();
+    const saved = JSON.parse((await stored(page, 'drasil.radioResume'))!);
+    expect(saved).toMatchObject({ playing: true, pos: 1 });
+  });
+
+  test('after a reload play() starts at the saved second', async ({ page }) => {
+    await page.goto('/decks');
+    await page.getByTestId('radio-button').click();
+    await page.getByTestId('radio-popover').getByRole('button', { name: 'Play' }).click();
+    await seekTo(page, 17);
+    await page.reload();
+    await expect(page.getByTestId('radio-badge')).toBeVisible();
+    expect((await playTimes(page))[0]).toBeCloseTo(17, 0);
+  });
+
+  test('a stale resume entry (> 30 min) does not autoplay', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'drasil.radioResume',
+        JSON.stringify({
+          playing: true,
+          playlist: 'sadgatomon',
+          order: Array.from({ length: 12 }, (_, i) => i),
+          pos: 4,
+          time: 30,
+          savedAt: Date.now() - 31 * 60 * 1000,
+        }),
+      );
+    });
+    await page.goto('/decks');
+    await expect(page.getByTestId('radio-button')).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.mouse.click(5, 600);
+    await page.waitForTimeout(300);
+    expect(await plays(page)).toEqual([]);
+    await expect(page.getByTestId('radio-button')).toHaveAttribute('data-playing', 'false');
   });
 
   test('open header menus stay put while the opening button lifts on hover / press', async ({
@@ -203,6 +294,32 @@ test.describe('radio', () => {
     await page.keyboard.press('Escape');
     await sfx.click();
     await expect(page.getByRole('slider', { name: 'Sound effects volume' })).toBeVisible();
+  });
+});
+
+test.describe('radio, autoplay blocked', () => {
+  test('the resume waits for the first click anywhere, then plays from the saved second', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loggedIn(page);
+    await stubPlay(page, { blockAutoplay: true });
+    await page.goto('/decks');
+    await page.getByTestId('radio-button').click();
+    await page.getByTestId('radio-popover').getByRole('button', { name: 'Play' }).click();
+    await expect(page.getByTestId('radio-badge')).toBeVisible();
+    await seekTo(page, 25);
+
+    await page.reload();
+    await expect(page.getByTestId('radio-button')).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId('radio-badge')).toHaveCount(0);
+    expect(await plays(page)).toEqual([]);
+
+    await page.mouse.click(5, 600);
+    await expect(page.getByTestId('radio-badge')).toBeVisible();
+    expect(await plays(page)).toHaveLength(1);
+    await expect.poll(() => audioTime(page)).toBeCloseTo(25, 0);
   });
 });
 

@@ -10,7 +10,7 @@ import {
   faVolumeXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { cn } from '@/lib/utils';
 import { PLAYLISTS, type PlaylistId } from '../../../sound/playlists';
 import { radio } from '../../../sound/radio';
@@ -29,12 +29,14 @@ const PLAYLIST_GROUPS = [
  * opens a glass popover with the player controls (shuffle, previous, play / pause, next), the
  * current title, the playlist select and a volume slider with a mute button. Playback lives in
  * `sound/radio.ts` (outside React) and keeps going across pages. While it plays, a small neon
- * `faMusic` note glows in the button's top-right corner.
+ * `faMusic` note glows in the button's top-right corner. The first mounted button resumes a saved
+ * session after a reload (`radio.resume()`, once per page load; never on the login page).
  */
 export function RadioButton({ className }: { className?: string }) {
   const state = useSyncExternalStore(radio.subscribe, radio.getState);
   const popover = useSoundPopover();
   const silent = state.muted || state.volume === 0;
+  useEffect(() => radio.resume(), []);
 
   return (
     <>
