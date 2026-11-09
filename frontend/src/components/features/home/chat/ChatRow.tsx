@@ -13,8 +13,8 @@ import { toggleGlobalChatThread } from './useGlobalChatConnection';
 /** Opens the message's ellipsis menu below its button. */
 export type OpenMessageMenu = (id: string, anchor: HTMLElement) => void;
 
-/** "14:05" today, else "8 Nov, 14:05". */
-function formatTime(at: number) {
+/** "14:05" today, else "8 Nov, 14:05". Also the private chat's time label. */
+export function formatTime(at: number) {
   const date = new Date(at);
   const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   if (date.toDateString() === new Date().toDateString()) return time;

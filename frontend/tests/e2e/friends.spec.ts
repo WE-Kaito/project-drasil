@@ -98,23 +98,22 @@ test.describe('header friends panel, desktop 1440', () => {
       'color',
       /\/ 0\.45\)$|, 0\.45\)$/,
     );
-    // Part C placeholders: Chat / Invite unavailable ("Coming soon"); Cat plays → Watch.
+    // Chat works (ADR-079, direct-chat.spec.ts); Invite works (ADR-078, custom-rooms.spec.ts);
+    // Cat plays → Watch.
     const chatAmy = panel(page).getByRole('button', { name: 'Chat with Amy' });
-    await expect(chatAmy).toHaveAttribute('aria-disabled', 'true');
-    await expect(chatAmy).toHaveAttribute('title', 'Coming soon');
-    await expect(panel(page).getByRole('button', { name: 'Invite Amy' })).toHaveAttribute(
-      'title',
-      'Coming soon',
-    );
+    await expect(chatAmy).not.toHaveAttribute('aria-disabled');
+    await expect(chatAmy).toHaveAttribute('title', 'Chat');
+    const inviteAmy = panel(page).getByRole('button', { name: 'Invite Amy' });
+    await expect(inviteAmy).not.toHaveAttribute('aria-disabled');
+    await expect(inviteAmy).toHaveAttribute('title', 'Invite to a room');
     await expect(panel(page).getByRole('button', { name: 'Invite Cat' })).toHaveCount(0);
     await expect(panel(page).getByRole('button', { name: 'Watch Cat' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
-    // Offline: Chat / Invite unavailable, Unfriend active.
-    await expect(panel(page).getByRole('button', { name: 'Chat with Bob' })).toHaveAttribute(
-      'title',
-      'Offline',
+    // Offline: Chat stays available (the message waits on the server), Unfriend active.
+    await expect(panel(page).getByRole('button', { name: 'Chat with Bob' })).not.toHaveAttribute(
+      'aria-disabled',
     );
     await expect(panel(page).getByRole('button', { name: 'Remove Bob' })).not.toHaveAttribute(
       'aria-disabled',

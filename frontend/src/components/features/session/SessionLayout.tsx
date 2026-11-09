@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router';
+import { DirectChatDock } from '../friends/DirectChat';
 import { PresenceConnector } from './PresenceConnector';
 
 /**
@@ -11,6 +12,8 @@ export function SessionLayout() {
     <>
       <Outlet />
       <PresenceConnector />
+      {/* Private chat window (ADR-079): app-wide, also over the game shell. */}
+      <DirectChatDock />
     </>
   );
 }

@@ -162,24 +162,57 @@ export interface PresenceEntry {
 
 /**
  * Presence room mock: joining sends `users` at once; the spec pushes later lists / friends
- * events through `window.__drasilPresence.handlers`.
+ * events through `window.__drasilPresence.handlers`. Client → room messages (private chat sends,
+ * ADR-079) are recorded in `window.__drasilPresence.sent`.
  */
 export async function installPresenceMock(page: Page, users: PresenceEntry[]) {
   await page.addInitScript((users) => {
     type Handlers = Record<string, (...args: unknown[]) => void>;
     const w = globalThis as unknown as Record<string, unknown>;
-    const state = { handlers: null as Handlers | null };
+    const state = {
+      handlers: null as Handlers | null,
+      sent: [] as Array<{ type: string; payload: unknown }>,
+    };
     w.__drasilPresence = state;
     w.__drasilColyseusMock = {
       ...((w.__drasilColyseusMock as object | undefined) ?? {}),
       joinPresence(handlers: Handlers) {
         state.handlers = handlers;
         setTimeout(() => handlers.onPresence!(users), 0);
-        return Promise.resolve({ leave() {} });
+        return Promise.resolve({
+          leave() {},
+          send(type: string, payload: unknown) {
+            state.sent.push({ type, payload });
+          },
+        });
       },
     };
   }, users);
 }
+
+/** Calls one presence handler (`onDirectMessages`, `onDirectMessagesDelivered`, …) as the room. */
+export const pushPresenceEvent = (page: Page, handler: string, payload: unknown) =>
+  page.evaluate(
+    ([h, p]) => {
+      (
+        globalThis as unknown as {
+          __drasilPresence: { handlers: Record<string, (p: unknown) => void> };
+        }
+      ).__drasilPresence.handlers[h as string]!(p);
+    },
+    [handler, payload] as const,
+  );
+
+/** Client → presence room messages so far (private chat sends). */
+export const presenceSent = (page: Page) =>
+  page.evaluate(
+    () =>
+      (
+        globalThis as unknown as {
+          __drasilPresence: { sent: Array<{ type: string; payload: unknown }> };
+        }
+      ).__drasilPresence.sent,
+  );
 
 /** Pushes a presence list as the room would broadcast it. */
 export const pushPresence = (page: Page, users: PresenceEntry[]) =>
