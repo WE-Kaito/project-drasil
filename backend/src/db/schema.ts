@@ -1,4 +1,4 @@
-import type { Card, DeckStatistics } from '@drasil/shared';
+import type { Card, DeckFormat, DeckStatistics } from '@drasil/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -108,6 +108,13 @@ export const decks = pgTable(
      * 0..n-1. Migration 0009 backfilled the old creation order.
      */
     position: integer('position').notNull().default(0),
+    /**
+     * Formats the deck may play (`allowedFormats`, ADR-080), computed on every write and refreshed
+     * for every deck after each card set load (`refreshDeckFormats`: backfill of the rows from
+     * before 0012, ban list or rarity changes). Null only until that first refresh; reads then
+     * compute it.
+     */
+    allowedFormats: text('allowed_formats').array().$type<DeckFormat[]>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -188,6 +195,36 @@ export const blocks = pgTable(
     primaryKey({ columns: [t.blockerId, t.blockedId] }),
     index('blocks_blocked_id_idx').on(t.blockedId),
     check('blocks_not_self_check', sql`${t.blockerId} <> ${t.blockedId}`),
+  ],
+);
+
+/**
+ * Private chat queue (ADR-079): a message for a friend who was offline when it was sent waits here
+ * until their next presence join, then the presence room delivers it and deletes the row. Rows
+ * older than `DM_MAX_AGE_MS` are pruned. Never a history: delivered messages live only in the
+ * clients' localStorage.
+ */
+export const directMessagesPending = pgTable(
+  'direct_messages_pending',
+  {
+    id: text('id').primaryKey(),
+    fromUserId: text('from_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    toUserId: text('to_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    /** Set by the room (ms precision; the clients sort and dedupe by it). */
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Delivery on the recipient's join.
+    index('direct_messages_pending_to_idx').on(t.toUserId, t.createdAt),
+    // The per-pair queue cap and the sender's still-queued ids.
+    index('direct_messages_pending_from_to_idx').on(t.fromUserId, t.toUserId),
+    // The age prune.
+    index('direct_messages_pending_created_at_idx').on(t.createdAt),
   ],
 );
 

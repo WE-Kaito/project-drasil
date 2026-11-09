@@ -3,7 +3,6 @@ import {
   faBan,
   faCheck,
   faComment,
-  faEnvelope,
   faEye,
   faUserMinus,
   faUserPlus,
@@ -23,11 +22,13 @@ import {
   useUnblockUser,
 } from '../../../data/friends';
 import { DISPLAY_NAME_MAX } from '@drasil/shared';
+import { dm, useDmUnread } from '../../../state/dmStore';
 import { usePresenceStore } from '../../../state/presenceStore';
 import { IconButton } from '../../atoms/IconButton';
 import { GlassAccordion } from '../../molecules/GlassAccordion';
 import type { ConfirmUserAction } from './ConfirmUserDialog';
 import { FriendAvatar } from './FriendAvatar';
+import { InviteButton, InviteStatus, LobbyInvitesSection } from './LobbyInvites';
 import { useIsInGame, useIsOnline, useMeId } from './useFriendState';
 
 const SOON = 'Coming soon';
@@ -76,27 +77,61 @@ function SectionTitle({ children }: { children: ReactNode }) {
   );
 }
 
-/** A friend: Chat / Invite (Watch while they play) placeholders (part C), Unfriend. */
+/**
+ * Private chat (ADR-079): opens the friend's chat window (also for offline friends: the message
+ * waits on the server). A dot marks unread messages from them.
+ */
+function ChatButton({ user, onOpen }: { user: FriendUser; onOpen: () => void }) {
+  const unread = useDmUnread(user.id);
+  return (
+    <IconButton
+      aria-label={
+        unread > 0
+          ? `Chat with ${user.displayName}, ${unread} unread`
+          : `Chat with ${user.displayName}`
+      }
+      title="Chat"
+      onClick={() => {
+        dm.open(user);
+        onOpen();
+      }}
+      className="relative"
+    >
+      <FontAwesomeIcon icon={faComment} />
+      {unread > 0 && (
+        <span
+          data-testid="friend-unread-dot"
+          aria-hidden="true"
+          className="absolute top-1.5 right-1.5 size-2 rounded-full bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.7)] max-sm:top-2 max-sm:right-2"
+        />
+      )}
+    </IconButton>
+  );
+}
+
+/** A friend: Chat, Invite (Watch while they play) placeholders (part C), Unfriend. */
 function FriendRow({
   user,
   selfInGame,
   onUnfriend,
+  onChat,
+  meId,
+  onInvited,
 }: {
   user: FriendUser;
   selfInGame: boolean;
   onUnfriend: (user: FriendUser) => void;
+  onChat: () => void;
+  meId: string | null;
+  onInvited?: () => void;
 }) {
   const online = useIsOnline(user.id);
   const playing = useIsInGame(user.id);
-  // Private chat, invites and watching come with part C: placeholders now. Offline: Chat and
-  // Invite are unavailable anyway; seated in a game myself: Invite / Watch are.
-  const chatHint = online ? SOON : 'Offline';
-  const inviteHint = selfInGame ? IN_GAME : online ? SOON : 'Offline';
+  // Watching comes later: a placeholder. Invite (ADR-078): online friends not in a game, while I
+  // am not seated in a running game.
   return (
     <UserRow user={user} dimmed={!online} testId="friend-row">
-      <IconButton aria-label={`Chat with ${user.displayName}`} title={chatHint} unavailable>
-        <FontAwesomeIcon icon={faComment} />
-      </IconButton>
+      <ChatButton user={user} onOpen={onChat} />
       {playing ? (
         <IconButton
           aria-label={`Watch ${user.displayName}`}
@@ -106,9 +141,13 @@ function FriendRow({
           <FontAwesomeIcon icon={faEye} />
         </IconButton>
       ) : (
-        <IconButton aria-label={`Invite ${user.displayName}`} title={inviteHint} unavailable>
-          <FontAwesomeIcon icon={faEnvelope} />
-        </IconButton>
+        <InviteButton
+          user={user}
+          meId={meId}
+          online={online}
+          selfInGame={selfInGame}
+          onInvited={onInvited}
+        />
       )}
       <IconButton
         aria-label={`Remove ${user.displayName}`}
@@ -217,11 +256,18 @@ function AddFriendForm() {
 
 /**
  * The friends panel (ADR-075): add / block by name, requests (incoming accept / decline, outgoing
- * cancel), the friends list (offline greyed; Chat / Invite / Watch are part C placeholders), and the
- * blocked users in an accordion. Unfriending asks first (`onConfirm`, owned by the button so the
- * dialog outlives the panel).
+ * cancel), the friends list (offline greyed; Chat opens the private chat, ADR-079; Invite / Watch
+ * are part C placeholders), and the blocked users in an accordion. Unfriending asks first
+ * (`onConfirm`, owned by the button so the dialog outlives the panel).
  */
-export function FriendsPanel({ onConfirm }: { onConfirm: (action: ConfirmUserAction) => void }) {
+export function FriendsPanel({
+  onConfirm,
+  onClose,
+}: {
+  onConfirm: (action: ConfirmUserAction) => void;
+  /** Closes the panel (opening a chat window does). */
+  onClose?: () => void;
+}) {
   const meId = useMeId();
   const { data, isError } = useFriends(undefined, meId !== null);
   const selfInGame = usePresenceStore(
@@ -243,6 +289,7 @@ export function FriendsPanel({ onConfirm }: { onConfirm: (action: ConfirmUserAct
     <div data-testid="friends-panel" className="flex min-h-0 flex-col gap-1">
       <AddFriendForm />
       {isError && <p className="px-2 py-1 text-xs text-rose-300">Friends could not be loaded.</p>}
+      <LobbyInvitesSection onAccept={() => onClose?.()} />
       {hasRequests && (
         <section aria-label="Requests" data-testid="friend-requests">
           <SectionTitle>Requests</SectionTitle>
@@ -301,10 +348,14 @@ export function FriendsPanel({ onConfirm }: { onConfirm: (action: ConfirmUserAct
                 onUnfriend={(u) =>
                   onConfirm({ kind: 'unfriend', userId: u.id, displayName: u.displayName })
                 }
+                onChat={() => onClose?.()}
+                meId={meId}
+                onInvited={() => onClose?.()}
               />
             ))}
           </ul>
         )}
+        <InviteStatus friends={friends} />
       </section>
       {data && data.blocked.length > 0 && (
         // On the panel's glass: no blur of its own (one glass layer per pixel).

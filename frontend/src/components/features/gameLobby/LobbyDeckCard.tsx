@@ -11,7 +11,7 @@ export interface LobbyDeckCardProps {
   deck: DeckDto | StarterDeckDto | undefined;
   /** The deck select; its glass bar sits on top of the tile. */
   select: Pick<GlassDropdownProps, 'groups' | 'value' | 'onChange' | 'disabled' | 'placeholder'>;
-  /** "View deck" corner action. */
+  /** The tile's SHOW button: opens the deck dialog. */
   onView: () => void;
 }
 
@@ -59,7 +59,7 @@ export function LobbyFrame({ className, children, ...props }: ComponentProps<'di
  * overlay above both parts, soft outer shadow) around the bar and the panel (`framed={false}`);
  * the bar fills the frame's top edge to edge (rounded top = the frame's corners, square bottom),
  * replaces the panel's title band and ends exactly at the black grid, with only a faint 1 px
- * divider in the frame's edge colour. The corner action views the deck. Without a deck a dashed
+ * divider in the frame's edge colour. The SHOW button above the format icons views the deck. Without a deck a dashed
  * area of the panel's size sits under the bar, so the block does not jump when the decks arrive.
  */
 export function LobbyDeckCard({ deck, select, onView }: LobbyDeckCardProps) {
@@ -85,14 +85,19 @@ export function LobbyDeckCard({ deck, select, onView }: LobbyDeckCardProps) {
           mainSleeveId={deck.mainSleeveId}
           eggSleeveId={deck.eggSleeveId}
           statistics={deck.statistics}
+          allowedFormats={deck.allowedFormats}
           title={null}
           framed={false}
-          actionIcon={faScroll}
-          actionLabel="View deck"
-          onAction={() => {
-            // Legacy deck panel: opening a deck played the draw sound.
-            playSfx('draw-card');
-            onView();
+          action={{
+            placement: 'inside',
+            text: 'SHOW',
+            label: 'View deck',
+            icon: faScroll,
+            onClick: () => {
+              // Legacy deck panel: opening a deck played the draw sound.
+              playSfx('draw-card');
+              onView();
+            },
           }}
         />
       ) : (

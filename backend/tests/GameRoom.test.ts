@@ -102,6 +102,7 @@ const deck = (name: string, mainSleeveId: string, eggSleeveId: string) => ({
   egg: Array<string>(4).fill('ST7-01'),
   mainSleeveId,
   eggSleeveId,
+  allowedFormats: ['standard' as const, 'unlimited' as const],
 });
 
 const amy: GameSetupPlayer = {

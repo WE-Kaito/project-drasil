@@ -29,7 +29,8 @@ function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
 }
 
 /**
- * `/decks`: own decks (`GET /api/decks`, in the user's order, reorderable by handle — ADR-074)
+ * `/decks`: own decks (`GET /api/decks`, in the user's order, reorderable by dragging the tile —
+ * ADR-074)
  * plus the new-deck tile, or the four starter decks
  * (`GET /api/decks/starters`); a panel's action opens the deck. Panels render from the stored
  * statistics, so this page never loads the card list (ADR-034).
@@ -92,12 +93,17 @@ export function DecksPage() {
                 mainSleeveId={deck.mainSleeveId}
                 eggSleeveId={deck.eggSleeveId}
                 statistics={deck.statistics}
-                actionIcon={faScroll}
-                actionLabel={`Use ${deck.name}`}
-                onAction={() => {
-                  // Legacy deck panel: opening a deck played the draw sound.
-                  playSfx('draw-card');
-                  void navigate(`/decks/${deck.id}`);
+                allowedFormats={deck.allowedFormats}
+                action={{
+                  placement: 'edge',
+                  text: 'USE',
+                  label: `Use ${deck.name}`,
+                  icon: faScroll,
+                  onClick: () => {
+                    // Legacy deck panel: opening a deck played the draw sound.
+                    playSfx('draw-card');
+                    void navigate(`/decks/${deck.id}`);
+                  },
                 }}
               />
             ))}

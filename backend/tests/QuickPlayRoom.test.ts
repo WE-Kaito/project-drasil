@@ -39,6 +39,7 @@ vi.mock('../src/cards/cardIndex', async () => {
 // The deck repository: `mine:*` decks of Amy / Bob / Cat; the real starter registry otherwise.
 vi.mock('../src/rooms/quickPlayDecks', async (importOriginal) => {
   const real = await importOriginal<typeof import('../src/rooms/quickPlayDecks')>();
+  const { allowedFormats, indexCards } = await import('@drasil/shared');
   const own = (main: string[]) => ({
     kind: 'mine' as const,
     name: 'Own',
@@ -46,6 +47,8 @@ vi.mock('../src/rooms/quickPlayDecks', async (importOriginal) => {
     egg: ['ST7-01'],
     mainSleeveId: 'default-black',
     eggSleeveId: 'koromon',
+    // As the deck routes store them (ADR-080).
+    allowedFormats: allowedFormats({ main, egg: ['ST7-01'] }, indexCards([])),
   });
   const decks: Record<string, ReturnType<typeof own>> = {
     'mine:ready': own(Array<string>(50).fill('ST7-02')),

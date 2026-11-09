@@ -15,12 +15,12 @@ import {
  * - `tts`: JSON array of base card numbers (Tabletop Simulator, no alt arts), same order.
  * - `text`: "// name", blank line, then "count name number" per base number (digimoncard.dev).
  */
-export type DeckFormat = 'pd' | 'tts' | 'text';
+export type DeckFileFormat = 'pd' | 'tts' | 'text';
 
-export const DECK_FORMATS: readonly DeckFormat[] = ['pd', 'tts', 'text'];
+export const DECK_FILE_FORMATS: readonly DeckFileFormat[] = ['pd', 'tts', 'text'];
 
 /** Placeholder of the textarea per format (old `placeholderMap`). */
-export const DECK_FORMAT_PLACEHOLDER: Record<DeckFormat, string> = {
+export const DECK_FORMAT_PLACEHOLDER: Record<DeckFileFormat, string> = {
   pd: '["BT1-001_P1", ...]',
   tts: '["BT1-001", "BT1-001", "EX5-023", ...]',
   text: '// deck name\n\n3 Agumon BT1-010\n2 Greymon BT1-015\n...',
@@ -33,7 +33,7 @@ export const DECK_FORMAT_PLACEHOLDER: Record<DeckFormat, string> = {
 export function exportDeck(
   deck: DeckLists & { name: string },
   index: CardIndex,
-  format: DeckFormat,
+  format: DeckFileFormat,
 ): string {
   const cards = [...deck.main, ...deck.egg].map((id) => deckCard(index, id));
   if (format !== 'text') {
@@ -119,7 +119,7 @@ function parseJson(text: string): string[] | null {
  * and 50 others; at most 4 per base number counted over the whole deck, rule cards exempt.
  * Digi-Eggs form the egg deck, everything else the main deck, in input order.
  */
-export function parseDeck(text: string, format: DeckFormat, index: CardIndex): ParsedDeck {
+export function parseDeck(text: string, format: DeckFileFormat, index: CardIndex): ParsedDeck {
   let ids: string[];
   let name: string | undefined;
   if (format === 'text') {

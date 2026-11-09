@@ -2,16 +2,24 @@ import { createServer, type RequestListener } from 'node:http';
 import { matchMaker, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { getRequestListener } from '@hono/node-server';
-import { GAME_ROOM, GLOBAL_CHAT_ROOM, PRESENCE_ROOM, QUICK_PLAY_ROOM } from '@drasil/shared';
+import {
+  GAME_ROOM,
+  GLOBAL_CHAT_ROOM,
+  PRESENCE_ROOM,
+  QUICK_PLAY_ROOM,
+  ROOM_LIST_ROOM,
+} from '@drasil/shared';
 import { env } from './env';
 import { cardDb } from './cards/cardDb';
 import { startCardSync } from './cards/cardSync';
+import { refreshDeckFormats } from './db/deckFormats';
 import { app } from './http/app';
 import { installProcessGuards } from './process';
 import { GameRoom } from './rooms/GameRoom';
 import { GlobalChatRoom } from './rooms/GlobalChatRoom';
 import { PresenceRoom } from './rooms/PresenceRoom';
 import { QuickPlayRoom } from './rooms/QuickPlayRoom';
+import { RoomListRoom } from './rooms/RoomListRoom';
 
 // First statement: ESM evaluates imports before it, so env validation errors still crash loudly.
 installProcessGuards();
@@ -49,6 +57,8 @@ gameServer.define(PRESENCE_ROOM, PresenceRoom);
 // process's memory: one backend instance (Railway), a restart ends running games.
 gameServer.define(QUICK_PLAY_ROOM, QuickPlayRoom).filterBy(['format']);
 gameServer.define(GAME_ROOM, GameRoom);
+// Custom rooms (ADR-078): the Play view's live room list.
+gameServer.define(ROOM_LIST_ROOM, RoomListRoom);
 // One shared home-page chat room (ADR-071); prunes the chat table on its clock.
 gameServer.define(GLOBAL_CHAT_ROOM, GlobalChatRoom);
 
@@ -63,4 +73,14 @@ for (const listener of httpServer.listeners('request') as RequestListener[]) {
 console.log(`listening on ${port}`);
 
 // Non-blocking: the server answers (503 on /api/cards) until the stored cards are loaded.
-startCardSync({ fetch: globalThis.fetch, now: () => new Date(), db: cardDb, log: console });
+startCardSync({
+  fetch: globalThis.fetch,
+  now: () => new Date(),
+  db: cardDb,
+  log: console,
+  // ADR-080: backfill / refresh the decks' stored formats with the loaded card set.
+  onCardsChanged: async () => {
+    const written = await refreshDeckFormats();
+    if (written > 0) console.info(`decks: refreshed the formats of ${written} decks`);
+  },
+});

@@ -1,13 +1,10 @@
-import { deckReadiness, type DeckDto, type StarterDeckDto } from '@drasil/shared';
 import { faUser } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId, useState } from 'react';
-import { useMyDecks } from '../../../data/useMyDecks';
-import { useStarterDecks } from '../../../data/useStarterDecks';
 import { GlassTile } from '../../atoms/GlassTile';
-import { type GlassDropdownOption } from '../../molecules/GlassDropdown';
 import { PillRadio } from '../../molecules/PillRadio';
 import { SearchButton } from '../../molecules/SearchButton';
+import { defaultDeck, deckPlaceholder, useDeckChoices } from './deckChoices';
 import { LobbyDeckCard } from './LobbyDeckCard';
 import { LobbyDeckDialog } from './LobbyDeckDialog';
 import { StarterInfoCard } from './StarterInfoCard';
@@ -20,29 +17,8 @@ import {
   startSearch,
   useQuickPlayStore,
   writeQuickPlayPrefs,
-  type QuickPlayDeck,
   type QuickPlayPrefs,
 } from './quickPlayStore';
-
-interface DeckOption extends QuickPlayDeck {
-  dto: DeckDto | StarterDeckDto;
-  /** Like the test board's select: an incomplete deck cannot be chosen. */
-  playable: boolean;
-}
-
-function toOption(kind: 'mine' | 'starter', dto: DeckDto | StarterDeckDto): DeckOption {
-  return {
-    key: `${kind}:${dto.id}`,
-    kind,
-    name: dto.name,
-    main: dto.main,
-    egg: dto.egg,
-    mainSleeveId: dto.mainSleeveId,
-    eggSleeveId: dto.eggSleeveId,
-    dto,
-    playable: deckReadiness(dto.main, dto.egg) !== 'incomplete',
-  };
-}
 
 const STATUS_TEXT: Record<ReturnType<typeof useQuickPlayStore.getState>['status'], string> = {
   idle: '',
@@ -50,12 +26,6 @@ const STATUS_TEXT: Record<ReturnType<typeof useQuickPlayStore.getState>['status'
   searching: 'Searching for players…',
   matched: 'Opponent found!',
 };
-
-const toItem = (o: DeckOption): GlassDropdownOption => ({
-  value: o.key,
-  label: o.playable ? o.name : `${o.name} (incomplete)`,
-  disabled: !o.playable,
-});
 
 /**
  * `/game` Play view (layout: human 2026-11-04, columns swapped and card restyled 2026-11-08): the
@@ -71,8 +41,7 @@ const toItem = (o: DeckOption): GlassDropdownOption => ({
  * players pick their decks in the game room.
  */
 export function PlayView({ userId }: { userId: string }) {
-  const myDecks = useMyDecks();
-  const starters = useStarterDecks();
+  const choices = useDeckChoices();
   const status = useQuickPlayStore((s) => s.status);
   const queueCount = useQuickPlayStore((s) => s.queueCount);
   const error = useQuickPlayStore((s) => s.error);
@@ -86,19 +55,12 @@ export function PlayView({ userId }: { userId: string }) {
   const [aboutStarter, setAboutStarter] = useState(false);
   const starterMode = prefs.format === 'starter';
 
-  const mine = (myDecks.data ?? []).map((d) => toOption('mine', d));
-  const starter = (starters.data ?? []).map((d) => toOption('starter', d));
-  const all = [...mine, ...starter];
-  const remembered = all.find((o) => o.key === prefs.deckKey && o.playable);
+  const { all } = choices;
   // Default: the remembered deck, else the first own deck that may play Standard, else the first
   // playable own deck, else the first starter.
-  const deck =
-    remembered ??
-    mine.find((o) => searchBlocker('standard', o) === null) ??
-    mine.find((o) => o.playable) ??
-    starter.find((o) => o.playable);
-  const decksPending = myDecks.isPending || starters.isPending;
-  const decksFailed = myDecks.isError && starters.isError;
+  const deck = defaultDeck(choices, prefs.deckKey);
+  const decksPending = choices.pending;
+  const decksFailed = choices.failed;
   const blocker = decksPending ? null : searchBlocker(prefs.format, deck);
 
   const update = (next: Partial<QuickPlayPrefs>) => {
@@ -213,17 +175,8 @@ export function PlayView({ userId }: { userId: string }) {
             value: deck?.key ?? '',
             onChange: (key) => update({ deckKey: key }),
             disabled: locked || decksPending || all.length === 0,
-            placeholder: decksPending
-              ? 'Loading decks…'
-              : all.length > 0
-                ? 'Pick a deck'
-                : 'No decks',
-            groups: [
-              ...(mine.length > 0 ? [{ label: 'My decks', options: mine.map(toItem) }] : []),
-              ...(starter.length > 0
-                ? [{ label: 'Starter decks', options: starter.map(toItem) }]
-                : []),
-            ],
+            placeholder: deckPlaceholder(decksPending, all.length),
+            groups: choices.groups,
           }}
           onView={() => setViewing(true)}
         />

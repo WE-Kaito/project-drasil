@@ -6,6 +6,7 @@ import {
   expandDeck,
   indexCards,
   type Card,
+  allowedFormats,
 } from '@drasil/shared';
 
 const starterName = (id: string) => STARTER_DECKS.find((d) => d.id === id)!.name;
@@ -68,6 +69,7 @@ const STARTERS = STARTER_DECKS.map((deck) => {
     mainSleeveId: deck.mainSleeveId,
     eggSleeveId: deck.eggSleeveId,
     statistics: deckStatistics(main, egg, INDEX),
+    allowedFormats: allowedFormats({ main, egg }, INDEX),
   };
 });
 
@@ -190,7 +192,7 @@ test('toggle: reduced motion switches at once', async ({ page }) => {
   expect(await cssOf(sw.getByTestId('switch-pill'), 'transitionProperty')).toBe('none');
 });
 
-test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves and cover', async ({
+test('a fully resolved panel shows counts, format icons, colour stripe, sleeves and cover', async ({
   page,
 }) => {
   await loggedIn(page);
@@ -201,9 +203,16 @@ test('a fully resolved panel shows counts, ready chip, colour stripe, sleeves an
   await expect(panel.getByTestId('count-option')).toHaveText('6');
   await expect(panel.getByTestId('count-egg')).toHaveText('4');
 
-  const chip = panel.getByRole('img', { name: 'Ready to play.' });
-  await expect(chip).toHaveAttribute('data-readiness', 'ready');
-  await expect(chip).toHaveCSS('background-color', 'rgb(48, 96, 62)');
+  // The format icons replace the old ready chip (ADR-080, divergence #116).
+  await expect(panel.locator('[data-readiness]')).toHaveCount(0);
+  const standard = panel.getByRole('img', { name: 'Standard: allowed' });
+  await expect(standard).toHaveAttribute('data-allowed', 'true');
+  await expect(standard).toHaveCSS('color', 'rgb(127, 255, 212)');
+  // the fixture cards carry no rarity: never Pauper
+  await expect(panel.getByRole('img', { name: 'Pauper: not allowed (rare cards)' })).toHaveCSS(
+    'color',
+    'rgb(255, 127, 80)',
+  );
 
   // Red 54 of 56, Blue 2 (BT1-020 is Red/Blue): hard stop at 96.43%.
   const stripe = panel.getByTestId('color-stripe');

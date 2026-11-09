@@ -30,6 +30,7 @@ const card = (id: string, over: Partial<Card> = {}): Card => ({
   digivolveConditions: [],
   mainEffect: null,
   illustrator: null,
+  rarity: null,
   dp: null,
   playCost: null,
   level: null,
@@ -52,6 +53,8 @@ describe('isFilterEmpty', () => {
     expect(isFilterEmpty({ ...EMPTY_FILTER, colors: ['', 'Red', ''] })).toBe(false));
   it('ACE counts as a filter', () =>
     expect(isFilterEmpty({ ...EMPTY_FILTER, ace: true })).toBe(false));
+  it('a rarity counts as a filter', () =>
+    expect(isFilterEmpty({ ...EMPTY_FILTER, rarity: 'SEC' })).toBe(false));
 });
 
 describe('filterCards', () => {
@@ -137,6 +140,19 @@ describe('filterCards', () => {
     ];
     expect(run(cards, { trait: '  royal knight' })).toEqual(['A']);
     expect(run(cards, { trait: 'Royal' })).toEqual([]);
+  });
+
+  it('rarity: exact; cards without a rarity only without the filter', () => {
+    const cards = [
+      card('A', { rarity: 'C' }),
+      card('B', { rarity: 'SR' }),
+      card('C', { rarity: null }),
+      card('D', { rarity: 'SEC' }),
+    ];
+    expect(run(cards, { rarity: 'SR' })).toEqual(['B']);
+    expect(run(cards, { rarity: 'C' })).toEqual(['A']);
+    expect(run(cards, { rarity: 'P' })).toEqual([]);
+    expect(run(cards, { rarity: '' })).toEqual(['A', 'B', 'C', 'D']);
   });
 
   it('illustrator: substring, null-safe', () => {
@@ -296,6 +312,7 @@ describe('filterChange', () => {
   it.each([
     ['type', { cardType: 'Tamer' }],
     ['attribute', { attribute: 'Data' }],
+    ['rarity', { rarity: 'U' }],
     ['play cost', { playCost: 0 }],
     ['digivolve cost', { digivolveCost: 1 }],
     ['level', { level: 3 }],

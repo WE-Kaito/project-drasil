@@ -38,6 +38,7 @@ const row = (id: string, ownerId: string, over: Partial<Row> = {}): Row => ({
   mainSleeveId: 'default',
   eggSleeveId: 'default',
   statistics: STATS,
+  allowedFormats: ['unlimited'],
   position: 0,
   createdAt: new Date('2026-10-18T10:00:00Z'),
   updatedAt: new Date('2026-10-18T11:00:00Z'),
@@ -165,8 +166,15 @@ const { app } = await import('../src/http/app');
 const { resetCardStore, setCards } = await import('../src/cards/cardStore');
 const auth = { Cookie: 'drasil_session=tok' };
 
+const RARITY: Record<string, Card['rarity']> = {
+  'BT1-009': 'C',
+  'ST7-09': 'SR',
+  'ST1-16': 'U',
+  'ST7-01': 'U',
+};
 const card = (id: string, cardType: string, level: number | null, color = ['Red']): Card => ({
   ...FALLBACK_CARD,
+  rarity: RARITY[id] ?? null,
   uniqueCardNumber: id,
   cardNumber: id,
   name: id,
@@ -229,9 +237,17 @@ describe('GET /api/decks', () => {
       mainSleeveId: 'default',
       eggSleeveId: 'default',
       statistics: STATS,
+      allowedFormats: ['unlimited'],
       createdAt: '2026-10-18T10:00:00.000Z',
       updatedAt: '2026-10-18T11:00:00.000Z',
     });
+  });
+
+  it('a row from before 0012 (no formats yet) is computed on read (ADR-080)', async () => {
+    rows[0]!.allowedFormats = null;
+    rows[0]!.main = Array<string>(50).fill('BT1-009');
+    const body = (await (await app.request('/api/decks/d1', { headers: auth })).json()) as DeckDto;
+    expect(body.allowedFormats).toEqual(['standard', 'unlimited', 'pauper']);
   });
 
   it('a row from before 0005 ({} statistics) is computed on read', async () => {
@@ -286,6 +302,8 @@ describe('GET /api/decks/starters', () => {
       coverCardNumber: 'ST7-09',
     });
     expect(gallantmon.main).toHaveLength(50);
+    // ADR-080: computed per card set; this test set has no rarities for ST-7, so no Pauper
+    expect(gallantmon.allowedFormats).toEqual(['standard', 'unlimited']);
     expect(gallantmon.statistics.main).toBe(50);
     expect(gallantmon.statistics.egg).toBe(gallantmon.egg.length);
   });
@@ -337,6 +355,23 @@ describe('POST /api/decks', () => {
       blue: 1,
     });
     expect(rows).toHaveLength(3);
+  });
+
+  it('allowed formats are computed server-side; a client value is ignored (ADR-080)', async () => {
+    const commons = { name: 'Commons', main: Array<string>(50).fill('BT1-009'), egg: ['ST7-01'] };
+    const res = await send('POST', '/api/decks', { ...commons, allowedFormats: ['highlander'] });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as DeckDto;
+    expect(body.allowedFormats).toEqual(['standard', 'unlimited', 'pauper']);
+    expect(rows.at(-1)!.allowedFormats).toEqual(['standard', 'unlimited', 'pauper']);
+    // an SR card: no Pauper; only 3 cards: nothing
+    const rare = { ...commons, main: [...commons.main.slice(1), 'ST7-09'] };
+    expect(
+      ((await (await send('POST', '/api/decks', rare)).json()) as DeckDto).allowedFormats,
+    ).toEqual(['standard', 'unlimited']);
+    expect(
+      ((await (await send('POST', '/api/decks', valid)).json()) as DeckDto).allowedFormats,
+    ).toEqual([]);
   });
 
   it('keeps a given cover and sleeves', async () => {
@@ -421,6 +456,25 @@ describe('PUT /api/decks/:id', () => {
     });
     expect(body.statistics.main).toBe(3);
     expect(body.updatedAt).not.toBe('2026-10-18T11:00:00.000Z');
+    // ADR-080: recomputed from the new lists (3 cards: no format), the stored value replaced
+    expect(body.allowedFormats).toEqual([]);
+    expect(rows[0]!.allowedFormats).toEqual([]);
+  });
+
+  it('PUT recomputes the formats; a client value is ignored (ADR-080)', async () => {
+    const highlander = Array.from({ length: 50 }, (_, i) => `BT1-${100 + i}`);
+    const res = await send('PUT', '/api/decks/d1', {
+      name: 'HL',
+      main: highlander,
+      egg: ['ST7-01'],
+      allowedFormats: ['pauper'],
+    });
+    // unknown cards: no rarity → no Pauper, but every number once → Highlander
+    expect(((await res.json()) as DeckDto).allowedFormats).toEqual([
+      'standard',
+      'unlimited',
+      'highlander',
+    ]);
   });
 
   it('keeps cover and sleeves when omitted', async () => {

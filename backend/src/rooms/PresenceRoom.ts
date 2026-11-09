@@ -1,12 +1,17 @@
 import { Room, type AuthContext, type Client } from '@colyseus/core';
 import {
+  DM_SEND,
   FRIENDS_EVENT,
+  LOBBY_INVITE,
+  LOBBY_INVITE_DECLINE,
   PRESENCE_MESSAGE,
   type FriendsEvent,
   type PresenceMessage,
   type PresenceUser,
 } from '@drasil/shared';
+import { DM_PRUNE_INTERVAL_MS, DirectMessageRelay } from './directMessages';
 import { isInGame, onInGameChange } from './inGame';
+import { LobbyInviteRelay } from './lobbyInviteRelay';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
 /** What `onAuth` returns; Colyseus exposes it as `client.auth`. */
@@ -23,11 +28,32 @@ interface OnlineUser {
  * (full sorted list on every change), not as `@colyseus/schema` state; see ADR-019. Each entry
  * says whether the user is seated in a game room (`inGame`, ADR-076; the process-local `inGame`
  * registry tells the room about changes). Friends events (ADR-076) go only to the affected user's
- * own connections (`sendFriendsEvent`), never as a broadcast.
+ * own connections (`sendFriendsEvent`), never as a broadcast. Private chat messages (ADR-079)
+ * travel the same way, through `DirectMessageRelay`. Custom-room invites (ADR-078) likewise,
+ * through `LobbyInviteRelay`.
  */
 export class PresenceRoom extends Room {
   private readonly online = new Map<string, OnlineUser>();
   private stopInGame: (() => void) | null = null;
+
+  /** Wall clock (epoch ms) of the private chat (ADR-079); tests move it. */
+  static now: () => number = () => Date.now();
+  static dmPruneIntervalMs = DM_PRUNE_INTERVAL_MS;
+  /** Private chat between friends (ADR-079): targeted relay plus the offline queue. */
+  private readonly dms = new DirectMessageRelay({
+    clientsOf: (userId) =>
+      this.clients.filter((c) => (c.auth as PresenceAuth | undefined)?.userId === userId),
+    isOnline: (userId) => this.online.has(userId),
+    now: () => PresenceRoom.now(),
+  });
+
+  /** Custom-room invites (ADR-078): targeted pushes of each user's pending invites. */
+  private readonly invites = new LobbyInviteRelay({
+    clientsOf: (userId) =>
+      this.clients.filter((c) => (c.auth as PresenceAuth | undefined)?.userId === userId),
+    isOnline: (userId) => this.online.has(userId),
+    schedule: (ms, run) => void this.clock.setTimeout(run, ms),
+  });
 
   /** Static (matchmaking-time) auth, Colyseus 0.18 (`authenticateRoomJoin`). */
   static override async onAuth(
@@ -44,11 +70,29 @@ export class PresenceRoom extends Room {
     this.stopInGame = onInGameChange((userId) => {
       if (this.online.has(userId)) this.broadcastPresence();
     });
+    this.onMessage(DM_SEND, (client, payload: unknown) => {
+      const auth = client.auth as PresenceAuth | undefined;
+      if (auth) void this.dms.send(client, auth.userId, payload);
+    });
+    this.onMessage(LOBBY_INVITE, (client, payload: unknown) => {
+      const auth = client.auth as PresenceAuth | undefined;
+      if (auth)
+        this.invites
+          .invite(client, auth, payload)
+          .catch((error: unknown) => console.error('lobby invite failed', error));
+    });
+    this.onMessage(LOBBY_INVITE_DECLINE, (client, payload: unknown) => {
+      const auth = client.auth as PresenceAuth | undefined;
+      if (auth) this.invites.decline(auth.userId, payload);
+    });
+    void this.dms.prune();
+    this.clock.setInterval(() => void this.dms.prune(), PresenceRoom.dmPruneIntervalMs);
   }
 
   override onDispose() {
     this.stopInGame?.();
     this.stopInGame = null;
+    this.invites.dispose();
   }
 
   override onJoin(client: Client) {
@@ -62,6 +106,10 @@ export class PresenceRoom extends Room {
     }
     // The joining client is already in `this.clients`, so the broadcast reaches it too.
     this.broadcastPresence();
+    // Private chat (ADR-079): my still-queued ids, then whatever waited for me.
+    void this.dms.join(client, auth.userId);
+    // Custom-room invites (ADR-078): my pending ones.
+    this.invites.join(client, auth.userId);
   }
 
   override onLeave(client: Client) {
@@ -72,6 +120,7 @@ export class PresenceRoom extends Room {
     entry.connections -= 1;
     if (entry.connections <= 0) this.online.delete(auth.userId);
     this.broadcastPresence();
+    this.dms.forgetIdle();
   }
 
   /**

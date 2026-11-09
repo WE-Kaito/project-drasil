@@ -45,6 +45,7 @@ import {
   type MulliganRequest,
   type PresenceMessage,
   type PresenceUser,
+  type GameJoinOptions,
   type QuickPlayFormat,
   type QuickPlayJoinOptions,
   type QuickPlayMatched,
@@ -58,6 +59,40 @@ import {
   type ServerAction,
 } from '@drasil/shared';
 import { usePresenceStore } from '../state/presenceStore';
+// Custom rooms (ADR-078): lobby stage, room list, invites over presence.
+import {
+  GAME_LOBBY,
+  GAME_LOBBY_CLOSED_CODE,
+  GAME_LOBBY_KICKED_CODE,
+  LOBBY_INVITE,
+  LOBBY_INVITES,
+  LOBBY_INVITE_DECLINE,
+  ROOM_LIST,
+  ROOM_LIST_ROOM,
+  type LobbyInviteDecline,
+  type LobbyInviteRequest,
+  type LobbyInviteResult,
+  type LobbyInvitesMessage,
+  type LobbyRequest,
+  type LobbyStatus,
+  type RoomListMessage,
+  type RoomListing,
+} from '@drasil/shared';
+import { useLobbyInviteStore } from '../state/lobbyInviteStore';
+// Private chat (ADR-079) rides on the presence connection.
+import {
+  DM_DELIVERED,
+  DM_ERROR,
+  DM_MESSAGES,
+  DM_PENDING,
+  DM_SEND,
+  type DirectMessageBatch,
+  type DirectMessageDelivered,
+  type DirectMessageError,
+  type DirectMessagePending,
+  type DirectMessageSend,
+} from '@drasil/shared';
+import { dm } from '../state/dmStore';
 
 /**
  * Empty `VITE_WS_URL` (LAN dev, `.env.lan`): the page's own origin — the Vite dev server proxies
@@ -73,7 +108,12 @@ const RETRY_MAX_MS = 15_000;
 const RETRY_LIMIT = 10;
 
 /** The open presence connection: a real room, or the e2e mock's handle. */
-let presenceRoom: { leave(): void; isOpen(): boolean } | null = null;
+let presenceRoom: {
+  leave(): void;
+  isOpen(): boolean;
+  /** Client → room message (private chat sends, ADR-079). */
+  send(type: string, payload: unknown): void;
+} | null = null;
 /** True from connectPresence() until disconnectPresence(); false means "stay offline". */
 let wanted = false;
 /** True while a join is in flight, so concurrent connectPresence() calls do nothing. */
@@ -103,12 +143,26 @@ export function onFriendsEvent(listener: (event: FriendsEvent) => void): () => v
 export interface PresenceHandlers {
   onPresence(users: PresenceUser[]): void;
   onFriendsEvent(event: FriendsEvent): void;
+  /** Private chat (ADR-079): messages for me, echoes of my sends, queued ones on join. */
+  onDirectMessages(batch: DirectMessageBatch): void;
+  onDirectMessagesDelivered(delivered: DirectMessageDelivered): void;
+  onDirectMessagesPending(pending: DirectMessagePending): void;
+  onDirectMessageError(error: DirectMessageError): void;
+  /** Custom-room invites (ADR-078): my pending ones; the answer to my latest invite. */
+  onLobbyInvites?(message: LobbyInvitesMessage): void;
+  onLobbyInviteResult?(result: LobbyInviteResult): void;
   onClosed(): void;
 }
 
 const presenceHandlers = (isCurrent: () => boolean): PresenceHandlers => ({
   onPresence: (users) => store().setUsers(users),
   onFriendsEvent: emitFriendsEvent,
+  onDirectMessages: (batch) => dm.receive(batch.messages),
+  onDirectMessagesDelivered: (delivered) => dm.delivered(delivered),
+  onDirectMessagesPending: (pending) => dm.pending(pending),
+  onDirectMessageError: (error) => dm.error(error),
+  onLobbyInvites: (message) => useLobbyInviteStore.getState().setInvites(message.invites),
+  onLobbyInviteResult: (result) => useLobbyInviteStore.getState().setResult(result),
   onClosed: () => {
     if (!isCurrent()) return;
     presenceRoom = null;
@@ -145,8 +199,12 @@ async function join() {
   try {
     const fake = mock()?.joinPresence;
     if (fake) {
-      let handle: { leave(): void } | null = null;
-      const conn = { leave: () => handle?.leave(), isOpen: () => presenceRoom === conn };
+      let handle: { leave(): void; send?(type: string, payload: unknown): void } | null = null;
+      const conn = {
+        leave: () => handle?.leave(),
+        isOpen: () => presenceRoom === conn,
+        send: (type: string, payload: unknown) => handle?.send?.(type, payload),
+      };
       handle = await fake(presenceHandlers(() => presenceRoom === conn));
       presenceRoom = conn;
       retries = 0;
@@ -172,12 +230,27 @@ async function join() {
     const conn = {
       leave: () => void room.leave(),
       isOpen: () => room.connection.isOpen,
+      send: (type: string, payload: unknown) => room.send(type, payload),
     };
     const handlers = presenceHandlers(() => presenceRoom === conn);
     room.onMessage(PRESENCE_MESSAGE, (message: PresenceMessage) =>
       handlers.onPresence(message.users),
     );
     room.onMessage(FRIENDS_EVENT, (event: FriendsEvent) => handlers.onFriendsEvent(event));
+    room.onMessage(DM_MESSAGES, (batch: DirectMessageBatch) => handlers.onDirectMessages(batch));
+    room.onMessage(DM_DELIVERED, (delivered: DirectMessageDelivered) =>
+      handlers.onDirectMessagesDelivered(delivered),
+    );
+    room.onMessage(DM_PENDING, (pending: DirectMessagePending) =>
+      handlers.onDirectMessagesPending(pending),
+    );
+    room.onMessage(DM_ERROR, (error: DirectMessageError) => handlers.onDirectMessageError(error));
+    room.onMessage(LOBBY_INVITES, (message: LobbyInvitesMessage) =>
+      handlers.onLobbyInvites?.(message),
+    );
+    room.onMessage(LOBBY_INVITE, (result: LobbyInviteResult) =>
+      handlers.onLobbyInviteResult?.(result),
+    );
     room.onLeave(() => handlers.onClosed());
     presenceRoom = conn;
     retries = 0;
@@ -213,8 +286,54 @@ export function disconnectPresence() {
   const room = presenceRoom;
   presenceRoom = null;
   if (room?.isOpen()) room.leave();
+  useLobbyInviteStore.getState().setInvites([]);
   store().setUsers([]);
   store().setStatus('offline');
+}
+
+/**
+ * Sends a private chat message to friend `to` (ADR-079) over the presence connection. False while
+ * not connected (nothing was sent). The server echoes it back to all my tabs, or rejects it with a
+ * `DM_ERROR` (shown in that friend's window).
+ */
+export function sendDirectMessage(to: string, body: string): boolean {
+  const room = presenceRoom;
+  if (!room?.isOpen()) return false;
+  const message: DirectMessageSend = { to, body };
+  try {
+    room.send(DM_SEND, message);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Invites friend `userId` into custom room `gameId` (ADR-078) over the presence connection; the
+ * answer arrives as `LobbyInviteResult` (`useLobbyInviteStore.result`). False while not connected.
+ */
+export function sendLobbyInvite(gameId: string, userId: string): boolean {
+  const room = presenceRoom;
+  if (!room?.isOpen()) return false;
+  const message: LobbyInviteRequest = { gameId, userId };
+  try {
+    room.send(LOBBY_INVITE, message);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Declines one of my custom-room invites (ADR-078); the room pushes the shorter list. */
+export function declineLobbyInvite(inviteId: string): void {
+  const room = presenceRoom;
+  if (!room?.isOpen()) return;
+  const message: LobbyInviteDecline = { inviteId };
+  try {
+    room.send(LOBBY_INVITE_DECLINE, message);
+  } catch {
+    // Offline: the invite simply stays until it expires.
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -279,6 +398,10 @@ export interface OnlineGameHandlers {
   onDeckPick?(status: DeckPickStatus): void;
   /** The inactivity timer status (ADR-067), on join / reconnect / snapshot and on every change. */
   onInactivity?(status: InactivityStatus): void;
+  /** Custom rooms (ADR-078): the lobby stage, on join / reconnect and on every change. */
+  onLobby?(status: LobbyStatus): void;
+  /** Custom rooms: the leader removed me, or left (the lobby was dissolved). */
+  onLobbyClosed?(reason: 'kicked' | 'dissolved'): void;
   /** `reconnecting` while the SDK retries a dropped socket; `closed` once the room is gone. */
   onConnection(status: 'online' | 'reconnecting' | 'closed'): void;
 }
@@ -296,6 +419,8 @@ export interface OnlineGame {
   startInactivityTimer(): void;
   sendChat(text: string): void;
   requestSnapshot(): void;
+  /** Custom rooms (ADR-078): a lobby-stage request; the room checks who may do what. */
+  sendLobby?(request: LobbyRequest): void;
   leave(): void;
 }
 
@@ -308,10 +433,17 @@ interface ColyseusMock {
     options: Omit<QuickPlayJoinOptions, 'token'>,
     handlers: QuickPlayHandlers,
   ): Promise<QuickPlaySearch>;
-  joinGame?(gameId: string, handlers: OnlineGameHandlers): Promise<OnlineGame>;
+  joinGame?(gameId: string, handlers: OnlineGameHandlers, password?: string): Promise<OnlineGame>;
   joinGlobalChat?(handlers: GlobalChatHandlers): Promise<GlobalChatConnection>;
-  /** Presence (ADR-019 / ADR-076): online list and friends events, no token. */
-  joinPresence?(handlers: PresenceHandlers): Promise<{ leave(): void }>;
+  /** Custom rooms' live room list (ADR-078). */
+  joinRoomList?(handlers: RoomListHandlers): Promise<{ leave(): void }>;
+  /**
+   * Presence (ADR-019 / ADR-076): online list and friends events, no token; `send` receives the
+   * client's room messages (private chat, ADR-079).
+   */
+  joinPresence?(
+    handlers: PresenceHandlers,
+  ): Promise<{ leave(): void; send?(type: string, payload: unknown): void }>;
 }
 
 const mock = (): ColyseusMock | undefined =>
@@ -380,16 +512,22 @@ export async function joinQuickPlay(
  * automatic reconnection stays on; after a reconnect the room sends a fresh snapshot. Rejects
  * with a `RoomJoinError` (`isRoomGone` for an unknown / ended game).
  */
-export async function joinGame(gameId: string, handlers: OnlineGameHandlers): Promise<OnlineGame> {
+export async function joinGame(
+  gameId: string,
+  handlers: OnlineGameHandlers,
+  /** A password room's password (human 2026-11-09); the room checks it. */
+  password?: string,
+): Promise<OnlineGame> {
   const fake = mock()?.joinGame;
   if (fake)
-    return fake(gameId, handlers).catch((error: unknown) => {
+    return fake(gameId, handlers, password).catch((error: unknown) => {
       throw joinError(error);
     });
   const token = await sessionToken();
   let room: Room;
   try {
-    room = await client.joinById(gameId, { token });
+    const options: GameJoinOptions = password === undefined ? { token } : { token, password };
+    room = await client.joinById(gameId, options);
   } catch (error) {
     throw joinError(error);
   }
@@ -403,10 +541,14 @@ export async function joinGame(gameId: string, handlers: OnlineGameHandlers): Pr
   room.onMessage(GAME_REMATCH, (status: RematchStatus) => handlers.onRematch?.(status));
   room.onMessage(GAME_DECK_PICK, (status: DeckPickStatus) => handlers.onDeckPick?.(status));
   room.onMessage(GAME_INACTIVITY, (status: InactivityStatus) => handlers.onInactivity?.(status));
+  room.onMessage(GAME_LOBBY, (status: LobbyStatus) => handlers.onLobby?.(status));
   room.onDrop(() => handlers.onConnection('reconnecting'));
   room.onReconnect(() => handlers.onConnection('online'));
-  room.onLeave(() => {
-    if (!left) handlers.onConnection('closed');
+  room.onLeave((code) => {
+    if (left) return;
+    if (code === GAME_LOBBY_KICKED_CODE) handlers.onLobbyClosed?.('kicked');
+    else if (code === GAME_LOBBY_CLOSED_CODE) handlers.onLobbyClosed?.('dissolved');
+    else handlers.onConnection('closed');
   });
   // The join snapshot may race the handlers above on a slow device: ask once more (idempotent).
   room.send(GAME_SNAPSHOT);
@@ -428,6 +570,7 @@ export async function joinGame(gameId: string, handlers: OnlineGameHandlers): Pr
     startInactivityTimer: () => room.send(GAME_INACTIVITY),
     sendChat: (text) => room.send(CHAT_MESSAGE, { text }),
     requestSnapshot: () => room.send(GAME_SNAPSHOT),
+    sendLobby: (request) => room.send(GAME_LOBBY, request),
     leave: () => {
       left = true;
       if (room.connection.isOpen) room.leave().catch(() => undefined);
@@ -495,6 +638,44 @@ export async function joinGlobalChat(handlers: GlobalChatHandlers): Promise<Glob
       const message: GlobalChatDelete = { id };
       room.send(GLOBAL_CHAT_DELETE, message);
     },
+    leave: () => {
+      left = true;
+      if (room.connection.isOpen) room.leave().catch(() => undefined);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Custom rooms' live room list (ADR-078): joined only while the Play view is open.
+
+export interface RoomListHandlers {
+  /** The rooms this user may join (listed public lobbies without a blocked participant). */
+  onRooms(rooms: RoomListing[]): void;
+  /** The connection ended without `leave()`. */
+  onClosed(): void;
+}
+
+/** Joins the room list room. Rejects with a `RoomJoinError` (401 / 403 session, 503 blocks). */
+export async function joinRoomList(handlers: RoomListHandlers): Promise<{ leave(): void }> {
+  const fake = mock()?.joinRoomList;
+  if (fake)
+    return fake(handlers).catch((error: unknown) => {
+      throw joinError(error);
+    });
+  const token = await sessionToken();
+  let room: Room;
+  try {
+    room = await client.joinOrCreate(ROOM_LIST_ROOM, { token });
+  } catch (error) {
+    throw joinError(error);
+  }
+  room.reconnection.enabled = false;
+  let left = false;
+  room.onMessage(ROOM_LIST, (message: RoomListMessage) => handlers.onRooms(message.rooms));
+  room.onLeave(() => {
+    if (!left) handlers.onClosed();
+  });
+  return {
     leave: () => {
       left = true;
       if (room.connection.isOpen) room.leave().catch(() => undefined);

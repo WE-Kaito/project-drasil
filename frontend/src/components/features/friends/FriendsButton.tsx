@@ -17,6 +17,8 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useBlockUser, useFriends, useUnfriend } from '../../../data/friends';
+import { useDmUnreadTotal } from '../../../state/dmStore';
+import { useLobbyInviteStore } from '../../../state/lobbyInviteStore';
 import { CountBadge } from '../../atoms/CountBadge';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
@@ -30,13 +32,21 @@ const outsidePress = (event: MouseEvent) =>
 
 /**
  * The friends button (ADR-075): in the app header (replacing the inert bell) and in the game
- * shell's pinned page bar. The badge counts pending incoming requests (later also unread DMs,
- * part C). It opens the friends panel as a glass popover below it (the only glass layer over the
+ * shell's pinned page bar. The badge counts pending incoming requests plus unread private
+ * messages from friends (ADR-079). It opens the friends panel as a glass popover below it (the only glass layer over the
  * page there; everything inside sits on it without blur of its own).
  */
 export function FriendsButton({ className }: { className?: string }) {
   const meId = useMeId();
   const { data: incoming = 0 } = useFriends((list) => list.incoming.length, meId !== null);
+  // Unread private messages from current friends (ADR-079) add to the badge.
+  const { data: friendIds = '' } = useFriends(
+    (list) => list.friends.map((u) => u.id).join(','),
+    meId !== null,
+  );
+  const unread = useDmUnreadTotal(friendIds);
+  // Pending custom-room invites (ADR-078) add to the badge as well.
+  const invites = useLobbyInviteStore((s) => s.invites.length);
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmUserAction | null>(null);
   const unfriend = useUnfriend();
@@ -66,8 +76,12 @@ export function FriendsButton({ className }: { className?: string }) {
     useRole(context, { role: 'dialog' }),
   ]);
 
-  const label =
-    incoming > 0 ? `Friends, ${incoming} new request${incoming === 1 ? '' : 's'}` : 'Friends';
+  const label = [
+    'Friends',
+    ...(incoming > 0 ? [`${incoming} new request${incoming === 1 ? '' : 's'}`] : []),
+    ...(unread > 0 ? [`${unread} unread message${unread === 1 ? '' : 's'}`] : []),
+    ...(invites > 0 ? [`${invites} invite${invites === 1 ? '' : 's'}`] : []),
+  ].join(', ');
 
   return (
     <>
@@ -86,7 +100,7 @@ export function FriendsButton({ className }: { className?: string }) {
         >
           <FontAwesomeIcon icon={faUserGroup} />
           <CountBadge
-            count={incoming}
+            count={incoming + unread + invites}
             data-testid="friends-badge"
             className="absolute -top-1 -right-1"
           />
@@ -106,7 +120,7 @@ export function FriendsButton({ className }: { className?: string }) {
                 glare={false}
                 className="min-h-0 w-full overflow-y-auto overscroll-contain rounded-xl p-1.5 text-[ghostwhite]"
               >
-                <FriendsPanel onConfirm={setConfirm} />
+                <FriendsPanel onConfirm={setConfirm} onClose={() => setOpen(false)} />
               </GlassPanel>
             </div>
           </FloatingFocusManager>

@@ -5,6 +5,14 @@ export interface DigivolveCondition {
   level: number | null;
 }
 
+/** Card rarities the app knows (upstream `rarity`, human 2026-11-09). */
+export const CARD_RARITIES = ['C', 'U', 'R', 'SR', 'SEC', 'P'] as const;
+
+export type CardRarity = (typeof CARD_RARITIES)[number];
+
+export const isCardRarity = (value: unknown): value is CardRarity =>
+  typeof value === 'string' && (CARD_RARITIES as readonly string[]).includes(value);
+
 /** Ban/restriction text per region, passed through from upstream unchanged. */
 export interface CardRestrictions {
   chinese: string;
@@ -51,6 +59,11 @@ export interface Card {
   optionCardEffect: string | null;
   restrictions: CardRestrictions | null;
   illustrator: string | null;
+  /**
+   * Upstream `rarity` when it is one of `CARD_RARITIES` (trimmed, case-insensitive); `null` for
+   * "-", a missing value and anything else (2026-11-09: "UR", 43 printings).
+   */
+  rarity: CardRarity | null;
 }
 
 /** Card images are hosted as `<CARD_IMAGE_BASE_URL><code>.webp`. */
@@ -98,4 +111,5 @@ export const FALLBACK_CARD: Card = {
   optionCardEffect: null,
   restrictions: { chinese: '', english: '', japanese: '', korean: '' },
   illustrator: null,
+  rarity: null,
 };

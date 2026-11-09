@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildImageUrl, mapUpstreamCard } from '../src/cards/mapUpstreamCard';
+import { buildImageUrl, mapUpstreamCard, parseRarity } from '../src/cards/mapUpstreamCard';
 import { agumon, option, restrictions } from './fixtures/upstreamCards';
 
 describe('mapUpstreamCard', () => {
@@ -36,7 +36,21 @@ describe('mapUpstreamCard', () => {
       optionCardEffect: null,
       restrictions,
       illustrator: 'Someone',
+      rarity: 'C',
     });
+  });
+
+  it('rarity: the six known values (trimmed, any case); "-", missing and unknown → null', () => {
+    for (const r of ['C', 'U', 'R', 'SR', 'SEC', 'P']) {
+      expect(mapUpstreamCard({ ...agumon, rarity: r })!.rarity).toBe(r);
+    }
+    expect(parseRarity(' sec ')).toBe('SEC');
+    expect(parseRarity('-')).toBeNull();
+    expect(parseRarity('UR')).toBeNull();
+    expect(parseRarity(undefined)).toBeNull();
+    expect(parseRarity(3)).toBeNull();
+    const { rarity: _rarity, ...noRarity } = agumon;
+    expect(mapUpstreamCard(noRarity)!.rarity).toBeNull();
   });
 
   it('"-" fields → null, image falls back to the id, odd numbers → 0 / null', () => {

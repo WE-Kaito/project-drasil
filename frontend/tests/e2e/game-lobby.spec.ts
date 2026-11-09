@@ -5,6 +5,7 @@ import {
   deckStatistics,
   expandDeck,
   indexCards,
+  allowedFormats,
 } from '@drasil/shared';
 import { installColyseusMock } from './colyseusMock';
 import { CARDS } from './gameFixtures';
@@ -25,6 +26,7 @@ const ownDeck = (id: string, name: string, main: string[]) => {
     mainSleeveId: 'default',
     eggSleeveId: 'default',
     statistics: deckStatistics(main, egg, indexCards([])),
+    allowedFormats: allowedFormats({ main, egg }, indexCards([])),
     createdAt: '2026-11-01T00:00:00.000Z',
     updatedAt: '2026-11-01T00:00:00.000Z',
   };
@@ -51,6 +53,7 @@ const STARTERS = STARTER_DECKS.map((deck) => {
     mainSleeveId: deck.mainSleeveId,
     eggSleeveId: deck.eggSleeveId,
     statistics: deckStatistics(main, egg, indexCards([])),
+    allowedFormats: allowedFormats({ main, egg }, indexCards([])),
   };
 });
 const STARTER_NAME = STARTERS[0]!.name;
@@ -87,8 +90,9 @@ async function loggedIn(page: Page, decks: unknown[] = [READY, RESTRICTED, INCOM
 const deckSelect = (page: Page) => page.getByRole('combobox', { name: 'Deck' });
 const playButton = (page: Page) => page.getByRole('button', { name: 'Start search' });
 const stopButton = (page: Page) => page.getByRole('button', { name: 'Cancel search' });
+// Scoped to Quick Play: the custom-room section below has the same format pills (ADR-078).
 const format = (page: Page, name: 'Standard' | 'Starter Matchups') =>
-  page.getByRole('radio', { name });
+  page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name });
 
 /** The visible radio label (the native radio is visually hidden): click it like a user. */
 const modeLabel = (page: Page, name: 'Standard' | 'Starter Matchups') =>
@@ -203,7 +207,8 @@ test.describe('desktop 1440x900', () => {
         .getByTestId('deck-column')
         .locator('xpath=ancestor-or-self::*[contains(@class,"backdrop-blur")]'),
     ).toHaveCount(0);
-    await expect(page.getByRole('combobox')).toHaveCount(1);
+    // (the Create room card below has its own format select)
+    await expect(page.getByTestId('play-view').getByRole('combobox')).toHaveCount(1);
     // the select is the top section of the tile's frame: one framed object
     const select = deckSelect(page);
     await expect(select).toHaveAttribute('data-variant', 'sheen');
@@ -734,7 +739,7 @@ test.describe('mobile 360x740', () => {
     const button = (await playButton(page).boundingBox())!;
     expect(quick.x + quick.width).toBeLessThanOrEqual(360);
     expect(button.x + button.width).toBeLessThanOrEqual(quick.x + quick.width);
-    const pills = page.getByTestId('pill-radio');
+    const pills = page.getByTestId('quick-play-column').getByTestId('pill-radio');
     const p0 = (await pills.first().boundingBox())!;
     const p1 = (await pills.last().boundingBox())!;
     expect(Math.abs(p0.y - p1.y)).toBeLessThanOrEqual(0.5);

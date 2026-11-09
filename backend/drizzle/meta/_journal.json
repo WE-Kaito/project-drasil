@@ -78,6 +78,20 @@
       "when": 1794174964487,
       "tag": "0010_friends_unique_names",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794177419867,
+      "tag": "0011_direct_messages_pending",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794248474305,
+      "tag": "0012_deck_allowed_formats",
+      "breakpoints": true
     }
   ]
 }

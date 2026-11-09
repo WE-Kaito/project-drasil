@@ -1,5 +1,6 @@
 import {
   STARTER_DECKS,
+  allowedFormats,
   deckStatistics,
   expandDeck,
   indexCards,
@@ -28,7 +29,7 @@ function current(): Derived | null {
 /** Card index for deck statistics and default covers, or null before the first card load. */
 export const getCardIndex = (): CardIndex | null => current()?.index ?? null;
 
-/** The four starter decks with statistics, cached per card set; null before the first load. */
+/** The starter decks with statistics and formats (ADR-080), cached per card set; null before the first load. */
 export function getStarterDtos(): StarterDeckDto[] | null {
   const state = current();
   if (!state) return null;
@@ -45,6 +46,7 @@ export function getStarterDtos(): StarterDeckDto[] | null {
       mainSleeveId: deck.mainSleeveId,
       eggSleeveId: deck.eggSleeveId,
       statistics: deckStatistics(main, egg, state.index),
+      allowedFormats: allowedFormats({ main, egg }, state.index),
     };
   });
   return state.starters;

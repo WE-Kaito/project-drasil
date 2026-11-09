@@ -5,7 +5,7 @@
  * with `quickPlayBlocker`, the same rule the lobby UI uses. Two queued users are paired into a new
  * game room; both receive `QUICK_PLAY_MATCHED` and are dropped from the queue.
  */
-import { deckReadiness } from '../decks/readiness';
+import type { DeckFormat } from '../decks/formats';
 
 /** Colyseus room name of the Quick Play queue. */
 export const QUICK_PLAY_ROOM = 'quickPlay';
@@ -48,15 +48,14 @@ export interface QuickPlayMatched {
 
 /**
  * Why `deck` may not search in `format`, or null when it may (human 2026-11-04): Standard needs a
- * complete deck that keeps the ban / restriction list (`deckReadiness` = `ready`). "Starter Deck
- * only" needs no deck at all (ADR-066): both players pick from a matchup in the game room.
+ * deck whose server-computed `allowedFormats` holds `standard` (ADR-080: complete and keeping the
+ * ban / restriction list, the old `deckReadiness` = `ready`). "Starter Deck only" needs no deck at
+ * all (ADR-066): both players pick from a matchup in the game room.
  */
 export function quickPlayBlocker(
   format: QuickPlayFormat,
-  deck: { kind: 'mine' | 'starter'; main: readonly string[]; egg: readonly string[] } | undefined,
+  deck: { allowedFormats: readonly DeckFormat[] } | undefined,
 ): string | null {
   if (format === 'starter') return null;
-  return deck && deckReadiness(deck.main, deck.egg) === 'ready'
-    ? null
-    : 'Pick a complete, ban-list-legal deck';
+  return deck?.allowedFormats.includes('standard') ? null : 'Pick a complete, ban-list-legal deck';
 }

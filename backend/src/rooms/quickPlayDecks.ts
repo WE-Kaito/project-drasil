@@ -1,6 +1,7 @@
-import { STARTER_DECKS, expandDeck } from '@drasil/shared';
+import { STARTER_DECKS, expandDeck, type DeckFormat } from '@drasil/shared';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../db/client';
+import { computeFormats, rowFormats } from '../db/deckFormats';
 import { decks } from '../db/schema';
 
 /** A deck as the queue and the game room use it, loaded server-side (ADR-060). */
@@ -11,6 +12,8 @@ export interface QuickPlayDeck {
   egg: string[];
   mainSleeveId: string;
   eggSleeveId: string;
+  /** Server-computed formats (ADR-080): stored on own decks, computed for starters. */
+  allowedFormats: DeckFormat[];
 }
 
 /**
@@ -29,13 +32,16 @@ export async function loadQuickPlayDeck(
   if (kind === 'starter') {
     const starter = STARTER_DECKS.find((d) => d.id === id);
     if (!starter) return null;
+    const main = expandDeck(starter.main);
+    const egg = expandDeck(starter.egg);
     return {
       kind: 'starter',
       name: starter.name,
-      main: expandDeck(starter.main),
-      egg: expandDeck(starter.egg),
+      main,
+      egg,
       mainSleeveId: starter.mainSleeveId,
       eggSleeveId: starter.eggSleeveId,
+      allowedFormats: computeFormats(main, egg) ?? [],
     };
   }
   if (kind !== 'mine' || id.length === 0 || id.length > 64) return null;
@@ -52,5 +58,6 @@ export async function loadQuickPlayDeck(
     egg: row.egg,
     mainSleeveId: row.mainSleeveId,
     eggSleeveId: row.eggSleeveId,
+    allowedFormats: rowFormats(row),
   };
 }

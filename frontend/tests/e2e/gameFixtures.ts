@@ -5,6 +5,7 @@ import {
   expandDeck,
   indexCards,
   type Card,
+  allowedFormats,
 } from '@drasil/shared';
 import { expect, type Page } from '@playwright/test';
 
@@ -102,6 +103,7 @@ export const FIXTURE_DECK = {
   mainSleeveId: 'default',
   eggSleeveId: 'default',
   statistics: deckStatistics(FIXTURE_MAIN, FIXTURE_EGG, index),
+  allowedFormats: allowedFormats({ main: FIXTURE_MAIN, egg: FIXTURE_EGG }, index),
   createdAt: '2026-10-20T10:00:00.000Z',
   updatedAt: '2026-10-20T10:00:00.000Z',
 };
@@ -113,7 +115,14 @@ export const GALLANTMON_DECK = starterName('starter-gallantmon');
 const STARTERS = STARTER_DECKS.map((deck) => {
   const main = expandDeck(deck.main);
   const egg = expandDeck(deck.egg);
-  return { ...deck, ownerId: null, main, egg, statistics: deckStatistics(main, egg, index) };
+  return {
+    ...deck,
+    ownerId: null,
+    main,
+    egg,
+    statistics: deckStatistics(main, egg, index),
+    allowedFormats: allowedFormats({ main, egg }, index),
+  };
 });
 
 const json = (body: unknown, status = 200) => ({

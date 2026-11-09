@@ -1,8 +1,20 @@
-import { cardImageUrl, type Card, type CardRestrictions } from '@drasil/shared';
+import {
+  cardImageUrl,
+  isCardRarity,
+  type Card,
+  type CardRarity,
+  type CardRestrictions,
+} from '@drasil/shared';
 
 /** Upstream card list (TakaOtaku/Digimon-Card-App, English). */
 export const UPSTREAM_CARDS_URL =
   'https://raw.githubusercontent.com/TakaOtaku/Digimon-Card-App/main/src/assets/cardlists/PreparedDigimonCardsENG.json';
+
+/**
+ * Version of the mapping below. It is part of the stored source hash (`cardSync`), so a new version
+ * re-maps and re-stores an unchanged upstream body. 2: `rarity` (2026-11-09).
+ */
+export const CARD_MAPPING_VERSION = 2;
 
 /** Placeholder entries upstream; never cards. */
 const CATEGORY_PLACEHOLDER = '[[:Category:|]]';
@@ -53,6 +65,12 @@ function parseLevel(value: unknown): number | null {
   const part = s.split('.')[1];
   if (part === undefined) throw new Error(`malformed cardLv "${s}"`);
   return safeParseInt(part);
+}
+
+/** Upstream `rarity` ("C" … "P"), trimmed and upper-cased; "-", missing and unknown → null. */
+export function parseRarity(value: unknown): CardRarity | null {
+  const s = str(value)?.trim().toUpperCase();
+  return isCardRarity(s) ? s : null;
 }
 
 function parseRestrictions(value: unknown): CardRestrictions | null {
@@ -119,5 +137,6 @@ export function mapUpstreamCard(raw: unknown): Card | null {
     optionCardEffect: dash(raw.optionCardEffect),
     restrictions: parseRestrictions(raw.restrictions),
     illustrator: str(raw.illustrator),
+    rarity: parseRarity(raw.rarity),
   };
 }

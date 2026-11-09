@@ -33,6 +33,7 @@ export const agumon = {
   optionCardEffect: '-',
   restrictions,
   illustrator: 'Someone',
+  rarity: 'C',
 };
 
 export const option = {

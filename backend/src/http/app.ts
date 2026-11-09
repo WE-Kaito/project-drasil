@@ -6,6 +6,7 @@ import { cardRoutes } from './cards';
 import { chatRoutes } from './chat';
 import { deckRoutes } from './decks';
 import { friendRoutes } from './friends';
+import { lobbyRoutes } from './lobbies';
 import { meRoutes } from './me';
 
 export const app = new Hono();
@@ -32,3 +33,5 @@ app.route('/api/decks', deckRoutes);
 app.route('/api/chat', chatRoutes);
 
 app.route('/api/friends', friendRoutes);
+
+app.route('/api/lobbies', lobbyRoutes);

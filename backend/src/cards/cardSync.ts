@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Card } from '@drasil/shared';
 import type { CardDb } from './cardDb';
 import { getCards, setCards } from './cardStore';
-import { UPSTREAM_CARDS_URL, mapUpstreamCard } from './mapUpstreamCard';
+import { CARD_MAPPING_VERSION, UPSTREAM_CARDS_URL, mapUpstreamCard } from './mapUpstreamCard';
 
 export const SYNC_TIMEOUT_MS = 30_000;
 /** A card list older than this is refetched. */
@@ -16,6 +16,42 @@ export interface SyncDeps {
   db: CardDb;
   log: Pick<Console, 'info' | 'warn' | 'error'>;
   timeoutMs?: number;
+  /**
+   * Runs after the in-memory card set changed (boot load, an updated sync), e.g. to refresh the
+   * decks' stored formats (ADR-080). Its failure is logged, never thrown.
+   */
+  onCardsChanged?: () => Promise<unknown>;
+}
+
+/** Prefix of the stored hash: the mapping version the stored cards were mapped with. */
+const HASH_PREFIX = `m${CARD_MAPPING_VERSION}:`;
+
+/**
+ * Stored hash of an upstream body: `m<mapping version>:` + sha256 of the body, so a new mapping
+ * (`CARD_MAPPING_VERSION`) re-maps an unchanged body instead of skipping it, and the boot sees
+ * that the stored cards predate it (`predatesMapping`).
+ */
+export const sourceHashOf = (body: string) =>
+  HASH_PREFIX + createHash('sha256').update(body).digest('hex');
+
+/** The stored sync state was written by an older mapping (or none is stored). */
+export const predatesMapping = (state: { sourceHash: string } | null) =>
+  !state?.sourceHash.startsWith(HASH_PREFIX);
+
+/**
+ * Stored cards of an older mapping (also cards upstream dropped, never re-mapped: rows are not
+ * deleted) get the defaults of the newer fields.
+ */
+const withCurrentFields = (card: Card): Card =>
+  'rarity' in card ? card : { ...(card as Card), rarity: null };
+
+async function cardsChanged(deps: SyncDeps) {
+  if (!deps.onCardsChanged) return;
+  try {
+    await deps.onCardsChanged();
+  } catch (err) {
+    deps.log.error('cards: post-load hook failed', describeError(err));
+  }
 }
 
 export type SyncResult = 'updated' | 'unchanged' | 'failed';
@@ -82,7 +118,7 @@ function mapAll(raw: unknown, log: SyncDeps['log']): Card[] {
 export async function syncCards(deps: SyncDeps): Promise<SyncResult> {
   try {
     const body = await fetchBody(deps);
-    const sourceHash = createHash('sha256').update(body).digest('hex');
+    const sourceHash = sourceHashOf(body);
     const now = deps.now();
     const state = await deps.db.getSyncState();
     if (state?.sourceHash === sourceHash) {
@@ -95,6 +131,7 @@ export async function syncCards(deps: SyncDeps): Promise<SyncResult> {
     await deps.db.saveCards(mapped, { fetchedAt: now, sourceHash, count: mapped.length });
     setCards([...(getCards() ?? []), ...mapped]);
     deps.log.info(`cards: synced ${mapped.length} cards`);
+    await cardsChanged(deps);
     return 'updated';
   } catch (err) {
     deps.log.error('cards: sync failed', describeError(err));
@@ -120,15 +157,21 @@ export function syncIfStale(deps: SyncDeps): Promise<unknown> {
 }
 
 /**
- * Boot: load the stored cards into memory, then sync if stale, then re-check every hour. Every
- * promise is caught here; nothing escapes as an unhandled rejection.
+ * Boot: load the stored cards into memory, then sync if stale (or at once when the stored cards
+ * predate the current mapping, `predatesMapping`), then re-check every hour. Every promise is
+ * caught here; nothing escapes as an unhandled rejection.
  */
 export function startCardSync(deps: SyncDeps): void {
   const boot = async () => {
     const stored = await deps.db.loadCards();
-    if (stored.length > 0) setCards(stored);
+    if (stored.length > 0) setCards(stored.map(withCurrentFields));
     deps.log.info(`cards: loaded ${stored.length} cards from the database`);
-    await syncIfStale(deps);
+    if (stored.length > 0 && predatesMapping(await deps.db.getSyncState())) {
+      deps.log.info('cards: stored cards predate the current mapping, re-syncing');
+      if ((await syncCards(deps)) === 'updated') return;
+    } else await syncIfStale(deps);
+    // An unchanged / failed / skipped sync left the loaded set: refresh its dependants once.
+    if (stored.length > 0) await cardsChanged(deps);
   };
   boot().catch((err: unknown) => deps.log.error('cards: boot load failed', describeError(err)));
   setInterval(() => {

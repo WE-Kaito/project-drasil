@@ -18,6 +18,8 @@ import {
   type GameRoomInfo,
   type GameSnapshot,
   type InactivityStatus,
+  type LobbyRequest,
+  type LobbyStatus,
   type ReducerContext,
   type RematchStatus,
   type RoomLogItem,
@@ -39,6 +41,7 @@ import { soundForAction } from '../../../sound/soundForAction';
 import { boardUi, type BoardUi } from './boardUiStore';
 import { cancelCardFlights, captureCardFlights } from './cardFlights';
 import { captureSecuritySlide } from './zones/securitySlide';
+import { takeRoomPassword } from '../../../state/roomPasswords';
 
 export interface SessionDeck {
   name: string;
@@ -49,7 +52,18 @@ export interface SessionDeck {
 }
 
 /** Why an online game could not be shown. */
-export type GameError = 'not_found' | 'unauthenticated' | 'cards' | 'failed' | 'closed';
+export type GameError =
+  | 'not_found'
+  | 'unauthenticated'
+  | 'cards'
+  | 'failed'
+  | 'closed'
+  /** A custom room refused the join (private without invite, kicked, blocked; ADR-078). */
+  | 'not_allowed'
+  /** A password room: missing or wrong password (human 2026-11-09). */
+  | 'password'
+  /** Both seats taken and the room allows no spectators. */
+  | 'full';
 
 interface SessionState {
   /** `connecting`: online join / first snapshot pending; `error`: see `error`. */
@@ -119,6 +133,10 @@ interface SessionState {
    * status), so the countdown display reads the room's deadline robustly.
    */
   clockOffset: number;
+  /** Online custom rooms (ADR-078): the room's lobby status; null in a Quick Play game. */
+  lobby: LobbyStatus | null;
+  /** Online custom rooms: the leader removed me (`kicked`) or left (`dissolved`). */
+  lobbyClosed: 'kicked' | 'dissolved' | null;
 }
 
 /** A live forced deck assignment stays on screen this long before rock-paper-scissors (ms). */
@@ -159,6 +177,8 @@ const IDLE_SESSION: SessionState = {
   deckPickDone: false,
   inactivity: null,
   clockOffset: 0,
+  lobby: null,
+  lobbyClosed: null,
 };
 
 /** Session metadata outside `GameState` (deck name, sleeves, opponent, role). */
@@ -175,6 +195,8 @@ interface Connection {
   deckPick(request: DeckPickRequest): void;
   /** Online: start the opponent's inactivity countdown (ADR-067). */
   startInactivityTimer(): void;
+  /** Online custom rooms (ADR-078): a lobby-stage request. */
+  lobby(request: LobbyRequest): void;
   sendChat(text: string): boolean;
   stop(): void;
 }
@@ -312,6 +334,7 @@ function startGame(deck: SessionDeck, index: CardIndex, options: { rematch?: boo
     pickRps: () => undefined,
     deckPick: () => undefined,
     startInactivityTimer: () => undefined,
+    lobby: () => undefined,
     rematch: () => {
       if (lastLocal) startGame(lastLocal.deck, lastLocal.index, { rematch: true });
     },
@@ -466,6 +489,12 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
       if (!live()) return;
       useGameSession.setState({ inactivity: status, clockOffset: status.serverNow - Date.now() });
     },
+    onLobby(status: LobbyStatus) {
+      if (live()) useGameSession.setState({ lobby: status });
+    },
+    onLobbyClosed(reason: 'kicked' | 'dissolved') {
+      if (live()) useGameSession.setState({ lobbyClosed: reason, reconnecting: false });
+    },
     onRematch(status: RematchStatus) {
       if (live()) useGameSession.setState({ rematchVotes: [status.votes[0], status.votes[1]] });
     },
@@ -492,7 +521,7 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
     },
   };
 
-  joinGame(gameId, handlers).then(
+  joinGame(gameId, handlers, takeRoomPassword(gameId)).then(
     (joined) => {
       if (!live()) {
         joined.leave();
@@ -539,6 +568,10 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
           if (inactivity.inactiveSeat === null || inactivity.inactiveSeat === bottomSeat) return;
           joined.startInactivityTimer();
         },
+        lobby: (request) => {
+          const { lobby } = useGameSession.getState();
+          if (lobby && !lobby.started) joined.sendLobby?.(request);
+        },
         sendChat: (text) => {
           if (readOnly() || normalizeChatText(text) === null) return false;
           joined.sendChat(text);
@@ -551,12 +584,19 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
       if (!live()) return;
       console.debug('[game] join failed', error);
       const code = error instanceof RoomJoinError ? error.code : 0;
+      const reason = error instanceof RoomJoinError ? error.message : '';
       failGame(
-        isRoomGone(error)
+        isRoomGone(error) || code === 410
           ? 'not_found'
-          : code === 401 || code === 403
-            ? 'unauthenticated'
-            : 'failed',
+          : code === 403 && (reason === 'private' || reason === 'kicked' || reason === 'blocked')
+            ? 'not_allowed'
+            : code === 403 && reason === 'password'
+              ? 'password'
+              : (code === 409 && reason === 'full') || (code === 403 && reason === 'no_spectators')
+                ? 'full'
+                : code === 401 || code === 403
+                  ? 'unauthenticated'
+                  : 'failed',
       );
     },
   );
@@ -598,6 +638,11 @@ function pickRps(choice: RpsChoice) {
 /** Starter games (ADR-066): choose / lock the own deck or toggle the reroll vote. */
 function deckPick(request: DeckPickRequest) {
   active?.deckPick(request);
+}
+
+/** Online custom rooms (ADR-078): a lobby-stage request (title, format, role, deck, kick, start). */
+function lobbyRequest(request: LobbyRequest) {
+  active?.lobby(request);
 }
 
 /** Online (ADR-067): the opponent of the inactive seat starts its 60 s countdown. */
@@ -645,6 +690,7 @@ const api = {
   pickRps,
   deckPick,
   startInactivityTimer,
+  lobbyRequest,
   finishRps,
   rematch,
   surrender,

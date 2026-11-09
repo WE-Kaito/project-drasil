@@ -10,9 +10,10 @@
     cursor: url('/cursors/Arrow_Down.cur'), auto;
   }
 
-  /* dnd-kit gives draggables `role="button"`: board cards keep their grab cursor (`cursor-hand`). */
+  /* dnd-kit gives draggables `role="button"`: board cards and the sortable deck tiles keep their
+     grab cursor (`cursor-hand`). */
   button,
-  [role='button']:not([aria-roledescription='draggable']),
+  [role='button']:not([aria-roledescription='draggable']):not([aria-roledescription='sortable']),
   a,
   summary {
     cursor: url('/cursors/neon-select.cur'), auto !important;

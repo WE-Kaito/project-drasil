@@ -93,6 +93,45 @@ export type {
   PairCandidate,
 } from './friends/index';
 export {
+  DM_DELIVERED,
+  DM_ERROR,
+  DM_ERROR_TEXT,
+  DM_HISTORY_MAX,
+  DM_MAX_AGE_MS,
+  DM_MAX_LENGTH,
+  DM_MESSAGES,
+  DM_PENDING,
+  DM_QUEUE_MAX,
+  DM_RATE_LIMIT_MS,
+  DM_SEND,
+} from './types/directMessages';
+export type {
+  DirectMessage,
+  DirectMessageBatch,
+  DirectMessageDelivered,
+  DirectMessageError,
+  DirectMessageErrorCode,
+  DirectMessagePending,
+  DirectMessageSend,
+} from './types/directMessages';
+export {
+  addDmEntries,
+  checkDirectMessageSend,
+  directMessageDecision,
+  directMessageExpired,
+  directMessageQueueFull,
+  dmPeer,
+  dmUnreadCount,
+  markDmDelivered,
+  mergeDmBooks,
+  parseDmBook,
+  pruneDmBook,
+  pruneDmLog,
+  settleDmQueued,
+  toDmLogEntry,
+} from './directMessages/index';
+export type { DirectMessageSendCheck, DmBook, DmLogEntry } from './directMessages/index';
+export {
   GLOBAL_CHAT_ERROR,
   GLOBAL_CHAT_DELETE,
   GLOBAL_CHAT_DELETED,
@@ -132,12 +171,14 @@ export { DISCORD_AVATAR_UNLOCK_WINS, discordAvatarUrl } from './data/discordAvat
 export { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, normalizeDisplayName } from './data/displayName';
 export {
   CARD_IMAGE_BASE_URL,
+  CARD_RARITIES,
   FALLBACK_CARD,
   FALLBACK_CARD_NUMBER,
   TOKEN_IMAGE_PATH,
   cardImageUrl,
+  isCardRarity,
 } from './types/card';
-export type { Card, CardRestrictions, DigivolveCondition } from './types/card';
+export type { Card, CardRarity, CardRestrictions, DigivolveCondition } from './types/card';
 export {
   DEFAULT_EGG_SLEEVE_ID,
   DEFAULT_SLEEVE_ID,
@@ -192,3 +233,59 @@ export type {
   // `Stack` is taken by the deck view's stack type (decks/sortStacks).
   Stack as BoardStack,
 } from './types/state';
+export {
+  GAME_LOBBY,
+  GAME_LOBBY_CLOSED_CODE,
+  GAME_LOBBY_KICKED_CODE,
+  LOBBIES_PER_LEADER,
+  LOBBY_INVITE,
+  LOBBY_INVITES,
+  LOBBY_INVITE_DECLINE,
+  LOBBY_INVITE_ERROR_TEXT,
+  LOBBY_INVITE_TTL_MS,
+  LOBBY_MAX_PLAYERS,
+  LOBBY_PASSWORD_MAX,
+  LOBBY_TITLE_MAX,
+  ROOM_LIST,
+  ROOM_LIST_ROOM,
+  LOBBY_FORMATS,
+  isLobbyFormat,
+  isLobbyVisibility,
+  lobbyFormatDescription,
+  lobbyFormatLabel,
+  lobbyPlayMode,
+} from './types/lobby';
+export type {
+  CreateLobbyRequest,
+  CreateLobbyResult,
+  GameJoinOptions,
+  LobbyDeckInfo,
+  LobbyFormat,
+  LobbyInvite,
+  LobbyInviteDecline,
+  LobbyInviteError,
+  LobbyInviteRequest,
+  LobbyInviteResult,
+  LobbyInvitesMessage,
+  LobbyParticipant,
+  LobbyRequest,
+  LobbyRole,
+  LobbyStatus,
+  LobbyVisibility,
+  RoomListMessage,
+  RoomListing,
+} from './types/lobby';
+export {
+  defaultLobbyTitle,
+  lobbyDeckEligible,
+  lobbyEntryBlocker,
+  lobbyInviteDecision,
+  lobbyJoinRole,
+  lobbyListed,
+  lobbyPlayerCount,
+  lobbyStartBlocker,
+  normalizeLobbyPassword,
+  normalizeLobbyTitle,
+  visibleRooms,
+} from './lobby/index';
+export type { LobbyInviteCheck, LobbyListEntry } from './lobby/index';

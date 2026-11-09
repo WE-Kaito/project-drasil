@@ -9,6 +9,9 @@ import {
   GAME_DECK_PICK,
   GAME_INACTIVITY,
   GAME_INFO,
+  GAME_LOBBY,
+  GAME_LOBBY_CLOSED_CODE,
+  GAME_LOBBY_KICKED_CODE,
   GAME_LOG,
   GAME_LOG_HISTORY,
   GAME_MAX_CLIENTS,
@@ -24,15 +27,24 @@ import {
   applyAction,
   automationDelayMs,
   createInitialState,
+  defaultLobbyTitle,
   describeAction,
   expandDeck,
   gameStartActions,
   isClientAction,
   isKnownStarterDeckId,
+  isLobbyFormat,
   isRpsChoice,
+  lobbyDeckEligible,
+  lobbyEntryBlocker,
+  lobbyPlayMode,
+  lobbyPlayerCount,
+  lobbyStartBlocker,
+  LOBBY_MAX_PLAYERS,
   mulliganActions,
   nextMatchup,
   normalizeChatText,
+  normalizeLobbyTitle,
   rematchActions,
   rematchStarter,
   resolveCard,
@@ -55,6 +67,10 @@ import {
   type GameSnapshot,
   type GameState,
   type InactivityStatus,
+  type LobbyRole,
+  type LobbyStatus,
+  type LobbyVisibility,
+  type LobbyFormat,
   type QuickPlayFormat,
   type ReducerContext,
   type RematchStatus,
@@ -69,7 +85,11 @@ import {
 } from '@drasil/shared';
 import { getCardIndex } from '../cards/cardIndex';
 import { recordResult } from '../db/gameResults';
-import { takeGameSetup } from './gameSetups';
+import { blockedEither } from '../friends/friendStore';
+import { isLobbySetup, takeGameSetup, type GameSetupPlayer } from './gameSetups';
+import { consumeInvites, dropInvitesForGame, hasInvite } from './lobbyInvites';
+import { publishLobby, removeLobby } from './lobbyRegistry';
+import { loadQuickPlayDeck, type QuickPlayDeck } from './quickPlayDecks';
 import { randomIndex, randomSeat, relayRandom } from './random';
 import { releaseRoom, setSeated } from './inGame';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
@@ -85,6 +105,43 @@ interface DeckPick {
   reroll: [boolean, boolean];
   rerolled: boolean;
   resolved: DeckPickResolution | null;
+}
+
+/** One user in a custom room's lobby stage (ADR-078); several tabs are one member. */
+interface LobbyMember {
+  userId: string;
+  displayName: string;
+  avatarId: string;
+  discordAvatarUrl: string | null;
+  role: LobbyRole;
+  /** The server-loaded deck and its key; null before one was chosen. */
+  deckKey: string | null;
+  deck: QuickPlayDeck | null;
+  /** Bumped by every deck request: a slower, older load is dropped. */
+  deckRequest: number;
+}
+
+/** A custom room's lobby (ADR-078); kept after the start for the private-room join rule. */
+interface Lobby {
+  title: string;
+  leaderId: string;
+  leaderName: string;
+  format: LobbyFormat;
+  visibility: LobbyVisibility;
+  /** Fixed at creation (human 2026-11-09). */
+  spectatorsAllowed: boolean;
+  /** Null: none. Only ever compared here, never sent. */
+  password: string | null;
+  /** Join order. */
+  members: Map<string, LobbyMember>;
+  /** Removed by the leader: may not come back. */
+  kicked: Set<string>;
+  /** Everyone who ever entered (a private room lets them back in, also after the start). */
+  admitted: Set<string>;
+  started: boolean;
+  /** Dissolved (the leader left): the room is disconnecting. */
+  closed: boolean;
+  createdAt: number;
 }
 
 /** The inactivity measurement of the turn seat (ADR-067). */
@@ -111,9 +168,21 @@ function pushCapped<T>(list: T[], value: T, cap: number) {
  * Two-seat game room: the deterministic action relay (ADR-060). It holds a plain `GameState` and
  * `seq`; it never enforces game rules.
  *
- * - Created only by the Quick Play queue (`matchMaker.createRoom` with a registered setup id):
- *   both users' ids, names, avatars and server-loaded decks. Who sits on seat 0 is decided here
- *   with the CSPRNG; who starts is decided by rock-paper-scissors (ADR-061).
+ * - Created only with a registered setup id (`matchMaker.createRoom`): by the Quick Play queue
+ *   (both users' ids, names, avatars and server-loaded decks) or by `POST /api/lobbies` (a custom
+ *   room, ADR-078: leader, format, visibility). Who sits on seat 0 is decided here with the
+ *   CSPRNG; who starts is decided by rock-paper-scissors (ADR-061).
+ * - Custom rooms (ADR-078) open with the lobby stage (`GAME_LOBBY`, room metadata, never in
+ *   `GameState`): joiners are players while one of the two player seats is free, else
+ *   spectators, and may switch while a seat is free; the leader edits title and format, kicks
+ *   (close code `GAME_LOBBY_KICKED_CODE`, no way back) and starts once `lobbyStartBlocker` allows
+ *   it (Standard: both players' server-loaded decks eligible). Private rooms admit the leader,
+ *   invited users (`lobbyInvites`) and earlier members only; a lobby join is refused when the
+ *   user blocks or is blocked by a member. A non-leader's last connection leaving frees their
+ *   place; the leader's dissolves the lobby (everyone closed with `GAME_LOBBY_CLOSED_CODE`).
+ *   Lobby connections may reconnect for `lobbyReconnectSeconds`. Start: the two players become
+ *   the seats exactly like a Quick Play match (seat order by CSPRNG, Starter deck pick, …); the
+ *   room list entry and the lobby's invites go away; everything below applies unchanged.
  * - Starter games (ADR-066, human 2026-11-07) open with the deck-pick stage (`GAME_DECK_PICK`):
  *   the room draws one of `STARTER_MATCHUPS` (CSPRNG); each seat logs in one of its two decks
  *   (switching freely) and locks it with "ready"; everyone sees both current choices. One reroll
@@ -176,6 +245,8 @@ function pushCapped<T>(list: T[], value: T, cap: number) {
 export class GameRoom extends Room {
   /** Reconnection / abandon window in seconds (tests shorten it). */
   static reconnectSeconds = GAME_RECONNECT_SECONDS;
+  /** Reconnection window of lobby-stage connections in seconds (ADR-078; tests shorten it). */
+  static lobbyReconnectSeconds = 30;
   /** Inactivity notice / countdown (ms; tests shorten them, ADR-067). */
   static inactivityNoticeMs = INACTIVITY_NOTICE_MS;
   static inactivityCountdownMs = INACTIVITY_COUNTDOWN_MS;
@@ -216,6 +287,12 @@ export class GameRoom extends Room {
   private inactivity: Inactivity | null = null;
   /** Each seat's last applied client action (room clock, ADR-067). */
   private readonly lastActivity: [number, number] = [0, 0];
+  /** Custom rooms (ADR-078): the lobby; null in a Quick Play room. */
+  private lobby: Lobby | null = null;
+  /** sessionId → userId of every connection (dropped ones included until they leave). */
+  private readonly sessionUsers = new Map<string, string>();
+  /** Connections the room closes itself (kick, dissolve): no reconnection for them. */
+  private readonly closing = new Set<string>();
 
   static override async onAuth(
     token: string,
@@ -235,33 +312,28 @@ export class GameRoom extends Room {
     this.ctx = { catalog: (id) => resolveCard(index, id) };
     this.autoDispose = false;
     this.maxClients = GAME_MAX_CLIENTS;
-    this.format = setup.format;
-
-    const [a, b] = setup.players;
-    const seated = randomSeat() === 0 ? ([a, b] as const) : ([b, a] as const);
-    this.seatMeta = [seated[0], seated[1]].map((p) => ({
-      userId: p.userId,
-      displayName: p.displayName,
-      avatarId: p.avatarId,
-      discordAvatarUrl: p.discordAvatarUrl,
-      // Starter: no deck until the deck-pick stage is resolved.
-      deckName: p.deck?.name ?? '',
-      mainSleeveId: p.deck?.mainSleeveId ?? DEFAULT_SLEEVE_ID,
-      eggSleeveId: p.deck?.eggSleeveId ?? DEFAULT_EGG_SLEEVE_ID,
-    })) as [SeatMeta, SeatMeta];
-    if (this.format === 'starter') {
-      this.pick = {
-        matchup: nextMatchup(null, randomIndex(STARTER_MATCHUPS.length)),
-        chosen: [null, null],
-        ready: [false, false],
-        reroll: [false, false],
-        rerolled: false,
-        resolved: null,
+    if (isLobbySetup(setup)) {
+      const { leaderId, leaderName, format, visibility, title, spectatorsAllowed, password } =
+        setup.lobby;
+      this.format = lobbyPlayMode(format);
+      this.lobby = {
+        title: title ?? defaultLobbyTitle(leaderName),
+        leaderId,
+        leaderName,
+        format,
+        visibility,
+        spectatorsAllowed,
+        password,
+        members: new Map(),
+        kicked: new Set(),
+        admitted: new Set([leaderId]),
+        started: false,
+        closed: false,
+        createdAt: GameRoom.now(),
       };
+      this.publishLobby();
     } else {
-      const [d0, d1] = [seated[0].deck, seated[1].deck];
-      if (!d0 || !d1) throw new ServerError(400, 'standard games need both decks');
-      this.decks = [d0, d1];
+      this.seatPlayers(setup.format, setup.players);
     }
 
     this.onMessage(GAME_ACTION, (client, payload: unknown) =>
@@ -291,19 +363,85 @@ export class GameRoom extends Room {
     this.onMessage(CHAT_MESSAGE, (client, payload: unknown) =>
       this.guard('chat', () => this.chat(client, payload)),
     );
+    this.onMessage(GAME_LOBBY, (client, payload: unknown) =>
+      this.guard('lobby', () => this.lobbyRequest(client, payload)),
+    );
     // Nobody may ever come: the room still goes away.
     this.armAbandonTimer();
   }
 
-  override onJoin(client: Client) {
+  /**
+   * The two players become the seats (a Quick Play match, or a custom room's start): seat order
+   * by the CSPRNG; Standard takes their server-loaded decks, Starter opens the deck-pick stage.
+   */
+  private seatPlayers(
+    format: QuickPlayFormat,
+    players: readonly [GameSetupPlayer, GameSetupPlayer],
+  ) {
+    this.format = format;
+    const [a, b] = players;
+    const seated = randomSeat() === 0 ? ([a, b] as const) : ([b, a] as const);
+    this.seatMeta = [seated[0], seated[1]].map((p) => ({
+      userId: p.userId,
+      displayName: p.displayName,
+      avatarId: p.avatarId,
+      discordAvatarUrl: p.discordAvatarUrl,
+      // Starter: no deck until the deck-pick stage is resolved.
+      deckName: p.deck?.name ?? '',
+      mainSleeveId: p.deck?.mainSleeveId ?? DEFAULT_SLEEVE_ID,
+      eggSleeveId: p.deck?.eggSleeveId ?? DEFAULT_EGG_SLEEVE_ID,
+    })) as [SeatMeta, SeatMeta];
+    if (this.format === 'starter') {
+      this.pick = {
+        matchup: nextMatchup(null, randomIndex(STARTER_MATCHUPS.length)),
+        chosen: [null, null],
+        ready: [false, false],
+        reroll: [false, false],
+        rerolled: false,
+        resolved: null,
+      };
+    } else {
+      const [d0, d1] = [seated[0].deck, seated[1].deck];
+      if (!d0 || !d1) throw new ServerError(400, 'standard games need both decks');
+      this.decks = [d0, d1];
+    }
+  }
+
+  override onJoin(client: Client, options?: { password?: unknown }): void | Promise<void> {
+    if (this.lobby && !this.lobby.started) return this.joinLobby(client, options?.password);
+    this.joinGame(client, options?.password);
+  }
+
+  /** A join once the game exists (Quick Play, or a custom room after its start). */
+  private joinGame(client: Client, password?: unknown) {
     const auth = client.auth as RoomAuth;
     const seat = this.seatMeta ? seatOfUser({ seats: this.seatMeta }, auth.userId) : null;
+    // A private custom room after its start (ADR-078): its seats and earlier members only.
+    if (
+      seat === null &&
+      this.lobby?.visibility === 'private' &&
+      !this.lobby.admitted.has(auth.userId)
+    )
+      throw new ServerError(403, 'private');
+    // Custom room settings (human 2026-11-09): watchers only with spectators allowed, and the
+    // password for anyone not admitted before.
+    if (seat === null && this.lobby && !this.lobby.spectatorsAllowed)
+      throw new ServerError(403, 'no_spectators');
+    if (
+      seat === null &&
+      this.lobby?.password != null &&
+      !this.lobby.admitted.has(auth.userId) &&
+      password !== this.lobby.password
+    )
+      throw new ServerError(403, 'password');
     this.sessions.set(client.sessionId, seat);
+    this.sessionUsers.set(client.sessionId, auth.userId);
     if (seat !== null) {
       this.clearAbandonTimer();
       // Presence `inGame` (ADR-076): seated from the first connection on.
       setSeated(this.roomId, auth.userId, true);
     }
+    if (this.lobby) client.send(GAME_LOBBY, this.lobbyStatus(auth.userId));
     const pick = this.deckPickStatus();
     if (pick) client.send(GAME_DECK_PICK, pick);
     client.send(GAME_RPS, this.rpsStatus(seat));
@@ -313,7 +451,91 @@ export class GameRoom extends Room {
     this.broadcastInfo();
   }
 
+  /**
+   * A join during the lobby stage (ADR-078): kicked users never, private rooms only with an
+   * invite (or as the leader / an earlier member), never next to a member the user blocks or is
+   * blocked by. A newcomer plays while a seat is free.
+   */
+  private async joinLobby(client: Client, password: unknown) {
+    const auth = client.auth as RoomAuth;
+    const lobby = this.lobby!;
+    const { userId } = auth;
+    if (lobby.kicked.has(userId)) throw new ServerError(403, 'kicked');
+    const invited = hasInvite(this.roomId, userId);
+    if (lobby.visibility === 'private' && !lobby.admitted.has(userId)) {
+      if (!invited) throw new ServerError(403, 'private');
+    }
+    // Password and spectator rule (human 2026-11-09); invited friends skip the password.
+    const entry = lobbyEntryBlocker({
+      password: lobby.password,
+      givenPassword: password,
+      admittedOrInvited: lobby.admitted.has(userId) || invited,
+      alreadyMember: lobby.members.has(userId),
+      spectatorsAllowed: lobby.spectatorsAllowed,
+      players: lobbyPlayerCount([...lobby.members.values()]),
+    });
+    if (entry === 'password') throw new ServerError(403, 'password');
+    if (entry === 'full') throw new ServerError(409, 'full');
+    let blocked: string[];
+    try {
+      blocked = await blockedEither(userId);
+    } catch (error) {
+      console.error(`[game ${this.roomId}] loading the blocks failed`, error);
+      throw new ServerError(503, 'blocks_unavailable');
+    }
+    // The lobby may have moved on while the blocks loaded.
+    if (lobby.closed) throw new ServerError(410, 'closed');
+    if (lobby.kicked.has(userId)) throw new ServerError(403, 'kicked');
+    if ([...lobby.members.keys()].some((id) => id !== userId && blocked.includes(id)))
+      throw new ServerError(403, 'blocked');
+    lobby.admitted.add(userId);
+    consumeInvites(this.roomId, userId);
+    if (lobby.started) {
+      this.joinGame(client, password);
+      return;
+    }
+    // The seats may have filled while the blocks loaded.
+    if (
+      !lobby.members.has(userId) &&
+      !lobby.spectatorsAllowed &&
+      lobbyPlayerCount([...lobby.members.values()]) >= LOBBY_MAX_PLAYERS
+    )
+      throw new ServerError(409, 'full');
+    if (!lobby.members.has(userId)) {
+      lobby.members.set(userId, {
+        userId,
+        displayName: auth.displayName,
+        avatarId: auth.avatarId,
+        discordAvatarUrl: auth.discordAvatarUrl,
+        role:
+          lobbyPlayerCount([...lobby.members.values()]) < LOBBY_MAX_PLAYERS
+            ? 'player'
+            : 'spectator',
+        deckKey: null,
+        deck: null,
+        deckRequest: 0,
+      });
+    }
+    this.sessions.set(client.sessionId, null);
+    this.sessionUsers.set(client.sessionId, userId);
+    if (userId === lobby.leaderId) this.clearAbandonTimer();
+    client.send(GAME_RPS, this.rpsStatus(null));
+    client.send(GAME_REMATCH, this.rematchStatus());
+    client.send(GAME_SNAPSHOT, this.snapshot());
+    client.send(GAME_INACTIVITY, this.inactivityStatus());
+    this.lobbyChanged();
+  }
+
   override onDrop(client: Client) {
+    // Kicked / dissolved: no way back; `onLeave` follows.
+    if (this.closing.has(client.sessionId)) return;
+    if (this.lobby && !this.lobby.started) {
+      // A refused join (onJoin threw) also ends here: nothing to keep.
+      if (!this.sessionUsers.has(client.sessionId)) return;
+      this.dropped.add(client.sessionId);
+      this.allowReconnection(client, GameRoom.lobbyReconnectSeconds);
+      return;
+    }
     const seat = this.sessions.get(client.sessionId);
     if (seat === null || seat === undefined) return;
     this.dropped.add(client.sessionId);
@@ -323,7 +545,17 @@ export class GameRoom extends Room {
 
   override onReconnect(client: Client) {
     this.dropped.delete(client.sessionId);
+    const userId = this.sessionUsers.get(client.sessionId);
+    if (this.lobby && !this.lobby.started) {
+      // Kicked while the connection was down.
+      if (!userId || !this.lobby.members.has(userId)) {
+        this.closing.add(client.sessionId);
+        client.leave(GAME_LOBBY_KICKED_CODE);
+        return;
+      }
+    }
     const seat = this.sessions.get(client.sessionId) ?? null;
+    if (this.lobby && userId) client.send(GAME_LOBBY, this.lobbyStatus(userId));
     const pick = this.deckPickStatus();
     if (pick) client.send(GAME_DECK_PICK, pick);
     client.send(GAME_RPS, this.rpsStatus(seat));
@@ -335,12 +567,20 @@ export class GameRoom extends Room {
 
   /**
    * A consented leave, or a drop whose reconnection window ran out. When it was the seat's last
-   * connection while the game runs, the seat forfeits (`left`, #105).
+   * connection while the game runs, the seat forfeits (`left`, #105). In the lobby stage the
+   * user's last connection frees their place; the leader's dissolves the lobby (ADR-078).
    */
   override onLeave(client: Client) {
     const seat = this.sessions.get(client.sessionId);
+    const userId = this.sessionUsers.get(client.sessionId);
     this.sessions.delete(client.sessionId);
+    this.sessionUsers.delete(client.sessionId);
     this.dropped.delete(client.sessionId);
+    this.closing.delete(client.sessionId);
+    if (this.lobby && !this.lobby.started) {
+      if (userId) this.guard('lobby leave', () => this.lobbyLeft(userId));
+      return;
+    }
     if (seat !== null && seat !== undefined) {
       this.guard('leave', () => this.seatLeft(seat));
       // The seat's last connection is gone: no longer `inGame` (ADR-076).
@@ -354,6 +594,8 @@ export class GameRoom extends Room {
 
   override onDispose() {
     releaseRoom(this.roomId);
+    removeLobby(this.roomId);
+    dropInvitesForGame(this.roomId);
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.clearAbandonTimer();
@@ -448,6 +690,229 @@ export class GameRoom extends Room {
 
   private broadcastInfo() {
     if (this.seatMeta) this.broadcast(GAME_INFO, this.info());
+  }
+
+  /** The lobby (ADR-078) as `viewerId` sees it (only their own deck key); null: no viewer. */
+  lobbyStatus(viewerId: string | null): LobbyStatus {
+    const lobby = this.lobby!;
+    return {
+      gameId: this.roomId,
+      title: lobby.title,
+      leaderId: lobby.leaderId,
+      format: lobby.format,
+      visibility: lobby.visibility,
+      spectatorsAllowed: lobby.spectatorsAllowed,
+      hasPassword: lobby.password !== null,
+      participants: [...lobby.members.values()].map((m) => ({
+        userId: m.userId,
+        displayName: m.displayName,
+        avatarId: m.avatarId,
+        discordAvatarUrl: m.discordAvatarUrl,
+        role: m.role,
+        deck: m.deck
+          ? {
+              name: m.deck.name,
+              allowedFormats: m.deck.allowedFormats,
+              eligible: lobbyDeckEligible(lobby.format, m.deck),
+            }
+          : null,
+        deckKey: m.userId === viewerId ? m.deckKey : null,
+      })),
+      started: lobby.started,
+    };
+  }
+
+  /** Every connection gets its personalised lobby status; the room list its entry. */
+  private lobbyChanged() {
+    for (const client of this.clients) {
+      const userId = this.sessionUsers.get(client.sessionId);
+      if (userId) client.send(GAME_LOBBY, this.lobbyStatus(userId));
+    }
+    this.publishLobby();
+  }
+
+  /** The room list entry (ADR-078); gone once started or dissolved. */
+  private publishLobby() {
+    const lobby = this.lobby;
+    if (!lobby || lobby.started || lobby.closed) {
+      removeLobby(this.roomId);
+      return;
+    }
+    const members = [...lobby.members.values()];
+    const leader = lobby.members.get(lobby.leaderId);
+    const players = lobbyPlayerCount(members);
+    publishLobby({
+      listing: {
+        gameId: this.roomId,
+        title: lobby.title,
+        leaderName: leader?.displayName ?? lobby.leaderName,
+        format: lobby.format,
+        players,
+        spectators: members.length - players,
+        hasPassword: lobby.password !== null,
+        spectatorsAllowed: lobby.spectatorsAllowed,
+      },
+      visibility: lobby.visibility,
+      started: lobby.started,
+      leaderPresent: leader !== undefined,
+      participantIds: members.map((m) => m.userId),
+      createdAt: lobby.createdAt,
+      leaderId: lobby.leaderId,
+    });
+  }
+
+  /**
+   * A member's lobby request (ADR-078). Dropped: non-members, after the start, malformed or
+   * unauthorised requests (title / format / kick / start are the leader's).
+   */
+  private lobbyRequest(client: Client, payload: unknown) {
+    const lobby = this.lobby;
+    if (!lobby || lobby.started || lobby.closed) return;
+    const userId = this.sessionUsers.get(client.sessionId);
+    const member = userId ? lobby.members.get(userId) : undefined;
+    if (!member || typeof payload !== 'object' || payload === null) return;
+    const request = payload as Record<string, unknown>;
+    const leader = member.userId === lobby.leaderId;
+    switch (request.kind) {
+      case 'title': {
+        const title = normalizeLobbyTitle(request.title);
+        if (!leader || title === null || title === lobby.title) return;
+        lobby.title = title;
+        break;
+      }
+      case 'format':
+        if (!leader || !isLobbyFormat(request.format) || request.format === lobby.format) return;
+        lobby.format = request.format;
+        this.format = lobbyPlayMode(request.format);
+        break;
+      case 'role':
+        if (request.role === 'spectator' && member.role === 'player') {
+          if (!lobby.spectatorsAllowed) return; // human 2026-11-09
+          member.role = 'spectator';
+        } else if (
+          request.role === 'player' &&
+          member.role === 'spectator' &&
+          lobbyPlayerCount([...lobby.members.values()]) < LOBBY_MAX_PLAYERS
+        )
+          member.role = 'player';
+        else return;
+        break;
+      case 'deck': {
+        const key = request.deckKey;
+        if (typeof key !== 'string' || key.length === 0 || key.length > 128) return;
+        this.loadLobbyDeck(member, key);
+        return;
+      }
+      case 'kick': {
+        const target = request.userId;
+        if (!leader || typeof target !== 'string' || target === lobby.leaderId) return;
+        if (!lobby.members.has(target)) return;
+        this.kick(target);
+        return;
+      }
+      case 'start':
+        if (!leader || lobbyStartBlocker(this.lobbyStatus(null)) !== null) return;
+        this.startLobbyGame();
+        return;
+      default:
+        return;
+    }
+    this.lobbyChanged();
+  }
+
+  /** Loads a member's deck like the Quick Play queue (own decks from the DB, starters). */
+  private loadLobbyDeck(member: LobbyMember, deckKey: string) {
+    const request = ++member.deckRequest;
+    const current = () =>
+      !!this.lobby &&
+      !this.lobby.started &&
+      !this.lobby.closed &&
+      this.lobby.members.get(member.userId) === member &&
+      member.deckRequest === request;
+    loadQuickPlayDeck(member.userId, deckKey).then(
+      (deck) =>
+        this.guard('lobby deck', () => {
+          if (!deck || !current()) return;
+          member.deck = deck;
+          member.deckKey = deckKey;
+          this.lobbyChanged();
+        }),
+      (error: unknown) => console.error(`[game ${this.roomId}] loading a lobby deck failed`, error),
+    );
+  }
+
+  /** The leader removes `userId`: their connections close, they may not come back. */
+  private kick(userId: string) {
+    const lobby = this.lobby!;
+    lobby.kicked.add(userId);
+    lobby.admitted.delete(userId);
+    lobby.members.delete(userId);
+    consumeInvites(this.roomId, userId);
+    for (const client of this.clients) {
+      if (this.sessionUsers.get(client.sessionId) !== userId) continue;
+      this.closing.add(client.sessionId);
+      client.leave(GAME_LOBBY_KICKED_CODE);
+    }
+    this.lobbyChanged();
+  }
+
+  /** The user's last connection left the lobby: the leader dissolves it, anyone else leaves it. */
+  private lobbyLeft(userId: string) {
+    const lobby = this.lobby!;
+    if (lobby.closed) return;
+    if ([...this.sessionUsers.values()].includes(userId)) return; // another tab is still in
+    if (userId === lobby.leaderId) {
+      this.dissolve();
+      return;
+    }
+    if (lobby.members.delete(userId)) this.lobbyChanged();
+  }
+
+  /** The leader left (ADR-078): everyone is closed with `GAME_LOBBY_CLOSED_CODE`, the room goes. */
+  private dissolve() {
+    const lobby = this.lobby!;
+    lobby.closed = true;
+    removeLobby(this.roomId);
+    dropInvitesForGame(this.roomId);
+    for (const client of this.clients) this.closing.add(client.sessionId);
+    this.disconnect(GAME_LOBBY_CLOSED_CODE).catch((error: unknown) =>
+      console.error(`[game ${this.roomId}] dissolving the lobby failed`, error),
+    );
+  }
+
+  /**
+   * The leader's Start (ADR-078): the two players become the seats exactly like a Quick Play
+   * match; from here on the room is a normal game room.
+   */
+  private startLobbyGame() {
+    const lobby = this.lobby!;
+    const [a, b] = [...lobby.members.values()].filter((m) => m.role === 'player');
+    if (!a || !b) return;
+    const player = (m: LobbyMember): GameSetupPlayer => ({
+      userId: m.userId,
+      displayName: m.displayName,
+      avatarId: m.avatarId,
+      discordAvatarUrl: m.discordAvatarUrl,
+      deck: lobby.format === 'starter' ? null : m.deck,
+    });
+    // Every deck format plays like Standard (own decks); the start check was the room format's.
+    this.seatPlayers(lobbyPlayMode(lobby.format), [player(a), player(b)]);
+    lobby.started = true;
+    removeLobby(this.roomId);
+    dropInvitesForGame(this.roomId);
+    for (const [sessionId, userId] of this.sessionUsers) {
+      const seat = seatOfUser({ seats: this.seatMeta! }, userId);
+      this.sessions.set(sessionId, seat);
+      if (seat !== null) setSeated(this.roomId, userId, true);
+    }
+    for (const client of this.clients) {
+      const userId = this.sessionUsers.get(client.sessionId);
+      if (userId) client.send(GAME_LOBBY, this.lobbyStatus(userId));
+    }
+    const pick = this.deckPickStatus();
+    if (pick) this.broadcast(GAME_DECK_PICK, pick);
+    this.broadcastRps();
+    this.broadcastInfo();
   }
 
   private broadcastRps() {

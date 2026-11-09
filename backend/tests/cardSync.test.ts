@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Card } from '@drasil/shared';
 import type { CardDb, CardSyncState } from '../src/cards/cardDb';
 import { getCards, getEtag, resetCardStore, setCards } from '../src/cards/cardStore';
-import { isStale, syncCards, syncIfStale, type SyncDeps } from '../src/cards/cardSync';
+import {
+  isStale,
+  predatesMapping,
+  sourceHashOf,
+  startCardSync,
+  syncCards,
+  syncIfStale,
+  type SyncDeps,
+} from '../src/cards/cardSync';
 import * as upstreamFixture from './fixtures/upstreamCards';
 
 const body = JSON.stringify([
@@ -41,7 +49,7 @@ describe('syncCards', () => {
     const [saved, state] = db.saveCards.mock.calls[0] as unknown as [Card[], CardSyncState];
     expect(saved.map((c) => c.uniqueCardNumber)).toEqual(['BT1-010', 'ST1-16']);
     expect(state).toMatchObject({ fetchedAt: now, count: 2 });
-    expect(state.sourceHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(state.sourceHash).toMatch(/^m2:[0-9a-f]{64}$/);
     expect(getCards()?.map((c) => c.uniqueCardNumber)).toEqual(['BT1-010', 'ST1-16']);
     expect(d.log.warn).toHaveBeenCalledWith(
       'cards: skipped malformed card',
@@ -93,8 +101,7 @@ describe('syncCards', () => {
   });
 
   it('same hash → no upsert, only fetched_at, store unchanged', async () => {
-    const { createHash } = await import('node:crypto');
-    const sourceHash = createHash('sha256').update(body).digest('hex');
+    const sourceHash = sourceHashOf(body);
     const db = fakeDb({ fetchedAt: new Date(0), sourceHash, count: 2 });
     expect(await syncCards(deps({ db }))).toBe('unchanged');
     expect(db.saveCards).not.toHaveBeenCalled();
@@ -125,6 +132,55 @@ describe('syncCards', () => {
     db.saveCards.mockRejectedValueOnce(new Error('db down'));
     expect(await syncCards(deps({ db }))).toBe('failed');
     expect(getCards()).toBeNull();
+  });
+});
+
+describe('mapping version (rarity, 2026-11-09)', () => {
+  it('the stored hash covers the mapping version, not only the body', async () => {
+    const { createHash } = await import('node:crypto');
+    expect(sourceHashOf(body)).toBe(`m2:${createHash('sha256').update(body).digest('hex')}`);
+    // a body stored under the old (plain) hash is re-mapped, not skipped
+    const plain = createHash('sha256').update(body).digest('hex');
+    const db = fakeDb({ fetchedAt: new Date(0), sourceHash: plain, count: 2 });
+    expect(await syncCards(deps({ db }))).toBe('updated');
+    expect(getCards()?.every((c) => c.rarity === 'C')).toBe(true);
+  });
+
+  it('predatesMapping: the stored hash lacks the current mapping prefix', () => {
+    expect(predatesMapping({ sourceHash: sourceHashOf(body) })).toBe(false);
+    expect(predatesMapping({ sourceHash: 'a'.repeat(64) })).toBe(true);
+    expect(predatesMapping({ sourceHash: `m1:${'a'.repeat(64)}` })).toBe(true);
+    expect(predatesMapping(null)).toBe(true);
+  });
+
+  it('boot with old stored cards: loads them (rarity null), re-syncs at once, runs the hook', async () => {
+    const card = await mapped();
+    const { rarity: _rarity, ...old } = card;
+    const db = fakeDb({ fetchedAt: now, sourceHash: 'old', count: 1 });
+    db.loadCards.mockResolvedValue([{ ...old, uniqueCardNumber: 'OLD-1' } as Card]);
+    const onCardsChanged = vi.fn(async () => {});
+    const d = deps({ db, onCardsChanged });
+    startCardSync(d);
+    await vi.waitFor(() => expect(onCardsChanged).toHaveBeenCalled());
+    expect(d.fetch).toHaveBeenCalledTimes(1); // fresh fetchedAt, synced anyway
+    expect(db.saveCards).toHaveBeenCalledTimes(1);
+    expect(getCards()?.find((c) => c.uniqueCardNumber === 'OLD-1')?.rarity).toBeNull();
+  });
+
+  it('boot with current cards and a fresh sync: no fetch, the hook runs once', async () => {
+    const db = fakeDb({ fetchedAt: now, sourceHash: sourceHashOf('x'), count: 1 });
+    // a card upstream dropped keeps no rarity key; that alone triggers no re-sync
+    const { rarity: _rarity, ...orphan } = await mapped();
+    db.loadCards.mockResolvedValue([
+      await mapped(),
+      { ...orphan, uniqueCardNumber: 'GONE-1' } as Card,
+    ]);
+    const onCardsChanged = vi.fn(async () => {});
+    const d = deps({ db, onCardsChanged });
+    startCardSync(d);
+    await vi.waitFor(() => expect(onCardsChanged).toHaveBeenCalledTimes(1));
+    expect(d.fetch).not.toHaveBeenCalled();
+    expect(getCards()?.find((c) => c.uniqueCardNumber === 'GONE-1')?.rarity).toBeNull();
   });
 });
 

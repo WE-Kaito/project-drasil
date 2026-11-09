@@ -1,4 +1,4 @@
-import { quickPlayBlocker, type QuickPlayFormat } from '@drasil/shared';
+import { quickPlayBlocker, type DeckFormat, type QuickPlayFormat } from '@drasil/shared';
 import { create } from 'zustand';
 import { RoomJoinError, joinQuickPlay, type QuickPlaySearch } from '../../../colyseus/adapter';
 
@@ -19,6 +19,8 @@ export interface QuickPlayDeck {
   egg: readonly string[];
   mainSleeveId: string;
   eggSleeveId: string;
+  /** The deck's server-computed formats (ADR-080). */
+  allowedFormats: readonly DeckFormat[];
 }
 
 /**
@@ -43,13 +45,13 @@ interface QuickPlayState {
 
 /**
  * Why `deck` may not start a `format` search, or `null` when it may (human 2026-11-04):
- * Standard needs a complete deck that keeps the ban / restriction list (`deckReadiness` =
- * `ready`); "Starter Matchups" needs no deck: both players pick from a fixed matchup in the game
+ * Standard needs a deck allowed in Standard (server-computed `allowedFormats`, ADR-080: complete
+ * and keeping the ban / restriction list); "Starter Matchups" needs no deck: both players pick from a fixed matchup in the game
  * room (human 2026-11-07, ADR-066).
  */
 export function searchBlocker(
   format: QuickPlayFormat,
-  deck: Pick<QuickPlayDeck, 'kind' | 'main' | 'egg'> | undefined,
+  deck: Pick<QuickPlayDeck, 'allowedFormats'> | undefined,
 ): string | null {
   // The queue room checks the server-loaded deck with the same shared rule.
   return quickPlayBlocker(format, deck);

@@ -133,13 +133,11 @@ describe('client actions', () => {
 });
 
 describe('quick play rules', () => {
-  const ready = { kind: 'mine' as const, main: Array<string>(50).fill('ST7-02'), egg: [] };
-  it('Standard needs a ready deck; Starter Deck only needs no deck (ADR-066)', () => {
+  const ready = { allowedFormats: ['standard' as const, 'unlimited' as const] };
+  it('Standard needs a deck allowed in Standard; Starter Deck only needs no deck (ADR-066)', () => {
     expect(quickPlayBlocker('standard', ready)).toBeNull();
-    expect(quickPlayBlocker('standard', { ...ready, main: ready.main.slice(1) })).not.toBeNull();
-    expect(
-      quickPlayBlocker('standard', { ...ready, main: [...ready.main.slice(1), 'BT5-109'] }),
-    ).not.toBeNull();
+    expect(quickPlayBlocker('standard', { allowedFormats: ['unlimited'] })).not.toBeNull();
+    expect(quickPlayBlocker('standard', { allowedFormats: [] })).not.toBeNull();
     expect(quickPlayBlocker('standard', undefined)).not.toBeNull();
     expect(quickPlayBlocker('starter', undefined)).toBeNull();
     expect(quickPlayBlocker('starter', ready)).toBeNull();

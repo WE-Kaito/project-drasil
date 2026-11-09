@@ -1,4 +1,4 @@
-import type { Card } from '../types/card';
+import type { Card, CardRarity } from '../types/card';
 
 /**
  * Deckbuilder card search (old SearchForm + `useDeckStates.filterCards`). Every set field narrows
@@ -28,6 +28,8 @@ export interface CardFilter {
   trait: string;
   /** Substring of the illustrator (case-insensitive); cards without one never match. */
   illustrator: string;
+  /** Exact rarity (`''` = any); cards without a known rarity never match a set one. */
+  rarity: CardRarity | '';
   /** Substring of any of the 14 effect fields (case-insensitive). */
   effect: string;
   /** Up to three colours (`''` = unset); every set colour must be among the card's colours. */
@@ -50,6 +52,7 @@ export const EMPTY_FILTER: CardFilter = {
   stage: '',
   trait: '',
   illustrator: '',
+  rarity: '',
   effect: '',
   colors: ['', '', ''],
   ace: false,
@@ -180,6 +183,7 @@ export function isFilterEmpty(filter: CardFilter): boolean {
     filter.stage === '' &&
     filter.trait === '' &&
     filter.illustrator === '' &&
+    filter.rarity === '' &&
     filter.effect === '' &&
     filter.colors.every((color) => color === '') &&
     !filter.ace &&
@@ -213,6 +217,7 @@ export function filterCards(index: SearchIndex, filter: CardFilter): Card[] {
     if (filter.playCost !== null && card.playCost !== filter.playCost) continue;
     if (filter.digivolveCost !== null && !entry.digivolveCosts.has(filter.digivolveCost)) continue;
     if (filter.level !== null && card.level !== filter.level) continue;
+    if (filter.rarity && card.rarity !== filter.rarity) continue;
     if (number && !(entry.number?.includes(number) ?? false)) continue;
     if (illustrator && !(entry.illustrator?.includes(illustrator) ?? false)) continue;
     if (effect && !entry.effect.includes(effect)) continue;
@@ -235,6 +240,7 @@ const IMMEDIATE_FIELDS = [
   'level',
   'stage',
   'trait',
+  'rarity',
   'ace',
   'altArts',
 ] as const satisfies readonly (keyof CardFilter)[];

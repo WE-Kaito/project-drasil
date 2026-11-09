@@ -44,14 +44,15 @@ const card = (
   optionCardEffect: null,
   restrictions: null,
   illustrator: 'Someone',
+  rarity: 'C',
   ...over,
 });
 
 const CARDS = [
   card('BT1-009', 'Agumon', 'Digimon', 3, { dp: 3000 }),
   card('BT1-009_P1', 'Agumon', 'Digimon', 3, { dp: 3000 }),
-  card('ST7-09', 'Gallantmon', 'Digimon', 6, { color: ['Red', 'Blue'], dp: 12000 }),
-  card('ST1-16', 'Gaia Force', 'Option', null),
+  card('ST7-09', 'Gallantmon', 'Digimon', 6, { color: ['Red', 'Blue'], dp: 12000, rarity: 'SR' }),
+  card('ST1-16', 'Gaia Force', 'Option', null, { rarity: 'U' }),
   card('ST7-12', 'Takato Matsuki', 'Tamer', null),
   card('ST7-01', 'Gigimon', 'Digi-Egg', 2),
   card('BT11-061', 'Rulemon', 'Digimon', 4, { rule: '[Rule] any number of copies' }),
@@ -93,6 +94,7 @@ interface FakeDeck {
   mainSleeveId: string;
   eggSleeveId: string;
   statistics: typeof STATS;
+  allowedFormats: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -107,6 +109,7 @@ const deck = (id: string, over: Partial<FakeDeck> = {}): FakeDeck => ({
   mainSleeveId: 'default',
   eggSleeveId: 'default',
   statistics: { ...STATS, main: 1, digimon: 1, lv3: 1, red: 1 },
+  allowedFormats: [],
   createdAt: '2026-10-20T10:00:00.000Z',
   updatedAt: '2026-10-20T10:00:00.000Z',
   ...over,
@@ -520,6 +523,46 @@ test('search form: debounce, filters, CLEAR, badges, right click pins details', 
   await page.getByRole('combobox', { name: 'Colour 2' }).selectOption('Blue');
   await expect(results(page).locator('[data-card]')).toHaveCount(1);
   await expect(results(page).getByAltText('Gallantmon ST7-09')).toBeVisible();
+});
+
+test('search form: the Rarity select before the effect text filters by rarity', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await backend(page);
+  await page.goto('/decks/new');
+  const rarity = page.getByRole('combobox', { name: 'Rarity' });
+  // "any" first, then the six rarities
+  expect(
+    await rarity.evaluate((el) =>
+      Array.from((el as unknown as { options: { text: string }[] }).options, (o) => o.text),
+    ),
+  ).toEqual(['Rar.', 'C', 'U', 'R', 'SR', 'SEC', 'P']);
+  await expect(rarity).toHaveValue('');
+  // directly in front of the effect text, the colour selects' size
+  const r = (await rarity.boundingBox())!;
+  const effect = (await page.getByRole('textbox', { name: 'Effect text' }).boundingBox())!;
+  const colour = (await page.getByRole('combobox', { name: 'Colour 1' }).boundingBox())!;
+  expect(Math.abs(r.y + r.height / 2 - (effect.y + effect.height / 2))).toBeLessThan(3);
+  expect(r.x + r.width).toBeLessThanOrEqual(effect.x);
+  expect(effect.x - (r.x + r.width)).toBeLessThan(12);
+  expect(Math.round(r.width)).toBe(Math.round(colour.width));
+  expect(Math.round(r.height)).toBe(Math.round(colour.height));
+  await page.getByRole('search', { name: 'Search cards' }).screenshot({
+    path: `${SHOTS}/card-search-rarity-1440.png`,
+  });
+  // applies at once (a select)
+  await rarity.selectOption('SR');
+  await expect(results(page).locator('[data-card]')).toHaveCount(1, { timeout: 500 });
+  await expect(results(page).getByAltText('Gallantmon ST7-09')).toBeVisible();
+  await rarity.selectOption('U');
+  await expect(results(page).locator('[data-card]')).toHaveCount(1);
+  await expect(results(page).getByAltText('Gaia Force ST1-16')).toBeVisible();
+  await rarity.selectOption('SEC');
+  await expect(page.getByTestId('search-empty')).toBeVisible();
+  // CLEAR resets it to "any"
+  await page.getByRole('button', { name: 'CLEAR' }).click();
+  await expect(rarity).toHaveValue('');
 });
 
 const WIDE_DECK = deck('d1', {

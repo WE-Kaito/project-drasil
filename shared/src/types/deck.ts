@@ -1,3 +1,4 @@
+import type { DeckFormat } from '../decks/formats';
 import type { DeckIssue } from '../decks/rules';
 import type { DeckStatistics } from '../decks/statistics';
 
@@ -16,6 +17,8 @@ export interface DeckDto {
   eggSleeveId: string;
   /** Panel statistics, computed server-side on save (ADR-034). */
   statistics: DeckStatistics;
+  /** Formats the deck may play (`allowedFormats`), computed server-side on save (ADR-080). */
+  allowedFormats: DeckFormat[];
   /** ISO timestamps. */
   createdAt: string;
   updatedAt: string;
@@ -32,6 +35,8 @@ export interface StarterDeckDto {
   mainSleeveId: string;
   eggSleeveId: string;
   statistics: DeckStatistics;
+  /** Formats the starter may play, computed from the current card set (ADR-080). */
+  allowedFormats: DeckFormat[];
 }
 
 /** `POST /api/decks` and `PUT /api/decks/:id` body. */

@@ -1,5 +1,6 @@
 import {
   CARD_ID_MAX,
+  allowedFormats,
   DEFAULT_EGG_SLEEVE_ID,
   DEFAULT_SLEEVE_ID,
   EMPTY_STATISTICS,
@@ -25,6 +26,7 @@ import { Hono, type Context } from 'hono';
 import { requireSession, type SessionVariables } from '../auth/middleware';
 import { getCardIndex, getStarterDtos } from '../cards/cardIndex';
 import { db } from '../db/client';
+import { rowFormats } from '../db/deckFormats';
 import { decks, type Deck } from '../db/schema';
 
 /**
@@ -47,6 +49,7 @@ const toDeckDto = (deck: Deck): DeckDto => ({
   mainSleeveId: deck.mainSleeveId,
   eggSleeveId: deck.eggSleeveId,
   statistics: statisticsOf(deck),
+  allowedFormats: rowFormats(deck),
   createdAt: deck.createdAt.toISOString(),
   updatedAt: deck.updatedAt.toISOString(),
 });
@@ -207,6 +210,8 @@ deckRoutes.post('/', async (c) => {
       mainSleeveId: parsed.input.mainSleeveId ?? DEFAULT_SLEEVE_ID,
       eggSleeveId: parsed.input.eggSleeveId ?? DEFAULT_EGG_SLEEVE_ID,
       statistics: deckStatistics(main, egg, index),
+      // Server-computed, never taken from the body (ADR-080).
+      allowedFormats: allowedFormats({ main, egg }, index),
     })
     .returning();
   if (!row) throw new Error('deck insert returned no row');
@@ -273,6 +278,7 @@ deckRoutes.put('/:id', async (c) => {
       ...(mainSleeveId !== undefined && { mainSleeveId }),
       ...(eggSleeveId !== undefined && { eggSleeveId }),
       statistics: deckStatistics(main, egg, index),
+      allowedFormats: allowedFormats({ main, egg }, index),
       updatedAt: new Date(),
     })
     .where(and(eq(decks.id, id), eq(decks.ownerId, ownerId)))

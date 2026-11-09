@@ -2,7 +2,7 @@ import { faTv, faWifi } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { cn } from '@/lib/utils';
 import { loadCardIndex } from '../../../data/useCards';
 import { useMe } from '../../../data/useMe';
@@ -19,6 +19,8 @@ import { useOnlineRematch } from './end/useEndControls';
 import { DeckPickStage } from './deckPick/DeckPickStage';
 import { InactivityStopwatch } from './inactivity/InactivityStopwatch';
 import { LeaveGameGuard } from './LeaveGameGuard';
+import { LobbyPageBar } from './lobby/LobbyPageBar';
+import { LobbyStage } from './lobby/LobbyStage';
 import { RpsStage } from './rps/RpsStage';
 import { PLAYER_NAME_FONT } from './zones/boardAvatar';
 import { useGameRelay, useGameSession, type GameError } from './useGameRelay';
@@ -29,7 +31,15 @@ const ERROR_TEXT: Record<GameError, string> = {
   cards: 'Card data is unavailable right now.',
   failed: 'Could not connect to the game. Try again in a moment.',
   closed: 'The game has ended or the connection to it was lost.',
+  not_allowed: 'You cannot join this room.',
+  password: 'Wrong room password.',
+  full: 'This room is full and allows no spectators.',
 };
+
+/** `/game` navigation state after a custom room's lobby closed on me (ADR-078). */
+export interface LobbyClosedState {
+  lobbyClosed: 'kicked' | 'dissolved';
+}
 
 /**
  * `/game/:gameId`: an online game (ADR-060). The board is the `/test` board, driven by the game
@@ -38,7 +48,9 @@ const ERROR_TEXT: Record<GameError, string> = {
  * Starter games pick their decks before that (`DeckPickStage`, ADR-066). The
  * matched users play their seats; anyone else watches read-only from seat 0's side. Unknown or
  * ended games show a message and a way back to the lobby. Leaving a running game asks first
- * (`LeaveGameGuard`, ADR-070).
+ * (`LeaveGameGuard`, ADR-070). Custom rooms (ADR-078) show their lobby stage (`LobbyStage`, own
+ * page bar with the room title) until the leader starts; when the leader removes me or leaves,
+ * the page goes back to `/game`, which tells why.
  */
 export function GamePage() {
   const { gameId = '' } = useParams();
@@ -53,6 +65,15 @@ export function GamePage() {
   // work in portrait too, so no rotate screen yet.
   const deckStage = useGameSession((s) => s.format === 'starter' && !s.deckPickDone);
   const rpsStage = useGameSession((s) => !s.rpsDone);
+  const lobby = useGameSession((s) => (s.lobby && !s.lobby.started ? s.lobby : null));
+  const lobbyClosed = useGameSession((s) => s.lobbyClosed);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!lobbyClosed) return;
+    const state: LobbyClosedState = { lobbyClosed };
+    void navigate('/game', { replace: true, state });
+  }, [lobbyClosed, navigate]);
 
   useEffect(() => {
     if (!gameId || !userId) return;
@@ -75,7 +96,11 @@ export function GamePage() {
 
   return (
     <>
-      <GamePageBar />
+      {lobby && userId ? (
+        <LobbyPageBar title={lobby.title} leader={lobby.leaderId === userId} />
+      ) : (
+        <GamePageBar />
+      )}
       <LeaveGameGuard />
       {status === 'error' && error ? (
         <main className="mx-auto w-full max-w-screen-sm p-4 pt-8">
@@ -95,7 +120,9 @@ export function GamePage() {
         // Same frame as the test board (TestPage): viewport-high main, the board or the rotate
         // screen below 600 px width (from 600 px height).
         <main className="mx-auto flex h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] min-h-0 w-full max-w-[120rem] flex-none min-[1921px]:max-w-[160rem] flex-col overflow-y-auto overscroll-contain p-2 pt-4 sm:p-4 md:pt-2 md:pb-2 compact:h-dvh compact:overflow-clip compact:p-1">
-          {status === 'connecting' ? (
+          {lobby && userId ? (
+            <LobbyStage lobby={lobby} meId={userId} />
+          ) : status === 'connecting' ? (
             <p role="status" className="m-auto text-sm text-neutral-200">
               Joining the game…
             </p>

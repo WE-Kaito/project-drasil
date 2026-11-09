@@ -1,10 +1,10 @@
 import {
   DECK_FORMAT_PLACEHOLDER,
-  DECK_FORMATS,
+  DECK_FILE_FORMATS,
   exportDeck,
   parseDeck,
   type CardIndex,
-  type DeckFormat,
+  type DeckFileFormat,
 } from '@drasil/shared';
 import { faDownload, faFolderPlus, faUpDown, faUpload } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -22,7 +22,7 @@ export type DeckIoButtonProps =
   | { mode: 'edit'; index: CardIndex; deck?: undefined }
   | { mode: 'view'; index: CardIndex; deck: ViewDeck };
 
-const FORMAT_LABEL: Record<DeckFormat, { label: string; title: string }> = {
+const FORMAT_LABEL: Record<DeckFileFormat, { label: string; title: string }> = {
   pd: { label: 'PD', title: 'Project Drasil (includes Alternate Arts)' },
   tts: { label: 'TTS', title: 'Tabletop Simulator (without Alt Arts)' },
   text: { label: 'Text', title: 'Text: digimoncard.dev text format' },
@@ -49,8 +49,8 @@ function FormatPicker({
   value,
   onChange,
 }: {
-  value: DeckFormat;
-  onChange: (f: DeckFormat) => void;
+  value: DeckFileFormat;
+  onChange: (f: DeckFileFormat) => void;
 }) {
   const name = useId();
   return (
@@ -59,7 +59,7 @@ function FormatPicker({
       aria-label="Format"
       className="flex overflow-hidden rounded-[6px] border border-[color:var(--glass-border)]"
     >
-      {DECK_FORMATS.map((format) => (
+      {DECK_FILE_FORMATS.map((format) => (
         <label
           key={format}
           title={FORMAT_LABEL[format].title}
@@ -91,7 +91,7 @@ const ACTION = 'h-9 min-w-[9rem] gap-2 rounded-[6px] px-3 text-[14px] tracking-[
 export function DeckIoButton(props: DeckIoButtonProps) {
   const { mode, index } = props;
   const [open, setOpen] = useState(false);
-  const [format, setFormat] = useState<DeckFormat>('pd');
+  const [format, setFormat] = useState<DeckFileFormat>('pd');
   const [text, setText] = useState('');
   const [copied, setCopied] = useFlash<'copied'>();
   const [imported, setImported] = useFlash<'imported' | 'invalid'>();

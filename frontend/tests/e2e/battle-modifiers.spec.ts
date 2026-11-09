@@ -1,4 +1,4 @@
-import { deckStatistics, indexCards, type Modifiers } from '@drasil/shared';
+import { deckStatistics, indexCards, type Modifiers, allowedFormats } from '@drasil/shared';
 import { expect, test, type Page } from '@playwright/test';
 import { APPMON, CARDS, FIXTURE_DECK, SHOTS, loggedIn, startGame } from './gameFixtures';
 
@@ -57,6 +57,7 @@ async function routes(page: Page) {
     ...FIXTURE_DECK,
     main,
     statistics: deckStatistics(main, FIXTURE_DECK.egg, indexCards(cards)),
+    allowedFormats: allowedFormats({ main, egg: FIXTURE_DECK.egg }, indexCards(cards)),
   };
   await page.route('**/api/cards', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cards) }),

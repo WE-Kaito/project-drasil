@@ -1,5 +1,6 @@
 import {
   ATTRIBUTES,
+  CARD_RARITIES,
   CARD_TYPES,
   COLORS,
   DIGIVOLVE_COSTS,
@@ -12,6 +13,7 @@ import {
   PLAY_COSTS,
   STAGES,
   createSearchScheduler,
+  isCardRarity,
   type CardFilter,
   type OptionGroup,
   type SearchScheduler,
@@ -223,17 +225,39 @@ export function CardSearchForm({ onApply }: { onApply: (filter: CardFilter) => v
         />
       </div>
 
-      {/* md+: effect text on its own row, then colours · ACE · Alt. Arts · CLEAR. Below md the
-          effect text takes half the row and the colours the rest; the others wrap below. */}
+      {/* md+: rarity + effect text on their own row, then colours · ACE · Alt. Arts · CLEAR.
+          Below md rarity + effect text take half the row and the colours the rest; the others
+          wrap below. The rarity select has the colour selects' size (human 2026-11-09). */}
       <div className="flex flex-wrap items-center justify-evenly gap-x-2 gap-y-[9px] max-md:gap-x-1 max-md:gap-y-[6px]">
-        <GlassInput
-          compact
-          aria-label="Effect text"
-          placeholder="Effect Text"
-          value={filter.effect}
-          onChange={(e) => set('effect', e.target.value)}
-          className="basis-full max-md:basis-[calc(50%-2px)]"
-        />
+        <div
+          data-testid="rarity-effect"
+          className="flex basis-full items-center gap-1 max-md:basis-[calc(50%-2px)]"
+        >
+          <GlassSelect
+            aria-label="Rarity"
+            title="Rarity"
+            value={filter.rarity}
+            onChange={(e) => set('rarity', isCardRarity(e.target.value) ? e.target.value : '')}
+            className="w-[46px] shrink-0 rounded-[5px] max-md:w-[46px]"
+          >
+            <option value="" aria-label="Any rarity">
+              Rar.
+            </option>
+            {CARD_RARITIES.map((rarity) => (
+              <option key={rarity} value={rarity}>
+                {rarity}
+              </option>
+            ))}
+          </GlassSelect>
+          <GlassInput
+            compact
+            aria-label="Effect text"
+            placeholder="Effect Text"
+            value={filter.effect}
+            onChange={(e) => set('effect', e.target.value)}
+            className="min-w-0 flex-1"
+          />
+        </div>
         <div
           data-testid="colour-selects"
           className="grid grid-cols-3 gap-3 max-md:min-w-0 max-md:flex-1 max-md:gap-1"

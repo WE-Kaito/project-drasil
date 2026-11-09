@@ -2,43 +2,33 @@ import type { DeckDto } from '@drasil/shared';
 import { faPen } from '@fortawesome/free-solid-svg-icons';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { DragHandle } from '../../atoms/DragHandle';
 import { DeckPanel } from './DeckPanel';
 
 /**
- * An own deck panel that can be reordered (old SortableDeckPanel): the whole panel moves by its
- * sortable transform, but only the ":::" handle in the top-right corner starts a drag (pointer or
- * keyboard); the panel's open button works as before. While dragged the panel sits above the
- * others with a soft grey glow and the handle shrinks (old app's look).
+ * An own deck tile that can be reordered (human 2026-11-09, replaces the old ":::" handle): the
+ * whole tile is the drag source (pointer, touch after a press, keyboard: focus the tile, Space to
+ * pick up, arrows, Space to drop) with the board's grab cursor (`cursor-hand`) and grabbing while
+ * dragged; the edit button on the top edge keeps its own cursor and never starts a drag. A click on
+ * the tile does nothing (as before: only the button opens the deck). While dragged the tile sits
+ * above the others with a soft grey glow (old app's look).
  */
 export function SortableDeckPanel({ deck, onOpen }: { deck: DeckDto; onOpen: () => void }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: deck.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: deck.id,
+  });
 
   return (
     <div
       ref={setNodeRef}
       data-testid="sortable-deck"
       data-dragging={isDragging}
+      {...attributes}
+      {...listeners}
+      aria-label={`${deck.name}, reorderable`}
       // dnd-kit's per-frame position; the only inline style, on the wrapper (not a game card).
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className="relative z-[1] rounded-[12px] data-[dragging=true]:z-[1000] data-[dragging=true]:cursor-grabbing data-[dragging=true]:shadow-[0_0_8px_0_rgba(160,160,160,0.3)]"
+      className="relative z-[1] cursor-hand touch-manipulation rounded-[12px] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#57abff] data-[dragging=true]:z-[1000] data-[dragging=true]:cursor-grab-custom data-[dragging=true]:shadow-[0_0_8px_0_rgba(160,160,160,0.3)]"
     >
-      <DragHandle
-        ref={setActivatorNodeRef}
-        dragging={isDragging}
-        {...attributes}
-        {...listeners}
-        aria-label={`Reorder ${deck.name}`}
-        title="Drag to reorder"
-      />
       <DeckPanel
         name={deck.name}
         main={deck.main}
@@ -47,9 +37,14 @@ export function SortableDeckPanel({ deck, onOpen }: { deck: DeckDto; onOpen: () 
         mainSleeveId={deck.mainSleeveId}
         eggSleeveId={deck.eggSleeveId}
         statistics={deck.statistics}
-        actionIcon={faPen}
-        actionLabel={`Open ${deck.name}`}
-        onAction={onOpen}
+        allowedFormats={deck.allowedFormats}
+        action={{
+          placement: 'edge',
+          text: 'EDIT',
+          label: `Open ${deck.name}`,
+          icon: faPen,
+          onClick: onOpen,
+        }}
       />
     </div>
   );

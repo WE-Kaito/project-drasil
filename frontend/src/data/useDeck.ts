@@ -2,7 +2,10 @@ import { STARTER_DECKS, expandDeck, isStarterDeckId, type DeckDto } from '@drasi
 import { useQuery } from '@tanstack/react-query';
 
 /** A deck to show: an own deck from the API, or a starter deck from code (`ownerId: null`). */
-export type ViewDeck = Omit<DeckDto, 'ownerId' | 'statistics' | 'createdAt' | 'updatedAt'> & {
+export type ViewDeck = Omit<
+  DeckDto,
+  'ownerId' | 'statistics' | 'allowedFormats' | 'createdAt' | 'updatedAt'
+> & {
   ownerId: string | null;
 };
 

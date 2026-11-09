@@ -23,6 +23,8 @@ import { GlassPanel } from '../atoms/GlassPanel';
 export interface GlassDropdownOption {
   value: string;
   label: string;
+  /** A short second line under the label in the list (the trigger shows the label only). */
+  description?: string;
   disabled?: boolean;
 }
 
@@ -283,7 +285,16 @@ export function GlassDropdown({
                               },
                             })}
                           >
-                            <span className="min-w-0 truncate">{option.label}</span>
+                            {option.description ? (
+                              <span className="flex min-w-0 flex-col">
+                                <span className="truncate">{option.label}</span>
+                                <span className="truncate text-xs font-normal text-sky-100/60">
+                                  {option.description}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="min-w-0 truncate">{option.label}</span>
+                            )}
                             {selected && (
                               <FontAwesomeIcon
                                 icon={faCheck}

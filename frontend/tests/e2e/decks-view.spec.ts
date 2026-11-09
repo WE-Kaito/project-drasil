@@ -6,6 +6,7 @@ import {
   expandDeck,
   indexCards,
   type Card,
+  allowedFormats,
 } from '@drasil/shared';
 
 // Screenshots of the mobile dialog (outside the repo; override with E2E_SHOTS).
@@ -115,6 +116,7 @@ const OWN_DECK = {
     ['ST7-01'],
     indexCards(CARDS as unknown as Card[]),
   ),
+  allowedFormats: [],
   createdAt: '2026-10-18T10:00:00.000Z',
   updatedAt: '2026-10-18T10:00:00.000Z',
 };
@@ -131,6 +133,7 @@ const STARTERS = STARTER_DECKS.map((deck) => {
     main,
     egg,
     statistics: deckStatistics(main, egg, index),
+    allowedFormats: allowedFormats({ main, egg }, index),
   };
 });
 

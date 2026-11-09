@@ -61,6 +61,7 @@ const token = (t: TokenFields): Card => ({
   optionCardEffect: null,
   restrictions: emptyRestrictions,
   illustrator: t.illustrator,
+  rarity: null,
 });
 
 const SERGIO = 'Template By SergioGranSol';
