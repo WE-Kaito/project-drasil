@@ -101,6 +101,9 @@ vi.mock('../src/friends/friendStore', () => ({
   blockedEither: vi.fn(async (userId: string) =>
     blockPairs.flatMap(([a, b]) => (a === userId ? [b] : b === userId ? [a] : [])),
   ),
+  friendIdsOf: vi.fn(async (userId: string) =>
+    friendPairs.flatMap(([a, b]) => (a === userId ? [b] : b === userId ? [a] : [])),
+  ),
   loadRelation: vi.fn(async (me: string, other: string) => {
     const friends = friendPairs.some(
       ([a, b]) => (a === me && b === other) || (a === other && b === me),

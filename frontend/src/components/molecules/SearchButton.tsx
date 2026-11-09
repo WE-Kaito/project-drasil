@@ -14,7 +14,7 @@ export type SearchButtonProps = Omit<ComponentProps<'button'>, 'children' | 'typ
 /**
  * Quick Play start / stop pill (human 2026-11-08): the home menu rows' clear-glass look
  * (`GLASS_ROW_SURFACE`, no backdrop blur: it sits on a pane), 44 px high with a fixed width, so
- * it never changes size; icon + "Play" / "Cancel" centred. Hover and keyboard focus glow like a
+ * it never changes size; icon + "Find Game" / "Cancel" centred (human 2026-11-09). Hover and keyboard focus glow like a
  * home row. While `searching` a spinner ring sits in the right round end (36 px = the 42 px
  * inner height minus a 3 px inset all round, centred in the right semicircle); the side padding
  * keeps the text clear of it. Under `prefers-reduced-motion` the ring stands still. Dumb: native
@@ -22,7 +22,7 @@ export type SearchButtonProps = Omit<ComponentProps<'button'>, 'children' | 'typ
  */
 export function SearchButton({
   searching,
-  startLabel = 'Start search',
+  startLabel = 'Find Game',
   stopLabel = 'Cancel search',
   className,
   ...props
@@ -34,7 +34,7 @@ export function SearchButton({
       data-searching={searching}
       className={cn(
         GLASS_ROW_SURFACE,
-        'flex h-11 w-[200px] max-w-full cursor-pointer items-center justify-center gap-2 rounded-full px-12 text-base font-semibold tracking-wide text-sky-100 outline-none',
+        'flex h-11 w-[220px] max-w-full cursor-pointer items-center justify-center gap-2 rounded-full px-12 text-base font-semibold tracking-wide text-sky-100 outline-none',
         'enabled:hover:border-[color:var(--glass-border-glow)] enabled:hover:text-[ghostwhite] enabled:hover:shadow-(--glass-row-glow)',
         'focus-visible:border-[color:var(--glass-border-glow)] focus-visible:shadow-(--glass-row-glow)',
         'disabled:cursor-not-allowed disabled:text-neutral-500',
@@ -48,7 +48,7 @@ export function SearchButton({
         data-testid="search-icon"
         className="text-lg"
       />
-      <span aria-hidden>{searching ? 'Cancel' : 'Play'}</span>
+      <span aria-hidden>{searching ? 'Cancel' : 'Find Game'}</span>
       {searching && (
         <span
           aria-hidden

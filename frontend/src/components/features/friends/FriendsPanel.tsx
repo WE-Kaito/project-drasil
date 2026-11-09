@@ -3,7 +3,6 @@ import {
   faBan,
   faCheck,
   faComment,
-  faEye,
   faUserMinus,
   faUserPlus,
   faXmark,
@@ -29,10 +28,8 @@ import { GlassAccordion } from '../../molecules/GlassAccordion';
 import type { ConfirmUserAction } from './ConfirmUserDialog';
 import { FriendAvatar } from './FriendAvatar';
 import { InviteButton, InviteStatus, LobbyInvitesSection } from './LobbyInvites';
+import { SpectateFriendButton } from './SpectateFriendButton';
 import { useIsInGame, useIsOnline, useMeId } from './useFriendState';
-
-const SOON = 'Coming soon';
-const IN_GAME = 'Not available during a game';
 
 /** One user row: avatar + name left, actions right. `dimmed`: offline (avatar and name grey). */
 function UserRow({
@@ -109,7 +106,7 @@ function ChatButton({ user, onOpen }: { user: FriendUser; onOpen: () => void }) 
   );
 }
 
-/** A friend: Chat, Invite (Watch while they play) placeholders (part C), Unfriend. */
+/** A friend: Chat, Invite (Spectate while they play, ADR-081), Unfriend. */
 function FriendRow({
   user,
   selfInGame,
@@ -127,19 +124,13 @@ function FriendRow({
 }) {
   const online = useIsOnline(user.id);
   const playing = useIsInGame(user.id);
-  // Watching comes later: a placeholder. Invite (ADR-078): online friends not in a game, while I
-  // am not seated in a running game.
+  // Spectate (ADR-081) while they play, when their game lets me in; Invite (ADR-078): online
+  // friends not in a game, while I am not seated in a running game.
   return (
     <UserRow user={user} dimmed={!online} testId="friend-row">
       <ChatButton user={user} onOpen={onChat} />
       {playing ? (
-        <IconButton
-          aria-label={`Watch ${user.displayName}`}
-          title={selfInGame ? IN_GAME : SOON}
-          unavailable
-        >
-          <FontAwesomeIcon icon={faEye} />
-        </IconButton>
+        <SpectateFriendButton user={user} selfInGame={selfInGame} onOpen={onInvited} />
       ) : (
         <InviteButton
           user={user}

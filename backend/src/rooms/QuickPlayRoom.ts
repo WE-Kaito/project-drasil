@@ -18,8 +18,8 @@ import { loadQuickPlayDeck, type QuickPlayDeck } from './quickPlayDecks';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
 /**
- * `client.auth` of a queued client: the user plus the server-loaded, eligible deck (Standard);
- * null for Starter, whose decks are picked in the game room (ADR-066).
+ * `client.auth` of a queued client: the user plus the server-loaded, eligible deck (a deck
+ * format); null for Starter, whose decks are picked in the game room (ADR-066).
  */
 export interface QuickPlayAuth extends RoomAuth {
   format: QuickPlayFormat;
@@ -38,12 +38,14 @@ const DECK_KEY_MAX = 128;
 const MATCHED_LEAVE_FALLBACK_MS = 10_000;
 
 /**
- * Quick Play queue, one room per format (`define(...).filterBy(['format'])`, ADR-060). Plain
- * messages, no schema state.
+ * Quick Play queue, one room per format (`define(...).filterBy(['format'])`, ADR-060): the
+ * custom rooms' five formats (human 2026-11-09, `LOBBY_FORMATS`), so players are only paired
+ * within one format and the queue counts are per format. Plain messages, no schema state.
  *
- * - `onAuth` signs the user in (session token). Standard: it loads the chosen deck server-side
- *   (`loadQuickPlayDeck`: own deck from the DB, starter from the registry) and checks it with the
- *   shared `quickPlayBlocker`, the lobby UI's own rule. Starter (ADR-066): no deck; a `deckKey`
+ * - `onAuth` signs the user in (session token). A deck format: it loads the chosen deck
+ *   server-side (`loadQuickPlayDeck`: own deck from the DB, starter from the registry) and checks
+ *   it with the shared `quickPlayBlocker` (the format in the deck's server-computed
+ *   `allowedFormats`), the lobby UI's own rule. Starter (ADR-066): no deck; a `deckKey`
  *   is ignored, the players pick their decks in the game room. Rejections: 400 bad format / deck
  *   key, 404 unknown deck, 422 deck not eligible, 503 card data not loaded yet.
  * - A successful join is the server's acknowledgement: the client shows "searching" only then.
@@ -54,7 +56,9 @@ const MATCHED_LEAVE_FALLBACK_MS = 10_000;
  *   with a registered setup); both are taken out of the queue at once and receive
  *   `QUICK_PLAY_MATCHED { gameId }`; the client then leaves (closed by the server after 10 s
  *   otherwise). Leaving the room before that cancels the search.
- * - Blocks (ADR-075): two users are never paired when either blocks the other (both formats).
+ * - The game room is set up like a custom room of the queue's format (ADR-080): deck formats
+ *   play with the own decks (wins count as Standard), Starter Matchups opens the deck pick.
+ * - Blocks (ADR-075): two users are never paired when either blocks the other (every format).
  *   `onAuth` loads the user's blocks in both directions; pairing takes the oldest waiting user
  *   with the oldest one after them they may play (`pairableIndices`), so a blocked pair simply
  *   keeps waiting for someone else. Blocks made while queued apply from the next search.

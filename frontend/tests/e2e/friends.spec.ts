@@ -107,7 +107,7 @@ test.describe('header friends panel, desktop 1440', () => {
     await expect(inviteAmy).not.toHaveAttribute('aria-disabled');
     await expect(inviteAmy).toHaveAttribute('title', 'Invite to a room');
     await expect(panel(page).getByRole('button', { name: 'Invite Cat' })).toHaveCount(0);
-    await expect(panel(page).getByRole('button', { name: 'Watch Cat' })).toHaveAttribute(
+    await expect(panel(page).getByRole('button', { name: 'Spectate Cat' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -230,10 +230,10 @@ test.describe('header friends panel, desktop 1440', () => {
     await expect(friendRow(page, 'u-bob')).toHaveAttribute('data-online', 'false');
     await pushPresence(page, [...ONLINE, { id: 'u-bob', displayName: 'Bob', inGame: true }]);
     await expect(friendRow(page, 'u-bob')).toHaveAttribute('data-online', 'true');
-    await expect(panel(page).getByRole('button', { name: 'Watch Bob' })).toBeVisible();
+    await expect(panel(page).getByRole('button', { name: 'Spectate Bob' })).toBeVisible();
   });
 
-  test('while I am seated in a game, Invite and Watch are disabled for that reason', async ({
+  test('while I am seated in a game, Invite and Spectate are disabled for that reason', async ({
     page,
   }) => {
     await setup(page, [
@@ -247,7 +247,7 @@ test.describe('header friends panel, desktop 1440', () => {
       'title',
       'Not available during a game',
     );
-    await expect(panel(page).getByRole('button', { name: 'Watch Cat' })).toHaveAttribute(
+    await expect(panel(page).getByRole('button', { name: 'Spectate Cat' })).toHaveAttribute(
       'title',
       'Not available during a game',
     );

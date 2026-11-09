@@ -4,6 +4,8 @@ import {
   createInitialState,
   gameStartActions,
   isClientAction,
+  isQuickPlayFormat,
+  lobbyPlayMode,
   mulliganActions,
   quickPlayBlocker,
   resolveClientAction,
@@ -141,6 +143,32 @@ describe('quick play rules', () => {
     expect(quickPlayBlocker('standard', undefined)).not.toBeNull();
     expect(quickPlayBlocker('starter', undefined)).toBeNull();
     expect(quickPlayBlocker('starter', ready)).toBeNull();
+  });
+
+  it('every format of the custom rooms is a Quick Play format (human 2026-11-09)', () => {
+    for (const f of ['standard', 'unlimited', 'highlander', 'pauper', 'starter'])
+      expect(isQuickPlayFormat(f)).toBe(true);
+    for (const f of ['casual', '', null, undefined, 1]) expect(isQuickPlayFormat(f)).toBe(false);
+    expect(lobbyPlayMode('pauper')).toBe('standard');
+    expect(lobbyPlayMode('starter')).toBe('starter');
+  });
+
+  it('a deck format needs the format in the deck’s allowedFormats; the text names the format', () => {
+    for (const f of ['unlimited', 'highlander', 'pauper'] as const) {
+      expect(quickPlayBlocker(f, { allowedFormats: [f] })).toBeNull();
+      expect(quickPlayBlocker(f, undefined)).toBe('Pick a deck');
+      expect(quickPlayBlocker(f, null)).toBe('Pick a deck');
+    }
+    expect(quickPlayBlocker('pauper', ready)).toBe('This deck is not Pauper-legal');
+    expect(quickPlayBlocker('highlander', ready)).toBe('This deck is not Highlander-legal');
+    expect(quickPlayBlocker('unlimited', { allowedFormats: ['standard'] })).toBe(
+      'This deck is not Unlimited-legal',
+    );
+    expect(quickPlayBlocker('unlimited', ready)).toBeNull();
+    // Standard keeps its text.
+    expect(quickPlayBlocker('standard', { allowedFormats: ['pauper'] })).toBe(
+      'Pick a complete, ban-list-legal deck',
+    );
   });
 
   it('seatOfUser maps seat user ids, everyone else is a spectator', () => {

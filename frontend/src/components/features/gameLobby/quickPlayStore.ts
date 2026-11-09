@@ -1,13 +1,31 @@
-import { quickPlayBlocker, type DeckFormat, type QuickPlayFormat } from '@drasil/shared';
+import {
+  LOBBY_FORMATS,
+  isQuickPlayFormat,
+  lobbyFormatDescription,
+  lobbyFormatLabel,
+  quickPlayBlocker,
+  type DeckFormat,
+  type QuickPlayFormat,
+} from '@drasil/shared';
 import { create } from 'zustand';
 import { RoomJoinError, joinQuickPlay, type QuickPlaySearch } from '../../../colyseus/adapter';
 
 export type { QuickPlayFormat };
 
-export const QUICK_PLAY_FORMATS: readonly { value: QuickPlayFormat; label: string }[] = [
-  { value: 'standard', label: 'Standard' },
-  { value: 'starter', label: 'Starter Matchups' },
-];
+/**
+ * Quick Play's modes with their one-line description (the Mode select): the Create room card's
+ * formats — Standard, Unlimited, Highlander, Pauper with their rule, Starter Matchups last with
+ * "Random starter deck pair" (human 2026-11-09).
+ */
+export const QUICK_PLAY_FORMATS: readonly {
+  value: QuickPlayFormat;
+  label: string;
+  description: string;
+}[] = LOBBY_FORMATS.map((format) => ({
+  value: format,
+  label: lobbyFormatLabel(format),
+  description: format === 'starter' ? 'Random starter deck pair' : lobbyFormatDescription(format),
+}));
 
 /** The deck a search runs with: everything the game room needs to set up this seat. */
 export interface QuickPlayDeck {
@@ -44,10 +62,11 @@ interface QuickPlayState {
 }
 
 /**
- * Why `deck` may not start a `format` search, or `null` when it may (human 2026-11-04):
- * Standard needs a deck allowed in Standard (server-computed `allowedFormats`, ADR-080: complete
- * and keeping the ban / restriction list); "Starter Matchups" needs no deck: both players pick from a fixed matchup in the game
- * room (human 2026-11-07, ADR-066).
+ * Why `deck` may not start a `format` search, or `null` when it may (human 2026-11-04 /
+ * 2026-11-09): a deck format needs a deck whose server-computed `allowedFormats` (ADR-080) hold it
+ * ("This deck is not Pauper-legal"; Standard keeps "Pick a complete, ban-list-legal deck");
+ * "Starter Matchups" needs no deck: both players pick from a fixed matchup in the game room
+ * (human 2026-11-07, ADR-066).
  */
 export function searchBlocker(
   format: QuickPlayFormat,
@@ -176,7 +195,8 @@ export function readQuickPlayPrefs(userId: string): QuickPlayPrefs {
     const raw = globalThis.localStorage.getItem(prefsKey(userId));
     const parsed = raw ? (JSON.parse(raw) as Partial<QuickPlayPrefs>) : {};
     return {
-      format: parsed.format === 'starter' ? 'starter' : 'standard',
+      // Older values (`standard` / `starter`) stay valid; anything unknown falls back.
+      format: isQuickPlayFormat(parsed.format) ? parsed.format : 'standard',
       deckKey: typeof parsed.deckKey === 'string' ? parsed.deckKey : null,
     };
   } catch {

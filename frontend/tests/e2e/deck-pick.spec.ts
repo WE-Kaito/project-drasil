@@ -375,9 +375,14 @@ test.describe('lobby (ADR-066)', () => {
     await loggedIn(page);
     await installColyseusMock(page, null);
     await page.goto('/game');
-    await page.getByRole('radiogroup', { name: 'Mode' }).getByText('Starter Matchups').click();
-    await page.getByRole('button', { name: 'Start search' }).click();
-    await expect(page.getByText('Searching for players…')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Mode' }).click();
+    await page
+      .getByRole('listbox')
+      .getByRole('option')
+      .filter({ hasText: 'Starter Matchups' })
+      .click();
+    await page.getByRole('button', { name: 'Find Game' }).click();
+    await expect(page.getByRole('button', { name: 'Cancel search' })).toBeVisible();
     const options = await page.evaluate(
       () =>
         (globalThis as unknown as { __drasilQueue: { options: unknown } }).__drasilQueue.options,

@@ -225,3 +225,17 @@ export async function blockedEither(userId: string): Promise<string[]> {
     .where(or(eq(blocks.blockerId, userId), eq(blocks.blockedId, userId)));
   return rows.map((r) => (r.blockerId === userId ? r.blockedId : r.blockerId));
 }
+
+/** The users `userId` has an accepted friendship with (the Spectate password rule, ADR-081). */
+export async function friendIdsOf(userId: string): Promise<string[]> {
+  const rows = await db
+    .select({ requesterId: friendships.requesterId, addresseeId: friendships.addresseeId })
+    .from(friendships)
+    .where(
+      and(
+        eq(friendships.status, 'accepted'),
+        or(eq(friendships.requesterId, userId), eq(friendships.addresseeId, userId)),
+      ),
+    );
+  return rows.map((r) => (r.requesterId === userId ? r.addresseeId : r.requesterId));
+}

@@ -6,6 +6,8 @@
  */
 import type { StarterDeckId } from '../data/starterDecks';
 import type { LogEntry } from '../log/describeAction';
+import type { SpectatorPatch } from '../spectate/index';
+import type { Action } from './actions';
 import type { ChatMessage } from './chat';
 import type { Seat, Snapshot } from './state';
 
@@ -113,6 +115,45 @@ export interface RoomLogItem {
 export interface GameSnapshot extends Snapshot {
   log: RoomLogItem[];
   chat: ChatMessage[];
+  /**
+   * Spectators only (ADR-081): the spectators' chat history. Players never receive it (nor this
+   * field).
+   */
+  spectatorChat?: SpectatorChatMessage[];
+}
+
+/**
+ * Room → spectators only (human 2026-11-09, ADR-081): one committed action as a spectator may
+ * see it, instead of the `GAME_ACTION` the players get. Spectators' snapshots are redacted the
+ * same way (`redactForSpectator`); a gap in `seq` asks for a snapshot.
+ */
+export const GAME_SPECTATE = 'spectate';
+
+export interface SpectatorUpdate {
+  seq: number;
+  /** `redactSpectatorAction`: sounds, animations and the end screen key on it; never reduced. */
+  action: Action;
+  /** The zones and gauges that changed in the redacted state (`applySpectatorPatch`). */
+  patch: SpectatorPatch;
+  /** The action's log line, hidden cards redacted (`redactLogEntry`); null: none. */
+  entry: LogEntry | null;
+}
+
+/**
+ * The spectators' chat (human 2026-11-09, ADR-081), both directions: client → room `{ text }`
+ * (spectators only; players are ignored), room → spectators only a `SpectatorChatMessage`. Never
+ * sent to a player connection. Spectators read the players' chat (`CHAT_MESSAGE`) but cannot write
+ * there.
+ */
+export const GAME_SPECTATOR_CHAT = 'spectatorChat';
+
+export interface SpectatorChatMessage {
+  id: string;
+  userId: string;
+  displayName: string;
+  text: string;
+  /** Server time, ms since the epoch. */
+  at: number;
 }
 
 /** Upper bound of connections per game room (two seats plus spectators). */
@@ -148,8 +189,18 @@ export interface GameRoomInfo {
   gameId: string;
   format: 'standard' | 'starter';
   seats: [GameSeatInfo, GameSeatInfo];
-  /** Connected users without a seat. */
+  /** Users without a seat that are in the room (several tabs count once). */
   spectators: number;
+  /** Those users, in join order (the header's ghost list, ADR-081). */
+  spectatorList: GameSpectator[];
+}
+
+/** A spectator as everyone in the room sees them. */
+export interface GameSpectator {
+  userId: string;
+  displayName: string;
+  avatarId: string;
+  discordAvatarUrl: string | null;
 }
 
 /** The seat `userId` plays in `info`, or null for a spectator. */

@@ -18,6 +18,7 @@ import {
   GAME_ROOM,
   GAME_RPS,
   GAME_SNAPSHOT,
+  GAME_SPECTATE,
   INACTIVITY_COUNTDOWN_MS,
   INACTIVITY_NOTICE_MS,
   STARTER_DECKS,
@@ -33,6 +34,7 @@ import {
   type RpsStatus,
   type Seat,
   type ServerAction,
+  type SpectatorUpdate,
 } from '@drasil/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { recordResult } from '../src/db/gameResults';
@@ -57,6 +59,13 @@ vi.mock('../src/cards/cardIndex', async () => {
   const index = indexCards([]);
   return { getCardIndex: () => index, getStarterDtos: () => null };
 });
+
+// Spectator joins (ADR-081) load the relations to both players: nobody blocks or befriends here.
+vi.mock('../src/friends/friendStore', () => ({
+  blockedEither: vi.fn(async () => []),
+  friendIdsOf: vi.fn(async () => []),
+  loadRelation: vi.fn(async () => ({ friendship: null, iBlocked: false, blockedMe: false })),
+}));
 
 // Win counters (ADR-064): the DB write is stubbed; the tests check who gets counted.
 vi.mock('../src/db/gameResults', () => ({
@@ -451,12 +460,19 @@ describe('GameRoom rock-paper-scissors (ADR-061)', () => {
 });
 
 describe('GameRoom action relay', () => {
-  it('relays an own action with seq to every client', async () => {
+  it('relays an own action with seq to both seats; spectators get the redacted update (ADR-081)', async () => {
     const { gameId, a, b, seatA } = await pair();
     const cat = await join(gameId, 'tok-cat');
+    const watched = collect<SpectatorUpdate>(cat.room, GAME_SPECTATE);
     a.room.send(GAME_ACTION, { type: 'setMemory', seat: seatA, value: 2 });
     await until(() => expect(b.actions).toHaveLength(1));
-    await until(() => expect(cat.actions).toHaveLength(1));
+    await until(() => expect(watched).toHaveLength(1));
+    expect(cat.actions).toHaveLength(0);
+    expect(watched[0]).toMatchObject({
+      seq: 7,
+      action: { type: 'setMemory', seat: seatA, value: 2 },
+      patch: { rest: { memory: seatA === 0 ? 2 : -2 } },
+    });
     expect(b.actions[0]).toEqual({ type: 'setMemory', seat: seatA, value: 2, seq: 7 });
     expect(a.actions).toEqual(b.actions);
     expect(localRoom(gameId).snapshot().state.memory).toBe(seatA === 0 ? 2 : -2);
@@ -940,6 +956,20 @@ describe('GameRoom win counters (ADR-064)', () => {
       format: 'starter',
     });
   });
+
+  for (const format of ['unlimited', 'highlander', 'pauper'] as const) {
+    it(`a Quick Play ${format} room counts the win in the standard column (as custom rooms)`, async () => {
+      const { b, seatB } = await playing(format);
+      pastGrace();
+      b.room.send(GAME_ACTION, { type: 'surrender', seat: seatB });
+      await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+      expect(recordResultMock).toHaveBeenCalledWith({
+        winnerUserId: 'u-amy',
+        loserUserId: 'u-bob',
+        format: 'standard',
+      });
+    });
+  }
 
   it('a second result action while a result exists counts nothing', async () => {
     const { a, b, seatA, seatB } = await pair();

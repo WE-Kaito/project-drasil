@@ -25,9 +25,13 @@ import { CARDS } from './gameFixtures';
  *   push server messages.
  */
 
+/** The room info of a scenario; `spectatorList` (ADR-081) may be left out (empty list). */
+export type ScenarioInfo = Omit<GameRoomInfo, 'spectatorList'> &
+  Partial<Pick<GameRoomInfo, 'spectatorList'>>;
+
 export interface GameScenario {
   gameId: string;
-  info: GameRoomInfo;
+  info: ScenarioInfo;
   /** Rock-paper-scissors status (ADR-061); `RPS_DECIDED` skips the stage (reload after it). */
   rps: RpsStatus;
   snapshot: Snapshot;
@@ -141,6 +145,7 @@ export async function installColyseusMock(page: Page, scenario: GameScenario | n
           sendDeckPick: (request: unknown) => sent.push({ deckPick: request }),
           startInactivityTimer: () => sent.push({ inactivity: 'start' }),
           sendChat: (text: string) => sent.push({ chat: text }),
+          sendSpectatorChat: (text: string) => sent.push({ spectatorChat: text }),
           requestSnapshot: () => handlers.onSnapshot!(scenario.snapshot),
           leave: () => sent.push({ leave: true }),
         });

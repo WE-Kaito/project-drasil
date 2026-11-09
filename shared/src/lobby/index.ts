@@ -14,6 +14,7 @@ import {
   type LobbyRole,
   type LobbyVisibility,
   type RoomListing,
+  type SpectateListing,
 } from '../types/lobby';
 
 /** Collapsed whitespace, trimmed, 1–`LOBBY_TITLE_MAX` characters; null otherwise. */
@@ -157,4 +158,75 @@ export function lobbyInviteDecision(check: LobbyInviteCheck): LobbyInviteError |
   if (check.relation.blocked) return 'blocked';
   if (!check.relation.friends) return 'not_friends';
   return null;
+}
+
+/**
+ * A running game as the server's registry describes it (ADR-081): Quick Play games from their
+ * seating, custom rooms from their start, until the room goes away.
+ */
+export interface SpectateListEntry {
+  /** `hasPassword` here: the room has one (for everybody). */
+  listing: SpectateListing;
+  /** Quick Play, or a custom room that is not private. */
+  listed: boolean;
+  spectatorsAllowed: boolean;
+  /** Users who need no password (earlier members of the custom room). */
+  admittedIds: readonly string[];
+  createdAt: number;
+}
+
+/** Who looks at the Spectate list: the user, their blocks (either direction) and friends. */
+export interface SpectateViewer {
+  userId: string;
+  blockedIds: readonly string[];
+  friendIds: readonly string[];
+}
+
+/**
+ * Whether `viewer` may watch the game and whether they need its password (human 2026-11-09):
+ * listed, spectators allowed, not seated in it, no block with a player; a password room asks
+ * everyone but friends of a player and earlier members (the same rule as the room's join check).
+ */
+export function spectateAccess(
+  entry: Pick<SpectateListEntry, 'listed' | 'spectatorsAllowed' | 'admittedIds'> & {
+    playerIds: readonly string[];
+    hasPassword: boolean;
+  },
+  viewer: SpectateViewer,
+): { allowed: boolean; passwordNeeded: boolean } {
+  const blocked = new Set(viewer.blockedIds);
+  const allowed =
+    entry.listed &&
+    entry.spectatorsAllowed &&
+    !entry.playerIds.includes(viewer.userId) &&
+    !entry.playerIds.some((id) => blocked.has(id));
+  const waived =
+    entry.admittedIds.includes(viewer.userId) ||
+    entry.playerIds.some((id) => viewer.friendIds.includes(id));
+  return { allowed, passwordNeeded: entry.hasPassword && !waived };
+}
+
+/** The Spectate list of `viewer`: the games they may watch, newest first, personalised lock. */
+export function visibleGames(
+  entries: readonly SpectateListEntry[],
+  viewer: SpectateViewer,
+): SpectateListing[] {
+  return entries
+    .map((e) => ({
+      e,
+      access: spectateAccess(
+        {
+          ...e,
+          playerIds: e.listing.players.map((p) => p.userId),
+          hasPassword: e.listing.hasPassword,
+        },
+        viewer,
+      ),
+    }))
+    .filter(({ access }) => access.allowed)
+    .sort(
+      (a, b) =>
+        b.e.createdAt - a.e.createdAt || a.e.listing.gameId.localeCompare(b.e.listing.gameId),
+    )
+    .map(({ e, access }) => ({ ...e.listing, hasPassword: access.passwordNeeded }));
 }

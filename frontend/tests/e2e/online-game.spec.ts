@@ -118,10 +118,9 @@ test.describe('quick play → match → game', () => {
     await loggedIn(page);
     await installColyseusMock(page, scenario('seat', RPS_OPEN));
     await page.goto('/game');
-    await page.getByRole('button', { name: 'Start search' }).click();
+    await page.getByRole('button', { name: 'Find Game' }).click();
     await expect(page.getByRole('button', { name: 'Cancel search' })).toBeVisible();
-    await expect(page.getByText('Searching for players…')).toBeVisible();
-    await expect(page.getByTestId('queue-count')).toHaveText('1');
+    await expect(page.getByText('Searching for players…')).toHaveCount(0);
     const options = await page.evaluate(
       () =>
         (globalThis as unknown as { __drasilQueue: { options: unknown } }).__drasilQueue.options,
@@ -165,8 +164,8 @@ test.describe('quick play → match → game', () => {
     await loggedIn(page);
     await installColyseusMock(page, scenario('seat'));
     await page.goto('/game');
-    await page.getByRole('button', { name: 'Start search' }).click();
-    await expect(page.getByText('Searching for players…')).toBeVisible();
+    await page.getByRole('button', { name: 'Find Game' }).click();
+    await expect(page.getByRole('button', { name: 'Cancel search' })).toBeVisible();
     await page.evaluate((id) => {
       (
         globalThis as unknown as { __drasilQueue: { handlers: { onMatched(id: string): void } } }
@@ -181,8 +180,8 @@ test.describe('quick play → match → game', () => {
     await loggedIn(page);
     await installColyseusMock(page, scenario('seat'));
     await page.goto('/game');
-    await page.getByRole('button', { name: 'Start search' }).click();
-    await expect(page.getByText('Searching for players…')).toBeVisible();
+    await page.getByRole('button', { name: 'Find Game' }).click();
+    await expect(page.getByRole('button', { name: 'Cancel search' })).toBeVisible();
     await page.evaluate((id) => {
       (
         globalThis as unknown as { __drasilQueue: { handlers: { onMatched(id: string): void } } }
@@ -286,11 +285,12 @@ test.describe('online board', () => {
     await installColyseusMock(page, scenario('spectator'));
     await page.goto(`/game/${GAME_ID}`);
     await expect(page.getByTestId('spectator-badge')).toBeVisible();
-    await expect(page.getByTestId('deck').locator('img')).toHaveAttribute(
+    // the bottom half is read-only for spectators (ADR-081): its piles show the sleeves
+    await expect(page.getByTestId('spec-deck-sleeve')).toHaveAttribute(
       'src',
       '/sleeves/main/default-black.jpg',
     );
-    await expect(page.getByTestId('egg-deck').locator('img')).toHaveAttribute(
+    await expect(page.getByTestId('spec-eggDeck-sleeve')).toHaveAttribute(
       'src',
       '/sleeves/egg/koromon.png',
     );
@@ -303,7 +303,7 @@ test.describe('online board', () => {
       '/sleeves/egg/tsunomon.png',
     );
     // the face-down hand of seat 0 shows seat 0's sleeve
-    await expect(page.getByTestId('hand').locator('[data-uid] img').first()).toHaveAttribute(
+    await expect(page.getByTestId('spec-hand').locator('img[data-uid]').first()).toHaveAttribute(
       'src',
       /default-black/,
     );
@@ -322,8 +322,9 @@ test.describe('online board', () => {
     // no mulligan prompt for a watcher
     await page.waitForTimeout(300);
     await expect(page.getByRole('dialog', { name: 'Keep this hand?' })).toHaveCount(0);
-    // seat 0's hand at the bottom, face down
-    const handCards = page.getByTestId('hand').locator('[data-uid]');
+    // seat 0's hand at the bottom, face down, in the read-only bottom half (ADR-081)
+    await expect(page.getByTestId('hand')).toHaveCount(0);
+    const handCards = page.getByTestId('spec-hand').locator('[data-uid]');
     await expect(handCards).toHaveCount(5);
     for (const card of await handCards.all())
       await expect(card).toHaveAttribute('data-visible', 'false');

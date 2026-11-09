@@ -16,6 +16,7 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GameRoom } from '../src/rooms/GameRoom';
 import { QuickPlayRoom } from '../src/rooms/QuickPlayRoom';
+import { allGames } from '../src/rooms/lobbyRegistry';
 import { loadQuickPlayDeck } from '../src/rooms/quickPlayDecks';
 import { collect, freePort, settle, until } from './roomHarness';
 
@@ -164,6 +165,37 @@ describe('QuickPlayRoom eligibility', () => {
     expect(loads).not.toHaveBeenCalled();
   });
 
+  it('every deck format needs the format in the deck’s server-computed allowedFormats (human 2026-11-09)', async () => {
+    // `mine:restricted` keeps the base rule but breaks the ban list: Unlimited only.
+    for (const format of ['standard', 'highlander', 'pauper']) {
+      await expect(
+        client.joinOrCreate(QUICK_PLAY_ROOM, {
+          token: 'tok-amy',
+          format,
+          deckKey: 'mine:restricted',
+        }),
+      ).rejects.toMatchObject({ code: 422, message: 'deck_not_eligible' });
+    }
+    for (const format of ['unlimited', 'highlander', 'pauper']) {
+      await expect(
+        client.joinOrCreate(QUICK_PLAY_ROOM, {
+          token: 'tok-amy',
+          format,
+          deckKey: 'mine:incomplete',
+        }),
+      ).rejects.toMatchObject({ code: 422, message: 'deck_not_eligible' });
+    }
+    const amy = await queue('tok-amy', 'unlimited', 'mine:restricted');
+    await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+    expect(await waiting('unlimited')).toEqual(['u-amy']);
+  });
+
+  it('a deck format still needs a deck key', async () => {
+    await expect(
+      client.joinOrCreate(QUICK_PLAY_ROOM, { token: 'tok-amy', format: 'pauper' }),
+    ).rejects.toMatchObject({ code: 400 });
+  });
+
   it('Standard still needs a deck key', async () => {
     await expect(
       client.joinOrCreate(QUICK_PLAY_ROOM, { token: 'tok-amy', format: 'standard' }),
@@ -258,6 +290,57 @@ describe('QuickPlayRoom matching', () => {
     expect(await waiting('standard')).toEqual(['u-amy']);
     expect(await waiting('starter')).toEqual(['u-bob']);
   });
+
+  it('pairs only within one format: Unlimited and Standard users with the same deck wait apart', async () => {
+    const amy = await queue('tok-amy', 'standard', 'mine:ready');
+    const bob = await queue('tok-bob', 'unlimited', 'mine:ready');
+    await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+    await until(() => expect(bob.queued.at(-1)).toEqual({ count: 1 }));
+    await settle();
+    expect(amy.matched).toHaveLength(0);
+    expect(bob.matched).toHaveLength(0);
+    expect(await waiting('standard')).toEqual(['u-amy']);
+    expect(await waiting('unlimited')).toEqual(['u-bob']);
+    // A second Unlimited user is paired with Bob; Amy keeps waiting.
+    const cat = await queue('tok-cat', 'unlimited', 'mine:ready');
+    await until(() => expect(cat.matched).toHaveLength(1));
+    expect(bob.matched).toEqual(cat.matched);
+    expect(amy.matched).toHaveLength(0);
+  });
+
+  for (const format of ['unlimited', 'highlander', 'pauper', 'standard', 'starter'] as const) {
+    it(`${format}: the game is set up like a custom room of that format and listed with it`, async () => {
+      // The mocked `mine:ready` (50× ST7-02) is Standard / Unlimited only; for Highlander and
+      // Pauper both loads answer with a deck whose stored formats hold the queue's format.
+      const deckKey = format === 'starter' ? undefined : 'mine:ready';
+      if (format === 'highlander' || format === 'pauper') {
+        const legal = {
+          kind: 'mine' as const,
+          name: 'Own',
+          main: Array<string>(50).fill('ST7-02'),
+          egg: ['ST7-01'],
+          mainSleeveId: 'default-black',
+          eggSleeveId: 'koromon',
+          allowedFormats: [format],
+        };
+        vi.mocked(loadQuickPlayDeck).mockResolvedValueOnce(legal).mockResolvedValueOnce(legal);
+      }
+      const amy = await queue('tok-amy', format, deckKey);
+      await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
+      await queue('tok-bob', format, deckKey);
+      await until(() => expect(amy.matched).toHaveLength(1));
+      const { gameId } = amy.matched[0]!;
+      const game = matchMaker.getLocalRoomById(gameId) as GameRoom;
+      // Deck formats play with the own decks (play mode Standard), Starter opens the deck pick.
+      expect(game.info().format).toBe(format === 'starter' ? 'starter' : 'standard');
+      expect(game.info().seats.map((s) => s.deckName)).toEqual(
+        format === 'starter' ? ['', ''] : ['Own', 'Own'],
+      );
+      // The Spectate list shows the queue's format.
+      const listing = allGames().find((g) => g.listing.gameId === gameId);
+      expect(listing?.listing).toMatchObject({ format, title: null });
+    });
+  }
 
   it('cancel = leaving the queue room', async () => {
     const amy = await queue('tok-amy', 'standard', 'mine:ready');

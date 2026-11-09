@@ -21,6 +21,8 @@ export {
   GAME_ROOM,
   GAME_RPS,
   GAME_SNAPSHOT,
+  GAME_SPECTATE,
+  GAME_SPECTATOR_CHAT,
   INACTIVITY_COUNTDOWN_MS,
   INACTIVITY_NOTICE_MS,
   RPS_CHOICES,
@@ -34,6 +36,9 @@ export type {
   GameRoomInfo,
   GameSeatInfo,
   GameSnapshot,
+  GameSpectator,
+  SpectatorChatMessage,
+  SpectatorUpdate,
   InactivityStatus,
   RoomLogItem,
   MulliganRequest,
@@ -53,6 +58,7 @@ export {
   quickPlayBlocker,
 } from './types/quickPlay';
 export type {
+  PlayMode,
   QuickPlayFormat,
   QuickPlayJoinOptions,
   QuickPlayMatched,
@@ -274,6 +280,8 @@ export type {
   LobbyVisibility,
   RoomListMessage,
   RoomListing,
+  SpectateListing,
+  SpectatePlayer,
 } from './types/lobby';
 export {
   defaultLobbyTitle,
@@ -286,6 +294,14 @@ export {
   lobbyStartBlocker,
   normalizeLobbyPassword,
   normalizeLobbyTitle,
+  spectateAccess,
+  visibleGames,
   visibleRooms,
 } from './lobby/index';
-export type { LobbyInviteCheck, LobbyListEntry } from './lobby/index';
+export type {
+  LobbyInviteCheck,
+  LobbyListEntry,
+  SpectateListEntry,
+  SpectateViewer,
+} from './lobby/index';
+export * from './spectate/index';

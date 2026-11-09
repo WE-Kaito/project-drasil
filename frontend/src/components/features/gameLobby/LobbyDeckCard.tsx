@@ -1,5 +1,5 @@
-import type { DeckDto, StarterDeckDto } from '@drasil/shared';
 import { faScroll } from '@fortawesome/free-solid-svg-icons';
+import type { DeckDto, StarterDeckDto } from '@drasil/shared';
 import type { ComponentProps } from 'react';
 import { playSfx } from '../../../sound/sfx';
 import { GlassDropdown, type GlassDropdownProps } from '../../molecules/GlassDropdown';
@@ -59,7 +59,7 @@ export function LobbyFrame({ className, children, ...props }: ComponentProps<'di
  * overlay above both parts, soft outer shadow) around the bar and the panel (`framed={false}`);
  * the bar fills the frame's top edge to edge (rounded top = the frame's corners, square bottom),
  * replaces the panel's title band and ends exactly at the black grid, with only a faint 1 px
- * divider in the frame's edge colour. The SHOW button above the format icons views the deck. Without a deck a dashed
+ * divider in the frame's edge colour. The small scroll button in the inner box's top right corner views the deck. Without a deck a dashed
  * area of the panel's size sits under the bar, so the block does not jump when the decks arrive.
  */
 export function LobbyDeckCard({ deck, select, onView }: LobbyDeckCardProps) {
@@ -89,8 +89,8 @@ export function LobbyDeckCard({ deck, select, onView }: LobbyDeckCardProps) {
           title={null}
           framed={false}
           action={{
-            placement: 'inside',
-            text: 'SHOW',
+            placement: 'inner',
+            text: 'LIST',
             label: 'View deck',
             icon: faScroll,
             onClick: () => {

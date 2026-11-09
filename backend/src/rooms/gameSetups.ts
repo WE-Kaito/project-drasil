@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { LobbyFormat, LobbyVisibility, QuickPlayFormat } from '@drasil/shared';
+import type { LobbyFormat, LobbyVisibility } from '@drasil/shared';
 import type { QuickPlayDeck } from './quickPlayDecks';
 
 /** One matched player as the game room needs it. */
@@ -15,7 +15,8 @@ export interface GameSetupPlayer {
 
 /** Everything a new game room is created from (ADR-060). Player order is queue order. */
 export interface GameSetup {
-  format: QuickPlayFormat;
+  /** The queue's format; the game runs like a custom room of this format (ADR-080). */
+  format: LobbyFormat;
   players: [GameSetupPlayer, GameSetupPlayer];
 }
 

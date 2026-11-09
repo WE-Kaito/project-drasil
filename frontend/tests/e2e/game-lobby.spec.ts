@@ -39,6 +39,11 @@ const RESTRICTED = ownDeck('d-restricted', 'Restricted Deck', [
   'BT5-109',
 ]);
 const INCOMPLETE = ownDeck('d-incomplete', 'Incomplete Deck', Array<string>(12).fill('ST7-02'));
+// The served formats are the server's (ADR-080); the client trusts them.
+const PAUPER = {
+  ...ownDeck('d-pauper', 'Pauper Deck', Array<string>(50).fill('ST7-03')),
+  allowedFormats: ['unlimited', 'pauper'],
+};
 
 const STARTERS = STARTER_DECKS.map((deck) => {
   const main = expandDeck(deck.main);
@@ -88,25 +93,81 @@ async function loggedIn(page: Page, decks: unknown[] = [READY, RESTRICTED, INCOM
 }
 
 const deckSelect = (page: Page) => page.getByRole('combobox', { name: 'Deck' });
-const playButton = (page: Page) => page.getByRole('button', { name: 'Start search' });
+const playButton = (page: Page) => page.getByRole('button', { name: 'Find Game' });
 const stopButton = (page: Page) => page.getByRole('button', { name: 'Cancel search' });
-// Scoped to Quick Play: the custom-room section below has the same format pills (ADR-078).
-const format = (page: Page, name: 'Standard' | 'Starter Matchups') =>
-  page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name });
 
-/** The visible radio label (the native radio is visually hidden): click it like a user. */
-const modeLabel = (page: Page, name: 'Standard' | 'Starter Matchups') =>
-  page.getByRole('radiogroup', { name: 'Mode' }).getByText(name, { exact: true });
+/**
+ * The Quick Play card's one column (human 2026-11-09), spread with `justify-between`: headline +
+ * Mode select at the top, the deck block (or the Starter Matchups card) in the middle, the Find
+ * Game pill at the bottom (no status area); all inside the card (16 px padding + 1 px border).
+ */
+async function expectQuickPlayOrder(page: Page, block: 'deck-column' | 'starter-column') {
+  const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+  const card = await box('quick-play-column');
+  const head = await box('quick-play-head');
+  const help = await box('quick-play-mode-help');
+  const mid = await box(block);
+  const action = await box('quick-play-action');
+  await expect(page.getByTestId('quick-play-status')).toHaveCount(0);
+  expect(Math.abs(head.y - (card.y + 17))).toBeLessThanOrEqual(1);
+  expect(mid.y).toBeGreaterThanOrEqual(help.y + help.height);
+  expect(action.y).toBeGreaterThanOrEqual(mid.y + mid.height);
+  expect(Math.abs(card.y + card.height - 17 - (action.y + action.height))).toBeLessThanOrEqual(1);
+  expect(mid.x).toBeGreaterThanOrEqual(card.x);
+  expect(mid.x + mid.width).toBeLessThanOrEqual(card.x + card.width);
+  return { card, mid };
+}
+
+/**
+ * The visible child groups of a card body spread with `justify-between`: the space above the
+ * first (vs the card's top), the gaps between them and below the last (vs the card's bottom).
+ */
+async function groupSpacing(page: Page, body: string) {
+  return page.evaluate<{ top: number; gaps: number[]; bottom: number }>(`(() => {
+    const body = document.querySelector('[data-testid=${body}]');
+    const card = body.parentElement.getBoundingClientRect();
+    const rects = [...body.children]
+      .filter((e) => !e.hidden)
+      .map((e) => e.getBoundingClientRect());
+    return {
+      top: rects[0].top - card.top,
+      gaps: rects.slice(1).map((r, i) => r.top - rects[i].bottom),
+      bottom: card.bottom - rects[rects.length - 1].bottom,
+    };
+  })()`);
+}
+// Quick Play's Mode select (human 2026-11-09: the Create room card's dropdown); the custom-room
+// card below has its own "Room format" select.
+const modeSelect = (page: Page) => page.getByRole('combobox', { name: 'Mode' });
+
+type ModeName = 'Standard' | 'Unlimited' | 'Highlander' | 'Pauper' | 'Starter Matchups';
+
+async function pickMode(page: Page, name: ModeName) {
+  await modeSelect(page).click();
+  await page.getByRole('listbox').getByRole('option').filter({ hasText: name }).click();
+}
+
+/** Stores the remembered Quick Play choice (`drasil.quickPlay.<userId>`) and reloads. */
+async function remember(page: Page, prefs: unknown) {
+  await page.evaluate(
+    (value) =>
+      (
+        globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }
+      ).localStorage.setItem('drasil.quickPlay.u1', value),
+    JSON.stringify(prefs),
+  );
+  await page.reload();
+}
 
 async function pickDeck(page: Page, name: string) {
   await deckSelect(page).click();
-  await page.getByRole('option', { name, exact: true }).click();
+  await page.getByRole('listbox').getByRole('option', { name, exact: true }).click();
 }
 
 test.describe('desktop 1440x900', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('page bar: Game title, Play | Watch switch in the URL', async ({ page }) => {
+  test('page bar: Game title, Play | Spectate switch in the URL', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/game');
     const bar = page.getByRole('navigation', { name: 'Page' });
@@ -114,20 +175,20 @@ test.describe('desktop 1440x900', () => {
     // one switch (as on /decks), no tabs
     await expect(bar.getByRole('switch')).toHaveCount(1);
     await expect(bar.getByRole('tab')).toHaveCount(0);
-    const sw = bar.getByRole('switch', { name: 'Watch' });
+    const sw = bar.getByRole('switch', { name: 'Spectate' });
     await expect(sw).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByRole('main', { name: 'Play' })).toBeVisible();
 
     // any spot flips it: the selected ("Play") half too
     const box = (await sw.boundingBox())!;
     await sw.click({ position: { x: box.width * 0.25, y: box.height / 2 } });
-    await expect(page).toHaveURL(/\/game\?view=watch$/);
+    await expect(page).toHaveURL(/\/game\?view=spectate$/);
     await expect(sw).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByRole('main', { name: 'Watch' })).toContainText('Coming soon');
+    await expect(page.getByRole('main', { name: 'Spectate' })).toContainText('Running games');
     // pill first, then the label lights up
-    const watch = sw.locator('[data-active]').nth(1);
+    const spectate = sw.locator('[data-active]').nth(1);
     const lit = 'rgb(248, 248, 255)'; // ghostwhite
-    await expect.poll(() => cssOf(watch, 'color')).toBe(lit);
+    await expect.poll(() => cssOf(spectate, 'color')).toBe(lit);
     const pill = (await sw.getByTestId('switch-pill').boundingBox())!;
     expect(pill.x).toBeGreaterThan(box.x + box.width / 2 - 2);
 
@@ -139,7 +200,7 @@ test.describe('desktop 1440x900', () => {
     await expect(sw).toBeFocused();
     await expect(playButton(page)).toBeVisible();
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/game\?view=watch$/);
+    await expect(page).toHaveURL(/\/game\?view=spectate$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/game$/);
     await expect(sw).toHaveAttribute('aria-checked', 'false');
@@ -157,7 +218,7 @@ test.describe('desktop 1440x900', () => {
     await expect(pill).toHaveClass(/translate-y-3/);
     const p = (await pill.boundingBox())!;
     const b = (await back.boundingBox())!;
-    const sw = (await bar.getByRole('switch', { name: 'Watch' }).boundingBox())!;
+    const sw = (await bar.getByRole('switch', { name: 'Spectate' }).boundingBox())!;
     // 1px border + 3px padding (human 2026-11-08)
     expect(b.x - p.x).toBeGreaterThanOrEqual(3);
     expect(b.x - p.x).toBeLessThanOrEqual(5);
@@ -177,25 +238,40 @@ test.describe('desktop 1440x900', () => {
     await page.goto('/game');
     const sw = page
       .getByRole('navigation', { name: 'Page' })
-      .getByRole('switch', { name: 'Watch' });
+      .getByRole('switch', { name: 'Spectate' });
     await sw.click();
     await expect(sw).toHaveAttribute('aria-checked', 'true');
     expect(await cssOf(sw.locator('[data-active]').nth(1), 'transitionDelay')).toBe('0s');
     expect(await cssOf(sw.getByTestId('switch-pill'), 'transitionProperty')).toBe('none');
   });
 
-  test('two columns: Quick Play left, deck block (glass select on the tile) right, same height', async ({
+  test('Quick Play card: one column (Mode, deck block, Play); Create room card beside it', async ({
     page,
   }) => {
     await loggedIn(page);
     await page.goto('/game');
-    const deckCol = (await page.getByTestId('deck-column').boundingBox())!;
-    const playCol = (await page.getByTestId('quick-play-column').boundingBox())!;
-    expect(Math.abs(deckCol.y - playCol.y)).toBeLessThanOrEqual(1);
-    // human 2026-11-08: the Quick Play card comes first
-    expect(deckCol.x).toBeGreaterThan(playCol.x + playCol.width - 1);
-    // the Quick Play card is exactly as tall as the deck block
-    expect(Math.abs(deckCol.height - playCol.height)).toBeLessThanOrEqual(1);
+    await expect(deckSelect(page)).toHaveText('Ready Deck');
+    // human 2026-11-09: headline + Mode, deck block, Find Game pill, spread over the card
+    const { card: playCol } = await expectQuickPlayOrder(page, 'deck-column');
+    // stretched over the whole row (no empty space at the bottom): the headline near the top, the
+    // Find Game pill at the bottom padding (no status area, human 2026-11-09)
+    const pillBox = (await playButton(page).boundingBox())!;
+    const headBox = (await page.getByRole('heading', { name: 'Quick Play' }).boundingBox())!;
+    expect(Math.abs(headBox.y - (playCol.y + 17))).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(playCol.y + playCol.height - 17 - (pillBox.y + pillBox.height)),
+    ).toBeLessThanOrEqual(1);
+    // the deck tile keeps its own size
+    expect((await page.getByTestId('lobby-deck').boundingBox())!.width).toBe(286);
+    // the Create room card to the right: equal width and height, same row
+    const createTile = (await page
+      .getByRole('region', { name: 'Create room' })
+      .locator('..')
+      .boundingBox())!;
+    expect(Math.abs(createTile.y - playCol.y)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(createTile.height - playCol.height)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(createTile.width - playCol.width)).toBeLessThanOrEqual(0.5);
+    expect(createTile.x).toBeGreaterThan(playCol.x + playCol.width - 1);
 
     await expect(deckSelect(page)).toHaveText('Ready Deck');
     const panel = page.getByRole('article', { name: 'Ready Deck' });
@@ -207,8 +283,8 @@ test.describe('desktop 1440x900', () => {
         .getByTestId('deck-column')
         .locator('xpath=ancestor-or-self::*[contains(@class,"backdrop-blur")]'),
     ).toHaveCount(0);
-    // (the Create room card below has its own format select)
-    await expect(page.getByTestId('play-view').getByRole('combobox')).toHaveCount(1);
+    // the deck select and Quick Play's Mode select (the Create room card beside has its own)
+    await expect(page.getByTestId('quick-play-column').getByRole('combobox')).toHaveCount(2);
     // the select is the top section of the tile's frame: one framed object
     const select = deckSelect(page);
     await expect(select).toHaveAttribute('data-variant', 'sheen');
@@ -254,7 +330,7 @@ test.describe('desktop 1440x900', () => {
     await expect(panel.getByRole('button', { name: /^(Open|Use) / })).toHaveCount(0);
 
     // Quick Play (human 2026-11-08): the board fields' underlay (tint-only tile, no blur), one
-    // centred column: glowing headline, mode pills, play pill
+    // centred column: glowing headline, Mode select, play pill
     const quick = page.getByTestId('quick-play-column');
     expect(await cssOf(quick, 'backgroundImage')).toContain('linear-gradient');
     const quickBlur = await cssOf(quick, 'backdropFilter');
@@ -285,53 +361,92 @@ test.describe('desktop 1440x900', () => {
     });
     const centreX = quickBox.x + quickBox.width / 2;
     expect(Math.abs(titleText.x + titleText.width / 2 - centreX)).toBeLessThanOrEqual(1);
-    // no visible "Mode" caption, only the screen-reader legend; no info icon in the radios
-    await expect(quick.getByText('Mode', { exact: true })).toHaveClass(/sr-only/);
+    // the Mode select (human 2026-11-09): the Create room card's dropdown, the mode's description
+    // below; no info icon
     await expect(page.getByRole('button', { name: 'About Starter Matchups' })).toHaveCount(0);
-    const group = quick.getByRole('radiogroup', { name: 'Mode' });
-    const pills = group.getByTestId('pill-radio');
-    await expect(pills).toHaveText(['Standard', 'Starter Matchups']);
-    const groupBox = (await group.boundingBox())!;
+    await expect(quick.getByRole('radiogroup')).toHaveCount(0);
+    const mode = modeSelect(page);
+    await expect(mode).toHaveText('Standard');
+    await expect(page.getByTestId('quick-play-mode-help')).toHaveText('Ban list enabled');
+    const modeBox = (await mode.boundingBox())!;
+    const helpBox = (await page.getByTestId('quick-play-mode-help').boundingBox())!;
     const button = (await playButton(page).boundingBox())!;
-    expect(groupBox.y).toBeGreaterThan(title.y + title.height);
-    expect(button.y).toBeGreaterThan(groupBox.y + groupBox.height);
-    expect(Math.abs(groupBox.x + groupBox.width / 2 - centreX)).toBeLessThanOrEqual(1);
+    expect(modeBox.y).toBeGreaterThan(title.y + title.height);
+    expect(helpBox.y).toBeGreaterThanOrEqual(modeBox.y + modeBox.height);
+    expect(button.y).toBeGreaterThan(helpBox.y + helpBox.height);
+    expect(Math.abs(modeBox.x + modeBox.width / 2 - centreX)).toBeLessThanOrEqual(1);
     expect(Math.abs(button.x + button.width / 2 - centreX)).toBeLessThanOrEqual(1);
-    // pills: fully rounded, in the home rows' clear glass; the selected one glows
-    for (const loc of [pills.first(), pills.last(), playButton(page)]) {
-      const box = (await loc.boundingBox())!;
-      expect(parseFloat(await cssOf(loc, 'borderTopLeftRadius'))).toBeGreaterThanOrEqual(
-        box.height / 2,
-      );
-      expect(await cssOf(loc, 'backgroundImage')).toContain('linear-gradient');
-    }
-    expect(button.height).toBe(44);
-    await expect(format(page, 'Standard')).toBeChecked();
-    expect(await cssOf(pills.first(), 'borderTopColor')).toBe('rgba(148, 224, 255, 0.8)');
-    expect(await cssOf(pills.last(), 'borderTopColor')).toBe('rgba(255, 255, 255, 0.18)');
-    expect(await cssOf(pills.first(), 'boxShadow')).not.toBe(
-      await cssOf(pills.last(), 'boxShadow'),
+    // the play pill: fully rounded, in the home rows' clear glass
+    expect(parseFloat(await cssOf(playButton(page), 'borderTopLeftRadius'))).toBeGreaterThanOrEqual(
+      button.height / 2,
     );
-    await expect(playButton(page)).toHaveText('Play');
+    expect(await cssOf(playButton(page), 'backgroundImage')).toContain('linear-gradient');
+    expect(button.height).toBe(44);
+    // the options: the five formats with their descriptions (human 2026-11-09)
+    await mode.click();
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+      'StandardBan list enabled',
+      'UnlimitedNo ban list',
+      'HighlanderEach card number only once',
+      'PauperOnly C / U rarity',
+      'Starter MatchupsRandom starter deck pair',
+    ]);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-1440-mode-open.png` });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(playButton(page)).toHaveText('Find Game');
     await expect(playButton(page)).toBeEnabled();
     await page.mouse.move(0, 0);
     await page.waitForTimeout(400); // colour transitions settle
     await page.screenshot({ path: `${SHOTS}/game-lobby-1440-idle.png` });
+
+    // human 2026-11-09: both cards' groups spread over the stretched row height
+    // (`justify-between`): the first group at the top padding, the last at the bottom padding
+    // (16 px + 1 px border), equal gaps of at least the 12 px minimum.
+    const expectSpread = (sp: { top: number; gaps: number[]; bottom: number }) => {
+      expect(Math.abs(sp.top - 17)).toBeLessThanOrEqual(1);
+      expect(Math.abs(sp.bottom - 17)).toBeLessThanOrEqual(1);
+      for (const g of sp.gaps) {
+        expect(g).toBeGreaterThanOrEqual(11.5);
+        expect(Math.abs(g - sp.gaps[0])).toBeLessThanOrEqual(1);
+      }
+    };
+    expectSpread(await groupSpacing(page, 'quick-play-body'));
+    expectSpread(await groupSpacing(page, 'create-room'));
+    // a taller Custom room card (its error line under Create) stretches the Quick Play card: its
+    // gaps grow (deck block → play pill > 16 px), the groups still touch both paddings
+    await page.route('**/api/lobbies', (route) =>
+      route.request().method() === 'POST' ? route.fulfill({ status: 500 }) : route.fallback(),
+    );
+    await page
+      .getByRole('region', { name: 'Create room' })
+      .getByRole('button', { name: 'Create room' })
+      .click();
+    await expect(page.getByText('The room could not be created. Try again.')).toBeVisible();
+    const quickSpread = await groupSpacing(page, 'quick-play-body');
+    expectSpread(quickSpread);
+    expect(quickSpread.gaps).toHaveLength(2);
+    expect(quickSpread.gaps[1]).toBeGreaterThan(16);
+    const createSpread = await groupSpacing(page, 'create-room');
+    expectSpread(createSpread);
+    const rowCards = [
+      (await quick.boundingBox())!,
+      (await page.getByRole('region', { name: 'Create room' }).locator('..').boundingBox())!,
+    ];
+    expect(Math.abs(rowCards[0].height - rowCards[1].height)).toBeLessThanOrEqual(0.5);
   });
 
   for (const [w, h] of [
     [1920, 1080],
     [2560, 1440],
   ] as const)
-    test(`${w}×${h}: same layout, equal heights`, async ({ page }) => {
+    test(`${w}×${h}: same layout, deck block between Mode and Play`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
       await loggedIn(page);
       await page.goto('/game');
       await expect(deckSelect(page)).toHaveText('Ready Deck');
-      const deckCol = (await page.getByTestId('deck-column').boundingBox())!;
-      const playCol = (await page.getByTestId('quick-play-column').boundingBox())!;
-      expect(Math.abs(deckCol.height - playCol.height)).toBeLessThanOrEqual(1);
-      expect(deckCol.x).toBeGreaterThan(playCol.x + playCol.width - 1);
+      await expectQuickPlayOrder(page, 'deck-column');
       const frame = (await page.getByTestId('lobby-deck').boundingBox())!;
       const select = (await deckSelect(page).boundingBox())!;
       const grid = (await page.getByTestId('deck-panel-grid').boundingBox())!;
@@ -346,21 +461,92 @@ test.describe('desktop 1440x900', () => {
       });
     });
 
-  test('Standard: restricted deck blocked, incomplete deck not selectable', async ({ page }) => {
+  test('Standard: decks not allowed are marked and disabled; a remembered one blocks', async ({
+    page,
+  }) => {
     await loggedIn(page);
     await page.goto('/game');
     await deckSelect(page).click();
-    await expect(
-      page.getByRole('option', { name: 'Incomplete Deck (incomplete)' }),
-    ).toHaveAttribute('aria-disabled', 'true');
-    await page.getByRole('option', { name: 'Restricted Deck', exact: true }).click();
+    for (const name of ['Incomplete Deck (not Standard)', 'Restricted Deck (not Standard)'])
+      await expect(
+        page.getByRole('listbox').getByRole('option', { name, exact: true }),
+      ).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    // A remembered deck that is not allowed stays selected; the pill says why.
+    await remember(page, { format: 'standard', deckKey: 'mine:d-restricted' });
+    await expect(deckSelect(page)).toHaveText('Restricted Deck (not Standard)');
     await expect(page.getByRole('article', { name: 'Restricted Deck' })).toBeVisible();
     await expect(playButton(page)).toBeDisabled();
-    await expect(page.getByText('Pick a complete, ban-list-legal deck')).toBeVisible();
+    await expect(playButton(page)).toHaveAttribute('title', 'Pick a complete, ban-list-legal deck');
+    await expect(page.getByText('Pick a complete, ban-list-legal deck')).toBeAttached();
 
     // a starter deck is complete and legal: Standard may use it
     await pickDeck(page, STARTER_NAME);
     await expect(playButton(page)).toBeEnabled();
+  });
+
+  test('Mode select: the five formats with their one-line rule, Starter Matchups last', async ({
+    page,
+  }) => {
+    await loggedIn(page);
+    await page.goto('/game');
+    await modeSelect(page).click();
+    const options = page.getByRole('listbox').getByRole('option');
+    await expect(options).toHaveText([
+      'StandardBan list enabled',
+      'UnlimitedNo ban list',
+      'HighlanderEach card number only once',
+      'PauperOnly C / U rarity',
+      'Starter MatchupsRandom starter deck pair',
+    ]);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/game-lobby-1440-mode-select-open.png` });
+    await options.filter({ hasText: 'Highlander' }).click();
+    await expect(modeSelect(page)).toHaveText('Highlander');
+    await expect(page.getByTestId('quick-play-mode-help')).toHaveText('Each card number only once');
+  });
+
+  test('deck formats: the deck select and the blocker follow the mode', async ({ page }) => {
+    await loggedIn(page, [READY, RESTRICTED, INCOMPLETE, PAUPER]);
+    await page.goto('/game');
+    await expect(deckSelect(page)).toHaveText('Ready Deck');
+    await pickDeck(page, STARTER_NAME);
+
+    // Pauper: the remembered deck stays, marked; the pill names the format.
+    await pickMode(page, 'Pauper');
+    await expect(deckSelect(page)).toHaveText(`${STARTER_NAME} (not Pauper)`);
+    await expect(playButton(page)).toBeDisabled();
+    await expect(playButton(page)).toHaveAttribute('title', 'This deck is not Pauper-legal');
+    await expect(page.getByText('This deck is not Pauper-legal')).toBeAttached();
+    await deckSelect(page).click();
+    await expect(
+      page.getByRole('listbox').getByRole('option', { name: 'Restricted Deck (not Pauper)' }),
+    ).toHaveAttribute('aria-disabled', 'true');
+    await page
+      .getByRole('listbox')
+      .getByRole('option', { name: 'Pauper Deck', exact: true })
+      .click();
+    await expect(playButton(page)).toBeEnabled();
+
+    // Highlander: no deck of this user is allowed.
+    await pickMode(page, 'Highlander');
+    await expect(deckSelect(page)).toHaveText('Pauper Deck (not Highlander)');
+    await expect(playButton(page)).toHaveAttribute('title', 'This deck is not Highlander-legal');
+
+    // Unlimited: the banned card does not matter; the search carries the format.
+    await pickMode(page, 'Unlimited');
+    await pickDeck(page, 'Restricted Deck');
+    await expect(playButton(page)).toBeEnabled();
+    await expect(playButton(page)).not.toHaveAttribute('title');
+    await playButton(page).click();
+    await expect(stopButton(page)).toBeVisible();
+    const options = await page.evaluate(
+      () =>
+        (globalThis as unknown as { __drasilQueue: { options: unknown } }).__drasilQueue.options,
+    );
+    expect(options).toEqual({ format: 'unlimited', deckKey: 'mine:d-restricted' });
+    // Mode and deck are locked while searching.
+    await expect(modeSelect(page)).toBeDisabled();
   });
 
   test('Standard: only an incomplete own deck and no starters → no search', async ({ page }) => {
@@ -377,8 +563,7 @@ test.describe('desktop 1440x900', () => {
     await page.route('**/api/decks/starters', (route) => route.fulfill(json([])));
     await page.goto('/game');
     await expect(playButton(page)).toBeDisabled();
-    // the native radio is visually hidden: click its label like a user
-    await modeLabel(page, 'Starter Matchups').click();
+    await pickMode(page, 'Starter Matchups');
     await expect(playButton(page)).toBeEnabled();
     // no hint line any more (human 2026-11-08)
     await expect(page.getByText('Decks are picked in the game')).toHaveCount(0);
@@ -394,8 +579,8 @@ test.describe('desktop 1440x900', () => {
     const before = (await page.getByTestId('quick-play-column').boundingBox())!;
     const deckBox = (await page.getByTestId('lobby-deck').boundingBox())!;
     const deckBg = await cssOf(page.getByTestId('lobby-deck'), 'backgroundImage');
-    await modeLabel(page, 'Starter Matchups').click();
-    await expect(format(page, 'Starter Matchups')).toBeChecked();
+    await pickMode(page, 'Starter Matchups');
+    await expect(modeSelect(page)).toHaveText('Starter Matchups');
     await expect(page.getByTestId('deck-column')).toBeHidden();
     await expect(deckSelect(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'View deck' })).toHaveCount(0);
@@ -412,6 +597,7 @@ test.describe('desktop 1440x900', () => {
     // the deck frame's background and corners
     expect(await cssOf(card, 'backgroundImage')).toBe(deckBg);
     expect(await cssOf(card, 'borderTopLeftRadius')).toBe('12px');
+    await expectQuickPlayOrder(page, 'starter-column');
     const after = (await page.getByTestId('quick-play-column').boundingBox())!;
     for (const k of ['x', 'y', 'width', 'height'] as const)
       expect(Math.abs(after[k] - before[k])).toBeLessThanOrEqual(0.5);
@@ -419,7 +605,7 @@ test.describe('desktop 1440x900', () => {
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}/game-lobby-1440-starter.png` });
     // back to Standard: the deck block returns
-    await modeLabel(page, 'Standard').click();
+    await pickMode(page, 'Standard');
     await expect(page.getByTestId('deck-column')).toBeVisible();
     await expect(card).toBeHidden();
     await expect(deckSelect(page)).toHaveText('Ready Deck');
@@ -430,19 +616,20 @@ test.describe('desktop 1440x900', () => {
   }) => {
     await loggedIn(page);
     await page.goto('/game');
-    await modeLabel(page, 'Starter Matchups').click();
+    await pickMode(page, 'Starter Matchups');
     await page.getByRole('button', { name: 'Possible Games' }).click();
     const dialog = page.getByRole('dialog', { name: 'Starter Matchups' });
     await expect(dialog).toBeVisible();
-    await expect(format(page, 'Starter Matchups')).toBeChecked();
+    await expect(modeSelect(page)).toHaveText('Starter Matchups');
     // one sentence: how a game starts, and the decks are the official starters plus extras
     await expect(dialog.getByTestId('starter-matchups-intro')).toHaveText(
       'Both players get the same random matchup and each picks one of its two decks (one reroll per game), then rock-paper-scissors decides who goes first; for now, the decks are the full official starter decks with a few extras.',
     );
     const items = dialog.getByRole('list', { name: 'Matchups' }).getByRole('listitem');
     await expect(items).toHaveCount(STARTER_MATCHUPS.length);
-    await expect(items.first()).toHaveText('Seven Code vs Gaiamon');
-    await expect(items.nth(1)).toHaveText(
+    await expect(items.first()).toHaveText('Eater vs Hudie');
+    await expect(items.nth(1)).toHaveText('Seven Code vs Gaiamon');
+    await expect(items.nth(2)).toHaveText(
       'Digimon Beatbreak (ST-23) vs Digimon Data Squad (ST-24)',
     );
     await expect(items.last()).toHaveText('Gallantmon (ST-7) vs UlforceVeedramon (ST-8)');
@@ -450,16 +637,16 @@ test.describe('desktop 1440x900', () => {
     await page.screenshot({ path: `${SHOTS}/game-lobby-1440-starter-info.png` });
     await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
     await expect(dialog).toBeHidden();
-    await expect(format(page, 'Starter Matchups')).toBeChecked();
+    await expect(modeSelect(page)).toHaveText('Starter Matchups');
   });
 
   test('Possible Games stays usable while a Starter search runs', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/game');
-    await modeLabel(page, 'Starter Matchups').click();
+    await pickMode(page, 'Starter Matchups');
     await playButton(page).click();
     await expect(stopButton(page)).toBeVisible();
-    await expect(format(page, 'Standard')).toBeDisabled();
+    await expect(modeSelect(page)).toBeDisabled();
     await page.getByRole('button', { name: 'Possible Games' }).click();
     await expect(page.getByRole('dialog', { name: 'Starter Matchups' })).toBeVisible();
   });
@@ -503,12 +690,9 @@ test.describe('desktop 1440x900', () => {
     expect(geo.dh).toBe(geo.d);
     expect(geo.cy).toBe(geo.h / 2);
     expect(geo.cx).toBe(geo.w - geo.h / 2);
-    await expect(
-      page.getByRole('status').filter({ hasText: 'Searching for players…' }),
-    ).toBeVisible();
+    await expect(stopButton(page)).toBeVisible();
     await expect(deckSelect(page)).toBeDisabled();
-    await expect(format(page, 'Standard')).toBeDisabled();
-    await expect(format(page, 'Starter Matchups')).toBeDisabled();
+    await expect(modeSelect(page)).toBeDisabled();
     await page.waitForTimeout(400); // colour transitions settle
     await page.screenshot({ path: `${SHOTS}/game-lobby-1440-searching.png` });
 
@@ -518,7 +702,7 @@ test.describe('desktop 1440x900', () => {
     await expect(page.getByTestId('search-spinner')).toHaveCount(0);
     await expect(page.getByText('Searching for players…')).toHaveCount(0);
     await expect(deckSelect(page)).toBeEnabled();
-    await expect(format(page, 'Starter Matchups')).toBeEnabled();
+    await expect(modeSelect(page)).toBeEnabled();
   });
 
   test('View deck opens the deck window read-only in a dialog', async ({ page }) => {
@@ -561,21 +745,17 @@ test.describe('desktop 1440x900', () => {
     await expect(playButton(page)).toBeEnabled();
     const idle = (await playButton(page).boundingBox())!;
     const column = (await page.getByTestId('quick-play-column').boundingBox())!;
-    // idle: the pill sits right below the radios, the column is centred in the card
-    const radios = (await page.getByRole('radiogroup', { name: 'Mode' }).boundingBox())!;
-    expect(idle.y).toBeGreaterThan(radios.y + radios.height);
-    expect(idle.y - (radios.y + radios.height)).toBeLessThanOrEqual(16);
+    // idle: the pill sits below the deck block (human 2026-11-09)
+    const deckBlock = (await page.getByTestId('deck-column').boundingBox())!;
+    expect(idle.y).toBeGreaterThan(deckBlock.y + deckBlock.height);
 
     await playButton(page).click();
-    await expect(
-      page.getByRole('status').filter({ hasText: 'Searching for players…' }),
-    ).toBeVisible();
-    await expect(page.getByTestId('queue-count')).toBeVisible();
+    await expect(stopButton(page)).toBeVisible();
+    // no status text and no queue counter (human 2026-11-09): the pill alone shows the search
+    await expect(page.getByText('Searching for players…')).toHaveCount(0);
+    await expect(page.getByTestId('queue-count')).toHaveCount(0);
     const searching = (await stopButton(page).boundingBox())!;
     expect(searching).toEqual(idle);
-    // the status text stays inside the card
-    const statusBox = (await page.getByTestId('quick-play-status').boundingBox())!;
-    expect(statusBox.y + statusBox.height).toBeLessThanOrEqual(column.y + column.height);
     expect((await page.getByTestId('quick-play-column').boundingBox())!.height).toBe(column.height);
 
     await stopButton(page).click();
@@ -587,13 +767,28 @@ test.describe('desktop 1440x900', () => {
     await loggedIn(page);
     await page.goto('/game');
     await pickDeck(page, STARTER_NAME);
-    // the native radio is visually hidden: click its label like a user
-    await modeLabel(page, 'Starter Matchups').click();
+    await pickMode(page, 'Starter Matchups');
     await page.reload();
-    await expect(format(page, 'Starter Matchups')).toBeChecked();
+    await expect(modeSelect(page)).toHaveText('Starter Matchups');
+    await expect(page.getByTestId('quick-play-mode-help')).toHaveText('Random starter deck pair');
     // the deck block is hidden in this mode; Standard shows the remembered deck again
-    await modeLabel(page, 'Standard').click();
+    await pickMode(page, 'Standard');
     await expect(deckSelect(page)).toHaveText(STARTER_NAME);
+  });
+
+  test('every mode is remembered; old values stay valid, unknown ones fall back', async ({
+    page,
+  }) => {
+    await loggedIn(page);
+    await page.goto('/game');
+    await pickMode(page, 'Pauper');
+    await page.reload();
+    await expect(modeSelect(page)).toHaveText('Pauper');
+    await expect(page.getByTestId('quick-play-mode-help')).toHaveText('Only C / U rarity');
+    await remember(page, { format: 'starter', deckKey: null });
+    await expect(modeSelect(page)).toHaveText('Starter Matchups');
+    await remember(page, { format: 'casual', deckKey: null });
+    await expect(modeSelect(page)).toHaveText('Standard');
   });
 
   test('leaving the page cancels the search', async ({ page }) => {
@@ -633,7 +828,7 @@ test.describe('compact 667x375', () => {
     await page.screenshot({ path: `${SHOTS}/game-lobby-667-standard.png`, fullPage: true });
 
     const deckBox = (await page.getByTestId('lobby-deck').boundingBox())!;
-    await modeLabel(page, 'Starter Matchups').click();
+    await pickMode(page, 'Starter Matchups');
     await expect(page.getByTestId('deck-column')).toBeHidden();
     const cardBox = (await page.getByTestId('starter-card').boundingBox())!;
     for (const k of ['x', 'y', 'width', 'height'] as const)
@@ -659,17 +854,21 @@ test.describe('compact 667x375', () => {
 test.describe('mobile 390x844', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('columns stack, no horizontal scroll; status dot without visible label', async ({
+  test('cards stack, deck block inside Quick Play, no horizontal scroll; status dot without visible label', async ({
     page,
   }) => {
     await loggedIn(page);
     await page.goto('/game');
     await expect(deckSelect(page)).toHaveText('Ready Deck');
-    const deckCol = (await page.getByTestId('deck-column').boundingBox())!;
-    const playCol = (await page.getByTestId('quick-play-column').boundingBox())!;
-    // Quick Play on top, the deck block below (human 2026-11-08)
-    expect(deckCol.y).toBeGreaterThanOrEqual(playCol.y + playCol.height - 1);
-    expect(Math.abs(playCol.x - deckCol.x)).toBeLessThanOrEqual(1);
+    // the Quick Play card's column order; the Create room card below it (human 2026-11-09)
+    const { card: playCol } = await expectQuickPlayOrder(page, 'deck-column');
+    const createTile = (await page
+      .getByRole('region', { name: 'Create room' })
+      .locator('..')
+      .boundingBox())!;
+    expect(createTile.y).toBeGreaterThanOrEqual(playCol.y + playCol.height);
+    expect(Math.abs(createTile.x - playCol.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(createTile.width - playCol.width)).toBeLessThanOrEqual(0.5);
     const scrollWidth = await page.evaluate<number>('document.documentElement.scrollWidth');
     expect(scrollWidth).toBeLessThanOrEqual(390);
     const status = page.getByRole('banner').getByRole('status');
@@ -681,10 +880,10 @@ test.describe('mobile 390x844', () => {
     expect(Math.abs(select.x - frame.x)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(select.width - frame.width)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(select.y + select.height - grid.y)).toBeLessThanOrEqual(0.5);
-    // the play pill sits below the mode pills
+    // the play pill sits below the Mode select
     const btn = (await playButton(page).boundingBox())!;
-    const radios = (await page.getByRole('radiogroup', { name: 'Mode' }).boundingBox())!;
-    expect(btn.y).toBeGreaterThan(radios.y + radios.height);
+    const modeBox = (await modeSelect(page).boundingBox())!;
+    expect(btn.y).toBeGreaterThan(modeBox.y + modeBox.height);
     await page.waitForTimeout(400); // colour transitions settle
     await page.screenshot({ path: `${SHOTS}/game-lobby-390-idle.png`, fullPage: true });
     await page.screenshot({
@@ -694,7 +893,7 @@ test.describe('mobile 390x844', () => {
 
     const idle = (await playButton(page).boundingBox())!;
     await playButton(page).click();
-    await expect(page.getByText('Searching for players…')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cancel search' })).toBeVisible();
     expect((await stopButton(page).boundingBox())!).toEqual(idle);
     await page.waitForTimeout(400); // colour transitions settle
     await page.screenshot({ path: `${SHOTS}/game-lobby-390-searching.png`, fullPage: true });
@@ -734,15 +933,14 @@ test.describe('mobile 360x740', () => {
     const select = (await deckSelect(page).boundingBox())!;
     expect(select.x).toBeGreaterThanOrEqual(0);
     expect(select.x + select.width).toBeLessThanOrEqual(360);
-    // the Quick Play card fits, the mode pills on one line
+    // the Quick Play card fits, the Mode select inside it
     const quick = (await page.getByTestId('quick-play-column').boundingBox())!;
     const button = (await playButton(page).boundingBox())!;
     expect(quick.x + quick.width).toBeLessThanOrEqual(360);
     expect(button.x + button.width).toBeLessThanOrEqual(quick.x + quick.width);
-    const pills = page.getByTestId('quick-play-column').getByTestId('pill-radio');
-    const p0 = (await pills.first().boundingBox())!;
-    const p1 = (await pills.last().boundingBox())!;
-    expect(Math.abs(p0.y - p1.y)).toBeLessThanOrEqual(0.5);
+    const mode = (await modeSelect(page).boundingBox())!;
+    expect(mode.x).toBeGreaterThanOrEqual(quick.x);
+    expect(mode.x + mode.width).toBeLessThanOrEqual(quick.x + quick.width);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}/game-lobby-360-idle.png`, fullPage: true });
     const scrollWidth = await page.evaluate<number>('document.documentElement.scrollWidth');

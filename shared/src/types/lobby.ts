@@ -11,7 +11,7 @@ import {
   DECK_FORMAT_LABEL,
   type DeckFormat,
 } from '../decks/formats';
-import type { QuickPlayFormat } from './quickPlay';
+import type { PlayMode } from './quickPlay';
 
 /**
  * A custom room's format (human 2026-11-09, ADR-080): one of the deck formats (each player's deck
@@ -34,7 +34,7 @@ export const lobbyFormatDescription = (format: LobbyFormat) =>
  * How the started game runs: every deck format plays like Standard (the players' own decks),
  * Starter Matchups opens the deck-pick stage. Also the win counter the result goes to (ADR-064).
  */
-export const lobbyPlayMode = (format: LobbyFormat): QuickPlayFormat =>
+export const lobbyPlayMode = (format: LobbyFormat): PlayMode =>
   format === 'starter' ? 'starter' : 'standard';
 
 /** Public: listed in the room list, anyone may join (as player while a seat is free). */
@@ -170,8 +170,37 @@ export interface RoomListing {
   spectatorsAllowed: boolean;
 }
 
+/** One player of a running game in the Spectate list. */
+export interface SpectatePlayer {
+  userId: string;
+  displayName: string;
+  avatarId: string;
+  discordAvatarUrl: string | null;
+}
+
+/**
+ * One running game the receiver may watch (human 2026-11-09, ADR-081): listed (Quick Play, or a
+ * listed custom room), spectators allowed, no block between the receiver and a player, the
+ * receiver not seated in it. Personalised: `hasPassword` is false when the receiver needs none.
+ */
+export interface SpectateListing {
+  gameId: string;
+  /** A custom room's title; null for a Quick Play game. */
+  title: string | null;
+  /** The game's format (a Quick Play game: its queue's format). */
+  format: LobbyFormat;
+  /** Index = seat. */
+  players: [SpectatePlayer, SpectatePlayer];
+  /** Spectators watching right now (users). */
+  spectators: number;
+  /** The receiver must type the room password (friends of a player and earlier members need none). */
+  hasPassword: boolean;
+}
+
 export interface RoomListMessage {
   rooms: RoomListing[];
+  /** Running games the receiver may spectate (ADR-081), newest first. */
+  games: SpectateListing[];
 }
 
 // --- Invites (through the presence room) ---------------------------------------------------

@@ -5,6 +5,7 @@ import {
   type LobbyInvite,
   type LobbyStatus,
   type RoomListing,
+  type SpectateListing,
 } from '@drasil/shared';
 import type { Page } from '@playwright/test';
 
@@ -14,7 +15,8 @@ import type { Page } from '@playwright/test';
  * - `joinGame(lobby.gameId)`: the room sends the lobby status, an open rps status and the empty
  *   snapshot; lobby requests are recorded in `window.__drasilLobby.sent`; the spec pushes
  *   statuses / info / closes through `window.__drasilLobby.handlers`.
- * - `joinRoomList`: sends `rooms` after 10 ms; `window.__drasilRoomList.handlers` pushes more.
+ * - `joinRoomList`: sends `rooms` (and the Spectate list `games`, ADR-081) after 10 ms;
+ *   `window.__drasilRoomList.handlers` pushes more.
  * - REST `POST /api/lobbies` answers `createdId` (201) and records the bodies.
  */
 
@@ -71,6 +73,8 @@ export async function installLobbyMock(
   options: {
     lobbies?: LobbyStatus[];
     rooms?: RoomListing[];
+    /** Running games for the Spectate list (ADR-081). */
+    games?: SpectateListing[];
     createdId?: string;
     /** Password rooms: a join with another password is refused (403 `password`). */
     passwords?: Record<string, string>;
@@ -88,7 +92,7 @@ export async function installLobbyMock(
   });
   const snapshot = { seq: 0, state: createInitialState(), log: [], chat: [] };
   await page.addInitScript(
-    ({ lobbies, rooms, snapshot, passwords }) => {
+    ({ lobbies, rooms, games, snapshot, passwords }) => {
       type Handlers = Record<string, (...args: unknown[]) => void>;
       const w = globalThis as unknown as Record<string, unknown>;
       const previous = (w.__drasilColyseusMock as Record<string, unknown> | undefined) ?? {};
@@ -140,7 +144,10 @@ export async function installLobbyMock(
         },
         joinRoomList(handlers: Handlers) {
           listState.handlers = handlers;
-          setTimeout(() => handlers.onRooms!(rooms), 10);
+          setTimeout(() => {
+            handlers.onRooms!(rooms);
+            handlers.onGames?.(games);
+          }, 10);
           return Promise.resolve({ leave() {} });
         },
       };
@@ -148,6 +155,7 @@ export async function installLobbyMock(
     {
       lobbies: options.lobbies ?? [],
       rooms: options.rooms ?? [],
+      games: options.games ?? [],
       snapshot,
       passwords: options.passwords ?? {},
     },
@@ -167,7 +175,10 @@ export const pushLobby = (page: Page, status: LobbyStatus) =>
   }, status);
 
 /** Pushes the game room info (after the start: the seats). */
-export const pushInfo = (page: Page, info: GameRoomInfo) =>
+export const pushInfo = (
+  page: Page,
+  info: Omit<GameRoomInfo, 'spectatorList'> & Partial<Pick<GameRoomInfo, 'spectatorList'>>,
+) =>
   page.evaluate((i) => {
     (globalThis as unknown as LobbyWindow).__drasilLobby.handlers.onInfo!(i);
   }, info);
@@ -195,3 +206,9 @@ export const pushRooms = (page: Page, rooms: RoomListing[]) =>
   page.evaluate((r) => {
     (globalThis as unknown as LobbyWindow).__drasilRoomList.handlers.onRooms!(r);
   }, rooms);
+
+/** Pushes a new Spectate list (ADR-081). */
+export const pushGames = (page: Page, games: SpectateListing[]) =>
+  page.evaluate((g) => {
+    (globalThis as unknown as LobbyWindow).__drasilRoomList.handlers.onGames!(g);
+  }, games);

@@ -108,8 +108,8 @@ test.describe('leave confirmation', () => {
     await loggedIn(page);
     await installColyseusMock(page, scenario());
     await page.goto('/game');
-    await page.getByRole('button', { name: 'Start search' }).click();
-    await expect(page.getByText('Searching for players…')).toBeVisible();
+    await page.getByRole('button', { name: 'Find Game' }).click();
+    await expect(page.getByRole('button', { name: 'Cancel search' })).toBeVisible();
     await page.evaluate((id) => {
       (
         globalThis as unknown as { __drasilQueue: { handlers: { onMatched(id: string): void } } }
@@ -128,7 +128,7 @@ test.describe('leave confirmation', () => {
     await page.goBack();
     await dialog.getByRole('button', { name: 'Yes' }).click();
     await expect(page).toHaveURL(/\/game$/);
-    await expect(page.getByRole('button', { name: 'Start search' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Find Game' })).toBeVisible();
   });
 
   test('no dialog once the game has a result: end-screen Leave and page-bar back are free', async ({

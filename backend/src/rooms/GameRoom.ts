@@ -20,6 +20,8 @@ import {
   GAME_REMATCH,
   GAME_RPS,
   GAME_SNAPSHOT,
+  GAME_SPECTATE,
+  GAME_SPECTATOR_CHAT,
   INACTIVITY_COUNTDOWN_MS,
   INACTIVITY_NOTICE_MS,
   STARTER_DECKS,
@@ -45,6 +47,9 @@ import {
   nextMatchup,
   normalizeChatText,
   normalizeLobbyTitle,
+  redactForSpectator,
+  redactLogEntry,
+  redactSpectatorAction,
   rematchActions,
   rematchStarter,
   resolveCard,
@@ -53,6 +58,8 @@ import {
   resultCounts,
   rpsWinner,
   seatOfUser,
+  spectatorAliasRotation,
+  spectatorPatch,
   suggestedAutomation,
   timedClearApplies,
   timedClearFor,
@@ -65,13 +72,14 @@ import {
   type GameRoomInfo,
   type GameSeatInfo,
   type GameSnapshot,
+  type GameSpectator,
   type GameState,
   type InactivityStatus,
   type LobbyRole,
   type LobbyStatus,
   type LobbyVisibility,
   type LobbyFormat,
-  type QuickPlayFormat,
+  type PlayMode,
   type ReducerContext,
   type RematchStatus,
   type RpsChoice,
@@ -79,16 +87,18 @@ import {
   type RoomLogItem,
   type RpsStatus,
   type Seat,
+  type SpectatorChatMessage,
+  type SpectatorUpdate,
   type StartDeck,
   type StarterDeckId,
   type ServerAction,
 } from '@drasil/shared';
 import { getCardIndex } from '../cards/cardIndex';
 import { recordResult } from '../db/gameResults';
-import { blockedEither } from '../friends/friendStore';
+import { blockedEither, loadRelation } from '../friends/friendStore';
 import { isLobbySetup, takeGameSetup, type GameSetupPlayer } from './gameSetups';
 import { consumeInvites, dropInvitesForGame, hasInvite } from './lobbyInvites';
-import { publishLobby, removeLobby } from './lobbyRegistry';
+import { publishGame, publishLobby, removeGame, removeLobby } from './lobbyRegistry';
 import { loadQuickPlayDeck, type QuickPlayDeck } from './quickPlayDecks';
 import { randomIndex, randomSeat, relayRandom } from './random';
 import { releaseRoom, setSeated } from './inGame';
@@ -239,8 +249,21 @@ function pushCapped<T>(list: T[], value: T, cap: number) {
  * - A dropped seat may reconnect for `GAME_RECONNECT_SECONDS` (120 s); once no seated user is
  *   connected for that long, the room disconnects everyone and disposes.
  *
- * The full state goes to every client, spectators included (manual simulator; legacy did the
- * same). Handlers never throw: errors are logged and the action is dropped.
+ * - Spectators (human 2026-11-09, ADR-081): a user without a seat joins only where the room
+ *   allows it (custom rooms: spectators allowed, private rooms only for admitted users) and never
+ *   next to a player they block or are blocked by; a password room asks for the password unless
+ *   the user is an earlier member or a friend of a player. Seated players get the full state
+ *   (unchanged); spectators get a redacted stream instead: `GAME_SNAPSHOT` with
+ *   `redactForSpectator` and, per committed action, a `GAME_SPECTATE` update (the redacted
+ *   action, the zone-level patch of the redacted state and the redacted log line) — never a
+ *   hidden card identity. Card uids reach spectators through a per-game alias map that is renewed
+ *   for the shuffled zones on every shuffle / mulligan. Spectators have their own chat
+ *   (`GAME_SPECTATOR_CHAT`, never sent to a player connection) and read the players' chat; they
+ *   may reconnect within the window and count for nothing (wins, inactivity, forfeits).
+ *   `GAME_INFO` lists them (`spectatorList`). The running game is listed for the Spectate list
+ *   (`publishGame`) from its seating until the room goes away.
+ *
+ * Handlers never throw: errors are logged and the action is dropped.
  */
 export class GameRoom extends Room {
   /** Reconnection / abandon window in seconds (tests shorten it). */
@@ -256,7 +279,10 @@ export class GameRoom extends Room {
   private state0: GameState = createInitialState();
   private seq = 0;
   private ctx: ReducerContext = { catalog: () => undefined };
-  private format: QuickPlayFormat = 'standard';
+  /** How the seated game runs and which win counter a result goes to (`lobbyPlayMode`). */
+  private format: PlayMode = 'standard';
+  /** A Quick Play game's format (its queue's, listed in Spectate); custom rooms use the lobby's. */
+  private queueFormat: LobbyFormat = 'standard';
   private seatMeta: [SeatMeta, SeatMeta] | null = null;
   /** sessionId → seat, or null for a spectator. */
   private readonly sessions = new Map<string, Seat | null>();
@@ -293,6 +319,16 @@ export class GameRoom extends Room {
   private readonly sessionUsers = new Map<string, string>();
   /** Connections the room closes itself (kick, dissolve): no reconnection for them. */
   private readonly closing = new Set<string>();
+  /** userId → how the room shows them (the spectator list, ADR-081). */
+  private readonly userMeta = new Map<string, GameSpectator>();
+  /** Spectator aliases of card uids (ADR-081); a uid without an entry is its own alias. */
+  private readonly aliases = new Map<string, string>();
+  /** The redacted state the spectators hold (the base of the next patch); null: no spectator. */
+  private spectatorView: GameState | null = null;
+  /** The spectators' chat (ADR-081), newest last, capped like the players' chat. */
+  private readonly spectatorChatHistory: SpectatorChatMessage[] = [];
+  /** When the seats were set (Quick Play: creation; custom room: start); the list's order. */
+  private seatedAt = 0;
 
   static override async onAuth(
     token: string,
@@ -333,7 +369,11 @@ export class GameRoom extends Room {
       };
       this.publishLobby();
     } else {
-      this.seatPlayers(setup.format, setup.players);
+      // Exactly like a custom room of the queue's format (ADR-080): every deck format plays
+      // like Standard, Starter Matchups opens the deck-pick stage.
+      this.queueFormat = setup.format;
+      this.seatPlayers(lobbyPlayMode(setup.format), setup.players);
+      this.publishGameListing();
     }
 
     this.onMessage(GAME_ACTION, (client, payload: unknown) =>
@@ -353,9 +393,12 @@ export class GameRoom extends Room {
     );
     this.onMessage(GAME_SNAPSHOT, (client) =>
       this.guard('snapshot', () => {
-        client.send(GAME_SNAPSHOT, this.snapshot());
+        client.send(GAME_SNAPSHOT, this.snapshotFor(client.sessionId));
         client.send(GAME_INACTIVITY, this.inactivityStatus());
       }),
+    );
+    this.onMessage(GAME_SPECTATOR_CHAT, (client, payload: unknown) =>
+      this.guard('spectator chat', () => this.spectatorChat(client, payload)),
     );
     this.onMessage(GAME_INACTIVITY, (client) =>
       this.guard('inactivity', () => this.startCountdown(client)),
@@ -374,10 +417,7 @@ export class GameRoom extends Room {
    * The two players become the seats (a Quick Play match, or a custom room's start): seat order
    * by the CSPRNG; Standard takes their server-loaded decks, Starter opens the deck-pick stage.
    */
-  private seatPlayers(
-    format: QuickPlayFormat,
-    players: readonly [GameSetupPlayer, GameSetupPlayer],
-  ) {
+  private seatPlayers(format: PlayMode, players: readonly [GameSetupPlayer, GameSetupPlayer]) {
     this.format = format;
     const [a, b] = players;
     const seated = randomSeat() === 0 ? ([a, b] as const) : ([b, a] as const);
@@ -400,7 +440,9 @@ export class GameRoom extends Room {
         rerolled: false,
         resolved: null,
       };
+      this.seatedAt = GameRoom.now();
     } else {
+      this.seatedAt = GameRoom.now();
       const [d0, d1] = [seated[0].deck, seated[1].deck];
       if (!d0 || !d1) throw new ServerError(400, 'standard games need both decks');
       this.decks = [d0, d1];
@@ -408,12 +450,38 @@ export class GameRoom extends Room {
   }
 
   override onJoin(client: Client, options?: { password?: unknown }): void | Promise<void> {
+    const auth = client.auth as RoomAuth;
+    this.userMeta.set(auth.userId, {
+      userId: auth.userId,
+      displayName: auth.displayName,
+      avatarId: auth.avatarId,
+      discordAvatarUrl: auth.discordAvatarUrl,
+    });
     if (this.lobby && !this.lobby.started) return this.joinLobby(client, options?.password);
-    this.joinGame(client, options?.password);
+    return this.joinGame(client, options?.password);
+  }
+
+  /**
+   * A spectator's relation to the two players (ADR-081): a block in either direction with one of
+   * them refuses the join; being a friend of one waives a room password.
+   */
+  private async spectatorRelations(userId: string): Promise<{ blocked: boolean; friend: boolean }> {
+    const meta = this.seatMeta!;
+    let relations: Awaited<ReturnType<typeof loadRelation>>[];
+    try {
+      relations = await Promise.all(meta.map((m) => loadRelation(userId, m.userId)));
+    } catch (error) {
+      console.error(`[game ${this.roomId}] loading the spectator's relations failed`, error);
+      throw new ServerError(503, 'blocks_unavailable');
+    }
+    return {
+      blocked: relations.some((r) => r.iBlocked || r.blockedMe),
+      friend: relations.some((r) => r.friendship?.status === 'accepted'),
+    };
   }
 
   /** A join once the game exists (Quick Play, or a custom room after its start). */
-  private joinGame(client: Client, password?: unknown) {
+  private async joinGame(client: Client, password?: unknown) {
     const auth = client.auth as RoomAuth;
     const seat = this.seatMeta ? seatOfUser({ seats: this.seatMeta }, auth.userId) : null;
     // A private custom room after its start (ADR-078): its seats and earlier members only.
@@ -427,13 +495,19 @@ export class GameRoom extends Room {
     // password for anyone not admitted before.
     if (seat === null && this.lobby && !this.lobby.spectatorsAllowed)
       throw new ServerError(403, 'no_spectators');
-    if (
-      seat === null &&
-      this.lobby?.password != null &&
-      !this.lobby.admitted.has(auth.userId) &&
-      password !== this.lobby.password
-    )
-      throw new ServerError(403, 'password');
+    if (seat === null && this.seatMeta) {
+      // ADR-081: no spectator next to a block; a player's friend needs no password.
+      const relations = await this.spectatorRelations(auth.userId);
+      if (relations.blocked) throw new ServerError(403, 'blocked');
+      if (
+        this.lobby?.password != null &&
+        !this.lobby.admitted.has(auth.userId) &&
+        !relations.friend &&
+        password !== this.lobby.password
+      )
+        throw new ServerError(403, 'password');
+      this.lobby?.admitted.add(auth.userId);
+    }
     this.sessions.set(client.sessionId, seat);
     this.sessionUsers.set(client.sessionId, auth.userId);
     if (seat !== null) {
@@ -446,7 +520,7 @@ export class GameRoom extends Room {
     if (pick) client.send(GAME_DECK_PICK, pick);
     client.send(GAME_RPS, this.rpsStatus(seat));
     client.send(GAME_REMATCH, this.rematchStatus());
-    client.send(GAME_SNAPSHOT, this.snapshot());
+    client.send(GAME_SNAPSHOT, this.snapshotFor(client.sessionId));
     client.send(GAME_INACTIVITY, this.inactivityStatus());
     this.broadcastInfo();
   }
@@ -491,7 +565,7 @@ export class GameRoom extends Room {
     lobby.admitted.add(userId);
     consumeInvites(this.roomId, userId);
     if (lobby.started) {
-      this.joinGame(client, password);
+      await this.joinGame(client, password);
       return;
     }
     // The seats may have filled while the blocks loaded.
@@ -521,7 +595,7 @@ export class GameRoom extends Room {
     if (userId === lobby.leaderId) this.clearAbandonTimer();
     client.send(GAME_RPS, this.rpsStatus(null));
     client.send(GAME_REMATCH, this.rematchStatus());
-    client.send(GAME_SNAPSHOT, this.snapshot());
+    client.send(GAME_SNAPSHOT, this.snapshotFor(client.sessionId));
     client.send(GAME_INACTIVITY, this.inactivityStatus());
     this.lobbyChanged();
   }
@@ -537,7 +611,8 @@ export class GameRoom extends Room {
       return;
     }
     const seat = this.sessions.get(client.sessionId);
-    if (seat === null || seat === undefined) return;
+    // Seats and spectators (ADR-081) may come back within the window; a refused join may not.
+    if (seat === undefined) return;
     this.dropped.add(client.sessionId);
     this.allowReconnection(client, GameRoom.reconnectSeconds);
     this.broadcastInfo();
@@ -560,7 +635,7 @@ export class GameRoom extends Room {
     if (pick) client.send(GAME_DECK_PICK, pick);
     client.send(GAME_RPS, this.rpsStatus(seat));
     client.send(GAME_REMATCH, this.rematchStatus());
-    client.send(GAME_SNAPSHOT, this.snapshot());
+    client.send(GAME_SNAPSHOT, this.snapshotFor(client.sessionId));
     client.send(GAME_INACTIVITY, this.inactivityStatus());
     this.broadcastInfo();
   }
@@ -589,12 +664,14 @@ export class GameRoom extends Room {
       }
     }
     if (![...this.sessions.values()].some((seat) => seat !== null)) this.armAbandonTimer();
+    if (![...this.sessions.values()].includes(null)) this.spectatorView = null;
     this.broadcastInfo();
   }
 
   override onDispose() {
     releaseRoom(this.roomId);
     removeLobby(this.roomId);
+    removeGame(this.roomId);
     dropInvitesForGame(this.roomId);
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
@@ -615,6 +692,47 @@ export class GameRoom extends Room {
       log: [...this.logHistory],
       chat: [...this.chatHistory],
     };
+  }
+
+  /** The spectator alias of a card uid (ADR-081). */
+  private readonly alias = (uid: string) => this.aliases.get(uid) ?? uid;
+
+  /**
+   * The snapshot as a spectator receives it (ADR-081): the redacted state (which becomes the base
+   * of the next patch), the redacted log, the players' chat and the spectators' chat.
+   */
+  spectatorSnapshot(): GameSnapshot {
+    const state = redactForSpectator(this.state0, this.ctx, this.alias);
+    this.spectatorView = state;
+    return {
+      seq: this.seq,
+      state,
+      log: this.logHistory.map((item) => ({
+        seq: item.seq,
+        entry: redactLogEntry(item.entry, this.alias),
+      })),
+      chat: [...this.chatHistory],
+      spectatorChat: [...this.spectatorChatHistory],
+    };
+  }
+
+  /** The snapshot for one connection: full for a seat, redacted for anyone else. */
+  private snapshotFor(sessionId: string): GameSnapshot {
+    const seat = this.sessions.get(sessionId);
+    return seat === 0 || seat === 1 ? this.snapshot() : this.spectatorSnapshot();
+  }
+
+  /** Users without a seat, once each, in join order (ADR-081). */
+  spectatorList(): GameSpectator[] {
+    const ids = new Set<string>();
+    for (const [sessionId, seat] of this.sessions) {
+      const userId = this.sessionUsers.get(sessionId);
+      if (seat === null && userId) ids.add(userId);
+    }
+    return [...ids].flatMap((id) => {
+      const meta = this.userMeta.get(id);
+      return meta ? [meta] : [];
+    });
   }
 
   /** The rock-paper-scissors status as `seat` (null: a spectator) may see it. */
@@ -666,6 +784,7 @@ export class GameRoom extends Room {
   }
 
   info(): GameRoomInfo {
+    const spectatorList = this.spectatorList();
     const connected = (seat: Seat) =>
       [...this.sessions].some(([id, s]) => s === seat && !this.dropped.has(id));
     const meta = this.seatMeta!;
@@ -676,7 +795,8 @@ export class GameRoom extends Room {
         { ...meta[0], connected: connected(0), mulliganDecided: this.decided.has(0) },
         { ...meta[1], connected: connected(1), mulliganDecided: this.decided.has(1) },
       ],
-      spectators: [...this.sessions.values()].filter((s) => s === null).length,
+      spectators: spectatorList.length,
+      spectatorList,
     };
   }
 
@@ -689,7 +809,37 @@ export class GameRoom extends Room {
   }
 
   private broadcastInfo() {
-    if (this.seatMeta) this.broadcast(GAME_INFO, this.info());
+    if (!this.seatMeta) return;
+    this.broadcast(GAME_INFO, this.info());
+    this.publishGameListing();
+  }
+
+  /** The Spectate list entry (ADR-081): from the seating on, listed while a seat is connected. */
+  private publishGameListing() {
+    const meta = this.seatMeta;
+    if (!meta) return;
+    const lobby = this.lobby;
+    const connected = [...this.sessions].some(([id, s]) => s !== null && !this.dropped.has(id));
+    const player = (m: SeatMeta) => ({
+      userId: m.userId,
+      displayName: m.displayName,
+      avatarId: m.avatarId,
+      discordAvatarUrl: m.discordAvatarUrl,
+    });
+    publishGame({
+      listing: {
+        gameId: this.roomId,
+        title: lobby?.title ?? null,
+        format: lobby?.format ?? this.queueFormat,
+        players: [player(meta[0]), player(meta[1])],
+        spectators: this.spectatorList().length,
+        hasPassword: lobby?.password != null,
+      },
+      listed: (!lobby || lobby.visibility === 'public') && connected,
+      spectatorsAllowed: lobby?.spectatorsAllowed ?? true,
+      admittedIds: lobby ? [...lobby.admitted] : [],
+      createdAt: this.seatedAt,
+    });
   }
 
   /** The lobby (ADR-078) as `viewerId` sees it (only their own deck key); null: no viewer. */
@@ -900,6 +1050,7 @@ export class GameRoom extends Room {
     lobby.started = true;
     removeLobby(this.roomId);
     dropInvitesForGame(this.roomId);
+    this.publishGameListing();
     for (const [sessionId, userId] of this.sessionUsers) {
       const seat = seatOfUser({ seats: this.seatMeta! }, userId);
       this.sessions.set(sessionId, seat);
@@ -1107,6 +1258,34 @@ export class GameRoom extends Room {
     this.broadcast(CHAT_MESSAGE, message);
   }
 
+  /**
+   * The spectators' chat (ADR-081): only from a spectator of a game that has seats; stamped and
+   * sent to the spectator connections only (never to a player).
+   */
+  private spectatorChat(client: Client, payload: unknown) {
+    if (!this.seatMeta || this.sessions.get(client.sessionId) !== null) return;
+    const userId = this.sessionUsers.get(client.sessionId);
+    const meta = userId ? this.userMeta.get(userId) : undefined;
+    if (!meta) return;
+    const raw =
+      typeof payload === 'object' && payload !== null
+        ? (payload as { text?: unknown }).text
+        : undefined;
+    const text = normalizeChatText(raw);
+    if (text === null) return;
+    const message: SpectatorChatMessage = {
+      id: randomUUID(),
+      userId: meta.userId,
+      displayName: meta.displayName,
+      text,
+      at: Date.now(),
+    };
+    pushCapped(this.spectatorChatHistory, message, GAME_CHAT_HISTORY);
+    for (const c of this.clients) {
+      if (this.sessions.get(c.sessionId) === null) c.send(GAME_SPECTATOR_CHAT, message);
+    }
+  }
+
   /** Reduce, sequence, broadcast, schedule follow-ups. False when the reducer rejected it. */
   private commit(action: Action): boolean {
     const prev = this.state0;
@@ -1129,8 +1308,8 @@ export class GameRoom extends Room {
     this.state0 = next;
     this.seq += 1;
     const sequenced: ServerAction = { ...action, seq: this.seq };
-    this.recordAction(prev, sequenced, next);
-    this.broadcast(GAME_ACTION, sequenced);
+    const entry = this.recordAction(prev, sequenced, next);
+    this.sendCommitted(action, sequenced, prev, next, entry);
     if (prev.bootStage !== 3 && next.bootStage === 3) this.startedAt = GameRoom.now();
     if (action.type === 'resetGame') this.startedAt = null;
     if (prev.result === null && next.result !== null) this.countResult(next.result);
@@ -1167,9 +1346,45 @@ export class GameRoom extends Room {
       entry = describeAction(prev, action, next, this.ctx);
     } catch (error) {
       console.debug(`[game ${this.roomId}] describeAction threw on`, action.type, error);
-      return;
+      return null;
     }
     if (entry) this.recordLog({ seq: action.seq, entry });
+    return entry;
+  }
+
+  /**
+   * Sends a committed action: the `ServerAction` to every seated connection, the redacted
+   * `SpectatorUpdate` to every other one (ADR-081). The aliases of shuffled zones are renewed
+   * first, so the patch already carries the new ones.
+   */
+  private sendCommitted(
+    action: Action,
+    sequenced: ServerAction,
+    prev: GameState,
+    next: GameState,
+    entry: ReturnType<typeof describeAction>,
+  ) {
+    for (const uid of spectatorAliasRotation(action, next)) this.aliases.set(uid, randomUUID());
+    const watchers: Client[] = [];
+    for (const client of this.clients) {
+      const seat = this.sessions.get(client.sessionId);
+      if (seat === 0 || seat === 1) client.send(GAME_ACTION, sequenced);
+      else watchers.push(client);
+    }
+    if (watchers.length === 0) {
+      this.spectatorView = null;
+      return;
+    }
+    const before = this.spectatorView ?? redactForSpectator(prev, this.ctx, this.alias);
+    const after = redactForSpectator(next, this.ctx, this.alias);
+    this.spectatorView = after;
+    const update: SpectatorUpdate = {
+      seq: sequenced.seq,
+      action: redactSpectatorAction(action, this.alias),
+      patch: spectatorPatch(before, after),
+      entry: entry ? redactLogEntry(entry, this.alias) : null,
+    };
+    for (const client of watchers) client.send(GAME_SPECTATE, update);
   }
 
   private recordLog(item: RoomLogItem) {

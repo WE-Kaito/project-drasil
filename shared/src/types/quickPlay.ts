@@ -5,7 +5,8 @@
  * with `quickPlayBlocker`, the same rule the lobby UI uses. Two queued users are paired into a new
  * game room; both receive `QUICK_PLAY_MATCHED` and are dropped from the queue.
  */
-import type { DeckFormat } from '../decks/formats';
+import { DECK_FORMAT_LABEL, type DeckFormat } from '../decks/formats';
+import { isLobbyFormat, type LobbyFormat } from './lobby';
 
 /** Colyseus room name of the Quick Play queue. */
 export const QUICK_PLAY_ROOM = 'quickPlay';
@@ -19,18 +20,26 @@ export const QUICK_PLAY_MATCHED = 'matched';
 /** Close code the queue uses when the same user queued again from another connection. */
 export const QUICK_PLAY_REPLACED_CODE = 4409;
 
-/** Quick Play formats (human 2026-11-04). */
-export type QuickPlayFormat = 'standard' | 'starter';
+/**
+ * Quick Play formats: the custom rooms' formats (human 2026-11-09, was Standard / Starter since
+ * 2026-11-04) — the four deck formats and Starter Matchups, one queue each.
+ */
+export type QuickPlayFormat = LobbyFormat;
 
-export const isQuickPlayFormat = (value: unknown): value is QuickPlayFormat =>
-  value === 'standard' || value === 'starter';
+export const isQuickPlayFormat = (value: unknown): value is QuickPlayFormat => isLobbyFormat(value);
+
+/**
+ * How a game runs once seated (ADR-064 / ADR-080): `standard` = both players' own decks (every
+ * deck format), `starter` = the deck-pick stage. Also the win counter a result goes to.
+ */
+export type PlayMode = 'standard' | 'starter';
 
 /** `joinOrCreate(QUICK_PLAY_ROOM, options)`. */
 export interface QuickPlayJoinOptions {
   token: string;
   format: QuickPlayFormat;
   /**
-   * `mine:<deck id>` or `starter:<starter id>` (the lobby's deck select value). Standard only:
+   * `mine:<deck id>` or `starter:<starter id>` (the lobby's deck select value). Deck formats only:
    * a Starter search carries no deck; the decks are picked in the game room (ADR-066).
    */
   deckKey?: string;
@@ -47,15 +56,18 @@ export interface QuickPlayMatched {
 }
 
 /**
- * Why `deck` may not search in `format`, or null when it may (human 2026-11-04): Standard needs a
- * deck whose server-computed `allowedFormats` holds `standard` (ADR-080: complete and keeping the
- * ban / restriction list, the old `deckReadiness` = `ready`). "Starter Deck only" needs no deck at
- * all (ADR-066): both players pick from a matchup in the game room.
+ * Why `deck` may not search in `format`, or null when it may (human 2026-11-04 / 2026-11-09): a
+ * deck format needs a deck whose server-computed `allowedFormats` holds it (ADR-080; Standard:
+ * complete and keeping the ban / restriction list, the old `deckReadiness` = `ready`). Starter
+ * Matchups needs no deck at all (ADR-066): both players pick from a matchup in the game room.
+ * Standard keeps its original text; the other formats say "This deck is not <Format>-legal".
  */
 export function quickPlayBlocker(
   format: QuickPlayFormat,
-  deck: { allowedFormats: readonly DeckFormat[] } | undefined,
+  deck: { allowedFormats: readonly DeckFormat[] } | null | undefined,
 ): string | null {
   if (format === 'starter') return null;
-  return deck?.allowedFormats.includes('standard') ? null : 'Pick a complete, ban-list-legal deck';
+  if (deck?.allowedFormats.includes(format)) return null;
+  if (format === 'standard') return 'Pick a complete, ban-list-legal deck';
+  return deck ? `This deck is not ${DECK_FORMAT_LABEL[format]}-legal` : 'Pick a deck';
 }

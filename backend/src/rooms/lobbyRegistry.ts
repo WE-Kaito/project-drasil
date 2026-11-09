@@ -4,7 +4,7 @@
  * process-local registry is enough, like `inGame.ts`: each custom `GameRoom` publishes its entry
  * on every lobby change and removes it on start / dissolve / dispose; `RoomListRoom` listens.
  */
-import type { LobbyListEntry } from '@drasil/shared';
+import type { LobbyListEntry, SpectateListEntry } from '@drasil/shared';
 
 export interface LobbyRegistryEntry extends LobbyListEntry {
   leaderId: string;
@@ -48,7 +48,27 @@ export function lobbiesLedBy(userId: string): number {
   return n;
 }
 
-/** Subscribes to any change; returns the unsubscribe function. */
+/*
+ * Running games (ADR-081) for the Spectate list: every game room publishes its entry once its
+ * seats exist (Quick Play at once, custom rooms at the start) and on every change of the listing
+ * (spectators, connections), and removes it on dispose. Same listeners as the lobbies.
+ */
+const games = new Map<string, SpectateListEntry>();
+
+export function publishGame(entry: SpectateListEntry) {
+  games.set(entry.listing.gameId, entry);
+  emit();
+}
+
+export function removeGame(gameId: string) {
+  if (games.delete(gameId)) emit();
+}
+
+export function allGames(): SpectateListEntry[] {
+  return [...games.values()];
+}
+
+/** Subscribes to any change (lobbies and games); returns the unsubscribe function. */
 export function onLobbiesChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

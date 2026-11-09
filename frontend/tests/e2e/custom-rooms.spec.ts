@@ -80,44 +80,71 @@ test.describe('/game: create section and room list', () => {
       await page.goto('/game');
       await expect(createSection(page)).toBeVisible();
       await expect(roomList(page).getByTestId('room-row')).toHaveCount(2);
-      // Below the Quick Play section.
-      const qp = (await page.getByTestId('play-view').boundingBox())!;
+      // human 2026-11-09: the Quick Play and Create room cards side by side (equal width and
+      // height) on desktop, stacked on mobile (Quick Play first); the Open rooms window below both
+      // at the cards' full width; no divider.
+      const cards = (await page.getByTestId('play-cards').boundingBox())!;
+      const qp = (await page.getByTestId('quick-play-column').boundingBox())!;
       const create = (await createSection(page).boundingBox())!;
+      // (the create region sits inside its tile's 1px border: compare the tile)
+      const createTile = (await createSection(page).locator('..').boundingBox())!;
       const list = (await roomList(page).boundingBox())!;
-      expect(create.y).toBeGreaterThanOrEqual(qp.y + qp.height - 1);
-      expect(list.y).toBeGreaterThanOrEqual(create.y + create.height - 1);
-      // Create card (human 2026-11-09): left format + spectators, middle name + password,
-      // right private + Create; three columns on desktop, stacked on mobile.
+      await expect(page.getByTestId('create-room-divider')).toHaveCount(0);
+      if (width > 767) {
+        expect(Math.abs(createTile.y - qp.y)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(createTile.height - qp.height)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(createTile.width - qp.width)).toBeLessThanOrEqual(0.5);
+        expect(createTile.x).toBeGreaterThan(qp.x + qp.width - 1);
+      } else {
+        expect(createTile.y).toBeGreaterThanOrEqual(qp.y + qp.height);
+        expect(Math.abs(createTile.x - qp.x)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(createTile.width - qp.width)).toBeLessThanOrEqual(0.5);
+      }
+      expect(Math.abs(qp.x - cards.x)).toBeLessThanOrEqual(0.5);
+      expect(
+        Math.abs(createTile.x + createTile.width - (cards.x + cards.width)),
+      ).toBeLessThanOrEqual(0.5);
+      expect(list.y).toBeGreaterThanOrEqual(
+        Math.max(qp.y + qp.height, createTile.y + createTile.height),
+      );
+      expect(Math.abs(list.x - cards.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(list.width - cards.width)).toBeLessThanOrEqual(0.5);
+      // same container width as before: max-w-screen-md (768) minus the 16 px gutters
+      expect(cards.width).toBe(Math.min(width, 768) - 32);
+      // the window fits its two rows (no full-height window)
+      expect(list.height).toBeLessThan(260);
+      // Create card: one column, top to bottom name, password, format (+ rule), the two switch
+      // rows (label + right-aligned switch), the full-width Create button at the card's bottom.
       const box = async (loc: ReturnType<Page['getByTestId']>) => (await loc.boundingBox())!;
       const section = createSection(page);
-      const [l, m, r] = [
-        await box(page.getByTestId('create-room-col-left')),
-        await box(page.getByTestId('create-room-col-middle')),
-        await box(page.getByTestId('create-room-col-right')),
-      ];
-      const fmt = await box(section.getByRole('combobox', { name: 'Room format' }));
-      const spec = await box(section.getByRole('switch', { name: 'Allow spectators' }));
+      await expect(page.getByTestId('create-room-col-left')).toHaveCount(0);
+      await expect(page.getByTestId('create-room-col-right')).toHaveCount(0);
       const name = await box(section.getByRole('textbox', { name: 'Room name' }));
       const pw = await box(section.getByLabel('Room password'));
+      const fmt = await box(section.getByRole('combobox', { name: 'Room format' }));
+      const help = await box(page.getByTestId('create-room-format-help'));
+      const spec = await box(section.getByRole('switch', { name: 'Allow spectators' }));
       const priv = await box(section.getByRole('switch', { name: 'Private room' }));
       const btn = await box(section.getByRole('button', { name: 'Create room' }));
-      // within each column: the second control below the first
-      expect(spec.y).toBeGreaterThanOrEqual(fmt.y + fmt.height);
       expect(pw.y).toBeGreaterThanOrEqual(name.y + name.height);
+      expect(fmt.y).toBeGreaterThanOrEqual(pw.y + pw.height);
+      expect(help.y).toBeGreaterThanOrEqual(fmt.y + fmt.height);
+      expect(spec.y).toBeGreaterThanOrEqual(help.y + help.height);
+      expect(priv.y).toBeGreaterThanOrEqual(spec.y + spec.height);
       expect(btn.y).toBeGreaterThanOrEqual(priv.y + priv.height);
-      if (width > 767) {
-        expect(Math.abs(l.y - m.y)).toBeLessThan(2);
-        expect(Math.abs(m.y - r.y)).toBeLessThan(2);
-        expect(l.x + l.width).toBeLessThanOrEqual(m.x + 1);
-        expect(m.x + m.width).toBeLessThanOrEqual(r.x + 1);
-        expect(btn.x + btn.width).toBeGreaterThan(create.x + (create.width * 2) / 3);
-      } else {
-        expect(m.y).toBeGreaterThanOrEqual(l.y + l.height - 1);
-        expect(r.y).toBeGreaterThanOrEqual(m.y + m.height - 1);
+      // one column: the fields and the button share the card's inner width (16 px padding)
+      // (the text inputs sit inset in their glass field: compare the labelled fields)
+      const nameField = await box(section.locator('label').filter({ hasText: 'Room name' }));
+      const pwField = await box(section.locator('label').filter({ hasText: 'Password' }));
+      for (const b of [nameField, pwField, fmt, btn]) {
+        expect(Math.abs(b.x - (create.x + 16))).toBeLessThanOrEqual(1);
+        expect(Math.abs(b.x + b.width - (create.x + create.width - 16))).toBeLessThanOrEqual(1);
       }
-      // no horizontal overflow
-      for (const b of [l, m, r])
-        expect(b.x + b.width).toBeLessThanOrEqual(create.x + create.width + 1);
+      // the switches at the right edge
+      for (const b of [spec, priv])
+        expect(create.x + create.width - 16 - (b.x + b.width)).toBeLessThan(8);
+      // the button at the card's bottom
+      expect(Math.abs(create.y + create.height - 16 - (btn.y + btn.height))).toBeLessThanOrEqual(1);
       await expect(section.getByRole('textbox', { name: 'Room name' })).toHaveValue("Tamer's room");
       await expect(page.getByTestId('create-room-format-help')).toHaveText('Ban list enabled');
       await page.screenshot({ path: `${SHOTS}/custom-rooms-game-${width}.png`, fullPage: true });
@@ -137,7 +164,7 @@ test.describe('/game: create section and room list', () => {
     const select = createSection(page).getByRole('combobox', { name: 'Room format' });
     await expect(select).toHaveText('Standard');
     await select.click();
-    const options = page.getByRole('option');
+    const options = page.getByRole('listbox').getByRole('option');
     await expect(options).toHaveText([
       'StandardBan list enabled',
       'UnlimitedNo ban list',
@@ -184,7 +211,10 @@ test.describe('/game: create section and room list', () => {
     await expect(password).toHaveAttribute('type', 'password');
     await password.fill('s3cret');
     await section.getByRole('combobox', { name: 'Room format' }).click();
-    await page.getByRole('option', { name: /^Starter Matchups/ }).click();
+    await page
+      .getByRole('listbox')
+      .getByRole('option', { name: /^Starter Matchups/ })
+      .click();
     await section.screenshot({ path: `${SHOTS}/create-room-filled-1440.png` });
     await section.getByRole('button', { name: 'Create room' }).click();
     await expect(page).toHaveURL(/\/game\/g-new$/);
@@ -236,6 +266,84 @@ test.describe('/game: create section and room list', () => {
     await page.getByRole('dialog').getByLabel('Room password').press('Enter');
     await expect(page.getByTestId('lobby-stage')).toBeVisible();
     expect(await lobbyJoinPasswords(page)).toEqual(['pw']);
+  });
+
+  test('room list window: format filter and "Hide password rooms" in the title bar', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await setup(page, { rooms: ROOMS });
+    await page.goto('/game');
+    const list = roomList(page);
+    const rows = list.getByTestId('room-row');
+    await expect(rows).toHaveCount(2);
+    await expect(list.getByRole('heading', { name: 'Open rooms' })).toBeVisible();
+    // the window frame (backdrop blur) with the controls right of the title
+    await expect(list).toHaveCSS('backdrop-filter', /blur/);
+    const heading = (await list.getByRole('heading', { name: 'Open rooms' }).boundingBox())!;
+    const filter = list.getByRole('combobox', { name: 'Format' });
+    const hide = list.getByRole('checkbox', { name: 'Hide password rooms' });
+    await expect(filter).toHaveValue('all');
+    await expect(filter.locator('option')).toHaveText([
+      'All formats',
+      'Standard',
+      'Unlimited',
+      'Highlander',
+      'Pauper',
+      'Starter Matchups',
+    ]);
+    await expect(hide).not.toBeChecked();
+    const filterBox = (await filter.boundingBox())!;
+    expect(filterBox.x).toBeGreaterThan(heading.x + heading.width);
+    expect(
+      Math.abs(filterBox.y + filterBox.height / 2 - (heading.y + heading.height / 2)),
+    ).toBeLessThan(4);
+    await list.screenshot({ path: `${SHOTS}/room-list-window-1440.png` });
+
+    // format
+    await filter.selectOption('starter');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute('data-game-id', 'g-starter');
+    await filter.selectOption('highlander');
+    await expect(list.getByTestId('room-list-empty')).toHaveText(
+      'No open Highlander rooms right now.',
+    );
+    await filter.selectOption('all');
+    // password rooms hidden (the checkbox's label toggles it like a user)
+    await list.getByText('Hide password rooms').click();
+    await expect(hide).toBeChecked();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute('data-game-id', 'g-open');
+    await filter.selectOption('starter');
+    await expect(list.getByTestId('room-list-empty')).toHaveText(
+      'No open Starter Matchups rooms without a password right now.',
+    );
+    await filter.selectOption('all');
+    await pushRooms(page, [ROOMS[1]!]);
+    await expect(list.getByTestId('room-list-empty')).toHaveText(
+      'No open rooms without a password right now.',
+    );
+    await list.getByText('Hide password rooms').click();
+    await expect(rows).toHaveCount(1);
+    // many rooms: the window stops growing and scrolls inside
+    await pushRooms(
+      page,
+      Array.from({ length: 14 }, (_, i) => ({
+        ...ROOMS[0]!,
+        gameId: `g-${i}`,
+        title: `Room ${i}`,
+      })),
+    );
+    await expect(rows).toHaveCount(14);
+    const box = (await list.boundingBox())!;
+    expect(box.height).toBeLessThanOrEqual(448 + 0.5);
+    const scroll = list.locator('ul').locator('xpath=..');
+    expect(
+      await scroll.evaluate((el) => {
+        const e = el as unknown as { scrollHeight: number; clientHeight: number };
+        return e.scrollHeight > e.clientHeight;
+      }),
+    ).toBe(true);
   });
 
   test('room list: live updates and Join opens the room', async ({ page }) => {
@@ -393,9 +501,11 @@ test.describe('lobby stage', () => {
     const select = page.getByRole('combobox', { name: 'Deck' });
     await expect(select).toHaveText('Pick a deck');
     await select.click();
-    const fixture = page.getByRole('option', { name: 'Fixture Deck (not Pauper)' });
+    const fixture = page
+      .getByRole('listbox')
+      .getByRole('option', { name: 'Fixture Deck (not Pauper)' });
     await expect(fixture).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.getByRole('option', { disabled: false })).toHaveCount(0);
+    await expect(page.getByRole('listbox').getByRole('option', { disabled: false })).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/custom-rooms-lobby-pauper-select.png` });
     await page.keyboard.press('Escape');
     expect(
@@ -416,14 +526,20 @@ test.describe('lobby stage', () => {
         ((await lobbySent(page)) as { kind?: string }[]).filter((r) => r.kind === 'deck'),
       )
       .toEqual([{ kind: 'deck', deckKey: 'mine:d1' }]);
-    // The SHOW button sits in the tile above the format icons and opens the deck dialog.
+    // The small LIST button (text only) sits in the inner box's top right corner, above the
+    // format icons, and opens the deck dialog.
     const tile = page.getByTestId('lobby-deck');
     const show = tile.getByRole('button', { name: 'View deck' });
-    await expect(show).toHaveText('SHOW');
+    // icon only (scroll), like the /decks edge buttons (human 2026-11-09)
+    await expect(show).toHaveText('');
+    await expect(show.locator('svg[data-icon="scroll"]')).toHaveCount(1);
     const sb = (await show.boundingBox())!;
+    const grid = (await tile.getByTestId('deck-panel-grid').boundingBox())!;
+    expect(Math.round(sb.height)).toBe(24);
+    expect(Math.abs(sb.y - grid.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(sb.x + sb.width - (grid.x + grid.width))).toBeLessThanOrEqual(1);
     const icons = (await tile.getByTestId('deck-formats').boundingBox())!;
     expect(sb.y + sb.height).toBeLessThanOrEqual(icons.y + 1);
-    expect(Math.abs(sb.x + sb.width / 2 - (icons.x + icons.width / 2))).toBeLessThan(3);
     await tile.screenshot({ path: `${SHOTS}/lobby-deck-tile-show.png` });
     await show.click();
     await expect(page.getByRole('dialog')).toBeVisible();

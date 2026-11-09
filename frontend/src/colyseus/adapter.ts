@@ -15,6 +15,8 @@ import {
   GAME_REMATCH,
   GAME_RPS,
   GAME_SNAPSHOT,
+  GAME_SPECTATE,
+  GAME_SPECTATOR_CHAT,
   GLOBAL_CHAT_DELETE,
   GLOBAL_CHAT_DELETED,
   GLOBAL_CHAT_ERROR,
@@ -57,6 +59,9 @@ import {
   type RpsPick,
   type RpsStatus,
   type ServerAction,
+  type SpectateListing,
+  type SpectatorChatMessage,
+  type SpectatorUpdate,
 } from '@drasil/shared';
 import { usePresenceStore } from '../state/presenceStore';
 // Custom rooms (ADR-078): lobby stage, room list, invites over presence.
@@ -387,6 +392,10 @@ export interface OnlineGameHandlers {
   /** The state plus the room's log / chat history (join, reconnect, request). */
   onSnapshot(snapshot: GameSnapshot): void;
   onAction(action: ServerAction): void;
+  /** Spectators (ADR-081): one committed action, redacted (instead of `onAction`). */
+  onSpectate?(update: SpectatorUpdate): void;
+  /** Spectators (ADR-081): a message of the spectators' chat. */
+  onSpectatorChat?(message: SpectatorChatMessage): void;
   /** Rock-paper-scissors status (ADR-061), on join / reconnect and on every change. */
   onRps(status: RpsStatus): void;
   onChat(message: ChatMessage): void;
@@ -418,6 +427,8 @@ export interface OnlineGame {
   /** The opponent of the inactive seat starts its countdown (ADR-067); the room checks it. */
   startInactivityTimer(): void;
   sendChat(text: string): void;
+  /** Spectators (ADR-081): a message to the spectators' chat. */
+  sendSpectatorChat?(text: string): void;
   requestSnapshot(): void;
   /** Custom rooms (ADR-078): a lobby-stage request; the room checks who may do what. */
   sendLobby?(request: LobbyRequest): void;
@@ -535,6 +546,10 @@ export async function joinGame(
   room.onMessage(GAME_INFO, (info: GameRoomInfo) => handlers.onInfo(info));
   room.onMessage(GAME_SNAPSHOT, (snapshot: GameSnapshot) => handlers.onSnapshot(snapshot));
   room.onMessage(GAME_ACTION, (action: ServerAction) => handlers.onAction(action));
+  room.onMessage(GAME_SPECTATE, (update: SpectatorUpdate) => handlers.onSpectate?.(update));
+  room.onMessage(GAME_SPECTATOR_CHAT, (message: SpectatorChatMessage) =>
+    handlers.onSpectatorChat?.(message),
+  );
   room.onMessage(GAME_RPS, (status: RpsStatus) => handlers.onRps(status));
   room.onMessage(CHAT_MESSAGE, (message: ChatMessage) => handlers.onChat(message));
   room.onMessage(GAME_LOG, (item: RoomLogItem) => handlers.onLog?.(item));
@@ -569,6 +584,7 @@ export async function joinGame(
     sendDeckPick: (request) => room.send(GAME_DECK_PICK, request),
     startInactivityTimer: () => room.send(GAME_INACTIVITY),
     sendChat: (text) => room.send(CHAT_MESSAGE, { text }),
+    sendSpectatorChat: (text) => room.send(GAME_SPECTATOR_CHAT, { text }),
     requestSnapshot: () => room.send(GAME_SNAPSHOT),
     sendLobby: (request) => room.send(GAME_LOBBY, request),
     leave: () => {
@@ -646,11 +662,14 @@ export async function joinGlobalChat(handlers: GlobalChatHandlers): Promise<Glob
 }
 
 // ---------------------------------------------------------------------------------------------
-// Custom rooms' live room list (ADR-078): joined only while the Play view is open.
+// Custom rooms' live room list (ADR-078) and the Spectate list (ADR-081): joined only while the
+// Play view, the Spectate view or the friends panel needs it.
 
 export interface RoomListHandlers {
   /** The rooms this user may join (listed public lobbies without a blocked participant). */
   onRooms(rooms: RoomListing[]): void;
+  /** Running games this user may spectate (ADR-081), on the same pushes. */
+  onGames?(games: SpectateListing[]): void;
   /** The connection ended without `leave()`. */
   onClosed(): void;
 }
@@ -671,7 +690,10 @@ export async function joinRoomList(handlers: RoomListHandlers): Promise<{ leave(
   }
   room.reconnection.enabled = false;
   let left = false;
-  room.onMessage(ROOM_LIST, (message: RoomListMessage) => handlers.onRooms(message.rooms));
+  room.onMessage(ROOM_LIST, (message: RoomListMessage) => {
+    handlers.onRooms(message.rooms);
+    handlers.onGames?.(message.games ?? []);
+  });
   room.onLeave(() => {
     if (!left) handlers.onClosed();
   });

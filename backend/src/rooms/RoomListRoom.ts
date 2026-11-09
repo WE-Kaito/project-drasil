@@ -1,12 +1,13 @@
 import { Room, ServerError, type AuthContext, type Client, type Delayed } from '@colyseus/core';
-import { ROOM_LIST, visibleRooms, type RoomListMessage } from '@drasil/shared';
-import { blockedEither } from '../friends/friendStore';
-import { allLobbies, onLobbiesChange } from './lobbyRegistry';
+import { ROOM_LIST, visibleGames, visibleRooms, type RoomListMessage } from '@drasil/shared';
+import { blockedEither, friendIdsOf } from '../friends/friendStore';
+import { allGames, allLobbies, onLobbiesChange } from './lobbyRegistry';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
-/** `client.auth` of a room list viewer: the user plus their blocks (both directions). */
+/** `client.auth` of a room list viewer: the user plus their blocks (both directions) and friends. */
 export interface RoomListAuth extends RoomAuth {
   blockedIds: string[];
+  friendIds: string[];
 }
 
 /** Changes within this window go out as one list (ms). */
@@ -19,6 +20,11 @@ const FLUSH_MS = 250;
  * without a participant they block or are blocked by) on join and, coalesced, after changes.
  * Blocks are loaded once on join (a block made while the list is open applies from the next
  * visit; joining such a room is refused by the game room anyway).
+ *
+ * The same message carries the Spectate list (ADR-081, `visibleGames`): running games the viewer
+ * may watch (listed, spectators allowed, no block with a player), with the lock only where the
+ * viewer needs the password (friends of a player need none; friends are loaded on join like the
+ * blocks). The Spectate window and the friends panel's Spectate buttons read it.
  */
 export class RoomListRoom extends Room {
   private stopListening: (() => void) | null = null;
@@ -31,9 +37,13 @@ export class RoomListRoom extends Room {
   ): Promise<RoomListAuth> {
     const auth = await authenticateRoomJoin(token, options);
     try {
-      return { ...auth, blockedIds: await blockedEither(auth.userId) };
+      const [blockedIds, friendIds] = await Promise.all([
+        blockedEither(auth.userId),
+        friendIdsOf(auth.userId),
+      ]);
+      return { ...auth, blockedIds, friendIds };
     } catch (error) {
-      console.error('room list: loading the blocks failed', error);
+      console.error('room list: loading the blocks / friends failed', error);
       throw new ServerError(503, 'blocks_unavailable');
     }
   }
@@ -56,7 +66,14 @@ export class RoomListRoom extends Room {
 
   private listFor(client: Client): RoomListMessage {
     const auth = client.auth as RoomListAuth;
-    return { rooms: visibleRooms(allLobbies(), auth.blockedIds) };
+    return {
+      rooms: visibleRooms(allLobbies(), auth.blockedIds),
+      games: visibleGames(allGames(), {
+        userId: auth.userId,
+        blockedIds: auth.blockedIds,
+        friendIds: auth.friendIds,
+      }),
+    };
   }
 
   private scheduleFlush() {

@@ -1,4 +1,4 @@
-import type { QuickPlayFormat } from '@drasil/shared';
+import type { PlayMode } from '@drasil/shared';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { db } from './client';
 import { users } from './schema';
@@ -6,8 +6,11 @@ import { users } from './schema';
 export interface GameResultRecord {
   winnerUserId: string;
   loserUserId: string;
-  /** The room's format: the winner's win counts in `winsStandard` or `winsStarter`. */
-  format: QuickPlayFormat;
+  /**
+   * The room's play mode: the winner's win counts in `winsStandard` (every deck format) or
+   * `winsStarter`.
+   */
+  format: PlayMode;
 }
 
 /**
