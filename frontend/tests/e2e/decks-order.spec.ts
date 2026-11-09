@@ -126,34 +126,34 @@ test.describe('desktop 1440', () => {
     // the old ready chip is gone
     await expect(page.locator('[data-readiness]')).toHaveCount(0);
 
-    // Format icons: Standard, Unlimited, Highlander, Pauper top to bottom; aquamarine / coral.
+    // Format icons, staggered: Standard, Highlander, Pauper, Unlimited; aquamarine / coral.
     const icons = (name: string) => tile(page, name).getByTestId('deck-formats').getByRole('img');
     await expect(icons('Alpha')).toHaveCount(4);
     expect(
       await icons('Alpha').evaluateAll((els) => els.map((el) => el.getAttribute('data-format'))),
-    ).toEqual(['standard', 'unlimited', 'highlander', 'pauper']);
+    ).toEqual(['standard', 'highlander', 'pauper', 'unlimited']);
     const label = (name: string) =>
       icons(name).evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
     expect(await label('Alpha')).toEqual([
       'Standard: allowed',
-      'Unlimited: allowed',
       'Highlander: not allowed (duplicate cards)',
       'Pauper: not allowed (rare cards)',
+      'Unlimited: allowed',
     ]);
     expect(await label('Bravo')).toEqual([
       'Standard: allowed',
-      'Unlimited: allowed',
       'Highlander: allowed',
       'Pauper: allowed',
+      'Unlimited: allowed',
     ]);
     expect((await label('Charlie')).every((l) => l?.endsWith('(main deck not 50 cards)'))).toBe(
       true,
     );
     expect(await label('Delta')).toEqual([
       'Standard: not allowed (banned / restricted cards)',
-      'Unlimited: allowed',
       'Highlander: not allowed (banned / restricted cards)',
       'Pauper: not allowed (banned / restricted cards)',
+      'Unlimited: allowed',
     ]);
     const colours = await icons('Alpha').evaluateAll((els) =>
       els.map((el) => (globalThis as any).getComputedStyle(el).color as string),
@@ -161,25 +161,37 @@ test.describe('desktop 1440', () => {
     // aquamarine rgb(127, 255, 212), coral rgb(255, 127, 80)
     expect(colours).toEqual([
       'rgb(127, 255, 212)',
+      'rgb(255, 127, 80)',
+      'rgb(255, 127, 80)',
       'rgb(127, 255, 212)',
-      'rgb(255, 127, 80)',
-      'rgb(255, 127, 80)',
     ]);
+    // zig-zag: standard / pauper right, highlander / unlimited left, each a bit lower, same size
+    const boxes = await Promise.all(
+      [0, 1, 2, 3].map(async (i) => (await icons('Alpha').nth(i).boundingBox())!),
+    );
+    expect(boxes[0]!.x).toBeGreaterThan(boxes[1]!.x);
+    expect(boxes[2]!.x).toBeGreaterThan(boxes[3]!.x);
+    for (let i = 1; i < 4; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
+    expect(new Set(boxes.map((b) => Math.round(b.width))).size).toBe(1);
     // the tooltip is the label
-    await expect(icons('Alpha').nth(3)).toHaveAttribute(
+    await expect(icons('Alpha').nth(2)).toHaveAttribute(
       'title',
       'Pauper: not allowed (rare cards)',
     );
 
-    // The edit button overlaps the tile's top edge: half outside, half inside.
+    // The edit button (icon only) is flush with the frame's top and right edge and reaches half
+    // its height into the inner box; the format icons sit below it.
     const alpha = tile(page, 'Alpha');
     const edit = alpha.getByRole('button', { name: 'Open Alpha' });
-    await expect(edit).toHaveText('EDIT');
-    const tb = (await alpha.boundingBox())!;
+    await expect(edit).toHaveText('');
+    const tb = (await alpha.getByRole('article').boundingBox())!;
     const eb = (await edit.boundingBox())!;
-    expect(Math.abs(eb.y + eb.height / 2 - tb.y)).toBeLessThanOrEqual(1.5);
-    expect(eb.x).toBeGreaterThan(tb.x);
-    expect(eb.x + eb.width).toBeLessThan(tb.x + tb.width);
+    const gb = (await alpha.getByTestId('deck-panel-grid').boundingBox())!;
+    expect(Math.abs(eb.y - tb.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(eb.x + eb.width - (tb.x + tb.width))).toBeLessThanOrEqual(1);
+    expect(Math.abs(eb.y + eb.height / 2 - gb.y)).toBeLessThanOrEqual(1.5);
+    const fb = (await alpha.getByTestId('deck-formats').boundingBox())!;
+    expect(fb.y).toBeGreaterThanOrEqual(eb.y + eb.height);
     // no hover effect on cover and sleeves
     await expect(alpha.getByRole('img', { name: 'Main deck sleeve' })).not.toHaveClass(/hover:/);
     await expect(alpha.getByRole('img', { name: 'Alpha cover' })).not.toHaveClass(/hover:/);
@@ -200,7 +212,9 @@ test.describe('desktop 1440', () => {
     await expect(page).toHaveURL(/\/decks\/db$/);
   });
 
-  test('starter decks: no reorder, the same edge button opens the deck', async ({ page }) => {
+  test('starter decks: no reorder, the scroll edge button (same size as edit) opens the deck', async ({
+    page,
+  }) => {
     await setup(page);
     await page.route('**/api/decks/starters', (route) =>
       route.fulfill(
@@ -210,9 +224,18 @@ test.describe('desktop 1440', () => {
     await page.goto('/decks?view=starter');
     await expect(page.getByRole('article')).toHaveCount(2);
     await expect(page.getByTestId('sortable-deck')).toHaveCount(0);
-    await expect(page.getByTestId('deck-edge-action')).toHaveCount(2);
-    await expect(page.getByTestId('deck-edge-action').first()).toHaveText('USE');
+    await expect(page.getByTestId('deck-inner-action')).toHaveCount(0);
+    const see = page.getByTestId('deck-edge-action');
+    await expect(see).toHaveCount(2);
+    await expect(see.first()).toHaveText('');
+    await expect(see.first().locator('svg[data-icon="scroll"]')).toHaveCount(1);
+    const tb = (await page.getByRole('article').first().boundingBox())!;
+    const sb = (await see.first().boundingBox())!;
+    expect(Math.round(sb.height)).toBe(48);
+    expect(Math.abs(sb.y - tb.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(sb.x + sb.width - (tb.x + tb.width))).toBeLessThanOrEqual(1);
     await expect(page.getByTestId('deck-formats')).toHaveCount(2);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/decks-starter-see.png` });
   });
 
   test('pointer drag on the whole tile reorders and sends exactly one request', async ({

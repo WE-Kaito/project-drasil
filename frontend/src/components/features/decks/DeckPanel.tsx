@@ -47,15 +47,18 @@ export interface DeckPanelProps {
    */
   allowedFormats?: readonly DeckFormat[];
   /**
-   * The panel's button (human 2026-11-09). `edge`: a glossy liquid-glass button overlapping the
-   * tile's top edge (half outside), top right (`/decks`: edit / use); `inside`: a small one above
-   * the format icons (the lobby tile's SHOW). Leave out for a panel without a button.
+   * The panel's button (human 2026-11-09). `edge`: icon only, glossy liquid glass, flush with the
+   * frame's top and right edge and reaching half its height into the inner box (`/decks`: pen on
+   * own decks, scroll on starter decks); `inner`: half as high, icon only, inside the inner box
+   * flush with its top and right edge (the game lobby tile's scroll button). Leave out for a panel without
+   * a button.
    */
   action?: {
-    placement: 'edge' | 'inside';
+    placement: 'edge' | 'inner';
+    /** Unused visually (both placements show only `icon`); kept as the button's short name. */
     text: string;
     label: string;
-    icon: IconDefinition;
+    icon?: IconDefinition;
     onClick: () => void;
   };
 }
@@ -68,7 +71,16 @@ const DECK_PANEL_TITLE_TEXT =
   'text-left text-[16px] font-normal text-[ghostwhite] [text-shadow:1px_1px_2px_black]';
 const TITLE = `absolute top-[2px] left-[10px] max-w-[240px] ${DECK_PANEL_TITLE_TEXT}`;
 /** With the edge button the name stops before it. */
-const TITLE_BESIDE_EDGE = 'max-w-[178px] truncate';
+const TITLE_BESIDE_EDGE = 'max-w-[226px] truncate';
+/**
+ * The grid (inner box) starts 24.3 px below the frame's top edge (186 − 158.7 + 3 px padding), so
+ * a 48 px button flush with the frame top reaches half its height into it.
+ */
+const EDGE_BUTTON =
+  'absolute top-0 right-0 z-[3] h-[48px] w-[39px] rounded-[6px_12px_6px_6px] px-0 max-sm:min-h-0 [&>span:nth-child(1)]:rounded-[5px_11px_40%_40%]';
+/** Half the edge button's height, flush with the inner box's top and right edge (10 px corner). */
+const INNER_BUTTON =
+  'absolute top-0 right-0 z-[3] h-[24px] w-[32px] rounded-[6px_10px_6px_6px] px-0 max-sm:min-h-0 [&>span:nth-child(1)]:rounded-[5px_9px_40%_40%]';
 
 const PANEL_BOX =
   'relative box-content flex h-[180px] w-[280px] shrink-0 items-end justify-center p-[3px]';
@@ -133,6 +145,7 @@ export function DeckPanel({
   action,
 }: DeckPanelProps) {
   const edge = action?.placement === 'edge';
+  const inner = action?.placement === 'inner';
   const cover = coverCardNumber ? cardImageUrl(coverCardNumber) : TOKEN_IMAGE_PATH;
 
   return (
@@ -150,20 +163,36 @@ export function DeckPanel({
           // Plays its own sound (deck open → draw-card), not the UI click.
           data-sfx="own"
           data-testid="deck-edge-action"
-          icon={<FontAwesomeIcon icon={action.icon} className="text-[11px]" />}
           onClick={action.onClick}
           onMouseDown={keepFromDrag}
           onTouchStart={keepFromDrag}
           onKeyDown={keepFromDrag}
-          className="absolute top-0 right-[12px] z-[3] h-[24px] -translate-y-1/2 gap-1 px-3 text-[11px] tracking-[2px] max-sm:min-h-0"
+          className={EDGE_BUTTON}
         >
-          {action.text}
+          {action.icon && <FontAwesomeIcon icon={action.icon} className="text-[14px]" />}
         </GlossButton>
       )}
       <div
         data-testid="deck-panel-grid"
         className="relative box-content grid h-[81.5%] w-full grid-cols-[1fr_1fr_1fr_0.8fr_0.8fr_1.2fr_1.2fr] grid-rows-6 items-center justify-center gap-[4px] rounded-[10px] bg-[#070707] p-[6px] shadow-[inset_0_0_3px_0_rgba(0,0,0,0.7)]"
       >
+        {action && inner && (
+          <GlossButton
+            type="button"
+            aria-label={action.label}
+            title={action.label}
+            data-sfx="own"
+            data-testid="deck-inner-action"
+            onClick={action.onClick}
+            onMouseDown={keepFromDrag}
+            onTouchStart={keepFromDrag}
+            onKeyDown={keepFromDrag}
+            className={INNER_BUTTON}
+          >
+            {action.icon && <FontAwesomeIcon icon={action.icon} className="text-[11px]" />}
+          </GlossButton>
+        )}
+
         <LevelChart
           heights={levelBarHeights(statisticsLevels(statistics))}
           className="col-[4/6] row-[4/6] -translate-x-[3px] -translate-y-[12px]"
@@ -192,31 +221,15 @@ export function DeckPanel({
         />
         <TypeCount area="col-[7] row-[5]" icon={faEgg} small label="Egg" count={egg.length} />
 
-        {(allowedFormats || (action && !edge)) && (
-          <div className="z-[1] col-[7] row-[1/4] flex translate-x-[6px] flex-col items-center justify-center gap-[4px] self-stretch">
-            {action && !edge && (
-              <GlossButton
-                type="button"
-                aria-label={action.label}
-                title={action.label}
-                data-sfx="own"
-                data-testid="deck-inside-action"
-                icon={<FontAwesomeIcon icon={action.icon} className="text-[7px]" />}
-                onClick={action.onClick}
-                className="h-[13px] gap-[3px] rounded-[3px] px-[5px] text-[8px] leading-none tracking-[1px] max-sm:min-h-0"
-              >
-                {action.text}
-              </GlossButton>
+        {allowedFormats && (
+          <div
+            className={cn(
+              'z-[1] col-[7] row-[1/4] flex translate-x-[6px] flex-col items-center gap-[4px] self-stretch',
+              // below a corner button (edge / inner) the icons sit at the bottom of the column
+              action ? 'justify-end' : 'justify-center',
             )}
-            {allowedFormats && (
-              <DeckFormatIcons
-                main={main}
-                egg={egg}
-                allowed={allowedFormats}
-                className={action && !edge ? 'gap-[2px]' : 'gap-[4px]'}
-                iconClassName={action && !edge ? 'size-[11px]' : 'size-[14px]'}
-              />
-            )}
+          >
+            <DeckFormatIcons main={main} egg={egg} allowed={allowedFormats} />
           </div>
         )}
 

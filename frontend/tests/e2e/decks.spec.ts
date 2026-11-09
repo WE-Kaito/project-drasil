@@ -270,7 +270,7 @@ test('unknown cards: counted from the statistics, no missing label, stored cover
 test('the scroll button opens the starter deck view', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/decks?view=starter');
-  await page.getByRole('button', { name: `Use ${GALLANTMON}` }).click();
+  await page.getByRole('button', { name: `See ${GALLANTMON}` }).click();
   await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
 });
 

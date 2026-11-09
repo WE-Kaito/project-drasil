@@ -96,8 +96,8 @@ export function DecksPage() {
                 allowedFormats={deck.allowedFormats}
                 action={{
                   placement: 'edge',
-                  text: 'USE',
-                  label: `Use ${deck.name}`,
+                  text: 'SEE',
+                  label: `See ${deck.name}`,
                   icon: faScroll,
                   onClick: () => {
                     // Legacy deck panel: opening a deck played the draw sound.
