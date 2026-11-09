@@ -1,4 +1,6 @@
 import { useGameStore } from '../../../../state/gameStore';
+import { useGameSession } from '../useGameRelay';
+import { HalfSideContext } from './halfSide';
 import { OpponentReveal } from './OpponentZones';
 import { RevealCards } from './Piles';
 
@@ -14,6 +16,8 @@ import { RevealCards } from './Piles';
 export function RevealOverlay() {
   const mine = useGameStore((s) => s.reveal.length > 0);
   const theirs = useGameStore((s) => s.game.players[s.seat === 0 ? 1 : 0].reveal.length > 0);
+  // Spectators (ADR-081): the bottom seat's reveal is read-only too.
+  const spectator = useGameSession((s) => s.spectator);
   if (!mine && !theirs) return null;
   return (
     <div
@@ -23,7 +27,15 @@ export function RevealOverlay() {
       className="pointer-events-none absolute inset-x-0 top-1/2 z-40 flex -translate-y-1/2 justify-center px-2 [@media(min-width:1600px)_and_(min-height:600px)]:pl-[calc(0.5rem+var(--card-h)-var(--card-w))]"
     >
       <div className="flex max-w-full min-w-0 flex-nowrap items-center">
-        {mine ? <RevealCards /> : <OpponentReveal />}
+        {mine && spectator ? (
+          <HalfSideContext value="bottom">
+            <OpponentReveal />
+          </HalfSideContext>
+        ) : mine ? (
+          <RevealCards />
+        ) : (
+          <OpponentReveal />
+        )}
       </div>
     </div>
   );

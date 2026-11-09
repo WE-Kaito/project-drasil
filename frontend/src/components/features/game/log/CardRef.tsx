@@ -1,4 +1,4 @@
-import { resolveGameCard, type LogCard, type Seat } from '@drasil/shared';
+import { isHiddenCardId, resolveGameCard, type LogCard, type Seat } from '@drasil/shared';
 import { faEyeSlash } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { PointerEvent } from 'react';
@@ -20,11 +20,12 @@ const isMouse = (event: PointerEvent) =>
  * of the details (the open details column shows it; otherwise the details dialog opens).
  * Hidden cards (face down for the other seat, ADR-046): their owner sees them like any other,
  * marked "hidden from your opponent" (eye-slash, dashed); the other seat gets plain "❔" with no
- * preview, no details and no card id in the DOM. All handlers write external stores only.
+ * preview, no details and no card id in the DOM. Spectators (ADR-081) receive hidden cards
+ * without identity (`HIDDEN`): "❔" for every seat. All handlers write external stores only.
  */
 export function CardRef({ card, viewer }: { card: LogCard; viewer: Seat }) {
   const { cardId, name, hidden } = card;
-  if (hidden && card.owner !== viewer)
+  if (hidden && (card.owner !== viewer || isHiddenCardId(cardId)))
     return (
       <span
         data-testid="log-card-hidden"

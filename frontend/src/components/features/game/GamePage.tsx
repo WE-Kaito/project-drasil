@@ -22,6 +22,7 @@ import { LeaveGameGuard } from './LeaveGameGuard';
 import { LobbyPageBar } from './lobby/LobbyPageBar';
 import { LobbyStage } from './lobby/LobbyStage';
 import { RpsStage } from './rps/RpsStage';
+import { SpectatorCount, SwapPerspectiveButton } from './spectate/SpectatorControls';
 import { PLAYER_NAME_FONT } from './zones/boardAvatar';
 import { useGameRelay, useGameSession, type GameError } from './useGameRelay';
 
@@ -143,7 +144,8 @@ export function GamePage() {
 
 /**
  * Pinned page bar: who plays whom, spectator / connection hints, the running inactivity countdown
- * (ADR-067), Surrender and Rematch? for the seated players (ADR-063), the SFX toggle.
+ * (ADR-067), Surrender and Rematch? for the seated players (ADR-063), the spectator count with its
+ * list for everyone and "Swap perspective" for spectators (ADR-081), the SFX toggle.
  */
 function GamePageBar() {
   const rematch = useOnlineRematch();
@@ -191,6 +193,8 @@ function GamePageBar() {
         </span>
       )}
       <InactivityStopwatch placement="bar" />
+      <SwapPerspectiveButton />
+      <SpectatorCount />
       <SurrenderButton />
       {rematch.offered && (
         <RematchButton

@@ -177,3 +177,44 @@ describe('changedSlices', () => {
     expect(changedSlices(s, n, 0, ctx)).toEqual({ memory: 3 });
   });
 });
+
+describe('gameStore spectator updates (ADR-081)', () => {
+  it('applies a redacted patch: only the touched slices change, the room line is logged; setSeat flips', async () => {
+    const { applyAction, redactForSpectator, redactLogEntry, spectatorPatch } =
+      await import('@drasil/shared');
+    // the room's full game after the boot burst, as a spectator receives it
+    boot();
+    const full = store().game;
+    const view = redactForSpectator(full, ctx);
+    store().init({ seat: 0, ctx, snapshot: { seq: 4, state: view } });
+    const before = { ...store() };
+    const draw = { type: 'draw', seat: 0 } as const;
+    const next = applyAction(full, draw, ctx).state;
+    const entry = describeAction(full, draw, next, ctx);
+    store().applySpectatorUpdate({
+      seq: 5,
+      action: draw,
+      patch: spectatorPatch(view, redactForSpectator(next, ctx)),
+      entry: entry && redactLogEntry(entry),
+    });
+    const after = store();
+    expect(after.seq).toBe(5);
+    expect(after.hand).toHaveLength(6);
+    expect(after.hand.every((c) => c.cardId === 'HIDDEN')).toBe(true);
+    for (const k of ['trash', 'security', 'battleArea', 'memory', 'indicators'] as const)
+      expect(after[k], k).toBe(before[k]);
+    expect(after.log.at(-1)?.entry).toMatchObject({ kind: 'draw', seat: 0 });
+    // a stale update is ignored
+    store().applySpectatorUpdate({
+      seq: 5,
+      action: draw,
+      patch: { players: [{}, {}], rest: {} },
+      entry: null,
+    });
+    expect(store().log).toHaveLength(after.log.length);
+    // "Swap perspective": the other seat's slices
+    store().setSeat(1);
+    expect(store().seat).toBe(1);
+    expect(store().hand).toBe(store().game.players[1].hand);
+  });
+});

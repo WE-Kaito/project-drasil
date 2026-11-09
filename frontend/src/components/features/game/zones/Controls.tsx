@@ -43,6 +43,8 @@ const HEX = '[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]';
 export function MemoryBar() {
   const memory = useGameStore((s) => memoryOf(s.game, s.seat));
   const seat = useGameStore((s) => s.seat);
+  // Spectators (ADR-081) read the gauge; it takes no clicks.
+  const spectator = useGameSession((s) => s.spectator);
   const { sendAction } = useGameRelay();
   return (
     <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] order-1 flex-1 self-stretch [@media(min-width:1600px)_and_(min-height:600px)]:pl-[calc(var(--card-h)-var(--card-w))] compact:absolute compact:inset-y-0 compact:left-0 compact:h-auto compact:w-(--table-side) compact:flex-none compact:overflow-visible compact:[container-type:size]">
@@ -79,10 +81,11 @@ export function MemoryBar() {
                 aria-pressed={v === memory}
                 data-side={side}
                 data-lit={lit}
+                disabled={spectator}
                 onClick={() => sendAction({ type: 'setMemory', seat, value: v })}
                 className={[
                   HEX,
-                  'relative isolate flex h-(--mem-h) w-(--mem-w) cursor-pointer items-center justify-center bg-(--mem-b) p-0 font-alarm text-(length:--mem-f) leading-none font-bold text-(--mem-c) outline-none select-none',
+                  'relative isolate flex h-(--mem-h) w-(--mem-w) cursor-pointer disabled:cursor-default items-center justify-center bg-(--mem-b) p-0 font-alarm text-(length:--mem-f) leading-none font-bold text-(--mem-c) outline-none select-none',
                   "before:absolute before:inset-(--mem-bw) before:-z-10 before:content-[''] before:[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]",
                   'before:bg-[radial-gradient(ellipse_at_40%_35%,rgba(0,0,0,0.65)_45%,var(--mem-bs)_135%)] aria-pressed:before:bg-[radial-gradient(ellipse_at_40%_35%,rgba(0,0,0,0.75)_45%,var(--mem-bs)_135%)]',
                   'group-hover/mem:before:bg-[radial-gradient(ellipse_at_50%_50%,rgba(0,0,0,0.65)_30%,var(--mem-bs)_110%)]',
@@ -118,6 +121,8 @@ export function PhaseIndicator() {
   const myTurn = useGameStore((s) => s.turn === s.seat);
   const seat = useGameStore((s) => s.seat);
   const passBlocked = useGameStore((s) => s.phase === 'MAIN' && memoryOf(s.game, s.seat) >= 0);
+  // Spectators (ADR-081): shows whose turn it is (the bottom seat's in blue), takes no clicks.
+  const spectator = useGameSession((s) => s.spectator);
   const { sendAction } = useGameRelay();
   const state = !started ? 'booting' : myTurn ? 'mine' : 'theirs';
   return (
@@ -130,9 +135,9 @@ export function PhaseIndicator() {
         started ? `Phase ${phase}, ${myTurn ? 'your turn' : "opponent's turn"}` : 'Booting'
       }
       title={myTurn && passBlocked ? 'Please set memory before passing turn.' : undefined}
-      disabled={!started}
+      disabled={!started || spectator}
       onClick={() => {
-        if (!myTurn || passBlocked) return;
+        if (!myTurn || passBlocked || spectator) return;
         sendAction({ type: 'nextPhase', seat });
       }}
       className={[

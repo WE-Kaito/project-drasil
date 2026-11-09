@@ -7,7 +7,7 @@ import { GlassSheet } from '../../../atoms/GlassSheet';
 import { PullTab } from '../../../atoms/PullTab';
 import { CardDetailsDialog } from '../../cards/CardDetailsDialog';
 import { boardUi, useBoardUi } from '../boardUiStore';
-import { ChatInput } from '../chat/ChatInput';
+import { ChatInput, ChatTitle } from '../chat/ChatInput';
 import { ChatUnreadIcon } from '../chat/ChatUnread';
 import { ChatList } from '../chat/ChatList';
 import { LogList } from '../log/LogList';
@@ -129,7 +129,7 @@ export function CompactCommsSheets({ cardsEnabled }: { cardsEnabled: boolean }) 
         }
         header={
           <h2 id={chatId} className="text-base font-semibold">
-            Chat
+            <ChatTitle />
           </h2>
         }
       >

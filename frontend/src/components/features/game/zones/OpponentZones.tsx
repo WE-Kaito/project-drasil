@@ -4,8 +4,18 @@
  * 1's PlayerState (empty in test mode: placeholders and counts) and register their cards for the
  * indicators. No drags or drops; every card is inspectable and has a "Target Card" menu, the
  * trash opens read-only (human 2026-11-05, divergence #92).
+ *
+ * Spectators (ADR-081) see both halves this way: `HalfSideContext` `bottom` renders the bottom
+ * seat with the same read-only zones in the own half's orientation (security turned like the own,
+ * hand row on the bottom edge, name below the avatar) and `spec-…` test ids. Their cards arrive
+ * redacted (`HIDDEN` / `HIDDEN-EGG` placeholders), so a face-down card has no face to show.
  */
-import type { BoardStack, CardInstance, PlayerState } from '@drasil/shared';
+import {
+  HIDDEN_EGG_ID,
+  type BoardStack,
+  type CardInstance,
+  type PlayerState,
+} from '@drasil/shared';
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { faEgg, faTrashCan, faUser } from '@fortawesome/free-solid-svg-icons';
@@ -30,21 +40,27 @@ import { COUNT_ABOVE_COMPACT, COUNT_BADGE_COMPACT } from './Piles';
 import { HAND_SLOT, HAND_STACK_SLOT } from './Hand';
 import { useSecuritySlide } from './securitySlide';
 import { TopBadges } from './TopBadges';
-import { AVATAR_AREA, AVATAR_ROUND, AVATAR_SPRITE, BADGE, NAME_OPP } from './boardAvatar';
-import { useTopDiscordAvatar } from './useDiscordAvatars';
+import { AVATAR_AREA, AVATAR_ROUND, AVATAR_SPRITE, BADGE, NAME_OPP, NAME_OWN } from './boardAvatar';
+import { halfPrefix, useHalfSide } from './halfSide';
+import { useBottomDiscordAvatar, useTopDiscordAvatar } from './useDiscordAvatars';
 import { OpponentAvatarMenu } from './OpponentAvatarMenu';
 import { useMe } from '../../../../data/useMe';
 
-/** The other seat's sleeves (online: from the room's seat info; local: the defaults). */
+/**
+ * The half's sleeves (online: from the room's seat info; local: the defaults). Top: the other
+ * seat's; bottom (spectators): the bottom seat's.
+ */
 function useOpponentSleeves(): { main: string; egg: string } {
-  const main = useGameSession((s) => s.topMainSleeveId);
-  const egg = useGameSession((s) => s.topEggSleeveId);
+  const bottom = useHalfSide() === 'bottom';
+  const main = useGameSession((s) => (bottom ? s.mainSleeveId : s.topMainSleeveId));
+  const egg = useGameSession((s) => (bottom ? s.eggSleeveId : s.topEggSleeveId));
   return { main: sleeveUrl(main), egg: eggSleeveUrl(egg) };
 }
 
-/** One zone of the other seat; structural sharing keeps unchanged zones identical. */
+/** One zone of the half's seat; structural sharing keeps unchanged zones identical. */
 function useOpponent<K extends keyof PlayerState>(key: K): PlayerState[K] {
-  return useGameStore((s) => s.game.players[s.seat === 0 ? 1 : 0][key]);
+  const bottom = useHalfSide() === 'bottom';
+  return useGameStore((s) => s.game.players[bottom ? s.seat : s.seat === 0 ? 1 : 0][key]);
 }
 
 const empty =
@@ -99,7 +115,11 @@ function Face({
     <GameCard
       uid={card.uid}
       src={f.src}
-      backSrc={f.card?.cardType === 'Digi-Egg' ? sleeves.egg : sleeves.main}
+      backSrc={
+        card.cardId === HIDDEN_EGG_ID || f.card?.cardType === 'Digi-Egg'
+          ? sleeves.egg
+          : sleeves.main
+      }
       faceUp={shown}
       alt={shown ? f.name : 'Card back'}
       onError={showCardBackOnError}
@@ -122,22 +142,34 @@ function Face({
  * shows that image instead, round with a glass ring and not flipped.
  */
 export function OpponentAvatar() {
-  const avatarId = useGameSession((s) => s.opponentAvatarId);
-  const discordUrl = useTopDiscordAvatar();
-  const name = useGameSession((s) => (s.status === 'playing' ? (s.topName ?? 'Opponent') : null));
+  const bottom = useHalfSide() === 'bottom';
+  const prefix = bottom ? 'spec' : 'opp';
+  const avatarId = useGameSession((s) => (bottom ? s.bottomAvatarId : s.opponentAvatarId));
+  const topDiscord = useTopDiscordAvatar();
+  const bottomDiscord = useBottomDiscordAvatar();
+  const discordUrl = bottom ? bottomDiscord : topDiscord;
+  const name = useGameSession((s) =>
+    s.status === 'playing' ? ((bottom ? s.bottomName : s.topName) ?? 'Opponent') : null,
+  );
   // Online with a real opponent only (not /test, never the own seat): the friend / block menu.
   const { data: me } = useMe();
   const meId = me && !me.banned ? me.id : null;
-  const menuUserId = useGameSession((s) =>
-    s.mode === 'online' && s.status === 'playing' && s.topUserId !== meId ? s.topUserId : null,
+  const menuUserId = useGameSession((s) => {
+    const id = bottom ? s.bottomUserId : s.topUserId;
+    return s.mode === 'online' && s.status === 'playing' && id !== meId ? id : null;
+  });
+  const nameEl = name && (
+    <span data-testid={`${prefix}-name`} title={name} className={bottom ? NAME_OWN : NAME_OPP}>
+      {name}
+    </span>
   );
   return (
-    <div data-testid="opp-badge" aria-label="Opponent" className={cn(BADGE, 'text-white/60')}>
-      {name && (
-        <span data-testid="opp-name" title={name} className={NAME_OPP}>
-          {name}
-        </span>
-      )}
+    <div
+      data-testid={`${prefix}-badge`}
+      aria-label={bottom ? (name ?? 'Player') : 'Opponent'}
+      className={cn(BADGE, 'text-white/60')}
+    >
+      {!bottom && nameEl}
       <div className={AVATAR_AREA}>
         {discordUrl ? (
           <RoundAvatar src={discordUrl} alt={name ?? 'Opponent'} className={AVATAR_ROUND} />
@@ -151,6 +183,7 @@ export function OpponentAvatar() {
         )}
         {menuUserId && name && <OpponentAvatarMenu userId={menuUserId} name={name} />}
       </div>
+      {bottom && nameEl}
     </div>
   );
 }
@@ -161,6 +194,11 @@ export function OpponentAvatar() {
  * the pile as a plain number; the trash keeps its badge.
  */
 export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
+  const side = useHalfSide();
+  const prefix = halfPrefix(side);
+  // The bottom half's trash (spectators) opens its own read-only dialog.
+  const openTrash = () =>
+    boardUi.set(side === 'bottom' ? { specTrashOpen: true } : { oppTrashOpen: true });
   const pile = useOpponent(zone);
   const trash = zone === 'trash';
   const top = trash ? pile.at(-1) : undefined;
@@ -172,7 +210,7 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
   const egg = zone === 'eggDeck';
   const above = zone !== 'trash';
   const sleeves = useOpponentSleeves();
-  const badge = <Badge testId={`opp-${zone}-count`} count={pile.length} above={above} />;
+  const badge = <Badge testId={`${prefix}-${zone}-count`} count={pile.length} above={above} />;
   return (
     <div
       className={cn(
@@ -183,7 +221,7 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
       {above && badge}
       <div
         className={cn('relative', trash && 'opp-trash-pile')}
-        data-testid={`opp-${zone}`}
+        data-testid={`${prefix}-${zone}`}
         data-has-under={pile.length > 1 || undefined}
         // The trash (human 2026-11-05): a click opens it read-only, right-click / long press
         // offers "Open Trash"; a "Target Card" on one of its cards glows on the pile.
@@ -192,16 +230,16 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
           'data-highlight': targeted ? 'target' : undefined,
           role: 'button',
           tabIndex: 0,
-          'aria-label': 'Opponent trash',
-          title: 'Open opponent trash',
-          onClick: () => boardUi.set({ oppTrashOpen: true }),
+          'aria-label': side === 'bottom' ? 'Trash' : 'Opponent trash',
+          title: side === 'bottom' ? 'Open trash' : 'Open opponent trash',
+          onClick: openTrash,
           onKeyDown: (e: KeyboardEvent) => {
-            if (e.key === 'Enter' || e.key === ' ') boardUi.set({ oppTrashOpen: true });
+            if (e.key === 'Enter' || e.key === ' ') openTrash();
           },
         })}
       >
         {pile.length === 0 ? (
-          <span className={empty} data-testid={`opp-${zone}-empty`}>
+          <span className={empty} data-testid={`${prefix}-${zone}-empty`}>
             {zone === 'trash' ? (
               <FontAwesomeIcon icon={faTrashCan} className="text-sm compact:text-[10px]" />
             ) : egg ? (
@@ -215,7 +253,7 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
         ) : (
           <img
             src={egg ? sleeves.egg : sleeves.main}
-            data-testid={`opp-${zone}-sleeve`}
+            data-testid={`${prefix}-${zone}-sleeve`}
             alt=""
             className="field-card block h-(--card-h) w-(--card-w) rounded-[5px] object-cover"
             onError={(e) => (e.currentTarget.src = CARD_BACK_URL)}
@@ -235,6 +273,7 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
  * field (`opp-hand-small`, game.css, compact only); desktop / portrait keep the board card size.
  */
 export function OpponentHand() {
+  const side = useHalfSide();
   const hand = useOpponent('hand');
   return (
     <GlassTile
@@ -242,8 +281,10 @@ export function OpponentHand() {
       className="h-full min-w-0 compact:border-0 compact:bg-transparent compact:bg-none compact:shadow-none compact:filter-none"
     >
       <div
-        data-testid="opp-hand"
-        className="opp-hand-small hand-row flex h-full flex-row compact:flex-row-reverse flex-nowrap items-start justify-center overflow-hidden rounded-lg p-1.5 compact:overflow-visible compact:p-0 compact:pt-0.5"
+        data-testid={`${halfPrefix(side)}-hand`}
+        data-side={side}
+        // Bottom (spectators): the row stands on the board's bottom edge like the own hand.
+        className="opp-hand-small hand-row flex h-full flex-row compact:flex-row-reverse flex-nowrap items-start justify-center overflow-hidden rounded-lg p-1.5 compact:overflow-visible compact:p-0 compact:pt-0.5 data-[side=bottom]:items-end compact:data-[side=bottom]:pt-0 compact:data-[side=bottom]:pb-0.5"
       >
         {/* Same order and overlap as the own hand (mirrored vertically only, human 2026-10-25):
             the newest card on their deck's side (desktop right, compact left), on top and fully
@@ -271,19 +312,27 @@ export function OpponentHand() {
  * The other seat's security: the own column mirrored vertically (every layout, human
  * 2026-10-25) — turned sideways (−90°), the top card at the bottom (the centre-facing end), the
  * rest peek out above it (`security-turn-opp` in game.css; compact also `security-side`). Empty, it
- * holds the hidden "GAME" finishing-blow marker (ADR-063).
+ * holds the hidden "GAME" finishing-blow marker (ADR-063). Bottom half (spectators, ADR-081): the
+ * own column's orientation — turned 90°, the top card on top (the centre-facing end), the rest
+ * peeking out below it.
  */
 export function OpponentSecurity() {
+  const side = useHalfSide();
+  const bottom = side === 'bottom';
   const security = useOpponent('security');
   // The "GAME" marker only while the game has no result (human 2026-11-07).
   const running = useGameStore((st) => st.result === null);
   const column = useRef<HTMLDivElement>(null);
-  // The cards above a removed top card slide down into place (`securitySlide.ts`).
-  useSecuritySlide('opp', column, security);
+  // The cards above a removed top card slide down into place (`securitySlide.ts`); the bottom
+  // half slides like the own column.
+  useSecuritySlide(bottom ? 'own' : 'opp', column, security);
   return (
     <div
-      data-testid="opp-security"
-      className="relative flex size-full min-h-0 flex-col items-center justify-end overflow-hidden rounded-lg p-1.5 compact:p-1"
+      data-testid={`${halfPrefix(side)}-security`}
+      className={cn(
+        'relative flex size-full min-h-0 flex-col items-center overflow-hidden rounded-lg p-1.5 compact:p-1',
+        bottom ? 'justify-start' : 'justify-end',
+      )}
     >
       {security.length === 0 ? (
         <>
@@ -309,8 +358,11 @@ export function OpponentSecurity() {
       ) : (
         <div
           ref={column}
-          data-security-zone="opp"
-          className="flex max-h-full min-h-0 w-full flex-col"
+          data-security-zone={bottom ? 'own' : 'opp'}
+          className={cn(
+            'flex max-h-full min-h-0 w-full',
+            bottom ? 'flex-col-reverse items-center' : 'flex-col',
+          )}
         >
           {[...security].reverse().map((c, i, all) => (
             <div
@@ -324,7 +376,11 @@ export function OpponentSecurity() {
             >
               <div
                 data-has-under={i > 0 || undefined}
-                className="security-turn-opp absolute top-0 left-0"
+                className={
+                  bottom
+                    ? 'security-turn absolute top-0 right-0'
+                    : 'security-turn-opp absolute top-0 left-0'
+                }
               >
                 <Face card={c} faceUp={c.faceUp} field />
                 {i > 0 && <UnderEdge />}
@@ -333,15 +389,16 @@ export function OpponentSecurity() {
           ))}
         </div>
       )}
-      <Badge testId="opp-security-count" count={security.length} />
+      <Badge testId={`${halfPrefix(side)}-security-count`} count={security.length} />
     </div>
   );
 }
 
-/** One stack of the other seat by id (battle area or breeding); unchanged stacks keep their object. */
+/** One stack of the half's seat by id (battle area or breeding); unchanged stacks keep their object. */
 function useOpponentStack(stackId: string, zone: 'battleArea' | 'breedingArea'): BoardStack | null {
+  const bottom = useHalfSide() === 'bottom';
   return useGameStore((s) => {
-    const p = s.game.players[s.seat === 0 ? 1 : 0];
+    const p = s.game.players[bottom ? s.seat : s.seat === 0 ? 1 : 0];
     return zone === 'breedingArea'
       ? p.breedingArea?.id === stackId
         ? p.breedingArea
@@ -363,8 +420,12 @@ function ReadonlyStack({
   stackId: string;
   zone: 'battleArea' | 'breedingArea';
 }) {
+  const side = useHalfSide();
   const stack = useOpponentStack(stackId, zone);
-  const info = useGameStore((s) => s.oppStackInfo[stackId] ?? null);
+  // The bottom half's badges are the store's `stackInfo` (its seat is the store's seat).
+  const info = useGameStore(
+    (s) => (side === 'bottom' ? s.stackInfo : s.oppStackInfo)[stackId] ?? null,
+  );
   // "Target Card" on any of its cards (human 2026-11-05): the own stack's red glow (`game.css`).
   const targeted = useGameStore((s) =>
     stack
@@ -379,7 +440,7 @@ function ReadonlyStack({
   if (!stack) return null;
   return (
     <div
-      data-testid="opp-stack"
+      data-testid={`${halfPrefix(side)}-stack`}
       data-stack-id={stack.id}
       data-count={stack.cards.length}
       data-suspended={stack.suspended}
@@ -414,7 +475,7 @@ function ReadonlyStack({
           {stack.linked.map((c) => (
             <div
               key={c.uid}
-              data-testid="opp-linked-card"
+              data-testid={`${halfPrefix(side)}-linked-card`}
               className="linked-slot relative h-(--card-w) w-(--card-h)"
             >
               <div className="absolute top-1/2 left-1/2 -translate-1/2 -rotate-90">
@@ -435,25 +496,32 @@ function ReadonlyStack({
  * `column-reverse` scroller, so tall fans grow away from the centre into scrollable space.
  */
 export function OpponentBattle() {
+  const side = useHalfSide();
+  const bottom = side === 'bottom';
+  const prefix = halfPrefix(side);
   // Re-renders only when the stack order changes; each stack subscribes to its own content.
   const ids = useGameStore(
-    useShallow((s) => s.game.players[s.seat === 0 ? 1 : 0].battleArea.map((x) => x.id)),
+    useShallow((s) =>
+      s.game.players[bottom ? s.seat : s.seat === 0 ? 1 : 0].battleArea.map((x) => x.id),
+    ),
   );
   return (
     <GlassTile tone="neutral" className="h-full min-w-0">
       <div
-        data-testid="opp-battle"
+        data-testid={`${prefix}-battle`}
         className="battle-scroll flex h-full min-h-0 flex-col-reverse overflow-auto overscroll-contain rounded-lg"
       >
         <div
-          data-testid="opp-battle-row"
+          data-testid={`${prefix}-battle-row`}
           className="tilt-pad flex w-max min-w-full shrink-0 grow flex-row flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)] self-start"
         >
           {ids.map((id) => (
             <ReadonlyStack key={id} stackId={id} zone="battleArea" />
           ))}
           {ids.length === 0 && (
-            <span className="m-auto text-xs text-white/25">Opponent battle area</span>
+            <span className="m-auto text-xs text-white/25">
+              {bottom ? 'Battle area' : 'Opponent battle area'}
+            </span>
           )}
         </div>
       </div>
@@ -462,11 +530,15 @@ export function OpponentBattle() {
 }
 
 export function OpponentBreeding() {
-  const id = useGameStore((s) => s.game.players[s.seat === 0 ? 1 : 0].breedingArea?.id ?? null);
+  const side = useHalfSide();
+  const bottom = side === 'bottom';
+  const id = useGameStore(
+    (s) => s.game.players[bottom ? s.seat : s.seat === 0 ? 1 : 0].breedingArea?.id ?? null,
+  );
   return (
     <GlassTile tone="neutral" className="breeding-pane h-full overflow-visible">
       <div
-        data-testid="opp-breeding"
+        data-testid={`${halfPrefix(side)}-breeding`}
         className="fan-fit flex h-full flex-col items-center justify-end-safe p-1.5"
       >
         {id && <ReadonlyStack stackId={id} zone="breedingArea" />}
@@ -478,9 +550,10 @@ export function OpponentBreeding() {
 /** The other seat's revealed cards for the reveal overlay: read-only, side by side, face up. */
 export function OpponentReveal() {
   const reveal = useOpponent('reveal');
-  // The card still flying in (`boardUi.revealing`, opponent side) is laid out but invisible, so
-  // the flight can land on it (like the own `RevealCards`).
-  const revealing = useBoardUi((s) => (s.revealing?.side === 'opp' ? s.revealing.uid : null));
+  // The card still flying in (`boardUi.revealing`, opponent side; a spectator's bottom half: the
+  // `own` side) is laid out but invisible, so the flight can land on it (like `RevealCards`).
+  const flightSide = useHalfSide() === 'bottom' ? 'own' : 'opp';
+  const revealing = useBoardUi((s) => (s.revealing?.side === flightSide ? s.revealing.uid : null));
   return reveal.map((c, i) => (
     <div
       key={c.uid}

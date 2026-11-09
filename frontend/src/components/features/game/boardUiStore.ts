@@ -13,6 +13,8 @@ export interface BoardUi {
   trashOpen: boolean;
   /** The other seat's trash, read-only (left-click on its pile, human 2026-11-05). */
   oppTrashOpen: boolean;
+  /** Spectators (ADR-081): the bottom seat's trash, read-only like the opponent's. */
+  specTrashOpen: boolean;
   /**
    * "Look at stack": this client shows its own security cards face up (local only, no action).
    * TODO(multiplayer): notify opponent.
@@ -53,6 +55,7 @@ export const useBoardUi = create<BoardUi>()(() => ({
   zoneDialog: null,
   trashOpen: false,
   oppTrashOpen: false,
+  specTrashOpen: false,
   securityPeek: false,
   tokenOpen: false,
   modifierUid: null,

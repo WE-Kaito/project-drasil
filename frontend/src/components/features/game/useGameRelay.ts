@@ -17,6 +17,7 @@ import {
   type GameState,
   type GameRoomInfo,
   type GameSnapshot,
+  type GameSpectator,
   type InactivityStatus,
   type LobbyRequest,
   type LobbyStatus,
@@ -28,6 +29,8 @@ import {
   type RpsStatus,
   type Seat,
   type ServerAction,
+  type SpectatorChatMessage,
+  type SpectatorUpdate,
 } from '@drasil/shared';
 import { create } from 'zustand';
 import { RoomJoinError, isRoomGone, joinGame, type OnlineGame } from '../../../colyseus/adapter';
@@ -70,8 +73,22 @@ interface SessionState {
   status: 'idle' | 'connecting' | 'playing' | 'error';
   mode: 'local' | 'online';
   error: GameError | null;
-  /** Online: a watcher without a seat (read-only, board from seat 0's side). */
+  /**
+   * Online: a watcher without a seat (read-only; both halves opponent-style, ADR-081). Seat
+   * `perspective` shows at the bottom ("Swap perspective").
+   */
   spectator: boolean;
+  /** Spectators: the seat shown at the bottom (default seat 0). */
+  perspective: Seat;
+  /** Online: the room's spectators (users) for the header's ghost count and list (ADR-081). */
+  spectatorList: GameSpectator[];
+  /** Online: the bottom seat's user id (spectators: the bottom avatar's friend / block menu). */
+  bottomUserId: string | null;
+  /**
+   * Spectators (ADR-081): the chat shown — the players' chat (read-only for spectators) or the
+   * spectators' own one. Players always see the players' chat.
+   */
+  chatChannel: 'players' | 'spectators';
   /** Online: the socket is being re-established by the SDK. */
   reconnecting: boolean;
   deckName: string;
@@ -150,6 +167,10 @@ const IDLE_SESSION: SessionState = {
   mode: 'local',
   error: null,
   spectator: false,
+  perspective: 0,
+  spectatorList: [],
+  bottomUserId: null,
+  chatChannel: 'players',
   reconnecting: false,
   deckName: '',
   mainSleeveId: 'default',
@@ -198,6 +219,8 @@ interface Connection {
   /** Online custom rooms (ADR-078): a lobby-stage request. */
   lobby(request: LobbyRequest): void;
   sendChat(text: string): boolean;
+  /** Spectators (ADR-081): flips the seat shown at the bottom. */
+  swapPerspective(): void;
   stop(): void;
 }
 
@@ -216,6 +239,7 @@ const GAME_UI_RESET = {
   zoneDialog: null,
   trashOpen: false,
   oppTrashOpen: false,
+  specTrashOpen: false,
   securityPeek: false,
   tokenOpen: false,
   modifierUid: null,
@@ -272,6 +296,21 @@ function gameEndUi(prev: GameState, action: ServerAction, next: GameState, viewe
 function applyIncoming(action: ServerAction) {
   const { game: prevGame } = useGameStore.getState();
   useGameStore.getState().applyServerAction(action);
+  afterIncoming(prevGame, action);
+}
+
+/**
+ * Spectators (ADR-081): one redacted update — the room's patch instead of the reducer; sounds and
+ * animations follow from the same before / after comparison as for the players.
+ */
+function applyIncomingUpdate(update: SpectatorUpdate) {
+  const { game: prevGame } = useGameStore.getState();
+  useGameStore.getState().applySpectatorUpdate(update);
+  afterIncoming(prevGame, { ...update.action, seq: update.seq });
+}
+
+/** Sound, end UI, security slide, card flights and the reveal flight of an applied change. */
+function afterIncoming(prevGame: GameState, action: ServerAction) {
   const { game: nextGame, seat } = useGameStore.getState();
   gameEndUi(prevGame, action, nextGame, seat);
   if (nextGame === prevGame) return;
@@ -339,6 +378,7 @@ function startGame(deck: SessionDeck, index: CardIndex, options: { rematch?: boo
       if (lastLocal) startGame(lastLocal.deck, lastLocal.index, { rematch: true });
     },
     sendChat: (text) => relay.sendChat(text),
+    swapPerspective: () => undefined,
     stop: () => {
       relay.stop();
       unsubscribe();
@@ -359,15 +399,25 @@ function startGame(deck: SessionDeck, index: CardIndex, options: { rematch?: boo
   if (options.rematch) playSfx('rematch');
 }
 
-/** Session fields from the room's seat list, seen by `userId` (a spectator sees seat 0's side). */
-function sessionFromInfo(info: GameRoomInfo, userId: string): Partial<SessionState> {
+/**
+ * Session fields from the room's seat list, seen by `userId` (a spectator sees seat `perspective`
+ * at the bottom, ADR-081).
+ */
+function sessionFromInfo(
+  info: GameRoomInfo,
+  userId: string,
+  perspective: Seat,
+): Partial<SessionState> {
   const seat = seatOfUser(info, userId);
-  const bottom = info.seats[seat ?? 0];
-  const top = info.seats[seat === 1 ? 0 : 1];
+  const bottomSeat: Seat = seat ?? perspective;
+  const bottom = info.seats[bottomSeat];
+  const top = info.seats[bottomSeat === 1 ? 0 : 1];
   return {
     format: info.format,
     spectator: seat === null,
-    bottomSeat: seat ?? 0,
+    spectatorList: Array.isArray(info.spectatorList) ? info.spectatorList : [],
+    bottomUserId: bottom.userId,
+    bottomSeat,
     deckName: bottom.deckName,
     mainSleeveId: bottom.mainSleeveId,
     eggSleeveId: bottom.eggSleeveId,
@@ -415,11 +465,14 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
   // join shows everything once. Tolerates a snapshot without it (keeps what is there).
   const history = (snapshot: GameSnapshot) => {
     if (Array.isArray(snapshot.chat)) useChatStore.getState().replace(snapshot.chat);
+    // Spectators (ADR-081): their own chat's history; players never get the field.
+    if (Array.isArray(snapshot.spectatorChat))
+      useChatStore.getState().replaceSpectator(snapshot.spectatorChat);
     return Array.isArray(snapshot.log) ? snapshot.log : undefined;
   };
 
   const init = (snapshot: GameSnapshot) => {
-    const seat = seatOfUser(info!, userId) ?? 0;
+    const seat = seatOfUser(info!, userId) ?? useGameSession.getState().perspective;
     const log = history(snapshot);
     useGameStore.getState().init({ seat, ctx, describe: describeAction, snapshot, log });
     initialised = true;
@@ -430,7 +483,7 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
     onInfo(next: GameRoomInfo) {
       if (!live()) return;
       info = next;
-      useGameSession.setState(sessionFromInfo(next, userId));
+      useGameSession.setState(sessionFromInfo(next, userId, useGameSession.getState().perspective));
       if (!initialised && pending) init(pending);
     },
     onSnapshot(snapshot: GameSnapshot) {
@@ -452,6 +505,22 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
       // The start burst after rock-paper-scissors (or a rematch) is silent, like the local one.
       if (useGameSession.getState().rpsDone && !START_BURST.has(action.type)) applyIncoming(action);
       else silenced(() => applyIncoming(action));
+    },
+    // Spectators (ADR-081): the redacted stream, same ordering rules as the actions.
+    onSpectate(update: SpectatorUpdate) {
+      if (!live() || !initialised || resyncing) return;
+      const { seq } = useGameStore.getState();
+      if (update.seq > seq + 1) {
+        resyncing = true;
+        game?.requestSnapshot();
+        return;
+      }
+      if (useGameSession.getState().rpsDone && !START_BURST.has(update.action.type))
+        applyIncomingUpdate(update);
+      else silenced(() => applyIncomingUpdate(update));
+    },
+    onSpectatorChat(message: SpectatorChatMessage) {
+      if (live()) useChatStore.getState().addSpectator(message);
     },
     onRps(status: RpsStatus) {
       if (!live()) return;
@@ -573,9 +642,29 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
           if (lobby && !lobby.started) joined.sendLobby?.(request);
         },
         sendChat: (text) => {
-          if (readOnly() || normalizeChatText(text) === null) return false;
+          if (normalizeChatText(text) === null) return false;
+          if (readOnly()) {
+            // Spectators write only in their own chat (ADR-081).
+            if (useGameSession.getState().chatChannel !== 'spectators') return false;
+            if (!joined.sendSpectatorChat) return false;
+            joined.sendSpectatorChat(text);
+            return true;
+          }
           joined.sendChat(text);
           return true;
+        },
+        swapPerspective: () => {
+          const session = useGameSession.getState();
+          if (!session.spectator || !info) return;
+          const perspective: Seat = session.perspective === 0 ? 1 : 0;
+          useGameSession.setState({
+            perspective,
+            ...sessionFromInfo(info, userId, perspective),
+          });
+          // Dialogs of the old bottom seat close; nothing replays.
+          boardUi.set(GAME_UI_RESET);
+          cancelCardFlights();
+          useGameStore.getState().setSeat(perspective);
         },
         stop: () => joined.leave(),
       };
@@ -675,9 +764,22 @@ function answerFinishingBlow(admit: boolean) {
   sendAction({ type: admit ? 'admitDefeat' : 'objectFinishingBlow', seat });
 }
 
-/** False when the text was rejected (empty / too long, or a spectator); the input keeps it then. */
+/**
+ * False when the text was rejected (empty / too long, or a spectator in the players' chat); the
+ * input keeps it then. A spectator in the spectators' chat writes there (ADR-081).
+ */
 function sendChat(text: string): boolean {
   return active?.sendChat(text) ?? false;
+}
+
+/** Spectators (ADR-081): flips the seat shown at the bottom ("Swap perspective"). */
+function swapPerspective() {
+  active?.swapPerspective();
+}
+
+/** Spectators (ADR-081): which chat the chat panel shows (and writes to). */
+function setChatChannel(channel: 'players' | 'spectators') {
+  useGameSession.setState({ chatChannel: channel });
 }
 
 const api = {
@@ -696,6 +798,8 @@ const api = {
   surrender,
   answerFinishingBlow,
   sendChat,
+  swapPerspective,
+  setChatChannel,
 } as const;
 export type GameRelayApi = typeof api;
 

@@ -25,12 +25,15 @@ async function loadedSprite(page: Page, testId: string) {
 }
 
 /** Desktop: sprite ≤ 128, centred (±1); the name inside the cell at its end, not over the sprite. */
-async function expectDesktop(page: Page, side: 'own' | 'opp', name: string) {
+async function expectDesktop(page: Page, where: 'own' | 'opp' | 'spec', name: string) {
+  // `spec`: a spectator's bottom half (read-only zones, ADR-081), laid out like the own
+  const side = where === 'opp' ? 'opp' : 'own';
   const cell = await box(
     page.locator(side === 'own' ? '[data-cell="avatar"]' : '[data-opp-cell="avatar"]'),
   );
-  const sprite = await box(await loadedSprite(page, side === 'own' ? 'player-badge' : 'opp-badge'));
-  const label = page.getByTestId(side === 'own' ? 'player-name' : 'opp-name');
+  const prefix = where === 'own' ? 'player' : where;
+  const sprite = await box(await loadedSprite(page, `${prefix}-badge`));
+  const label = page.getByTestId(`${prefix}-name`);
   await expect(label).toHaveText(name);
   // in the flow, the page bar's matchup font (text-sm)
   await expect(label).toHaveCSS('position', 'static');
@@ -107,8 +110,8 @@ test.describe('board avatars, desktop 1440', () => {
         return [cs.fontSize, cs.fontWeight, cs.fontFamily];
       });
     expect(await font('opp-name')).toEqual(await font('game-players'));
-    expect(await font('player-name')).toEqual(await font('game-players'));
-    await expectDesktop(page, 'own', 'Amy');
+    expect(await font('spec-name')).toEqual(await font('game-players'));
+    await expectDesktop(page, 'spec', 'Amy');
     await expectDesktop(page, 'opp', long);
     const truncated = await page
       .getByTestId('opp-name')

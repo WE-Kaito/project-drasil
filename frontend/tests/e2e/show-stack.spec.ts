@@ -247,9 +247,14 @@ test.describe('online', () => {
     await installColyseusMock(page, scenario('spectator'));
     await page.goto(`/game/${GAME_ID}`);
     await expect(page.getByTestId('spectator-badge')).toBeVisible();
-    await handCards(page).first().click({ button: 'right' });
+    // both halves are read-only opponent-style zones (ADR-081)
+    await page.getByTestId('spec-hand').locator('img[data-uid]').first().click({ button: 'right' });
     await expect(page.getByRole('menu')).toHaveCount(0);
-    await page.locator('[data-security-top] [data-uid]').click({ button: 'right' });
+    await page
+      .getByTestId('spec-security')
+      .locator('img[data-uid]')
+      .last()
+      .click({ button: 'right' });
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(page.getByTestId('hand-list')).toHaveCount(0);
     await expect(page.getByTestId('security-list')).toHaveCount(0);

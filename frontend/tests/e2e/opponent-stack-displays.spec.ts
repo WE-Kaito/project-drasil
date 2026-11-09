@@ -201,11 +201,11 @@ test.describe('online, spectator', () => {
   test('a spectator sees the displays of both seats', async ({ page }) => {
     await open(page, 'spectator');
     await expect(page.getByTestId('spectator-badge')).toBeVisible();
-    // the spectator watches from seat 0: Amy below (own layout), Bob (seat 1) above
+    // the spectator watches from seat 0: Amy below (read-only, ADR-081), Bob (seat 1) above
     const bob = STATE.players[1].battleArea[0]!;
     await expect(oppStack(page, bob.id).getByTestId('badge-dp')).toHaveText('4000');
     await expect(oppStack(page, bob.id).getByTestId('badge-keyword')).toHaveText(['Jamming']);
-    const amyA = page.locator(`[data-testid="board-stack"][data-stack-id="${STACK_A.id}"]`);
+    const amyA = page.locator(`[data-testid="spec-stack"][data-stack-id="${STACK_A.id}"]`);
     await expect(amyA.getByTestId('badge-dp')).toHaveText('6000');
     await expect(amyA.getByTestId('badge-keyword')).toHaveText(['Piercing']);
     await expect(amyA.getByTestId('overlay-sick')).toHaveCount(1);

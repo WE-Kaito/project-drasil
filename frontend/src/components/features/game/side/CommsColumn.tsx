@@ -1,6 +1,6 @@
 import { logChatSplitStore } from '../../../../state/detailsSplitStore';
 import { SplitColumn } from '../../cards/SplitColumn';
-import { ChatInput } from '../chat/ChatInput';
+import { ChatInput, ChatTitle } from '../chat/ChatInput';
 import { ChatList } from '../chat/ChatList';
 import { LogList } from '../log/LogList';
 
@@ -31,8 +31,8 @@ export function CommsColumn() {
         }
         bottom={
           <section aria-labelledby="game-chat-heading" className="flex min-h-0 flex-1 flex-col">
-            <h2 id="game-chat-heading" className={heading}>
-              Chat
+            <h2 id="game-chat-heading" data-testid="chat-heading" className={heading}>
+              <ChatTitle />
             </h2>
             <ChatList className="flex-1" />
             <ChatInput />

@@ -6,6 +6,7 @@
  */
 import {
   applyAction,
+  applySpectatorPatch,
   createInitialState,
   resolveGameCard,
   type BoardStack,
@@ -18,6 +19,7 @@ import {
   type Seat,
   type ServerAction,
   type Snapshot,
+  type SpectatorUpdate,
 } from '@drasil/shared';
 import { create } from 'zustand';
 import { settleSnapshot } from './settledEffects';
@@ -88,6 +90,13 @@ export interface GameStore extends GameSlices {
   }): void;
   /** Applies one sequenced action; duplicates and stale actions (seq ≤ current) are ignored. */
   applyServerAction(action: ServerAction): void;
+  /**
+   * Spectators (ADR-081): applies one redacted update — the room's zone patch instead of the
+   * reducer, the room's (redacted) log line instead of `describe`. Same slices, same rules.
+   */
+  applySpectatorUpdate(update: SpectatorUpdate): void;
+  /** Spectators (ADR-081, "Swap perspective"): the seat shown at the bottom; all slices again. */
+  setSeat(seat: Seat): void;
   /**
    * Replaces the board with a snapshot (join / reconnect / resync). With the room's `log`
    * history the log is replaced too (no duplicates: live lines after `seq` append); without it
@@ -232,6 +241,24 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     const entry = describe?.(game, action, next, ctx);
     if (entry) patch.log = [...log, { id: ++logId, seq: action.seq, entry }];
     set(patch);
+  },
+
+  applySpectatorUpdate(update) {
+    const { game, ctx, seq, seat, log } = get();
+    if (update.seq <= seq) return;
+    const next = applySpectatorPatch(game, update.patch);
+    const patch: Partial<GameStore> = changedSlices(game, next, seat, ctx);
+    if (game.players !== next.players) warmStackDetails(next, ctx);
+    patch.seq = update.seq;
+    patch.game = next;
+    if (update.entry) patch.log = [...log, { id: ++logId, seq: update.seq, entry: update.entry }];
+    set(patch);
+  },
+
+  setSeat(seat) {
+    const { game, ctx, seat: current } = get();
+    if (seat === current) return;
+    set({ seat, ...allSlices(game, seat, ctx) });
   },
 
   loadSnapshot(snapshot, log) {

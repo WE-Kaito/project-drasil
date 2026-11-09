@@ -40,8 +40,15 @@ interface Planned {
 }
 
 const SOURCE: Record<Kind, Record<Side, string>> = {
-  draw: { own: '[data-testid="deck"] img', opp: '[data-testid="opp-deck-sleeve"]' },
-  hatch: { own: '[data-testid="egg-deck"] img', opp: '[data-testid="opp-eggDeck-sleeve"]' },
+  // `spec-…`: a spectator's bottom half (read-only zones, ADR-081).
+  draw: {
+    own: '[data-testid="deck"] img, [data-testid="spec-deck-sleeve"]',
+    opp: '[data-testid="opp-deck-sleeve"]',
+  },
+  hatch: {
+    own: '[data-testid="egg-deck"] img, [data-testid="spec-eggDeck-sleeve"]',
+    opp: '[data-testid="opp-eggDeck-sleeve"]',
+  },
 };
 
 let layer: HTMLDivElement | null = null;

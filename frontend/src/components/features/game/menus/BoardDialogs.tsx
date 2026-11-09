@@ -50,18 +50,25 @@ function TrashDialog() {
  * newest first like the own; a card is inspectable (hover / tap: details) and its menu has only
  * "Target Card" (none for spectators). No choose mode, nothing moves.
  */
-function OpponentTrashDialog() {
-  const open = useBoardUi((s) => s.oppTrashOpen);
-  const trash = useGameStore((s) => s.game.players[s.seat === 0 ? 1 : 0].trash);
+function OpponentTrashDialog({ side = 'top' }: { side?: 'top' | 'bottom' }) {
+  const bottom = side === 'bottom';
+  const open = useBoardUi((s) => (bottom ? s.specTrashOpen : s.oppTrashOpen));
+  const trash = useGameStore((s) => s.game.players[bottom ? s.seat : s.seat === 0 ? 1 : 0].trash);
   const seat = useGameStore((s) => s.seat);
   const spectator = useGameSession((s) => s.spectator);
+  const topName = useGameSession((s) => s.topName);
+  const bottomName = useGameSession((s) => s.bottomName);
   const { sendAction } = useGameRelay();
+  // Spectators (ADR-081): both trashes read-only, titled with the player's name.
+  const title = spectator
+    ? `${(bottom ? bottomName : topName) ?? 'Player'}'s Trash`
+    : 'Opponent Trash';
   return (
     <CardListDialog
       open={open}
-      onClose={() => boardUi.set({ oppTrashOpen: false })}
-      title="Opponent Trash"
-      testId="opp-trash-list"
+      onClose={() => boardUi.set(bottom ? { specTrashOpen: false } : { oppTrashOpen: false })}
+      title={title}
+      testId={bottom ? 'spec-trash-list' : 'opp-trash-list'}
       cards={[...trash].reverse()}
       menus={!spectator}
       entriesFor={(card) => [targetEntry(sendAction, seat, card.uid)]}
@@ -531,6 +538,7 @@ export function BoardDialogs() {
     <>
       <TrashDialog />
       <OpponentTrashDialog />
+      <OpponentTrashDialog side="bottom" />
       <StackDialog />
       <ZoneDialog />
       <TokenDialog />
