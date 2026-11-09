@@ -8,6 +8,7 @@ import type { Seat } from '../types/state';
  * (left, right) of the deck-pick stage; the list order is the info dialog's.
  */
 export const STARTER_MATCHUPS: readonly (readonly [StarterDeckId, StarterDeckId])[] = [
+  ['starter-eater', 'starter-hudie'], // Eater vs Hudie
   ['starter-seven-code', 'starter-gaiamon'], // Seven Code vs Gaiamon
   ['starter-digimon-beatbreak', 'starter-digimon-data-squad'], // ST-23 vs ST-24
   ['starter-protector-of-light', 'starter-hero-of-hope'], // ST-20 vs ST-21

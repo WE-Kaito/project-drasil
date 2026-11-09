@@ -24,9 +24,11 @@ describe('STARTER_DECKS', () => {
     },
   );
 
-  it('lists the decks newest first: Seven Code, Gaiamon, then ST-24 down to ST-7 (human 2026-11-08)', () => {
+  it('lists the decks newest first: Eater, Hudie, Seven Code, Gaiamon, then ST-24 down to ST-7', () => {
     const labels = STARTER_DECKS.map((d) => d.name.match(/\(ST-(\d+)\)/)?.[1] ?? d.name);
     expect(labels).toEqual([
+      'Eater',
+      'Hudie',
       'Seven Code',
       'Gaiamon',
       ...['24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '10', '9'],
@@ -34,8 +36,8 @@ describe('STARTER_DECKS', () => {
     ]);
   });
 
-  it('Seven Code and Gaiamon pass the deck rules (ready)', () => {
-    for (const id of ['starter-seven-code', 'starter-gaiamon']) {
+  it('Eater, Hudie, Seven Code and Gaiamon pass the deck rules (ready)', () => {
+    for (const id of ['starter-eater', 'starter-hudie', 'starter-seven-code', 'starter-gaiamon']) {
       const deck = STARTER_DECKS.find((d) => d.id === id)!;
       expect(deckReadiness(expandDeck(deck.main), expandDeck(deck.egg)), deck.name).toBe('ready');
     }
@@ -50,6 +52,27 @@ describe('STARTER_DECKS', () => {
     expect(gaia).toMatchObject({ name: 'Gaiamon', mainSleeveId: 'recomon' });
     expect(gaia.coverCardNumber).toBe('BT21-101');
     expect(gaia.egg).toEqual([{ card: 'BT21-005', count: 4 }]);
+  });
+
+  it('Eater and Hudie: sleeves, covers and Digi-Egg decks (human 2026-11-09)', () => {
+    const eater = STARTER_DECKS.find((d) => d.id === 'starter-eater')!;
+    expect(eater).toMatchObject({ name: 'Eater', mainSleeveId: 'default-white' });
+    expect(eater.coverCardNumber).toBe('BT22-079_P1');
+    expect(eater.egg).toEqual([{ card: 'BT22-007', count: 4 }]);
+    expect(eater.main[0]).toEqual({ card: 'BT22-079', count: 12 });
+    const hudie = STARTER_DECKS.find((d) => d.id === 'starter-hudie')!;
+    expect(hudie).toMatchObject({ name: 'Hudie', mainSleeveId: 'wormmon', eggSleeveId: 'tokomon' });
+    expect(hudie.coverCardNumber).toBe('BT23-084_P1');
+    expect(hudie.egg).toEqual([{ card: 'BT23-002', count: 4 }]);
+    // human 2026-11-09: BT23-032 down to 1 (restricted list), +1 BT23-020 and +1 BT23-050
+    const count = (card: string) => hudie.main.find((e) => e.card === card)?.count;
+    expect(count('BT23-032_P1')).toBe(1);
+    expect(count('BT23-020')).toBe(4);
+    expect(count('BT23-050')).toBe(4);
+    expect(hudie.main.slice(0, 2)).toEqual([
+      { card: 'BT23-084_P2', count: 1 },
+      { card: 'BT23-084_P1', count: 1 },
+    ]);
   });
 
   it('sleeves exist', () => {

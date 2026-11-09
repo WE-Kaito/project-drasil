@@ -23,7 +23,9 @@ export type StarterDeckId =
   | 'starter-digimon-beatbreak'
   | 'starter-digimon-data-squad'
   | 'starter-seven-code'
-  | 'starter-gaiamon';
+  | 'starter-gaiamon'
+  | 'starter-eater'
+  | 'starter-hudie';
 
 /** A premade deck every user can play or copy. Lives in code, not in the database. */
 export interface StarterDeck {
@@ -42,8 +44,8 @@ export const expandDeck = (list: readonly CardCount[]): string[] =>
   list.flatMap(({ card, count }) => Array<string>(count).fill(card));
 
 /**
- * Starter decks, newest first (human 2026-11-08): the two community decks Seven Code and Gaiamon
- * (card lists from the human, 2026-11-08), then ST-24 down to ST-7. Every list shows them in this
+ * Starter decks, newest first (human 2026-11-08): the community decks Eater and Hudie (card lists
+ * from the human, 2026-11-09), Seven Code and Gaiamon (2026-11-08), then ST-24 down to ST-7. Every list shows them in this
  * order; nothing depends on an index. Inside a deck the order follows the published card lists.
  * Bonus packs/promotional cards not part of the playable 50-card main deck are omitted.
  * For newly added decks mainSleeveId uses "default" until matching sleeve assets/IDs are confirmed.
@@ -62,6 +64,68 @@ export const expandDeck = (list: readonly CardCount[]): string[] =>
  * https://world.digimoncard.com/products/deck/st-24/
  */
 export const STARTER_DECKS: readonly StarterDeck[] = [
+  {
+    id: 'starter-eater',
+    name: 'Eater',
+    mainSleeveId: 'default-white',
+    eggSleeveId: 'default',
+    coverCardNumber: 'BT22-079_P1',
+    main: [
+      { card: 'BT22-079', count: 12 },
+      { card: 'BT22-080', count: 4 },
+      { card: 'BT22-081', count: 3 },
+      { card: 'BT22-082', count: 2 },
+      { card: 'BT23-073', count: 3 },
+      { card: 'BT23-074', count: 3 },
+      { card: 'BT23-075', count: 3 },
+      { card: 'BT23-072', count: 2 },
+      { card: 'BT22-095', count: 4 },
+      { card: 'BT22-091', count: 3 },
+      { card: 'BT22-083', count: 2 },
+      { card: 'BT22-094', count: 2 },
+      { card: 'BT22-100', count: 3 },
+      { card: 'BT22-099', count: 2 },
+      { card: 'BT23-096', count: 2 },
+    ],
+    egg: [{ card: 'BT22-007', count: 4 }],
+  },
+  {
+    id: 'starter-hudie',
+    name: 'Hudie',
+    mainSleeveId: 'wormmon',
+    eggSleeveId: 'tokomon',
+    coverCardNumber: 'BT23-084_P1',
+    main: [
+      { card: 'BT23-084_P2', count: 1 },
+      { card: 'BT23-084_P1', count: 1 },
+      { card: 'BT22-043_P1', count: 3 },
+      { card: 'BT22-044_P1', count: 4 },
+      { card: 'BT23-048_P1', count: 4 },
+      { card: 'BT23-017_P1', count: 2 },
+      { card: 'BT23-037_P1', count: 2 },
+      { card: 'BT23-040_P1', count: 2 },
+      { card: 'BT23-085_P2', count: 1 },
+      { card: 'BT23-085_P1', count: 1 },
+      { card: 'BT23-081_P2', count: 1 },
+      { card: 'BT23-081_P1', count: 1 },
+      { card: 'BT23-090_P2', count: 1 },
+      { card: 'BT23-090_P1', count: 1 },
+      { card: 'BT23-032_P1', count: 1 },
+      { card: 'BT23-101_P2', count: 1 },
+      { card: 'BT23-101_P1', count: 1 },
+      { card: 'BT23-027', count: 4 },
+      { card: 'BT23-020', count: 4 },
+      { card: 'BT23-050', count: 4 },
+      { card: 'BT23-101', count: 1 },
+      { card: 'BT23-081', count: 1 },
+      { card: 'BT23-090', count: 1 },
+      { card: 'BT23-084', count: 1 },
+      { card: 'BT23-100', count: 2 },
+      { card: 'BT23-092', count: 2 },
+      { card: 'BT23-091', count: 2 },
+    ],
+    egg: [{ card: 'BT23-002', count: 4 }],
+  },
   {
     id: 'starter-seven-code',
     name: 'Seven Code',
