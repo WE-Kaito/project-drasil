@@ -15,6 +15,8 @@ export type ViewToggleProps = Omit<ComponentProps<'button'>, 'onChange' | 'role'
   compact?: boolean;
   /** `false` drops the track's backdrop blur; for toggles sitting on a glass pane. Default `true`. */
   blur?: boolean;
+  /** Knob colours (background + icon) for off / on; default sky / emerald. */
+  knobClassName?: { off: string; on: string };
 };
 
 /**
@@ -32,6 +34,7 @@ export function ViewToggle({
   onIcon,
   compact = false,
   blur = true,
+  knobClassName = { off: 'bg-sky-200 text-sky-950', on: 'bg-emerald-300 text-emerald-950' },
   className,
   ...props
 }: ViewToggleProps) {
@@ -68,7 +71,7 @@ export function ViewToggle({
           className={cn(
             'relative flex size-6 items-center justify-center rounded-full shadow-md',
             'transition-[translate,background-color] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]',
-            checked ? 'translate-x-8 bg-emerald-300 text-emerald-950' : 'bg-sky-200 text-sky-950',
+            checked ? ['translate-x-8', knobClassName.on] : knobClassName.off,
           )}
         >
           <FontAwesomeIcon
