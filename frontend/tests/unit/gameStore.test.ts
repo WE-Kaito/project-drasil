@@ -108,8 +108,12 @@ describe('gameStore per-zone slices', () => {
       seq: 5,
       entry: { kind: 'draw', count: 1, seat: 0 },
     });
+    // the room's time (ADR-084) is the line's time
+    store().applyServerAction({ ...seq({ type: 'draw', seat: 0 }, 6), at: 1234 });
+    expect(store().log.at(-1)).toMatchObject({ seq: 6, at: 1234 });
     const n = store().log.length;
-    store().applyServerAction(seq({ type: 'nextPhase', seat: 0 }, 6));
+    // a no-op (no highlight to clear) logs nothing
+    store().applyServerAction(seq({ type: 'clearHighlight', seat: 0, cardId: 'nope' }, 7));
     expect(store().log).toHaveLength(n);
     store().appendLog({ kind: 'mulligan', taken: false });
     expect(store().log.at(-1)).toMatchObject({

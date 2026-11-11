@@ -1,28 +1,29 @@
-import type { LogEntry, MarkerZone, Seat } from '@drasil/shared';
+import type { LogEntry, Seat } from '@drasil/shared';
 import { CardRef } from './CardRef';
-import { fromLabel, plainText, toLabel } from './logText';
+import {
+  MARKER_ZONE_LABEL as ZONE_LABEL,
+  fromLabel,
+  modifierChanges,
+  modifierValues,
+  plainText,
+  toLabel,
+} from './logText';
 
-const MARKER_LABEL = { SICK: 'Sick 💫', TAUNT: 'Taunt 💢', IMMUNE: 'Immune' } as const;
-const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
-
-/** "DP +1000, Security Attack +1, Mark Sick 💫, Unmark Taunt 💢" (divergence #78). */
-function modifierChanges(entry: Extract<LogEntry, { kind: 'modifyMany' }>): string {
-  const parts: string[] = [];
-  if (entry.plusDp !== 0) parts.push(`DP ${signed(entry.plusDp)}`);
-  if (entry.plusSecurityAttacks !== 0)
-    parts.push(`Security Attack ${signed(entry.plusSecurityAttacks)}`);
-  for (const k of ['SICK', 'TAUNT', 'IMMUNE'] as const) {
-    const set = entry.markers[k];
-    if (set !== undefined) parts.push(`${set ? 'Mark' : 'Unmark'} ${MARKER_LABEL[k]}`);
-  }
-  return parts.join(', ');
-}
-
-const ZONE_LABEL: Record<MarkerZone, string> = {
-  security: 'Security',
-  trash: 'Trash',
-  battleArea: 'Battle Area',
-};
+/**
+ * Local wall-clock time of a log line (ADR-084), 24-hour so it stays narrow in the log column:
+ * "14:03" shown, "14:03:22" in the tooltip.
+ */
+const SHORT = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const LONG = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
 
 /** The body of one log entry: wording close to the legacy lines, card names as `CardRef`s. */
 function Body({ entry, mine, viewer }: { entry: LogEntry; mine: boolean; viewer: Seat }) {
@@ -145,13 +146,43 @@ function Body({ entry, mine, viewer }: { entry: LogEntry; mine: boolean; viewer:
           )}
         </>
       );
+    // Full visible log (human 2026-11-11, ADR-084).
+    case 'suspend':
+      return (
+        <>
+          <CardRef card={entry.card} viewer={viewer} /> at {fromLabel(entry.at)} ➟{' '}
+          {entry.suspended ? 'Suspend' : 'Unsuspend'}
+        </>
+      );
+    case 'modify':
+      return (
+        <>
+          <CardRef card={entry.card} viewer={viewer} /> at {fromLabel(entry.at)} ➟ Set Modifiers:{' '}
+          {modifierValues(entry)}
+        </>
+      );
+    case 'clearModifiers':
+      return (
+        <>
+          <CardRef card={entry.card} viewer={viewer} /> at {fromLabel(entry.at)} ➟ Clear Modifiers
+        </>
+      );
     default:
       return null;
   }
 }
 
 /** One row: who acted (you / opponent, the memory bar's side colours) and what happened. */
-export function LogEntryView({ entry, viewer }: { entry: LogEntry; viewer: Seat }) {
+export function LogEntryView({
+  entry,
+  viewer,
+  at = null,
+}: {
+  entry: LogEntry;
+  viewer: Seat;
+  /** When it happened (epoch ms, ADR-084); null: unknown (an older room). */
+  at?: number | null;
+}) {
   const mine = entry.seat === viewer;
   return (
     <li
@@ -172,6 +203,16 @@ export function LogEntryView({ entry, viewer }: { entry: LogEntry; viewer: Seat 
       <span className="min-w-0 break-words">
         <Body entry={entry} mine={mine} viewer={viewer} />
       </span>
+      {at !== null && (
+        <time
+          data-testid="log-time"
+          dateTime={new Date(at).toISOString()}
+          title={LONG.format(at)}
+          className="ml-auto shrink-0 pl-1 text-[10px] text-white/35 tabular-nums"
+        >
+          {SHORT.format(at)}
+        </time>
+      )}
     </li>
   );
 }

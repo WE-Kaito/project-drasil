@@ -13,10 +13,19 @@
  * presentation rule of the log view (ADR-046).
  */
 import type { Action, MoveTarget, ServerAction } from '../types/actions';
-import type { CardInstance, GameState, Seat } from '../types/state';
+import type {
+  AttackPhase,
+  BootStage,
+  CardInstance,
+  GameState,
+  Modifiers,
+  Phase,
+  PlayerState,
+  Seat,
+} from '../types/state';
 import { memoryOf } from '../reducers/applyAction';
-import { resolveCard, type ReducerContext } from '../reducers/context';
-import { findCard, type Found } from '../reducers/zones';
+import { printedColors, resolveCard, type ReducerContext } from '../reducers/context';
+import { findCard, findStack, type Found } from '../reducers/zones';
 import { parseZoneMarker, type MarkerZone } from '../automations/indicatorTargets';
 import {
   battleAreaClearTargets,
@@ -127,7 +136,43 @@ export type LogEvent =
    * removes them and commits `forfeit` (`left`) for the seat.
    */
   | { kind: 'banned' }
-  | { kind: 'rematch' };
+  | { kind: 'rematch' }
+  /*
+   * Full visible log (human 2026-11-11, ADR-084): every applied action that changes something
+   * visible gets a line. Game start: the seat's deck is set up, its starting hand and security are
+   * dealt, the boot stage moves on, the starting player is chosen.
+   */
+  | { kind: 'deckReady'; main: number; egg: number }
+  | { kind: 'startingHand'; count: number }
+  | { kind: 'securitySet'; count: number }
+  | { kind: 'bootStage'; stage: BootStage }
+  /** The entry's `seat` is the starting player. */
+  | { kind: 'startingPlayer' }
+  /** A stack tilted (`suspended` true) or straightened; `card` is its top card. */
+  | { kind: 'suspend'; card: LogCard; at: LogPlace; suspended: boolean }
+  /** "Unsuspend All": `count` stacks straightened (never 0). */
+  | { kind: 'unsuspendAll'; count: number }
+  /**
+   * One card's "Set Modifiers": its new values. `colors` only when they differ from the printed
+   * colours.
+   */
+  | {
+      kind: 'modify';
+      card: LogCard;
+      at: LogPlace;
+      plusDp: number;
+      plusSecurityAttacks: number;
+      keywords: string[];
+      colors?: string[];
+    }
+  /** One card's "Clear Modifiers". */
+  | { kind: 'clearModifiers'; card: LogCard; at: LogPlace }
+  /** "Next Phase": the new phase; `turnPassed`: MAIN → the other seat's UNSUSPEND. */
+  | { kind: 'phase'; phase: Phase; turnPassed: boolean }
+  /** The attack phase step of the acting seat; null: the attack phase ended. */
+  | { kind: 'attackPhase'; step: AttackPhase['step'] | null }
+  /** Every attack / effect arrow removed at once (`count` > 0). */
+  | { kind: 'clearIndicators'; count: number };
 
 export type LogEntry = LogEvent & { seat: Seat };
 
@@ -165,7 +210,11 @@ function targetPlace(to: MoveTarget, prev: GameState, seat: Seat): LogPlace {
   }
 }
 
-/** The log entry of one applied action, or null for actions the log leaves out. */
+/**
+ * The log entry of one applied action, or null for actions the log leaves out: since the full
+ * visible log (human 2026-11-11, ADR-084) only no-ops (nothing visible changed) and the timed
+ * expiry of an arrow / highlight pulse.
+ */
 export function describeAction(
   prev: GameState,
   action: Action | ServerAction,
@@ -173,8 +222,22 @@ export function describeAction(
   ctx: ReducerContext,
 ): LogEntry | null {
   const event = describeEvent(prev, action, next, ctx);
-  return event ? { ...event, seat: action.seat } : null;
+  if (!event) return null;
+  // The starting player's line belongs to the chosen seat, not to the seat the relay acted for.
+  const seat = action.type === 'setStartingPlayer' ? action.startingPlayer : action.seat;
+  return { ...event, seat };
 }
+
+const sameModifiers = (a: Modifiers, b: Modifiers) =>
+  a.plusDp === b.plusDp &&
+  a.plusSecurityAttacks === b.plusSecurityAttacks &&
+  a.keywords.length === b.keywords.length &&
+  a.keywords.every((k, i) => k === b.keywords[i]) &&
+  a.colors.length === b.colors.length &&
+  a.colors.every((c, i) => c === b.colors[i]);
+
+const suspendedCount = (p: PlayerState) =>
+  p.battleArea.filter((s) => s.suspended).length + (p.breedingArea?.suspended ? 1 : 0);
 
 function describeEvent(
   prev: GameState,
@@ -405,6 +468,77 @@ function describeEvent(
         : null;
     case 'resetGame':
       return { kind: 'rematch' };
+
+    // ---- full visible log (human 2026-11-11, ADR-084) ----
+    case 'setup':
+      return { kind: 'deckReady', main: action.deck.length, egg: action.egg.length };
+    case 'dealStartingHand': {
+      const count = next.players[seat].hand.length - me.hand.length;
+      return count > 0 ? { kind: 'startingHand', count } : null;
+    }
+    case 'dealSecurity': {
+      const count = next.players[seat].security.length - me.security.length;
+      return count > 0 ? { kind: 'securitySet', count } : null;
+    }
+    case 'setBootStage':
+      return prev.bootStage === action.stage ? null : { kind: 'bootStage', stage: action.stage };
+    case 'setStartingPlayer':
+      return { kind: 'startingPlayer' };
+    case 'toggleSuspend': {
+      const hit = findStack(me, action.stackId);
+      const top = hit?.stack.cards.at(-1);
+      if (!hit || !top) return null;
+      return {
+        kind: 'suspend',
+        card: named(top, !top.faceUp),
+        at: hit.zone === 'breedingArea' ? { zone: 'breeding' } : { zone: 'battleArea' },
+        suspended: !hit.stack.suspended,
+      };
+    }
+    case 'unsuspendAll': {
+      const count = suspendedCount(me) - suspendedCount(next.players[seat]);
+      return count > 0 ? { kind: 'unsuspendAll', count } : null;
+    }
+    case 'setModifiers':
+    case 'clearModifiers': {
+      const found = findCard(me, action.uid);
+      const after = findCard(next.players[seat], action.uid);
+      if (!found || !after || sameModifiers(found.card.modifiers, after.card.modifiers))
+        return null;
+      const card = named(found.card, !found.card.faceUp);
+      const at = placeOf(found);
+      if (action.type === 'clearModifiers') return { kind: 'clearModifiers', card, at };
+      const m = after.card.modifiers;
+      const printed = printedColors(ctx, found.card.cardId);
+      const sameColors =
+        m.colors.length === printed.length && m.colors.every((c, i) => c === printed[i]);
+      return {
+        kind: 'modify',
+        card,
+        at,
+        plusDp: m.plusDp,
+        plusSecurityAttacks: m.plusSecurityAttacks,
+        keywords: [...m.keywords],
+        ...(sameColors ? {} : { colors: [...m.colors] }),
+      };
+    }
+    case 'nextPhase':
+      return { kind: 'phase', phase: next.phase, turnPassed: next.turn !== prev.turn };
+    case 'setAttackPhase': {
+      const before = prev.attackPhase;
+      const after = next.attackPhase;
+      if (before?.seat === after?.seat && before?.step === after?.step) return null;
+      return { kind: 'attackPhase', step: after?.step ?? null };
+    }
+    case 'clearIndicators':
+      return prev.indicators.length > 0
+        ? { kind: 'clearIndicators', count: prev.indicators.length }
+        : null;
+    // Left out on purpose: the timed expiry of one arrow / one highlight pulse (relay-issued,
+    // `timedClearFor`); the line was written when it appeared.
+    case 'clearIndicator':
+    case 'clearHighlight':
+      return null;
     default:
       return null;
   }

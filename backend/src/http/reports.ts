@@ -113,17 +113,19 @@ reportRoutes.post('/', async (c) => {
   pairs.set(pairKey, now);
 
   // The ids the client sent are only keys: the message / game is looked up here (ADR-083).
+  // A report from a game snapshots the room's transcript now (ADR-084), still unawaited.
   reportWebhook.last = Promise.all([
     activeReportStats(target.id, now),
-    resolveReportSubject(context, ref, target.id),
+    resolveReportSubject(context, ref, target.id, me.id),
   ])
-    .then(([stats, subject]) =>
+    .then(([stats, { subject, attachment }]) =>
       reportWebhook.post({
         reporter: { displayName: me.displayName, discordId: me.discordId },
         reported: { displayName: target.displayName, discordId: target.discordId },
         reason,
         subject,
         stats,
+        attachment,
       }),
     )
     .catch((error: unknown) => {

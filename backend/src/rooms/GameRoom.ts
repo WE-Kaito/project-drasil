@@ -41,6 +41,7 @@ import {
   isRpsChoice,
   lobbyDeckEligible,
   lobbyEntryBlocker,
+  lobbyFormatLabel,
   lobbyPlayMode,
   lobbyPlayerCount,
   lobbyStartBlocker,
@@ -106,6 +107,7 @@ import { loadQuickPlayDeck, type QuickPlayDeck } from './quickPlayDecks';
 import { randomIndex, randomSeat, relayRandom } from './random';
 import { releaseRoom, setSeated } from './inGame';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
+import type { RoomTranscript, TranscriptKind } from '../reports/transcript';
 
 type SeatMeta = Omit<GameSeatInfo, 'connected' | 'mulliganDecided'>;
 
@@ -330,6 +332,11 @@ export class GameRoom extends Room {
   private spectatorView: GameState | null = null;
   /** The spectators' chat (ADR-081), newest last, capped like the players' chat. */
   private readonly spectatorChatHistory: SpectatorChatMessage[] = [];
+  /**
+   * Users who watched this game as spectators (no seat, after the seating), also after they left:
+   * a spectator-chat report needs the reporter to be one (ADR-084).
+   */
+  private readonly spectatorUsers = new Set<string>();
   /** When the seats were set (Quick Play: creation; custom room: start); the list's order. */
   private seatedAt = 0;
   /** Users banned while in this room (ADR-083): a pending reconnection of theirs is closed. */
@@ -520,6 +527,7 @@ export class GameRoom extends Room {
     }
     this.sessions.set(client.sessionId, seat);
     this.sessionUsers.set(client.sessionId, auth.userId);
+    if (seat === null && this.seatMeta) this.spectatorUsers.add(auth.userId);
     if (seat !== null) {
       this.clearAbandonTimer();
       // Presence `inGame` (ADR-076): seated from the first connection on.
@@ -664,6 +672,14 @@ export class GameRoom extends Room {
   override onLeave(client: Client) {
     const seat = this.sessions.get(client.sessionId);
     const userId = this.sessionUsers.get(client.sessionId);
+    // A lobby member who watched the started game (ADR-084): still a spectator for reports.
+    if (
+      seat === null &&
+      userId &&
+      this.seatMeta &&
+      seatOfUser({ seats: this.seatMeta }, userId) === null
+    )
+      this.spectatorUsers.add(userId);
     this.sessions.delete(client.sessionId);
     this.sessionUsers.delete(client.sessionId);
     this.dropped.delete(client.sessionId);
@@ -700,6 +716,36 @@ export class GameRoom extends Room {
     return this.sessions.get(sessionId);
   }
 
+  /**
+   * A report's transcript (human 2026-11-11, ADR-084), reached with `matchMaker.remoteRoomCall`
+   * from `POST /api/reports`: the history at this moment as plain data. `game`: the players' chat
+   * and the full, unredacted log, only for a seat's user; `spectatorChat`: the spectator chat
+   * only, only for a user who is or was a spectator of this game. Never throws.
+   */
+  reportTranscript(reporterId: string, kind: TranscriptKind): RoomTranscript {
+    const meta = this.seatMeta;
+    if (!meta) return { ok: false, reason: 'not_member' };
+    const seated = seatOfUser({ seats: meta }, reporterId) !== null;
+    const watching = [...this.sessionUsers].some(
+      ([sessionId, userId]) => userId === reporterId && this.sessions.get(sessionId) === null,
+    );
+    const base = {
+      players: [meta[0].displayName, meta[1].displayName] as [string, string],
+      format: lobbyFormatLabel(this.lobby?.format ?? this.queueFormat),
+      capturedAt: GameRoom.now(),
+    };
+    if (kind === 'game') {
+      if (!seated) return { ok: false, reason: 'not_member' };
+      return {
+        ok: true,
+        data: { kind, ...base, log: [...this.logHistory], chat: [...this.chatHistory] },
+      };
+    }
+    if (seated || !(watching || this.spectatorUsers.has(reporterId)))
+      return { ok: false, reason: 'not_member' };
+    return { ok: true, data: { kind, ...base, messages: [...this.spectatorChatHistory] } };
+  }
+
   /** Current snapshot with the log / chat history (tests, join, reconnect, request). */
   snapshot(): GameSnapshot {
     return {
@@ -726,6 +772,7 @@ export class GameRoom extends Room {
       log: this.logHistory.map((item) => ({
         seq: item.seq,
         entry: redactLogEntry(item.entry, this.alias),
+        ...(item.at === undefined ? {} : { at: item.at }),
       })),
       chat: [...this.chatHistory],
       spectatorChat: [...this.spectatorChatHistory],
@@ -1068,7 +1115,11 @@ export class GameRoom extends Room {
       }
       const seat = this.seatMeta?.findIndex((meta) => meta.userId === userId) ?? -1;
       if ((seat === 0 || seat === 1) && this.state0.result === null) {
-        const line: RoomLogItem = { seq: this.seq, entry: { kind: 'banned', seat } };
+        const line: RoomLogItem = {
+          seq: this.seq,
+          entry: { kind: 'banned', seat },
+          at: GameRoom.now(),
+        };
         this.recordLog(line);
         this.broadcast(GAME_LOG, line);
         if (this.running()) this.commit({ type: 'forfeit', seat, reason: 'left' });
@@ -1312,7 +1363,11 @@ export class GameRoom extends Room {
     // "mulligan: no" sends no action: the room makes the log line and broadcasts it to everyone
     // (human 2026-11-05), before the security deal it triggers.
     if (wanted !== true) {
-      const line: RoomLogItem = { seq: this.seq, entry: { kind: 'mulligan', taken: false, seat } };
+      const line: RoomLogItem = {
+        seq: this.seq,
+        entry: { kind: 'mulligan', taken: false, seat },
+        at: GameRoom.now(),
+      };
       this.recordLog(line);
       this.broadcast(GAME_LOG, line);
     }
@@ -1361,6 +1416,7 @@ export class GameRoom extends Room {
       at: Date.now(),
     };
     pushCapped(this.spectatorChatHistory, message, GAME_CHAT_HISTORY);
+    this.spectatorUsers.add(meta.userId);
     for (const c of this.clients) {
       if (this.sessions.get(c.sessionId) === null) c.send(GAME_SPECTATOR_CHAT, message);
     }
@@ -1387,7 +1443,8 @@ export class GameRoom extends Room {
       return true;
     this.state0 = next;
     this.seq += 1;
-    const sequenced: ServerAction = { ...action, seq: this.seq };
+    // The room's clock stamps the action and its log line (ADR-084); the reducer never reads it.
+    const sequenced: ServerAction = { ...action, seq: this.seq, at: GameRoom.now() };
     const entry = this.recordAction(prev, sequenced, next);
     this.sendCommitted(action, sequenced, prev, next, entry);
     if (prev.bootStage !== 3 && next.bootStage === 3) this.startedAt = GameRoom.now();
@@ -1428,7 +1485,7 @@ export class GameRoom extends Room {
       console.debug(`[game ${this.roomId}] describeAction threw on`, action.type, error);
       return null;
     }
-    if (entry) this.recordLog({ seq: action.seq, entry });
+    if (entry) this.recordLog({ seq: action.seq, entry, at: action.at ?? GameRoom.now() });
     return entry;
   }
 
@@ -1463,6 +1520,7 @@ export class GameRoom extends Room {
       action: redactSpectatorAction(action, this.alias),
       patch: spectatorPatch(before, after),
       entry: entry ? redactLogEntry(entry, this.alias) : null,
+      ...(sequenced.at === undefined ? {} : { at: sequenced.at }),
     };
     for (const client of watchers) client.send(GAME_SPECTATE, update);
   }

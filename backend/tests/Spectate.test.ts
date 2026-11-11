@@ -465,6 +465,100 @@ describe('spectators’ chat, ghost list, game logic (ADR-081)', () => {
   });
 });
 
+describe('log timestamps and report transcripts (ADR-084)', () => {
+  type Transcript = Awaited<ReturnType<GameRoom['reportTranscript']>>;
+  const transcript = (gameId: string, userId: string, kind: 'game' | 'spectatorChat') =>
+    matchMaker.remoteRoomCall(gameId, 'reportTranscript', [userId, kind]) as Promise<Transcript>;
+
+  it('every committed action and log line carries the room time (players, spectators, history)', async () => {
+    const now = vi.spyOn(GameRoom, 'now').mockReturnValue(Date.UTC(2026, 10, 11, 12, 0, 0));
+    try {
+      const gameId = await quickPlayGame();
+      const p = await seated(gameId);
+      const cat = await join(gameId, 'tok-cat');
+      await start(p);
+      now.mockReturnValue(Date.UTC(2026, 10, 11, 12, 5, 0));
+      p.a.room.send(GAME_ACTION, { type: 'setMemory', seat: p.seatA, value: 2 });
+      await until(() => expect(p.a.actions.at(-1)).toMatchObject({ type: 'setMemory' }));
+      await until(() => expect(cat.updates.at(-1)?.entry).toMatchObject({ kind: 'memory' }));
+      expect(p.a.actions.at(-1)!.at).toBe(Date.UTC(2026, 10, 11, 12, 5, 0));
+      expect(cat.updates.at(-1)!.at).toBe(Date.UTC(2026, 10, 11, 12, 5, 0));
+      const log = localRoom(gameId).snapshot().log;
+      // setup, hands, starting player, boot stages, security, both mulligans "no", memory
+      expect(log.map((l) => l.entry.kind)).toContain('deckReady');
+      expect(log.every((l) => typeof l.at === 'number')).toBe(true);
+      expect(log.at(-1)).toMatchObject({
+        entry: { kind: 'memory' },
+        at: Date.UTC(2026, 10, 11, 12, 5, 0),
+      });
+      expect(localRoom(gameId).spectatorSnapshot().log.at(-1)!.at).toBe(
+        Date.UTC(2026, 10, 11, 12, 5, 0),
+      );
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('game transcript: seats only, players chat + full unredacted log, never the spectator chat', async () => {
+    const gameId = await quickPlayGame();
+    const p = await seated(gameId);
+    const cat = await join(gameId, 'tok-cat');
+    await start(p);
+    // a hidden move: hand → deck bottom (the other seat and spectators see "❔")
+    const uid = localRoom(gameId).snapshot().state.players[p.seatA].hand[0]!.uid;
+    p.a.room.send(GAME_ACTION, {
+      type: 'moveCard',
+      seat: p.seatA,
+      uid,
+      to: { kind: 'pile', zone: 'deck', position: 'bottom' },
+    });
+    await until(() => expect(cat.updates.at(-1)?.entry).toMatchObject({ kind: 'move' }));
+    expect(JSON.stringify(cat.updates.at(-1))).not.toMatch(/SECRET-/);
+    p.b.room.send(CHAT_MESSAGE, { text: 'gl hf' });
+    cat.room.send(GAME_SPECTATOR_CHAT, { text: 'spectator words' });
+    await until(() => expect(cat.spectatorChat).toHaveLength(1));
+    await until(() => expect(p.a.chat).toHaveLength(1));
+    const t = await transcript(gameId, 'u-amy', 'game');
+    expect(t.ok).toBe(true);
+    if (!t.ok || t.data.kind !== 'game') throw new Error('no game transcript');
+    expect(t.data.chat.map((m) => m.text)).toEqual(['gl hf']);
+    expect(t.data.log.length).toBeGreaterThan(5);
+    // unredacted: the hidden starting hand is named (admins only)
+    expect(JSON.stringify(t.data.log)).toMatch(/SECRET-/);
+    expect(JSON.stringify(t.data)).not.toContain('spectator words');
+    expect(await transcript(gameId, 'u-cat', 'game')).toEqual({ ok: false, reason: 'not_member' });
+    expect(await transcript(gameId, 'u-nobody', 'game')).toEqual({
+      ok: false,
+      reason: 'not_member',
+    });
+  });
+
+  it('spectator chat transcript: spectators (also after leaving) only, the spectator chat only', async () => {
+    const gameId = await quickPlayGame();
+    const p = await seated(gameId);
+    const cat = await join(gameId, 'tok-cat');
+    await until(() => expect(cat.snapshots).toHaveLength(1));
+    p.a.room.send(CHAT_MESSAGE, { text: 'players words' });
+    cat.room.send(GAME_SPECTATOR_CHAT, { text: 'hello watchers' });
+    await until(() => expect(cat.spectatorChat).toHaveLength(1));
+    const t = await transcript(gameId, 'u-cat', 'spectatorChat');
+    if (!t.ok || t.data.kind !== 'spectatorChat') throw new Error('no spectator transcript');
+    expect(t.data.messages.map((m) => m.text)).toEqual(['hello watchers']);
+    expect(JSON.stringify(t.data)).not.toContain('players words');
+    expect('log' in t.data).toBe(false);
+    // a seat is no spectator; a stranger never was one
+    expect(await transcript(gameId, 'u-amy', 'spectatorChat')).toEqual({
+      ok: false,
+      reason: 'not_member',
+    });
+    expect(await transcript(gameId, 'u-nobody', 'spectatorChat')).toMatchObject({ ok: false });
+    // still a spectator of this game after leaving
+    await cat.room.leave();
+    await settle();
+    expect(await transcript(gameId, 'u-cat', 'spectatorChat')).toMatchObject({ ok: true });
+  });
+});
+
 describe('Spectate list (ADR-081)', () => {
   it('lists running Quick Play games with both players; blocks hide them; seats and counts live', async () => {
     const gameId = await quickPlayGame();

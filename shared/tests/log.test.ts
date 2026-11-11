@@ -4,6 +4,9 @@ import {
   applyAction,
   createInitialState,
   describeAction,
+  logEntryText,
+  redactLogEntry,
+  HIDDEN_CARD_ID,
   type Action,
   type Card,
   type GameState,
@@ -414,10 +417,13 @@ describe('describeAction (structured log entries)', () => {
     });
   });
 
-  it('silent actions return null', () => {
+  it('no-ops return null (since ADR-084 only actions that change nothing visible)', () => {
+    // nothing suspended
     expect(on(s, { type: 'unsuspendAll', seat: 0 })).toBeNull();
-    expect(on(s, { type: 'nextPhase', seat: 0 })).toBeNull();
-    expect(on(createInitialState(), setup())).toBeNull();
+    // the same boot stage again
+    expect(on(s, { type: 'setBootStage', seat: 0, stage: 3 })).toBeNull();
+    // no highlight to clear
+    expect(on(s, { type: 'clearHighlight', seat: 0, cardId: 'nope' })).toBeNull();
   });
 });
 
@@ -562,12 +568,18 @@ describe('describeAction: attack / effect indicators (human 2026-10-27)', () => 
     expect(on(s, add(sec, 'effect'))).toMatchObject({ target: { card: hidden(sec) } });
   });
 
-  it('unknown source or target: no line; clears are not logged', () => {
+  it('unknown source or target: no line; the timed clear of one arrow is not logged', () => {
     expect(on(s, add('zone:1:security', 'attack', 'nope'))).toBeNull();
     expect(on(s, add('nope', 'effect'))).toBeNull();
     const withOne = play([add('zone:1:security', 'attack')], s);
     expect(on(withOne, { type: 'clearIndicator', seat: 0, id: 'i1' })).toBeNull();
-    expect(on(withOne, { type: 'clearIndicators', seat: 0 })).toBeNull();
+    // "clear all" is logged since ADR-084 (only while there is an arrow)
+    expect(on(withOne, { type: 'clearIndicators', seat: 0 })).toEqual({
+      kind: 'clearIndicators',
+      count: 1,
+      seat: 0,
+    });
+    expect(on(s, { type: 'clearIndicators', seat: 0 })).toBeNull();
   });
 });
 
@@ -583,5 +595,220 @@ describe('describeAction: game end and rematch (human 2026-11-07, ADR-063)', () 
     expect(on(s, { type: 'admitDefeat', seat: 1 })).toEqual({ kind: 'admitDefeat', seat: 1 });
     expect(on(s, { type: 'surrender', seat: 0 })).toEqual({ kind: 'surrender', seat: 0 });
     expect(on(s, { type: 'resetGame', seat: 1 })).toEqual({ kind: 'rematch', seat: 1 });
+  });
+});
+
+describe('describeAction: full visible log (human 2026-11-11, ADR-084)', () => {
+  it('game start: deck ready, starting hand, security, boot stage, starting player', () => {
+    const s0 = createInitialState();
+    expect(on(s0, setup())).toEqual({ kind: 'deckReady', main: 20, egg: 2, seat: 0 });
+    const s1 = play([setup()]);
+    expect(on(s1, { type: 'dealStartingHand', seat: 0 })).toEqual({
+      kind: 'startingHand',
+      count: 5,
+      seat: 0,
+    });
+    const s2 = play([{ type: 'dealStartingHand', seat: 0 }], s1);
+    expect(on(s2, { type: 'dealSecurity', seat: 0 })).toEqual({
+      kind: 'securitySet',
+      count: 5,
+      seat: 0,
+    });
+    expect(on(s2, { type: 'setBootStage', seat: 0, stage: 2 })).toEqual({
+      kind: 'bootStage',
+      stage: 2,
+      seat: 0,
+    });
+    // the line belongs to the chosen seat, whoever the relay acted for
+    expect(on(s0, { type: 'setStartingPlayer', seat: 0, startingPlayer: 1 })).toEqual({
+      kind: 'startingPlayer',
+      seat: 1,
+    });
+  });
+
+  const s = booted();
+  const uid = s.players[0].hand[0]!.uid;
+  const onBoard = play([{ type: 'moveCard', seat: 0, uid, to: { kind: 'newStack' } }], s);
+  const stack = onBoard.players[0].battleArea[0]!;
+
+  it('suspend / unsuspend name the top card; unsuspend all counts the stacks', () => {
+    expect(on(onBoard, { type: 'toggleSuspend', seat: 0, stackId: stack.id })).toEqual({
+      kind: 'suspend',
+      seat: 0,
+      card: named(uid, 'D1', 'Guilmon'),
+      at: { zone: 'battleArea' },
+      suspended: true,
+    });
+    const tilted = play([{ type: 'toggleSuspend', seat: 0, stackId: stack.id }], onBoard);
+    expect(on(tilted, { type: 'toggleSuspend', seat: 0, stackId: stack.id })).toMatchObject({
+      kind: 'suspend',
+      suspended: false,
+    });
+    // auto-SICK on play (#119) keeps a SICK stack suspended under "Unsuspend All": clear it first
+    const healthy = play([{ type: 'clearModifiers', seat: 0, uid }], tilted);
+    expect(on(healthy, { type: 'unsuspendAll', seat: 0 })).toEqual({
+      kind: 'unsuspendAll',
+      count: 1,
+      seat: 0,
+    });
+  });
+
+  it('set modifiers: the new values (colours only when changed); a no-op is silent', () => {
+    const printed = onBoard.players[0].battleArea[0]!.cards[0]!.modifiers.colors;
+    const modifiers = { plusDp: 2000, plusSecurityAttacks: 1, keywords: ['Rush'], colors: printed };
+    expect(on(onBoard, { type: 'setModifiers', seat: 0, uid, modifiers })).toEqual({
+      kind: 'modify',
+      seat: 0,
+      card: named(uid, 'D1', 'Guilmon'),
+      at: { zone: 'battleArea' },
+      plusDp: 2000,
+      plusSecurityAttacks: 1,
+      keywords: ['Rush'],
+    });
+    const colors = printed.includes('Blue') ? ['Purple'] : ['Blue'];
+    const recoloured = { plusDp: 0, plusSecurityAttacks: 0, keywords: [], colors };
+    expect(
+      on(onBoard, { type: 'setModifiers', seat: 0, uid, modifiers: recoloured }),
+    ).toMatchObject({ kind: 'modify', colors });
+    const same = onBoard.players[0].battleArea[0]!.cards[0]!.modifiers;
+    expect(on(onBoard, { type: 'setModifiers', seat: 0, uid, modifiers: same })).toBeNull();
+  });
+
+  it('clear modifiers names the card; nothing to clear is silent', () => {
+    // auto-SICK on play (#119): the card has a marker to clear
+    expect(on(onBoard, { type: 'clearModifiers', seat: 0, uid })).toEqual({
+      kind: 'clearModifiers',
+      seat: 0,
+      card: named(uid, 'D1', 'Guilmon'),
+      at: { zone: 'battleArea' },
+    });
+    const cleared = play([{ type: 'clearModifiers', seat: 0, uid }], onBoard);
+    expect(on(cleared, { type: 'clearModifiers', seat: 0, uid })).toBeNull();
+  });
+
+  it('modifiers of a hidden hand card stay hidden from the other seat and spectators', () => {
+    const h = s.players[0].hand[1]!.uid;
+    const colors = s.players[0].hand[1]!.modifiers.colors;
+    const modifiers = { plusDp: 1000, plusSecurityAttacks: 0, keywords: [], colors };
+    const entry = on(s, { type: 'setModifiers', seat: 0, uid: h, modifiers })!;
+    expect(entry).toMatchObject({ card: hidden(h), at: { zone: 'hand' } });
+    const redacted = redactLogEntry(entry, (u) => `a-${u}`);
+    expect(redacted).toMatchObject({ card: { uid: `a-${h}`, cardId: HIDDEN_CARD_ID, name: '' } });
+    // a face-down stack top (suspend) is redacted the same way
+    const faceDown = play(
+      [{ type: 'moveCard', seat: 0, uid: h, to: { kind: 'newStack' }, faceUp: false }],
+      s,
+    );
+    const st = faceDown.players[0].battleArea.at(-1)!;
+    const tilt = redactLogEntry(on(faceDown, { type: 'toggleSuspend', seat: 0, stackId: st.id })!);
+    expect(tilt).toMatchObject({ kind: 'suspend', card: { cardId: HIDDEN_CARD_ID, hidden: true } });
+  });
+
+  it('next phase: the new phase; from MAIN the turn passes', () => {
+    // booted(): turn 0, phase BREEDING (initial)
+    expect(on(s, { type: 'nextPhase', seat: 0 })).toEqual({
+      kind: 'phase',
+      phase: 'MAIN',
+      turnPassed: false,
+      seat: 0,
+    });
+    const main = play(
+      [
+        { type: 'nextPhase', seat: 0 },
+        { type: 'setMemory', seat: 0, value: -1 },
+      ],
+      s,
+    );
+    expect(on(main, { type: 'nextPhase', seat: 0 })).toEqual({
+      kind: 'phase',
+      phase: 'UNSUSPEND',
+      turnPassed: true,
+      seat: 0,
+    });
+  });
+
+  it('attack phase steps and their end; the same step again is silent', () => {
+    expect(on(s, { type: 'setAttackPhase', seat: 0, step: 'WHEN_ATTACKING' })).toEqual({
+      kind: 'attackPhase',
+      step: 'WHEN_ATTACKING',
+      seat: 0,
+    });
+    const attacking = play([{ type: 'setAttackPhase', seat: 0, step: 'COUNTER_BLOCK' }], s);
+    expect(on(attacking, { type: 'setAttackPhase', seat: 0, step: 'COUNTER_BLOCK' })).toBeNull();
+    expect(on(attacking, { type: 'setAttackPhase', seat: 0, step: null })).toEqual({
+      kind: 'attackPhase',
+      step: null,
+      seat: 0,
+    });
+    expect(on(s, { type: 'setAttackPhase', seat: 0, step: null })).toBeNull();
+  });
+
+  it('the timed end of a highlight pulse is not logged', () => {
+    const lit = play([{ type: 'addHighlight', seat: 0, cardId: uid, kind: 'effect' }], onBoard);
+    expect(on(lit, { type: 'clearHighlight', seat: 0, cardId: uid, kind: 'effect' })).toBeNull();
+  });
+});
+
+describe('logEntryText (report transcript, ADR-084)', () => {
+  const card = (name: string, hidden = false) => ({
+    uid: 'u',
+    cardId: 'X',
+    name,
+    owner: 0 as const,
+    hidden,
+  });
+
+  it('the log view wording with card names; hidden cards marked for admins', () => {
+    expect(logEntryText({ kind: 'draw', count: 2, seat: 0 })).toBe('Draw 2 Cards');
+    expect(
+      logEntryText({
+        kind: 'move',
+        seat: 0,
+        card: card('Guilmon', true),
+        extra: 0,
+        from: { zone: 'hand' },
+        to: { zone: 'deck', end: 'bottom' },
+      }),
+    ).toBe('Guilmon (hidden) Hand ➟ Deck Bottom');
+    expect(
+      logEntryText({
+        kind: 'suspend',
+        seat: 1,
+        card: card('Growlmon'),
+        at: { zone: 'battleArea' },
+        suspended: true,
+      }),
+    ).toBe('Growlmon at Battle Area ➟ Suspend');
+    expect(
+      logEntryText({
+        kind: 'modify',
+        seat: 0,
+        card: card('Guilmon'),
+        at: { zone: 'battleArea' },
+        plusDp: 1000,
+        plusSecurityAttacks: 0,
+        keywords: ['SICK', 'Rush'],
+        colors: ['Red'],
+      }),
+    ).toBe('Guilmon at Battle Area ➟ Set Modifiers: DP +1000, Sick 💫, Rush, Colors Red');
+    expect(
+      logEntryText({
+        kind: 'indicator',
+        seat: 0,
+        indicator: 'attack',
+        source: card('Guilmon'),
+        target: { zone: 'security', owner: 1 },
+      }),
+    ).toBe('⚔️ Guilmon ➟ Seat 2 Security');
+    expect(logEntryText({ kind: 'phase', phase: 'DRAW', turnPassed: false, seat: 0 })).toBe(
+      'Phase ➟ Draw',
+    );
+    expect(logEntryText({ kind: 'phase', phase: 'UNSUSPEND', turnPassed: true, seat: 0 })).toBe(
+      'Pass Turn',
+    );
+    expect(logEntryText({ kind: 'attackPhase', step: 'COUNTER_BLOCK', seat: 0 })).toBe(
+      'Attack Phase ➟ COUNTER＋BLOCK',
+    );
+    expect(logEntryText({ kind: 'memory', from: 2, to: -1, seat: 1 })).toBe('Memory 2 ➟ -1');
   });
 });

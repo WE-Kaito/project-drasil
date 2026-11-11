@@ -62,6 +62,30 @@ test.describe('desktop 1920×1080: both columns open by default', () => {
     await startGame(page);
   });
 
+  test('full visible log (ADR-084): suspend / unsuspend lines with a dim HH:MM time', async ({
+    page,
+  }) => {
+    const s = await state(page);
+    await send(page, { type: 'moveCard', seat: 0, uid: s.hand[0]!.uid, to: { kind: 'newStack' } });
+    await expect.poll(async () => (await state(page)).battleArea.length).toBe(1);
+    const stackId = (await state(page)).battleArea[0]!.id;
+    await send(page, { type: 'toggleSuspend', seat: 0, stackId });
+    const line = gameLog(page).locator('[data-testid="log-entry"][data-kind="suspend"]');
+    await expect(line).toHaveCount(1);
+    await expect(line).toContainText('at Battle Area ➟ Suspend');
+    const time = line.getByTestId('log-time');
+    await expect(time).toHaveText(/^\d{2}:\d{2}$/);
+    await expect(time).toHaveAttribute('title', /^\d{2}:\d{2}:\d{2}$/);
+    await expect(time).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
+    await send(page, { type: 'toggleSuspend', seat: 0, stackId });
+    await expect(line.last()).toContainText('➟ Unsuspend');
+    // every line of the game start is there too, each with its time
+    await expect(gameLog(page).locator('[data-kind="deckReady"]')).toHaveCount(2);
+    const entries = gameLog(page).getByTestId('log-entry');
+    await expect(entries.getByTestId('log-time')).toHaveCount(await entries.count());
+    await page.getByTestId('comms-window').screenshot({ path: `${SHOTS}/c-full-log-suspend.png` });
+  });
+
   test('details left, log + chat right, tabs attached; the board between them', async ({
     page,
   }) => {

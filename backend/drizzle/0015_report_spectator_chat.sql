@@ -1,0 +1,2 @@
+ALTER TABLE "reports" DROP CONSTRAINT "reports_context_check";--> statement-breakpoint
+ALTER TABLE "reports" ADD CONSTRAINT "reports_context_check" CHECK ("reports"."context" is null or "reports"."context" in ('chat', 'game', 'spectatorChat'));

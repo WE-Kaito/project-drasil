@@ -33,6 +33,11 @@ export interface LogItem {
   /** `seq` of the action the line describes (0 for client-only lines such as the mulligan "no"). */
   seq: number;
   entry: LogEntry;
+  /**
+   * When it happened (epoch ms, ADR-084): the room's time for online lines (history and live
+   * actions), the local clock for test-mode and client-only lines; null: an older room sent none.
+   */
+  at: number | null;
 }
 
 /** Pure log describer (shared `describeAction`), injected by the game relay hook. */
@@ -188,7 +193,7 @@ export function changedSlices(
 let logId = 0;
 
 const fromHistory = (log: readonly RoomLogItem[]): LogItem[] =>
-  log.map((item) => ({ id: ++logId, seq: item.seq, entry: item.entry }));
+  log.map((item) => ({ id: ++logId, seq: item.seq, entry: item.entry, at: item.at ?? null }));
 
 const initial = (): GameSlices & Pick<GameStore, 'game' | 'ctx' | 'describe'> => {
   const game = createInitialState();
@@ -239,7 +244,8 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     patch.seq = action.seq;
     patch.game = next;
     const entry = describe?.(game, action, next, ctx);
-    if (entry) patch.log = [...log, { id: ++logId, seq: action.seq, entry }];
+    if (entry)
+      patch.log = [...log, { id: ++logId, seq: action.seq, entry, at: action.at ?? Date.now() }];
     set(patch);
   },
 
@@ -251,7 +257,15 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (game.players !== next.players) warmStackDetails(next, ctx);
     patch.seq = update.seq;
     patch.game = next;
-    if (update.entry) patch.log = [...log, { id: ++logId, seq: update.seq, entry: update.entry }];
+    if (update.entry) {
+      const item = {
+        id: ++logId,
+        seq: update.seq,
+        entry: update.entry,
+        at: update.at ?? Date.now(),
+      };
+      patch.log = [...log, item];
+    }
     set(patch);
   },
 
@@ -275,7 +289,8 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   appendLog(event, seat) {
     const { log, seat: mine } = get();
-    set({ log: [...log, { id: ++logId, seq: 0, entry: { ...event, seat: seat ?? mine } }] });
+    const entry: LogEntry = { ...event, seat: seat ?? mine };
+    set({ log: [...log, { id: ++logId, seq: 0, entry, at: Date.now() }] });
   },
 
   appendRoomLog(item) {

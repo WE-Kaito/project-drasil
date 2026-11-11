@@ -22,11 +22,28 @@ export type ReportReason = (typeof REPORT_REASONS)[number];
 export const isReportReason = (value: unknown): value is ReportReason =>
   typeof value === 'string' && (REPORT_REASONS as readonly string[]).includes(value);
 
-/** Where the reporter met the user: a global chat message or an online game. */
-export type ReportContext = 'chat' | 'game';
+/**
+ * Where the reporter met the user: a global chat message, an online game (a seat reports the
+ * other seat) or a game's spectator chat (a spectator reports another spectator's message;
+ * human 2026-11-11, ADR-084).
+ */
+export type ReportContext = 'chat' | 'game' | 'spectatorChat';
 
 export const isReportContext = (value: unknown): value is ReportContext =>
-  value === 'chat' || value === 'game';
+  value === 'chat' || value === 'game' || value === 'spectatorChat';
+
+/** `ref` of a `spectatorChat` report: the game id and the message id. */
+export const spectatorChatReportRef = (gameId: string, messageId: string) =>
+  `${gameId}/${messageId}`;
+
+/** The game id and message id of a `spectatorChat` ref; null when malformed. */
+export function parseSpectatorChatReportRef(
+  ref: string,
+): { gameId: string; messageId: string } | null {
+  const i = ref.indexOf('/');
+  if (i <= 0 || i === ref.length - 1) return null;
+  return { gameId: ref.slice(0, i), messageId: ref.slice(i + 1) };
+}
 
 /** Longest accepted `ref` (a chat message id / game id). */
 export const REPORT_REF_MAX = 64;
@@ -67,7 +84,10 @@ export interface ReportRequest {
   userId: string;
   reason: ReportReason;
   context?: ReportContext | null;
-  /** The chat message id (`chat`) or the game id (`game`). */
+  /**
+   * The chat message id (`chat`), the game id (`game`) or `spectatorChatReportRef` (game id /
+   * message id, `spectatorChat`).
+   */
   ref?: string | null;
 }
 

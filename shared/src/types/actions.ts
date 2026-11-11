@@ -139,8 +139,12 @@ export type Action =
 
 export type ActionType = Action['type'];
 
-/** An action as broadcast by the room after authority checks and sequencing. */
-export type ServerAction = Action & { seq: number };
+/**
+ * An action as broadcast by the room after authority checks and sequencing. `at`: when the room
+ * committed it (room clock, epoch ms; human 2026-11-11, ADR-084) — envelope metadata for the log
+ * line's time, never read by the reducer; absent from the local test relay and older rooms.
+ */
+export type ServerAction = Action & { seq: number; at?: number };
 
 type Of<T extends Action['type']> = Extract<Action, { type: T }>;
 

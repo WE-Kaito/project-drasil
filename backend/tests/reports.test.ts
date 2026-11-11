@@ -71,14 +71,36 @@ vi.mock('../src/chat/chatStore', async (importOriginal) => ({
 const { app } = await import('../src/http/app');
 const { reportsClock, reportWebhook, resetReportLimiter } = await import('../src/http/reports');
 const { publishGame, removeGame } = await import('../src/rooms/lobbyRegistry');
+const { reportRooms } = await import('../src/reports/reportSubject');
+type RoomTranscript = Awaited<ReturnType<typeof reportRooms.transcript>>;
+
+/** The room seam (ADR-084): `remoteRoomCall(gameId, 'reportTranscript', …)`; default: no answer. */
+const roomCalls: [string, string, string][] = [];
+let roomAnswer: (gameId: string, reporterId: string, kind: string) => RoomTranscript = () =>
+  undefined;
+reportRooms.transcript = async (gameId, reporterId, kind) => {
+  roomCalls.push([gameId, reporterId, kind]);
+  return roomAnswer(gameId, reporterId, kind);
+};
 
 type WebhookBody = {
   content?: string;
   allowed_mentions: { parse: string[] };
   embeds: { title: string; fields: { name: string; value: string }[] }[];
 };
-const lastWebhook = () =>
-  JSON.parse(fetchMock.mock.calls.at(-1)![1]!.body as string) as WebhookBody;
+/** The JSON body, or from a multipart post (transcript, ADR-084) its `payload_json`. */
+const lastWebhook = () => {
+  const body = fetchMock.mock.calls.at(-1)![1]!.body;
+  const json = body instanceof FormData ? (body.get('payload_json') as string) : (body as string);
+  return JSON.parse(json) as WebhookBody;
+};
+/** The attached transcript file of the last post, or null. */
+const lastFile = async () => {
+  const body = fetchMock.mock.calls.at(-1)![1]!.body;
+  if (!(body instanceof FormData)) return null;
+  const file = body.get('files[0]') as File;
+  return { name: file.name, type: file.type, text: await file.text() };
+};
 const fieldOf = (body: WebhookBody, name: string) =>
   body.embeds[0]!.fields.find((f) => f.name === name)?.value;
 
@@ -101,6 +123,8 @@ beforeEach(() => {
   ];
   db.reports = [];
   resetReportLimiter();
+  roomCalls.length = 0;
+  roomAnswer = () => undefined;
   fetchMock.mockReset();
   fetchMock.mockImplementation(async () => new Response(null, { status: 204 }));
   now += 24 * 60 * 60 * 1000;
@@ -339,5 +363,167 @@ describe('report webhook subject (server-side lookup, human 2026-11-11)', () => 
     await reportWebhook.last;
     expect(fieldOf(lastWebhook(), 'Where')).toBe('Online game (the room has already closed)');
     expect(JSON.stringify(lastWebhook())).not.toContain('g-old');
+  });
+});
+
+describe('report transcripts (human 2026-11-11, ADR-084)', () => {
+  const T0 = Date.UTC(2026, 10, 11, 9, 0, 5);
+  const listing = (gameId: string) =>
+    publishGame({
+      listing: {
+        gameId,
+        title: null,
+        format: 'standard',
+        players: [
+          { userId: 'amy', displayName: 'Amy', avatarId: 'agumon', discordAvatarUrl: null },
+          { userId: 'bob', displayName: 'Bob', avatarId: 'agumon', discordAvatarUrl: null },
+        ],
+        spectators: 1,
+        hasPassword: false,
+      },
+      listed: true,
+      spectatorsAllowed: true,
+      admittedIds: [],
+      createdAt: now,
+    });
+  const card = (name: string, hidden = false) => ({
+    uid: 'u1',
+    cardId: 'BT1-010',
+    name,
+    owner: 0 as const,
+    hidden,
+  });
+
+  afterEach(() => {
+    removeGame('g-7');
+  });
+
+  it('game, reporter is a seat: multipart post with payload_json and the transcript as files[0]', async () => {
+    listing('g-7');
+    roomAnswer = (_gameId, reporterId, kind) =>
+      reporterId === 'amy' && kind === 'game'
+        ? {
+            ok: true,
+            data: {
+              kind: 'game',
+              players: ['Amy', 'Bob'],
+              format: 'Standard',
+              capturedAt: T0 + 60_000,
+              log: [
+                { seq: 1, at: T0, entry: { kind: 'draw', count: 1, seat: 0 } },
+                {
+                  seq: 2,
+                  at: T0 + 2000,
+                  entry: {
+                    kind: 'move',
+                    seat: 1,
+                    card: card('Guilmon', true),
+                    extra: 0,
+                    from: { zone: 'hand' },
+                    to: { zone: 'deck', end: 'bottom' },
+                  },
+                },
+              ],
+              chat: [{ id: 'c1', seat: 1, text: 'you are bad', at: T0 + 1000 }],
+            },
+          }
+        : { ok: false, reason: 'not_member' };
+    const res = await report({
+      userId: 'bob',
+      reason: 'Verbal Abuse',
+      context: 'game',
+      ref: 'g-7',
+    });
+    // the response never waits for the room or the webhook
+    expect(res.status).toBe(201);
+    expect(await reportWebhook.last).toBe(true);
+    expect(roomCalls).toEqual([['g-7', 'amy', 'game']]);
+    const init = fetchMock.mock.calls.at(-1)![1]!;
+    expect(init.body).toBeInstanceOf(FormData);
+    // fetch sets the multipart boundary itself
+    expect(init.headers).toBeUndefined();
+    const body = lastWebhook();
+    expect(fieldOf(body, 'Transcript')).toBe("Attached: players' chat and full game log");
+    expect((body as unknown as { attachments: unknown[] }).attachments).toEqual([
+      { id: 0, filename: 'game-transcript.txt', description: 'Report transcript' },
+    ]);
+    const file = (await lastFile())!;
+    expect(file.name).toBe('game-transcript.txt');
+    expect(file.type).toMatch(/^text\/plain/);
+    expect(file.text).toContain('[09:00:05 UTC] Seat 1 · Amy: Draw Card');
+    expect(file.text).toContain('[09:00:06 UTC] Bob (chat): you are bad');
+    expect(file.text).toContain('[09:00:07 UTC] Seat 2 · Bob: Guilmon (hidden) Hand ➟ Deck Bottom');
+  });
+
+  it('game, reporter not a seat: no file, the embed says why; room gone: no call, no file', async () => {
+    listing('g-7');
+    roomAnswer = () => ({ ok: false, reason: 'not_member' });
+    await report({ userId: 'bob', reason: 'Spam', context: 'game', ref: 'g-7' }, 'tok-cat');
+    await reportWebhook.last;
+    expect(fetchMock.mock.calls.at(-1)![1]!.body).toBeTypeOf('string');
+    expect(fieldOf(lastWebhook(), 'Transcript')).toBe(
+      'None: the reporter was not a player in this game',
+    );
+    removeGame('g-7');
+    roomCalls.length = 0;
+    await report({ userId: 'cat', reason: 'Spam', context: 'game', ref: 'g-7' });
+    await reportWebhook.last;
+    expect(roomCalls).toEqual([]);
+    expect(await lastFile()).toBeNull();
+    expect(fieldOf(lastWebhook(), 'Where')).toBe('Online game (the room has already closed)');
+    expect(fieldOf(lastWebhook(), 'Transcript')).toBe('None: the room has already closed');
+  });
+
+  it('spectatorChat: the spectator chat only, the reported message from the room', async () => {
+    listing('g-7');
+    roomAnswer = (_gameId, reporterId, kind) =>
+      reporterId === 'cat' && kind === 'spectatorChat'
+        ? {
+            ok: true,
+            data: {
+              kind: 'spectatorChat',
+              players: ['Amy', 'Bob'],
+              format: 'Standard',
+              capturedAt: T0,
+              messages: [
+                { id: 'm-1', userId: 'bob', displayName: 'Bob', text: 'rude\nline 2', at: T0 },
+              ],
+            },
+          }
+        : { ok: false, reason: 'not_member' };
+    const res = await report(
+      { userId: 'bob', reason: 'Verbal Abuse', context: 'spectatorChat', ref: 'g-7/m-1' },
+      'tok-cat',
+    );
+    expect(res.status).toBe(201);
+    expect(db.reports.at(-1)).toMatchObject({ context: 'spectatorChat', ref: 'g-7/m-1' });
+    await reportWebhook.last;
+    expect(roomCalls).toEqual([['g-7', 'cat', 'spectatorChat']]);
+    const body = lastWebhook();
+    expect(fieldOf(body, 'Where')).toBe('Spectator chat of the online game: Amy vs Bob (Standard)');
+    expect(fieldOf(body, 'Message')).toBe('rude\nline 2');
+    expect(fieldOf(body, 'Message author')).toBe(`Bob · <t:${Math.floor(T0 / 1000)}:f>`);
+    expect(fieldOf(body, 'Transcript')).toBe('Attached: spectator chat');
+    const file = (await lastFile())!;
+    expect(file.name).toBe('spectator-chat-transcript.txt');
+    expect(file.text).toContain('[09:00:05 UTC] Bob (spectator chat): rude\n    line 2');
+    expect(JSON.stringify(body)).not.toContain('g-7');
+  });
+
+  it('spectatorChat from a non-spectator: no file; a malformed ref counts as a closed room', async () => {
+    listing('g-7');
+    roomAnswer = () => ({ ok: false, reason: 'not_member' });
+    await report({ userId: 'bob', reason: 'Spam', context: 'spectatorChat', ref: 'g-7/m-1' });
+    await reportWebhook.last;
+    expect(await lastFile()).toBeNull();
+    expect(fieldOf(lastWebhook(), 'Transcript')).toBe(
+      'None: the reporter was not a spectator in this game',
+    );
+    expect(fieldOf(lastWebhook(), 'Message')).toBe('Not found in the spectator chat.');
+    roomCalls.length = 0;
+    await report({ userId: 'cat', reason: 'Spam', context: 'spectatorChat', ref: 'g-7' });
+    await reportWebhook.last;
+    expect(roomCalls).toEqual([]);
+    expect(fieldOf(lastWebhook(), 'Transcript')).toBe('None: the room has already closed');
   });
 });

@@ -27,11 +27,13 @@ export {
   nextAdminCursor,
   parseAdminCursor,
   parseReportWarningDismissal,
+  parseSpectatorChatReportRef,
   reportActiveSince,
   reportRateLimited,
   reportStats,
   reportWarningDue,
   sortReasonCounts,
+  spectatorChatReportRef,
 } from './types/reports';
 export type {
   AdminError,

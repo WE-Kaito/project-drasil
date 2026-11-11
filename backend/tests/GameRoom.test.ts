@@ -475,7 +475,14 @@ describe('GameRoom action relay', () => {
       action: { type: 'setMemory', seat: seatA, value: 2 },
       patch: { rest: { memory: seatA === 0 ? 2 : -2 } },
     });
-    expect(b.actions[0]).toEqual({ type: 'setMemory', seat: seatA, value: 2, seq: 7 });
+    // `at`: the room's commit time (ADR-084)
+    expect(b.actions[0]).toEqual({
+      type: 'setMemory',
+      seat: seatA,
+      value: 2,
+      seq: 7,
+      at: expect.any(Number),
+    });
     expect(a.actions).toEqual(b.actions);
     expect(localRoom(gameId).snapshot().state.memory).toBe(seatA === 0 ? 2 : -2);
   });
@@ -628,6 +635,7 @@ describe('GameRoom history (log + chat in every snapshot)', () => {
     expect(full.log.at(-1)).toEqual({
       seq: 7,
       entry: { kind: 'memory', from: 0, to: 3, seat: seatA },
+      at: expect.any(Number),
     });
     expect(full.log.map((l) => l.seq)).toEqual(
       [...full.log.map((l) => l.seq)].sort((x, y) => x - y),
@@ -663,14 +671,19 @@ describe('GameRoom history (log + chat in every snapshot)', () => {
     const logs = [a, b, cat].map((j) => collect<RoomLogItem>(j.room, GAME_LOG));
     a.room.send(GAME_MULLIGAN, { wanted: false });
     await until(() => expect(b.actions.map((x) => x.type)).toEqual(['dealSecurity']));
-    const no = { seq: 6, entry: { kind: 'mulligan', taken: false, seat: seatA } };
+    const no = {
+      seq: 6,
+      entry: { kind: 'mulligan', taken: false, seat: seatA },
+      at: expect.any(Number),
+    };
     // live: both seats and the spectator get it exactly once
     for (const log of logs) await until(() => expect(log).toEqual([no]));
     const room = localRoom(gameId);
     const mulligans = () => room.snapshot().log.filter((l) => l.entry.kind === 'mulligan');
     expect(mulligans()).toEqual([no]);
-    // after the security deal it triggered (which logs no line)
-    expect(room.snapshot().log.at(-1)).toEqual(no);
+    // before the security deal it triggered (logged since ADR-084)
+    expect(room.snapshot().log.at(-2)).toEqual(no);
+    expect(room.snapshot().log.at(-1)!.entry).toMatchObject({ kind: 'securitySet', seat: seatA });
     // a rejoin (reload) and a late spectator get it once in the history
     await b.room.leave();
     const again = await join(gameId, 'tok-bob');
@@ -1643,7 +1656,9 @@ describe('GameRoom live ban (ADR-083)', () => {
     await until(() =>
       expect(b.actions.at(-1)).toMatchObject({ type: 'forfeit', seat: seatA, reason: 'left' }),
     );
-    expect(logB).toEqual([{ seq: expect.any(Number), entry: { kind: 'banned', seat: seatA } }]);
+    expect(logB).toEqual([
+      { seq: expect.any(Number), entry: { kind: 'banned', seat: seatA }, at: expect.any(Number) },
+    ]);
     const snap = localRoom(gameId).snapshot();
     expect(snap.state.result).toEqual({ winner: seatB, reason: 'left' });
     // The history keeps the notice right before the forfeit line.

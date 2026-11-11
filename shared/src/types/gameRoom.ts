@@ -90,8 +90,11 @@ export const GAME_LOG = 'log';
 /** How long a dropped seat may reconnect, and how long a room waits for an absent seat (s). */
 export const GAME_RECONNECT_SECONDS = 120;
 
-/** Log lines the room keeps for snapshots (the newest; older ones drop off). */
-export const GAME_LOG_HISTORY = 1000;
+/**
+ * Log lines the room keeps for snapshots (the newest; older ones drop off). 3000 since every
+ * visible action is logged (human 2026-11-11, ADR-084; was 1000).
+ */
+export const GAME_LOG_HISTORY = 3000;
 
 /** Chat messages the room keeps for snapshots (the newest; older ones drop off). */
 export const GAME_CHAT_HISTORY = 200;
@@ -105,6 +108,12 @@ export const GAME_CHAT_HISTORY = 200;
 export interface RoomLogItem {
   seq: number;
   entry: LogEntry;
+  /**
+   * When the room appended the line (room clock, epoch ms; human 2026-11-11, ADR-084). Room
+   * metadata, never game state; the log view shows it as HH:MM. Optional on the wire only for an
+   * older room.
+   */
+  at?: number;
 }
 
 /**
@@ -137,6 +146,8 @@ export interface SpectatorUpdate {
   patch: SpectatorPatch;
   /** The action's log line, hidden cards redacted (`redactLogEntry`); null: none. */
   entry: LogEntry | null;
+  /** When the room committed the action (epoch ms, ADR-084): the log line's time. */
+  at?: number;
 }
 
 /**

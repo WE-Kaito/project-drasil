@@ -1,5 +1,10 @@
 import type { ReportReason } from '@drasil/shared';
-import type { ReportSubject } from './reportSubject';
+import type {
+  ReportAttachment,
+  ReportMessage,
+  ReportSubject,
+  TranscriptStatus,
+} from './reportSubject';
 
 /*
  * The Discord webhook post of a new report (ADR-083). The message is built here from server data
@@ -15,6 +20,10 @@ export interface ReportWebhookInput {
   subject: ReportSubject;
   /** The reported user's active reports after this one. */
   stats: { total: number; distinctReporters: number };
+  /**
+   * A report from a game (ADR-084): the transcript file, sent as `files[0]` of a multipart post.
+   */
+  attachment?: ReportAttachment | null;
 }
 
 /** Text inside a Discord message: markdown and mentions neutralised, length capped. */
@@ -24,10 +33,41 @@ const plain = (text: string, max = 100) =>
 /** Discord's own timestamp markup: shown in each reader's time zone. */
 const discordTime = (ms: number) => `<t:${Math.floor(ms / 1000)}:f>`;
 
-/** Embed fields describing the subject (chat message / game); extend here for a transcript. */
-export function subjectFields(
-  subject: ReportSubject,
-): { name: string; value: string; inline: boolean }[] {
+type Field = { name: string; value: string; inline: boolean };
+
+const messageFields = (m: ReportMessage): Field[] => [
+  {
+    name: 'Message author',
+    value: `${plain(m.authorName)}${m.authorMismatch ? ' (not the reported user)' : ''} · ${discordTime(m.createdAt)}`,
+    inline: false,
+  },
+  { name: 'Message', value: plain(m.body, 1000) || '(empty)', inline: false },
+];
+
+/** The transcript line of a report from a game (ADR-084). */
+function transcriptField(status: TranscriptStatus, spectator: boolean): Field {
+  const value: Record<TranscriptStatus, string> = {
+    attached: spectator ? 'Attached: spectator chat' : "Attached: players' chat and full game log",
+    room_gone: 'None: the room has already closed',
+    not_member: `None: the reporter was not a ${spectator ? 'spectator' : 'player'} in this game`,
+    unavailable: 'None: the room did not answer',
+  };
+  return { name: 'Transcript', value: value[status], inline: false };
+}
+
+const gameWhere = (
+  label: string,
+  game: { players: [string, string]; format: string } | null,
+): Field => ({
+  name: 'Where',
+  value: game
+    ? `${label}: ${plain(game.players[0])} vs ${plain(game.players[1])} (${game.format})`
+    : `${label} (the room has already closed)`,
+  inline: false,
+});
+
+/** Embed fields describing the subject (chat message / game / spectator chat). */
+export function subjectFields(subject: ReportSubject): Field[] {
   if (subject === null) return [{ name: 'Where', value: 'Not given', inline: false }];
   if (subject.kind === 'chat') {
     const m = subject.message;
@@ -37,29 +77,18 @@ export function subjectFields(
         { name: 'Message', value: 'The message no longer exists (deleted).', inline: false },
       ];
     }
+    return [{ name: 'Where', value: 'Global chat', inline: false }, ...messageFields(m)];
+  }
+  if (subject.kind === 'spectatorChat') {
     return [
-      { name: 'Where', value: 'Global chat', inline: false },
-      {
-        name: 'Message author',
-        value: `${plain(m.authorName)}${m.authorMismatch ? ' (not the reported user)' : ''} · ${discordTime(m.createdAt)}`,
-        inline: false,
-      },
-      { name: 'Message', value: plain(m.body, 1000) || '(empty)', inline: false },
+      gameWhere('Spectator chat of the online game', subject.game),
+      ...(subject.message
+        ? messageFields(subject.message)
+        : [{ name: 'Message', value: 'Not found in the spectator chat.', inline: false }]),
+      transcriptField(subject.transcript, true),
     ];
   }
-  const fields = [
-    {
-      name: 'Where',
-      value: subject.game
-        ? `Online game: ${plain(subject.game.players[0])} vs ${plain(subject.game.players[1])} (${subject.game.format})`
-        : 'Online game (the room has already closed)',
-      inline: false,
-    },
-  ];
-  if (subject.transcriptUrl) {
-    fields.push({ name: 'Transcript', value: subject.transcriptUrl, inline: false });
-  }
-  return fields;
+  return [gameWhere('Online game', subject.game), transcriptField(subject.transcript, false)];
 }
 
 /** The webhook JSON body (Discord "Execute Webhook"): one embed, no mentions parsed. */
@@ -95,6 +124,36 @@ export function buildReportWebhookBody(input: ReportWebhookInput) {
   };
 }
 
+/**
+ * The request body: JSON, or with a transcript (ADR-084) Discord's multipart form: `payload_json`
+ * (the JSON body plus `attachments: [{ id: 0, filename }]`) and the file as `files[0]`
+ * (text/plain). The boundary header comes from `fetch` itself.
+ */
+export function webhookRequestBody(input: ReportWebhookInput): {
+  headers?: Record<string, string>;
+  body: string | FormData;
+} {
+  const json = buildReportWebhookBody(input);
+  const file = input.attachment;
+  if (!file) {
+    return { headers: { 'content-type': 'application/json' }, body: JSON.stringify(json) };
+  }
+  const form = new FormData();
+  form.append(
+    'payload_json',
+    JSON.stringify({
+      ...json,
+      attachments: [{ id: 0, filename: file.filename, description: 'Report transcript' }],
+    }),
+  );
+  form.append(
+    'files[0]',
+    new Blob([file.content], { type: 'text/plain; charset=utf-8' }),
+    file.filename,
+  );
+  return { body: form };
+}
+
 /** Posts the message when a URL is configured. Never throws; returns whether it was delivered. */
 export async function postReportWebhook(
   url: string | undefined,
@@ -105,9 +164,8 @@ export async function postReportWebhook(
   try {
     const res = await fetchImpl(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(buildReportWebhookBody(input)),
-      signal: AbortSignal.timeout(5000),
+      ...webhookRequestBody(input),
+      signal: AbortSignal.timeout(input.attachment ? 15000 : 5000),
     });
     if (!res.ok) {
       console.error('report webhook failed with', res.status);

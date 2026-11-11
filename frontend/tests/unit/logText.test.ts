@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { fromLabel, plainText, toLabel } from '../../src/components/features/game/log/logText';
+import {
+  fromLabel,
+  modifierValues,
+  plainText,
+  toLabel,
+} from '../../src/components/features/game/log/logText';
 
 describe('log wording (legacy labels)', () => {
   it('from: legacy convertForLog names', () => {
@@ -57,5 +62,65 @@ describe('log wording: game end and rematch (ADR-063)', () => {
 describe('log wording: live ban (ADR-083)', () => {
   it('the room-made line names the banned seat', () => {
     expect(plainText({ kind: 'banned', seat: 1 }, false)).toBe('was banned');
+  });
+});
+
+describe('log wording: full visible log (ADR-084)', () => {
+  it('plain lines of the newly logged actions', () => {
+    expect(plainText({ kind: 'deckReady', main: 50, egg: 5, seat: 0 }, true)).toBe(
+      'Deck Ready (50 Cards, 5 Eggs)',
+    );
+    expect(plainText({ kind: 'startingHand', count: 5, seat: 0 }, true)).toBe(
+      'Starting Hand (5 Cards)',
+    );
+    expect(plainText({ kind: 'securitySet', count: 5, seat: 1 }, false)).toBe(
+      'Security Set (5 Cards)',
+    );
+    expect(plainText({ kind: 'bootStage', stage: 2, seat: 0 }, true)).toBe('Mulligan Phase');
+    expect(plainText({ kind: 'bootStage', stage: 3, seat: 0 }, true)).toBe('Game Start');
+    expect(plainText({ kind: 'startingPlayer', seat: 1 }, false)).toBe('Starting Player');
+    expect(plainText({ kind: 'unsuspendAll', count: 2, seat: 0 }, true)).toBe(
+      'Unsuspend All (2 Stacks)',
+    );
+    expect(plainText({ kind: 'unsuspendAll', count: 1, seat: 0 }, true)).toBe(
+      'Unsuspend All (1 Stack)',
+    );
+    expect(plainText({ kind: 'phase', phase: 'BREEDING', turnPassed: false, seat: 0 }, true)).toBe(
+      'Phase ➟ Breeding',
+    );
+    expect(plainText({ kind: 'phase', phase: 'UNSUSPEND', turnPassed: true, seat: 0 }, true)).toBe(
+      'Pass Turn',
+    );
+    expect(plainText({ kind: 'attackPhase', step: 'WHEN_ATTACKING', seat: 1 }, false)).toBe(
+      'Attack Phase ➟ WHEN ATTACKING',
+    );
+    expect(plainText({ kind: 'attackPhase', step: null, seat: 1 }, false)).toBe('Attack Phase End');
+    expect(plainText({ kind: 'clearIndicators', count: 3, seat: 0 }, true)).toBe('Clear Arrows');
+  });
+
+  it('a card line has no plain text; its modifier values read like the modifier dialog', () => {
+    const card = { uid: 'u', cardId: 'X', name: 'X', owner: 0 as const, hidden: false };
+    expect(
+      plainText(
+        { kind: 'suspend', card, at: { zone: 'battleArea' }, suspended: true, seat: 0 },
+        true,
+      ),
+    ).toBeNull();
+    const modify = {
+      kind: 'modify' as const,
+      card,
+      at: { zone: 'battleArea' as const },
+      plusDp: -1000,
+      plusSecurityAttacks: 1,
+      keywords: ['TAUNT', 'Blocker'],
+      seat: 0 as const,
+    };
+    expect(modifierValues(modify)).toBe('DP -1000, Security Attack +1, Taunt 💢, Blocker');
+    expect(modifierValues({ ...modify, plusDp: 0, plusSecurityAttacks: 0, keywords: [] })).toBe(
+      'none',
+    );
+    expect(modifierValues({ ...modify, colors: ['Red', 'Yellow'] })).toContain(
+      'Colors Red / Yellow',
+    );
   });
 });

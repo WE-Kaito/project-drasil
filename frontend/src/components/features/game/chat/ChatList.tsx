@@ -1,9 +1,13 @@
+import { spectatorChatReportRef } from '@drasil/shared';
 import { useRef } from 'react';
 import { cn } from '@/lib/utils';
+import { useContextMenu } from '../../../../hooks/useContextMenu';
 import { useStickToBottom } from '../../../../hooks/useStickToBottom';
 import { useChatStore } from '../../../../state/chatStore';
 import { useGameStore } from '../../../../state/gameStore';
 import { useMe } from '../../../../data/useMe';
+import { GlassMenu } from '../../../atoms/GlassMenu';
+import { useUserMenu } from '../../friends/useUserMenu';
 import { useGameSession } from '../useGameRelay';
 
 const time = (at: number) =>
@@ -27,14 +31,33 @@ export function ChatList({ className }: { className?: string }) {
 
 /**
  * The spectators' chat (ADR-081): every message with its sender's name; the reader's own ones
- * right ("You"), like the players' chat.
+ * right ("You"), like the players' chat. Another spectator's message has a context menu
+ * (right-click / long press, human 2026-11-11, ADR-084) with the opponent avatar menu's entries:
+ * Add friend, Block, Report (context `spectatorChat`, the game and message as `ref`).
  */
 function SpectatorChatList({ className }: { className?: string }) {
   const messages = useChatStore((s) => s.spectatorMessages);
+  const gameId = useGameSession((s) => s.gameId);
   const { data: me } = useMe();
   const meId = me && !me.banned ? me.id : null;
   const ref = useRef<HTMLDivElement>(null);
   const onScroll = useStickToBottom(ref, messages.length, true);
+  // Event delegation: the message row under the pointer, never an own one.
+  const { menu, close, handlers } = useContextMenu((el) => {
+    const id = el.closest<HTMLElement>('[data-message-id]')?.dataset.messageId;
+    const m = id ? useChatStore.getState().spectatorMessages.find((x) => x.id === id) : undefined;
+    return m && m.userId !== meId ? m : null;
+  });
+  const target = menu?.target;
+  const { entries, dialogs } = useUserMenu(
+    target && gameId
+      ? {
+          userId: target.userId,
+          displayName: target.displayName,
+          report: { context: 'spectatorChat', ref: spectatorChatReportRef(gameId, target.id) },
+        }
+      : null,
+  );
   return (
     <div
       ref={ref}
@@ -49,13 +72,14 @@ function SpectatorChatList({ className }: { className?: string }) {
       {messages.length === 0 ? (
         <p className="px-1 text-white/40">No spectator messages yet.</p>
       ) : (
-        <ol data-testid="spectator-chat" className="flex flex-col gap-1.5">
+        <ol data-testid="spectator-chat" className="flex flex-col gap-1.5" {...handlers}>
           {messages.map((m) => {
             const mine = m.userId === meId;
             return (
               <li
                 key={m.id}
                 data-testid="spectator-chat-message"
+                data-message-id={m.id}
                 data-mine={mine}
                 className="flex max-w-[85%] flex-col gap-0.5 self-start data-[mine=true]:items-end data-[mine=true]:self-end"
               >
@@ -86,6 +110,15 @@ function SpectatorChatList({ className }: { className?: string }) {
           })}
         </ol>
       )}
+      <GlassMenu
+        open={menu !== null && entries.length > 0}
+        x={menu?.x ?? 0}
+        y={menu?.y ?? 0}
+        onClose={close}
+        label={target ? `Options for ${target.displayName}` : 'Spectator options'}
+        entries={entries}
+      />
+      {dialogs}
     </div>
   );
 }

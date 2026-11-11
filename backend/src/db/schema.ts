@@ -1,4 +1,4 @@
-import type { Card, DeckFormat, DeckStatistics } from '@drasil/shared';
+import type { Card, DeckFormat, DeckStatistics, ReportContext } from '@drasil/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -279,7 +279,8 @@ export const directMessagesPending = pgTable(
  * (the admin stats count all active reports and the distinct reporters; an in-memory rate limit in
  * `POST /api/reports` keeps it in bounds). A report counts for 90 days (`REPORT_EXPIRY_MS`); older
  * rows stay and count for nothing. `reason` is one of the shared `REPORT_REASONS`; `context` /
- * `ref` say where it happened (a chat message id or a game id).
+ * `ref` say where it happened (a chat message id, a game id, or game id / message id of a
+ * spectator-chat message).
  */
 export const reports = pgTable(
   'reports',
@@ -293,7 +294,7 @@ export const reports = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     reason: text('reason').notNull(),
-    context: text('context').$type<'chat' | 'game'>(),
+    context: text('context').$type<ReportContext>(),
     ref: text('ref'),
   },
   (t) => [
@@ -305,7 +306,11 @@ export const reports = pgTable(
       'reports_reason_check',
       sql`${t.reason} in ('Verbal Abuse', 'Spam', 'Inappropriate Name', 'Slow Play', 'Cheating')`,
     ),
-    check('reports_context_check', sql`${t.context} is null or ${t.context} in ('chat', 'game')`),
+    // 'spectatorChat' since ADR-084 (migration 0015).
+    check(
+      'reports_context_check',
+      sql`${t.context} is null or ${t.context} in ('chat', 'game', 'spectatorChat')`,
+    ),
   ],
 );
 

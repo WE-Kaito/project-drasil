@@ -376,6 +376,80 @@ test.describe('spectator view, desktop 1440', () => {
   });
 });
 
+test.describe('spectator chat menu (ADR-084)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("another spectator's message: Add friend, Block, Report (spectatorChat); none on own", async ({
+    page,
+  }) => {
+    await installFriendsApi(page, {});
+    const bodies: unknown[] = [];
+    await page.route('**/api/reports', (route) => {
+      bodies.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, body: '' });
+    });
+    await openSpectator(page);
+    await page.getByTestId('comms-side-tab').click();
+    await page.getByTestId('chat-channel').click();
+    const dan = page.getByTestId('spectator-chat-message').filter({ hasText: 'Amy is ahead' });
+    await dan.click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Options for Dan' });
+    await expect(menu.getByRole('menuitem')).toHaveText(['Add friend', 'Block', 'Report']);
+    await page.getByTestId('comms-window').screenshot({ path: `${SHOTS}/spectator-chat-menu.png` });
+    await menu.getByRole('menuitem', { name: 'Report' }).click();
+    await expect(page.getByRole('heading', { name: 'Report Dan' })).toBeVisible();
+    const dialog = page.getByTestId('report-dialog');
+    await dialog.getByText('Spam', { exact: true }).click();
+    await dialog.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByTestId('report-notice')).toHaveText('Thank you, your report was sent.');
+    expect(bodies).toEqual([
+      { userId: 'u-dan', reason: 'Spam', context: 'spectatorChat', ref: `${GAME_ID}/s1` },
+    ]);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+
+    // an own message has no menu (the browser's own menu stays)
+    await page.evaluate(
+      (m) =>
+        (
+          globalThis as unknown as {
+            __drasilGameRoom: { handlers: { onSpectatorChat(m: unknown): void } };
+          }
+        ).__drasilGameRoom.handlers.onSpectatorChat(m),
+      { id: 's2', userId: 'u1', displayName: 'Tamer', text: 'mine', at: Date.now() },
+    );
+    const own = page.getByTestId('spectator-chat-message').filter({ hasText: 'mine' });
+    await expect(own).toHaveAttribute('data-mine', 'true');
+    await own.click({ button: 'right' });
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  test.describe('touch', () => {
+    test.use({ hasTouch: true });
+
+    test('a long press opens the same menu', async ({ page }) => {
+      await installFriendsApi(page, {});
+      await openSpectator(page);
+      await page.getByTestId('comms-side-tab').click();
+      await page.getByTestId('chat-channel').click();
+      const dan = page.getByTestId('spectator-chat-message').filter({ hasText: 'Amy is ahead' });
+      const b = (await dan.boundingBox())!;
+      const [x, y] = [b.x + 10, b.y + b.height - 8];
+      // a touch pointer held for the long-press time (no movement)
+      await dan.dispatchEvent('pointerdown', {
+        pointerType: 'touch',
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+      });
+      await page.waitForTimeout(650);
+      await dan.dispatchEvent('pointerup', { pointerType: 'touch', clientX: x, clientY: y });
+      await expect(
+        page.getByRole('menu', { name: 'Options for Dan' }).getByRole('menuitem'),
+      ).toHaveText(['Add friend', 'Block', 'Report']);
+    });
+  });
+});
+
 test.describe('spectator view, compact 667×375', () => {
   test.use({ viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true });
 

@@ -30,7 +30,7 @@ export function LogList({ className }: { className?: string }) {
       ) : (
         <ol data-testid="log" className="flex flex-col gap-1">
           {log.map((item) => (
-            <LogEntryView key={item.id} entry={item.entry} viewer={seat} />
+            <LogEntryView key={item.id} entry={item.entry} viewer={seat} at={item.at} />
           ))}
         </ol>
       )}
