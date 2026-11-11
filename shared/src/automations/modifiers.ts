@@ -1,6 +1,6 @@
 import type { Card } from '../types/card';
 import type { CardInstance, Modifiers, PlayerState } from '../types/state';
-import { hasModifierMenu } from '../effects/fieldKeywords';
+import { extractStandaloneEffectKeywords, hasModifierMenu } from '../effects/fieldKeywords';
 
 /** Legacy modifier menu: at most 6 keyword tags, at most 3 colours. */
 export const MAX_KEYWORDS = 6;
@@ -103,6 +103,21 @@ export function addModifiers(
     colors: [...m.colors],
   };
 }
+
+/**
+ * Auto-SICK on play (human 2026-11-11, divergence #119): a Digimon (`cardType` exactly "Digimon")
+ * played from the hand as a new battle-area stack enters sick unless its main effect has ＜Rush＞
+ * as a standalone keyword (the same detection as the field keyword badges, so "gains ＜Rush＞"
+ * prose does not count; inherited / link effects are not looked at).
+ */
+export function entersSick(card: Pick<Card, 'cardType' | 'mainEffect'> | undefined): boolean {
+  if (!card || card.cardType !== 'Digimon') return false;
+  return !extractStandaloneEffectKeywords(card.mainEffect).includes('Rush');
+}
+
+/** The SICK marker added the way the "Set Modifiers" marker toggle adds it (outside the 6 tags). */
+export const withSickMarker = (m: Modifiers): Modifiers =>
+  addModifiers(m, { plusDp: 0, plusSecurityAttacks: 0, markers: { SICK: true } });
 
 /** True when `m` equals the defaults for these printed colours (nothing for a clear to reset). */
 export function isDefaultModifiers(m: Modifiers, printedColors: readonly string[]): boolean {

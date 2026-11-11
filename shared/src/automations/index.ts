@@ -7,9 +7,11 @@ export {
   battleAreaClearTargets,
   battleAreaModifierTargets,
   defaultModifiers,
+  entersSick,
   isDefaultModifiers,
   inheritModifiers,
   validateModifiers,
+  withSickMarker,
 } from './modifiers';
 export type { MarkerChanges, MarkerKeyword } from './modifiers';
 export {

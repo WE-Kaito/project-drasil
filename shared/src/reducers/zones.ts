@@ -5,10 +5,15 @@
 import type { CardInstance, PileZone, PlayerState, Stack } from '../types/state';
 import type { MoveTarget } from '../types/actions';
 import { faceUpAfterMove } from '../automations/faceRules';
-import { defaultModifiers, inheritModifiers } from '../automations/modifiers';
+import {
+  defaultModifiers,
+  entersSick,
+  inheritModifiers,
+  withSickMarker,
+} from '../automations/modifiers';
 import { isEmptyStack, makeStackId } from '../automations/stacks';
 import { destroysToken, resetsModifiers, type ZoneKind } from '../automations/zoneRules';
-import { isToken, printedColors, type ReducerContext } from './context';
+import { isToken, printedColors, resolveCard, type ReducerContext } from './context';
 
 export type Found =
   | { zone: PileZone; index: number; card: CardInstance }
@@ -270,7 +275,7 @@ function reorder(
 
 /**
  * Move one card (legacy server `updateBoardStateForCardMove` / `updateBoardStateForStackMove` merged):
- * remove → token destruction → modifier reset → facing → place (with stacking inheritance).
+ * remove → token destruction → modifier reset → facing → auto-SICK → place (with stacking inheritance).
  */
 export function moveOne(
   p: PlayerState,
@@ -294,5 +299,13 @@ export function moveOne(
     card = { ...card, modifiers: defaultModifiers(printedColors(ctx, card.cardId)) };
   const face = faceUp ?? faceUpAfterMove(found.zone, toZone, card.faceUp);
   if (face !== card.faceUp) card = { ...card, faceUp: face };
+  // Auto-SICK (divergence #119): hand → new battle-area stack, face up, Digimon without ＜Rush＞.
+  if (
+    found.zone === 'hand' &&
+    to.kind === 'newStack' &&
+    card.faceUp &&
+    entersSick(resolveCard(ctx, card.cardId))
+  )
+    card = { ...card, modifiers: withSickMarker(card.modifiers) };
   return placeCard(player, card, to, carried, ctx);
 }

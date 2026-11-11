@@ -53,6 +53,16 @@ function withStack(state: GameState, seat: Seat) {
   return { state: next, stackId: next.players[seat].battleArea.at(-1)!.id };
 }
 
+/**
+ * `withStack`, then the auto-SICK (divergence #119) cleared: `unsuspendAll` leaves sick stacks
+ * suspended (legacy `unsuspendStacks`), so the unsuspend sound needs a stack that is not sick.
+ */
+function withAwakeStack(state: GameState, seat: Seat) {
+  const r = withStack(state, seat);
+  const top = r.state.players[seat].battleArea.at(-1)!.cards.at(-1)!;
+  return { ...r, state: play([{ type: 'clearModifiers', seat, uid: top.uid }], r.state) };
+}
+
 describe('soundForAction', () => {
   let s: GameState;
   beforeEach(() => {
@@ -294,7 +304,7 @@ describe('soundForAction', () => {
     });
 
     it('unsuspendAll → unsuspend locally only', () => {
-      const { state, stackId } = withStack(s, 0);
+      const { state, stackId } = withAwakeStack(s, 0);
       const suspended = play([{ type: 'toggleSuspend', seat: 0, stackId }], state);
       expect(both(suspended, { type: 'unsuspendAll', seat: 0 })).toEqual(['unsuspend', null]);
     });
@@ -507,7 +517,7 @@ describe('soundForAction', () => {
     });
 
     it('3: suspend → suspend, unsuspend (single and all) → unsuspend', () => {
-      const { state, stackId } = withStack(s, 0);
+      const { state, stackId } = withAwakeStack(s, 0);
       const tapped = play([{ type: 'toggleSuspend', seat: 0, stackId }], state);
       expect(hear(state, { type: 'toggleSuspend', seat: 0, stackId }).sound).toBe('suspend');
       expect(hear(tapped, { type: 'toggleSuspend', seat: 0, stackId }).sound).toBe('unsuspend');
