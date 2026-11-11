@@ -166,6 +166,15 @@ test.describe('Spectate window on /game', () => {
       await expect(rows.nth(1).getByTestId('spectate-title')).toHaveText("Cat's pauper night");
       await expect(rows.nth(1).getByTestId('spectate-lock')).toBeVisible();
       await expect(rows.nth(2).getByTestId('spectate-format-label')).toHaveText('Starter Matchups');
+      // human 2026-11-11: rows 4.5rem; the list area at least 10 rows tall (3 rows here)
+      for (const h of await rows.evaluateAll((els) =>
+        els.map((e) => e.getBoundingClientRect().height),
+      ))
+        expect(h).toBeCloseTo(72, 0);
+      const area = await window
+        .locator('ul')
+        .evaluate((ul) => ul.parentElement!.getBoundingClientRect().height);
+      expect(Math.abs(area - (10 * 72 + 8))).toBeLessThanOrEqual(1);
       await page.screenshot({ path: `${SHOTS}/spectate-window-${width}.png` });
 
       // the format filter in the title bar

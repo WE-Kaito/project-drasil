@@ -108,6 +108,13 @@ export function PasswordDialog({
 
 type Filter = LobbyFormat | 'all';
 
+/**
+ * The list area: n rows of 3rem (dividers inside) and the list's 0.5rem padding; at least
+ * 5 rows, at most 20 (human 2026-11-11).
+ */
+const ROOM_LIST_CONTENT =
+  'min-h-[calc(5*3rem+0.5rem)] max-h-[calc(20*3rem+0.5rem)] overflow-y-auto overscroll-contain';
+
 /** The empty-list text for the active filters. */
 const emptyText = (filter: Filter, hidePassword: boolean) =>
   `No open ${filter === 'all' ? '' : `${lobbyFormatLabel(filter)} `}rooms${
@@ -118,7 +125,8 @@ const emptyText = (filter: Filter, hidePassword: boolean) =>
  * Open rooms on `/game` (ADR-078), below the create section: the live list of public custom rooms
  * that are not full and not started, without rooms of users I block or who block me (filtered by
  * the server). A window like Spectate's (human 2026-11-09): title bar with "Hide password rooms"
- * and the format filter (All, the room formats); it fits its rows up to 28rem, then scrolls. Each
+ * and the format filter (All, the room formats); at least 5 rows tall, it grows with its rows up to
+ * 20, then scrolls (human 2026-11-11). Each
  * row: title, leader, format, players x/2, spectators and Join (the room seats me as a player
  * while a seat is free; a password room asks first).
  */
@@ -140,8 +148,7 @@ export function RoomList({ disabled }: { disabled: boolean }) {
         role="region"
         aria-label="Open rooms"
         data-testid="room-list"
-        // Fits its rows, at most 28rem (about seven rows), then scrolls inside.
-        className="max-h-[28rem] w-full"
+        className="w-full"
         wrapControls
         title={
           <h2 className="truncate font-frutiger text-base font-bold text-[color:var(--headline-dodger)] [text-shadow:var(--headline-dodger-glow)]">
@@ -173,7 +180,9 @@ export function RoomList({ disabled }: { disabled: boolean }) {
             </GlassSelect>
           </div>
         }
-        contentClassName="overflow-y-auto overscroll-contain"
+        // Rows are 3rem high: at least 5 rows tall, grows with its rows up to 20, then scrolls
+        // (human 2026-11-11).
+        contentClassName={ROOM_LIST_CONTENT}
       >
         {list.status === 'loading' ? (
           <p role="status" className="p-4 text-sm text-white/60">
@@ -194,7 +203,7 @@ export function RoomList({ disabled }: { disabled: boolean }) {
                 key={room.gameId}
                 data-testid="room-row"
                 data-game-id={room.gameId}
-                className="flex min-h-12 items-center gap-3 rounded-md px-2 py-1.5 hover:bg-white/5"
+                className="flex h-12 items-center gap-3 rounded-md px-2 py-1.5 hover:bg-white/5"
               >
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-sky-50">

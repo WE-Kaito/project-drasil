@@ -25,6 +25,13 @@ const formatLabel = (format: string) => (isLobbyFormat(format) ? lobbyFormatLabe
 
 type Filter = LobbyFormat | 'all';
 
+/**
+ * The list area: n rows of 4.5rem (dividers inside) and the list's 0.5rem padding; at least
+ * 10 rows, it grows with its rows up to 20, then scrolls (human 2026-11-11).
+ */
+const SPECTATE_CONTENT =
+  'min-h-[calc(10*4.5rem+0.5rem)] max-h-[calc(20*4.5rem+0.5rem)] overflow-y-auto overscroll-contain';
+
 function Contestant({ player, side }: { player: SpectatePlayer; side: 'left' | 'right' }) {
   return (
     <span
@@ -53,7 +60,8 @@ function Contestant({ player, side }: { player: SpectatePlayer; side: 'left' | '
  * format filter in the title bar (All, the room formats incl. Quick Play's Standard / Starter
  * Matchups). Lists, live, the running games I may watch (the server filters: listed, spectators
  * allowed, no block with a player): the room name with its format, below it the two contestants,
- * right the Spectate button; a lock where I need the password (asked in a dialog).
+ * right the Spectate button; a lock where I need the password (asked in a dialog). At least 10
+ * rows tall, it grows with its rows up to 20, then scrolls (human 2026-11-11).
  */
 export function SpectateView({ disabled }: { disabled: boolean }) {
   const list = useSpectateList();
@@ -66,7 +74,7 @@ export function SpectateView({ disabled }: { disabled: boolean }) {
     <>
       <GlassWindow
         data-testid="spectate-window"
-        className="h-[calc(100dvh-9.5rem)] min-h-[24rem] w-full"
+        className="w-full"
         wrapControls
         title={
           <h2 className="flex items-center gap-2 truncate font-frutiger text-base font-bold text-[color:var(--headline-dodger)] [text-shadow:var(--headline-dodger-glow)]">
@@ -89,7 +97,7 @@ export function SpectateView({ disabled }: { disabled: boolean }) {
             ))}
           </GlassSelect>
         }
-        contentClassName="overflow-y-auto overscroll-contain"
+        contentClassName={SPECTATE_CONTENT}
       >
         {list.status === 'loading' ? (
           <p role="status" className="p-4 text-sm text-white/60">
@@ -112,7 +120,7 @@ export function SpectateView({ disabled }: { disabled: boolean }) {
                 key={game.gameId}
                 data-testid="spectate-row"
                 data-game-id={game.gameId}
-                className="flex min-h-16 items-center gap-3 rounded-md px-2 py-2 hover:bg-white/5"
+                className="flex h-[4.5rem] items-center gap-3 rounded-md px-2 py-2 hover:bg-white/5"
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <span className="flex min-w-0 items-center gap-2">

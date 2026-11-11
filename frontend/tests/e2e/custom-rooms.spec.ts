@@ -90,6 +90,15 @@ test.describe('/game: create section and room list', () => {
       const createTile = (await createSection(page).locator('..').boundingBox())!;
       const list = (await roomList(page).boundingBox())!;
       await expect(page.getByTestId('create-room-divider')).toHaveCount(0);
+      // human 2026-11-11: rows 3rem; the list area at least 5 rows tall (2 rows here)
+      for (const h of await roomList(page)
+        .getByTestId('room-row')
+        .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
+        expect(h).toBeCloseTo(48, 0);
+      const area = await roomList(page)
+        .locator('ul')
+        .evaluate((ul) => ul.parentElement!.getBoundingClientRect().height);
+      expect(Math.abs(area - (5 * 48 + 8))).toBeLessThanOrEqual(1);
       if (width > 767) {
         expect(Math.abs(createTile.y - qp.y)).toBeLessThanOrEqual(0.5);
         expect(Math.abs(createTile.height - qp.height)).toBeLessThanOrEqual(0.5);
@@ -111,8 +120,8 @@ test.describe('/game: create section and room list', () => {
       expect(Math.abs(list.width - cards.width)).toBeLessThanOrEqual(0.5);
       // same container width as before: max-w-screen-md (768) minus the 16 px gutters
       expect(cards.width).toBe(Math.min(width, 768) - 32);
-      // the window fits its two rows (no full-height window)
-      expect(list.height).toBeLessThan(260);
+      // two rooms: the window keeps its 5-row minimum (no full-height window)
+      expect(list.height).toBeLessThan(340);
       // Create card: one column, top to bottom name, password, format (+ rule), the two switch
       // rows (label + right-aligned switch), the full-width Create button at the card's bottom.
       const box = async (loc: ReturnType<Page['getByTestId']>) => (await loc.boundingBox())!;
@@ -325,25 +334,30 @@ test.describe('/game: create section and room list', () => {
     );
     await list.getByText('Hide password rooms').click();
     await expect(rows).toHaveCount(1);
-    // many rooms: the window stops growing and scrolls inside
-    await pushRooms(
-      page,
-      Array.from({ length: 14 }, (_, i) => ({
-        ...ROOMS[0]!,
-        gameId: `g-${i}`,
-        title: `Room ${i}`,
-      })),
-    );
-    await expect(rows).toHaveCount(14);
-    const box = (await list.boundingBox())!;
-    expect(box.height).toBeLessThanOrEqual(448 + 0.5);
+    // 14 rooms: the window grows with them, no scrolling
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...ROOMS[0]!, gameId: `g-${i}`, title: `Room ${i}` }));
     const scroll = list.locator('ul').locator('xpath=..');
-    expect(
-      await scroll.evaluate((el) => {
+    const overflows = () =>
+      scroll.evaluate((el) => {
         const e = el as unknown as { scrollHeight: number; clientHeight: number };
         return e.scrollHeight > e.clientHeight;
-      }),
-    ).toBe(true);
+      });
+    const areaHeight = () =>
+      scroll.evaluate(
+        (el) =>
+          (el as unknown as { getBoundingClientRect(): { height: number } }).getBoundingClientRect()
+            .height,
+      );
+    await pushRooms(page, many(14));
+    await expect(rows).toHaveCount(14);
+    expect(Math.abs((await areaHeight()) - (14 * 48 + 8))).toBeLessThanOrEqual(1);
+    expect(await overflows()).toBe(false);
+    // 24 rooms: the window stops at 20 rows and scrolls inside (human 2026-11-11)
+    await pushRooms(page, many(24));
+    await expect(rows).toHaveCount(24);
+    expect(Math.abs((await areaHeight()) - (20 * 48 + 8))).toBeLessThanOrEqual(1);
+    expect(await overflows()).toBe(true);
   });
 
   test('room list: live updates and Join opens the room', async ({ page }) => {
