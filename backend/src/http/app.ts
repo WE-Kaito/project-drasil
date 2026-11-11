@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { env } from '../env';
+import { adminRoutes } from './admin';
 import { authRoutes } from './auth';
 import { cardRoutes } from './cards';
 import { chatRoutes } from './chat';
@@ -8,6 +9,7 @@ import { deckRoutes } from './decks';
 import { friendRoutes } from './friends';
 import { lobbyRoutes } from './lobbies';
 import { meRoutes } from './me';
+import { reportRoutes } from './reports';
 
 export const app = new Hono();
 
@@ -35,3 +37,7 @@ app.route('/api/chat', chatRoutes);
 app.route('/api/friends', friendRoutes);
 
 app.route('/api/lobbies', lobbyRoutes);
+
+app.route('/api/reports', reportRoutes);
+
+app.route('/api/admin', adminRoutes);

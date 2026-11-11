@@ -18,6 +18,10 @@ export interface MeUser {
   discordAvatarUnlocked: boolean;
   /** The user's Discord avatar (or Discord's default avatar) as a static PNG URL. */
   discordAvatarUrl: string;
+  /** In `ADMIN_DISCORD_IDS`: the admin area (gavel button) shows (ADR-083). */
+  isAdmin: boolean;
+  /** Reports against the user younger than 90 days (ADR-083); drives the warning dialog. */
+  activeReports: number;
 }
 
 /** `PATCH /api/me` request body; at least one field. */

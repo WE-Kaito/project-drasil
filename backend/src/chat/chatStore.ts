@@ -114,6 +114,32 @@ export async function findMessage(
   return row ?? null;
 }
 
+/**
+ * A message as a report shows it (ADR-083): text, author and time, looked up by id on the server
+ * (never the client's text). Null when it no longer exists (deleted or pruned).
+ */
+export async function findMessageForReport(id: string): Promise<{
+  id: string;
+  userId: string;
+  authorName: string;
+  body: string;
+  createdAt: number;
+} | null> {
+  const [row] = await db
+    .select({
+      id: chatMessages.id,
+      userId: chatMessages.userId,
+      authorName: users.displayName,
+      body: chatMessages.body,
+      createdAt: chatMessages.createdAt,
+    })
+    .from(chatMessages)
+    .innerJoin(users, eq(users.id, chatMessages.userId))
+    .where(eq(chatMessages.id, id))
+    .limit(1);
+  return row ? { ...row, createdAt: row.createdAt.getTime() } : null;
+}
+
 export interface NewChatMessage {
   id: string;
   author: GlobalChatAuthor;

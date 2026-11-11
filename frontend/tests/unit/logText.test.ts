@@ -53,3 +53,9 @@ describe('log wording: game end and rematch (ADR-063)', () => {
     expect(plainText({ kind: 'rematch', seat: 0 }, true)).toBe('Rematch');
   });
 });
+
+describe('log wording: live ban (ADR-083)', () => {
+  it('the room-made line names the banned seat', () => {
+    expect(plainText({ kind: 'banned', seat: 1 }, false)).toBe('was banned');
+  });
+});

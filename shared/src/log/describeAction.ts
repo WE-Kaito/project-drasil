@@ -122,6 +122,11 @@ export type LogEvent =
   | { kind: 'surrender' }
   /** Relay-issued (#105): the seat left the running game, or ran out of time (ADR-067). */
   | { kind: 'forfeit'; reason: 'left' | 'timeout' }
+  /**
+   * Room-made (ADR-083): the seat's user was banned by an admin during the game; the room then
+   * removes them and commits `forfeit` (`left`) for the seat.
+   */
+  | { kind: 'banned' }
   | { kind: 'rematch' };
 
 export type LogEntry = LogEvent & { seat: Seat };

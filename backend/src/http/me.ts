@@ -9,14 +9,19 @@ import {
 } from '@drasil/shared';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { isAdminDiscordId } from '../auth/admin';
 import { discordAvatarUnlocked, usesDiscordAvatar } from '../auth/discordAvatar';
 import { requireSession, type SessionVariables } from '../auth/middleware';
 import { db } from '../db/client';
 import { DISPLAY_NAME_INDEX, isUniqueViolation } from '../db/errors';
 import { users, type User } from '../db/schema';
 import { notifyDisplayNameChanged } from '../rooms/presenceNotify';
+import { countActiveReports } from '../reports/reportStore';
 
-const toMeUser = (user: User): MeUser => ({
+/** Clock of the active-report count (tests move it). */
+export const meClock = { now: () => Date.now() };
+
+const toMeUser = (user: User, activeReports: number): MeUser => ({
   id: user.id,
   discordId: user.discordId,
   displayName: user.displayName,
@@ -29,6 +34,9 @@ const toMeUser = (user: User): MeUser => ({
   useDiscordAvatar: usesDiscordAvatar(user),
   discordAvatarUnlocked: discordAvatarUnlocked(user),
   discordAvatarUrl: discordAvatarUrl(user.discordId, user.discordAvatar),
+  // ADR-083: the admin area and the reported-user warning.
+  isAdmin: isAdminDiscordId(user.discordId),
+  activeReports,
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -38,12 +46,12 @@ export const meRoutes = new Hono<{ Variables: SessionVariables }>();
 
 meRoutes.use(requireSession);
 
-meRoutes.get('/', (c) => {
+meRoutes.get('/', async (c) => {
   const user = c.get('user');
   if (user.banned) {
     return c.json<BannedResponse>({ error: 'banned', reason: user.banReason }, 403);
   }
-  return c.json<MeUser>(toMeUser(user));
+  return c.json<MeUser>(toMeUser(user, await countActiveReports(user.id, meClock.now())));
 });
 
 meRoutes.patch('/', async (c) => {
@@ -97,5 +105,5 @@ meRoutes.patch('/', async (c) => {
   if (update.displayName !== undefined && update.displayName !== user.displayName) {
     await notifyDisplayNameChanged(row.id, row.displayName);
   }
-  return c.json<MeUser>(toMeUser(row));
+  return c.json<MeUser>(toMeUser(row, await countActiveReports(row.id, meClock.now())));
 });

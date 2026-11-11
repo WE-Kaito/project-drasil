@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router';
 import { DirectChatDock } from '../friends/DirectChat';
+import { ReportWarningDialog } from '../reports/ReportWarningDialog';
 import { PresenceConnector } from './PresenceConnector';
 
 /**
@@ -14,6 +15,8 @@ export function SessionLayout() {
       <PresenceConnector />
       {/* Private chat window (ADR-079): app-wide, also over the game shell. */}
       <DirectChatDock />
+      {/* Reported users (ADR-083): the warning, also over board pages. */}
+      <ReportWarningDialog />
     </>
   );
 }

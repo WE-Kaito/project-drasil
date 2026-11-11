@@ -10,6 +10,7 @@ import { Avatar } from '../../atoms/Avatar';
 import { RoundAvatar } from '../../atoms/RoundAvatar';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassNav } from '../../atoms/GlassNav';
+import { AdminButton } from '../admin/AdminButton';
 import { FriendsButton } from '../friends/FriendsButton';
 import { SoundControls } from '../sound/SoundControls';
 import { PresenceIndicator } from './PresenceIndicator';
@@ -79,14 +80,21 @@ export function AppShell({ variant = 'default' }: AppShellProps) {
             </Link>
             <PresenceIndicator />
             <SoundControls />
+            {/* Admins only (ADR-083): bans and reports. */}
+            <AdminButton />
             {/* Friends (ADR-075) replaced the inert notifications bell. */}
             <FriendsButton />
+            {/* Icon only, red (human 2026-11-11). */}
             <GlassButton
               blur={false}
-              icon={<FontAwesomeIcon icon={faRightFromBracket} />}
+              size="icon"
+              aria-label="Logout"
+              title="Logout"
+              data-testid="logout-button"
+              className="text-rose-400"
               onClick={() => void logout()}
             >
-              Logout
+              <FontAwesomeIcon icon={faRightFromBracket} />
             </GlassButton>
           </div>
         </GlassNav>

@@ -2,6 +2,7 @@ import { faCircleCheck, faCircleXmark } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId } from 'react';
 import { useBlocker } from 'react-router';
+import { useMe } from '../../../data/useMe';
 import { useGameStore } from '../../../state/gameStore';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassDialog } from '../../atoms/GlassDialog';
@@ -20,7 +21,9 @@ import { useGameSession } from './useGameRelay';
 export function LeaveGameGuard() {
   const seated = useGameSession((s) => s.status === 'playing' && !s.spectator);
   const unresolved = useGameStore((s) => s.result === null);
-  const guarded = seated && unresolved;
+  // A live ban (ADR-083) sends the user to the banned login screen: never held.
+  const banned = useMe().data?.banned === true;
+  const guarded = seated && unresolved && !banned;
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       guarded && currentLocation.pathname !== nextLocation.pathname,

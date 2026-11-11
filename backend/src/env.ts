@@ -26,4 +26,6 @@ export const env = {
   discordClientId: read('DISCORD_CLIENT_ID'),
   discordClientSecret: read('DISCORD_CLIENT_SECRET'),
   databaseUrl: read('DATABASE_URL'),
+  /** Optional (ADR-083): Discord webhook for new reports; empty = no webhook post. */
+  discordWebhookUrl: process.env.DISCORD_WEBHOOK_URL || undefined,
 } as const;

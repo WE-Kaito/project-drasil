@@ -2,6 +2,7 @@ import { matchMaker, Server } from '@colyseus/core';
 import { Client, type Room as ClientRoom } from '@colyseus/sdk';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import {
+  BANNED_CLOSE_CODE,
   GAME_DECK_PICK,
   GAME_INFO,
   GAME_LOBBY,
@@ -24,6 +25,7 @@ import {
   type RoomListMessage,
 } from '@drasil/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { kickBannedUser } from '../src/rooms/banKick';
 import { GameRoom } from '../src/rooms/GameRoom';
 import { PresenceRoom } from '../src/rooms/PresenceRoom';
 import { RoomListRoom } from '../src/rooms/RoomListRoom';
@@ -318,6 +320,20 @@ describe('lobby stage', () => {
       code: 403,
       message: 'kicked',
     });
+  });
+
+  it('live ban (ADR-083): a banned member is closed with the ban code and leaves the lobby; a banned leader dissolves it', async () => {
+    const gameId = await newLobby('amy');
+    const amy = await enter('tok-amy', gameId);
+    const bob = await enter('tok-bob', gameId);
+    const cat = await enter('tok-cat', gameId);
+    await until(() => expect(last(amy.lobby).participants).toHaveLength(3));
+    await kickBannedUser('u-cat');
+    await until(() => expect(cat.leftCode()).toBe(BANNED_CLOSE_CODE));
+    await until(() => expect(roles(last(amy.lobby))).toEqual(['Amy:player', 'bob:player']));
+    await kickBannedUser('u-amy');
+    await until(() => expect(bob.leftCode()).toBe(GAME_LOBBY_CLOSED_CODE));
+    expect(getLobby(gameId)).toBeNull();
   });
 
   it('a non-leader leaving frees the seat; the leader leaving dissolves the lobby', async () => {

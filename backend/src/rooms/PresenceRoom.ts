@@ -1,5 +1,6 @@
 import { Room, type AuthContext, type Client } from '@colyseus/core';
 import {
+  ACCOUNT_BANNED,
   DM_SEND,
   FRIENDS_EVENT,
   LOBBY_INVITE,
@@ -9,6 +10,7 @@ import {
   type PresenceMessage,
   type PresenceUser,
 } from '@drasil/shared';
+import { clientsOfUser, closeUserConnections } from './banKick';
 import { DM_PRUNE_INTERVAL_MS, DirectMessageRelay } from './directMessages';
 import { isInGame, onInGameChange } from './inGame';
 import { LobbyInviteRelay } from './lobbyInviteRelay';
@@ -144,6 +146,16 @@ export class PresenceRoom extends Room {
         client.send(FRIENDS_EVENT, event);
       }
     }
+  }
+
+  /**
+   * Live ban (ADR-083, via `kickBannedUser`): tells every connection of `userId` (`ACCOUNT_BANNED`;
+   * the client refetches `/api/me` and shows the banned screen), then closes them with
+   * `BANNED_CLOSE_CODE`; `onLeave` takes them off the online list.
+   */
+  kickBanned(userId: string) {
+    for (const client of clientsOfUser(this, userId)) client.send(ACCOUNT_BANNED, {});
+    closeUserConnections(this, userId);
   }
 
   private broadcastPresence() {

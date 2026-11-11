@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
@@ -273,7 +274,43 @@ export const directMessagesPending = pgTable(
   ],
 );
 
+/**
+ * User reports (ADR-083): one row per report; the same reporter may report the same user again
+ * (the admin stats count all active reports and the distinct reporters; an in-memory rate limit in
+ * `POST /api/reports` keeps it in bounds). A report counts for 90 days (`REPORT_EXPIRY_MS`); older
+ * rows stay and count for nothing. `reason` is one of the shared `REPORT_REASONS`; `context` /
+ * `ref` say where it happened (a chat message id or a game id).
+ */
+export const reports = pgTable(
+  'reports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reporterId: text('reporter_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reportedId: text('reported_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    reason: text('reason').notNull(),
+    context: text('context').$type<'chat' | 'game'>(),
+    ref: text('ref'),
+  },
+  (t) => [
+    // The reported user's active reports (stats, /api/me, the admin list) by age.
+    index('reports_reported_id_created_at_idx').on(t.reportedId, t.createdAt),
+    index('reports_reporter_id_idx').on(t.reporterId),
+    check('reports_not_self_check', sql`${t.reporterId} <> ${t.reportedId}`),
+    check(
+      'reports_reason_check',
+      sql`${t.reason} in ('Verbal Abuse', 'Spam', 'Inappropriate Name', 'Slow Play', 'Cheating')`,
+    ),
+    check('reports_context_check', sql`${t.context} is null or ${t.context} in ('chat', 'game')`),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Deck = typeof decks.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type ChatMessageRow = typeof chatMessages.$inferSelect;
+export type ReportRow = typeof reports.$inferSelect;

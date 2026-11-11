@@ -25,13 +25,14 @@ import { dm, useDmUnread } from '../../../state/dmStore';
 import { usePresenceStore } from '../../../state/presenceStore';
 import { IconButton } from '../../atoms/IconButton';
 import { GlassAccordion } from '../../molecules/GlassAccordion';
+import { SectionTitle, UserRow as SharedUserRow } from '../../molecules/UserRow';
 import type { ConfirmUserAction } from './ConfirmUserDialog';
 import { FriendAvatar } from './FriendAvatar';
 import { InviteButton, InviteStatus, LobbyInvitesSection } from './LobbyInvites';
 import { SpectateFriendButton } from './SpectateFriendButton';
 import { useIsInGame, useIsOnline, useMeId } from './useFriendState';
 
-/** One user row: avatar + name left, actions right. `dimmed`: offline (avatar and name grey). */
+/** A friends-panel row: the shared `UserRow` with the friend's avatar (offline: dimmed). */
 function UserRow({
   user,
   dimmed = false,
@@ -44,33 +45,16 @@ function UserRow({
   children: ReactNode;
 }) {
   return (
-    <li
-      data-testid={testId}
-      data-user-id={user.id}
-      data-online={!dimmed}
-      className="group flex min-h-10 items-center gap-2 rounded-md px-1.5 py-1 hover:bg-white/5"
+    <SharedUserRow
+      userId={user.id}
+      displayName={user.displayName}
+      avatar={<FriendAvatar user={user} />}
+      dimmed={dimmed}
+      testId={testId}
+      nameTestId="friend-name"
     >
-      <FriendAvatar
-        user={user}
-        className="transition-[filter,opacity] group-data-[online=false]:opacity-50 group-data-[online=false]:grayscale"
-      />
-      <span
-        data-testid="friend-name"
-        title={user.displayName}
-        className="min-w-0 flex-1 truncate text-sm font-medium text-sky-50 group-data-[online=false]:text-white/45"
-      >
-        {user.displayName}
-      </span>
-      <span className="flex shrink-0 items-center">{children}</span>
-    </li>
-  );
-}
-
-function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="px-1.5 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-sky-200/80 uppercase select-none">
       {children}
-    </h3>
+    </SharedUserRow>
   );
 }
 

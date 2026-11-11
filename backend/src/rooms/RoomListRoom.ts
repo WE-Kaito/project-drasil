@@ -2,6 +2,7 @@ import { Room, ServerError, type AuthContext, type Client, type Delayed } from '
 import { ROOM_LIST, visibleGames, visibleRooms, type RoomListMessage } from '@drasil/shared';
 import { blockedEither, friendIdsOf } from '../friends/friendStore';
 import { allGames, allLobbies, onLobbiesChange } from './lobbyRegistry';
+import { closeUserConnections } from './banKick';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
 /** `client.auth` of a room list viewer: the user plus their blocks (both directions) and friends. */
@@ -55,6 +56,11 @@ export class RoomListRoom extends Room {
 
   override onJoin(client: Client) {
     client.send(ROOM_LIST, this.listFor(client));
+  }
+
+  /** Live ban (ADR-083, via `kickBannedUser`): closes the user's connections here. */
+  kickBanned(userId: string) {
+    closeUserConnections(this, userId);
   }
 
   override onDispose() {

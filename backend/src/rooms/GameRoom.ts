@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Room, ServerError, type AuthContext, type Client, type Delayed } from '@colyseus/core';
 import {
+  BANNED_CLOSE_CODE,
   CHAT_MESSAGE,
   DEFAULT_EGG_SLEEVE_ID,
   DEFAULT_SLEEVE_ID,
@@ -331,6 +332,8 @@ export class GameRoom extends Room {
   private readonly spectatorChatHistory: SpectatorChatMessage[] = [];
   /** When the seats were set (Quick Play: creation; custom room: start); the list's order. */
   private seatedAt = 0;
+  /** Users banned while in this room (ADR-083): a pending reconnection of theirs is closed. */
+  private readonly bannedUsers = new Set<string>();
 
   static override async onAuth(
     token: string,
@@ -628,6 +631,12 @@ export class GameRoom extends Room {
   override onReconnect(client: Client) {
     this.dropped.delete(client.sessionId);
     const userId = this.sessionUsers.get(client.sessionId);
+    // Banned while the connection was down (ADR-083).
+    if (userId && this.bannedUsers.has(userId)) {
+      this.closing.add(client.sessionId);
+      client.leave(BANNED_CLOSE_CODE);
+      return;
+    }
     if (this.lobby && !this.lobby.started) {
       // Kicked while the connection was down.
       if (!userId || !this.lobby.members.has(userId)) {
@@ -1032,6 +1041,49 @@ export class GameRoom extends Room {
       client.leave(GAME_LOBBY_KICKED_CODE);
     }
     this.lobbyChanged();
+  }
+
+  /**
+   * Live ban (ADR-083, via `kickBannedUser`). Lobby stage: the user leaves the lobby like a kick
+   * (the leader's ban dissolves it). Seated: while the game has no result, a room-made log line
+   * (`banned`) tells everyone, and a running game ends with `forfeit` (`left`) for that seat (the
+   * opponent wins); before the game runs the seat just goes. Every connection of the user closes
+   * with `BANNED_CLOSE_CODE` (no reconnection); spectators are simply removed.
+   */
+  kickBanned(userId: string) {
+    this.guard('ban', () => {
+      this.bannedUsers.add(userId);
+      const lobby = this.lobby;
+      if (lobby && !lobby.started) {
+        lobby.admitted.delete(userId);
+        lobby.members.delete(userId);
+        consumeInvites(this.roomId, userId);
+        if (userId === lobby.leaderId && !lobby.closed) {
+          this.dissolve();
+          return;
+        }
+        this.closeBanned(userId);
+        this.lobbyChanged();
+        return;
+      }
+      const seat = this.seatMeta?.findIndex((meta) => meta.userId === userId) ?? -1;
+      if ((seat === 0 || seat === 1) && this.state0.result === null) {
+        const line: RoomLogItem = { seq: this.seq, entry: { kind: 'banned', seat } };
+        this.recordLog(line);
+        this.broadcast(GAME_LOG, line);
+        if (this.running()) this.commit({ type: 'forfeit', seat, reason: 'left' });
+      }
+      this.closeBanned(userId);
+    });
+  }
+
+  /** Closes every connection of a banned user; `closing` keeps `onDrop` from waiting for them. */
+  private closeBanned(userId: string) {
+    for (const client of this.clients) {
+      if (this.sessionUsers.get(client.sessionId) !== userId) continue;
+      this.closing.add(client.sessionId);
+      client.leave(BANNED_CLOSE_CODE);
+    }
   }
 
   /** The user's last connection left the lobby: the leader dissolves it, anyone else leaves it. */

@@ -25,6 +25,7 @@ import {
   listTopLevel,
   pruneChat,
 } from '../chat/chatStore';
+import { closeUserConnections } from './banKick';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
 /** Retention prune interval on the room clock (ADR-071). */
@@ -155,6 +156,11 @@ export class GlobalChatRoom extends Room {
     pruneChat(GlobalChatRoom.now()).catch((error: unknown) =>
       console.error('global chat: prune failed', error),
     );
+  }
+
+  /** Live ban (ADR-083, via `kickBannedUser`): closes the user's connections here. */
+  kickBanned(userId: string) {
+    closeUserConnections(this, userId);
   }
 
   override onLeave() {

@@ -4,6 +4,8 @@
  */
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  ACCOUNT_BANNED,
+  BANNED_CLOSE_CODE,
   CHAT_MESSAGE,
   FRIENDS_EVENT,
   GAME_ACTION,
@@ -144,6 +146,23 @@ export function onFriendsEvent(listener: (event: FriendsEvent) => void): () => v
   return () => friendsListeners.delete(listener);
 }
 
+/** Live ban (ADR-083) listeners; see `onAccountBanned`. */
+const bannedListeners = new Set<() => void>();
+
+function emitAccountBanned() {
+  for (const listener of bannedListeners) listener();
+}
+
+/**
+ * Subscribes to the live ban (ADR-083): the presence room said `ACCOUNT_BANNED`, or a room closed
+ * this connection with `BANNED_CLOSE_CODE`. The session layer then refetches `/api/me`, which
+ * answers banned and shows the banned login screen. Returns the unsubscribe function.
+ */
+export function onAccountBanned(listener: () => void): () => void {
+  bannedListeners.add(listener);
+  return () => bannedListeners.delete(listener);
+}
+
 /** Handlers of the presence connection (also the e2e mock's interface). */
 export interface PresenceHandlers {
   onPresence(users: PresenceUser[]): void;
@@ -156,6 +175,8 @@ export interface PresenceHandlers {
   /** Custom-room invites (ADR-078): my pending ones; the answer to my latest invite. */
   onLobbyInvites?(message: LobbyInvitesMessage): void;
   onLobbyInviteResult?(result: LobbyInviteResult): void;
+  /** Live ban (ADR-083): this user was banned; the connection closes right after. */
+  onBanned?(): void;
   onClosed(): void;
 }
 
@@ -168,6 +189,17 @@ const presenceHandlers = (isCurrent: () => boolean): PresenceHandlers => ({
   onDirectMessageError: (error) => dm.error(error),
   onLobbyInvites: (message) => useLobbyInviteStore.getState().setInvites(message.invites),
   onLobbyInviteResult: (result) => useLobbyInviteStore.getState().setResult(result),
+  onBanned: () => {
+    if (!isCurrent()) return;
+    // Banned: stay offline (a rejoin would be refused anyway), then let the session refetch.
+    wanted = false;
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    presenceRoom = null;
+    store().setUsers([]);
+    store().setStatus('offline');
+    emitAccountBanned();
+  },
   onClosed: () => {
     if (!isCurrent()) return;
     presenceRoom = null;
@@ -256,7 +288,10 @@ async function join() {
     room.onMessage(LOBBY_INVITE, (result: LobbyInviteResult) =>
       handlers.onLobbyInviteResult?.(result),
     );
-    room.onLeave(() => handlers.onClosed());
+    room.onMessage(ACCOUNT_BANNED, () => handlers.onBanned?.());
+    room.onLeave((code) =>
+      code === BANNED_CLOSE_CODE ? handlers.onBanned?.() : handlers.onClosed(),
+    );
     presenceRoom = conn;
     retries = 0;
     store().setStatus('online');
@@ -561,6 +596,8 @@ export async function joinGame(
   room.onReconnect(() => handlers.onConnection('online'));
   room.onLeave((code) => {
     if (left) return;
+    // Live ban (ADR-083): the session layer takes over (banned login screen).
+    if (code === BANNED_CLOSE_CODE) emitAccountBanned();
     if (code === GAME_LOBBY_KICKED_CODE) handlers.onLobbyClosed?.('kicked');
     else if (code === GAME_LOBBY_CLOSED_CODE) handlers.onLobbyClosed?.('dissolved');
     else handlers.onConnection('closed');
@@ -642,7 +679,8 @@ export async function joinGlobalChat(handlers: GlobalChatHandlers): Promise<Glob
   room.onMessage(GLOBAL_CHAT_MESSAGE, (message: GlobalChatMessage) => handlers.onMessage(message));
   room.onMessage(GLOBAL_CHAT_DELETED, (deleted: GlobalChatDeleted) => handlers.onDeleted(deleted));
   room.onMessage(GLOBAL_CHAT_ERROR, (error: GlobalChatError) => handlers.onError(error));
-  room.onLeave(() => {
+  room.onLeave((code) => {
+    if (code === BANNED_CLOSE_CODE) emitAccountBanned();
     if (!left) handlers.onClosed();
   });
   return {
@@ -694,7 +732,8 @@ export async function joinRoomList(handlers: RoomListHandlers): Promise<{ leave(
     handlers.onRooms(message.rooms);
     handlers.onGames?.(message.games ?? []);
   });
-  room.onLeave(() => {
+  room.onLeave((code) => {
+    if (code === BANNED_CLOSE_CODE) emitAccountBanned();
     if (!left) handlers.onClosed();
   });
   return {

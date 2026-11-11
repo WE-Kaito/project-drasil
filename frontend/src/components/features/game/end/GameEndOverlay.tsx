@@ -13,6 +13,7 @@ import { GlassButton } from '../../../atoms/GlassButton';
 import { boardUi, useBoardUi } from '../boardUiStore';
 import { useGameRelay, useGameSession } from '../useGameRelay';
 import { useBottomDiscordAvatar, useTopDiscordAvatar } from '../zones/useDiscordAvatars';
+import { endReasonLine } from './endReasonLine';
 import { FILLED, RematchButton } from './RematchButton';
 import { useOnlineRematch } from './useEndControls';
 
@@ -57,6 +58,12 @@ function EndScreen({ winner }: { winner: Seat }) {
   const { rematch } = useGameRelay();
   const viewer = useGameStore((s) => s.seat);
   const reason = useGameStore((s) => s.result?.reason ?? null);
+  // A live ban (ADR-083) ends the game as `left`; the room's `banned` line names the real cause.
+  const loserBanned = useGameStore(
+    (s) =>
+      s.result !== null &&
+      s.log.some((item) => item.entry.kind === 'banned' && item.entry.seat !== s.result!.winner),
+  );
   const mode = useGameSession((s) => s.mode);
   const spectator = useGameSession((s) => s.spectator);
   const bottomAvatar = useGameSession((s) => s.bottomAvatarId);
@@ -145,6 +152,7 @@ function EndScreen({ winner }: { winner: Seat }) {
     spectator,
     leftWins,
     loserName: leftWins ? rightName : leftName,
+    banned: loserBanned,
   });
 
   return (
@@ -254,21 +262,6 @@ function EndScreen({ winner }: { winner: Seat }) {
       </div>
     </div>
   );
-}
-
-/**
- * The small line under the headline (#105, ADR-067) for the results the room made: a seat left
- * the running game or ran out of time. None for an admitted finishing blow or a surrender.
- */
-export function endReasonLine(
-  reason: 'admitted' | 'surrendered' | 'left' | 'timeout' | null,
-  view: { spectator: boolean; leftWins: boolean; loserName: string },
-): string | null {
-  if (reason !== 'left' && reason !== 'timeout') return null;
-  if (view.spectator)
-    return reason === 'left' ? `${view.loserName} left` : `${view.loserName} timed out`;
-  if (view.leftWins) return reason === 'left' ? 'Opponent left' : 'Opponent timed out';
-  return reason === 'left' ? 'You left the game' : 'You timed out';
 }
 
 /**

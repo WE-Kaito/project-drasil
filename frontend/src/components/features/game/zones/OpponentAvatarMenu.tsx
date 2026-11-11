@@ -1,15 +1,23 @@
-import { faBan, faUserCheck, faUserClock, faUserPlus } from '@fortawesome/free-solid-svg-icons';
+import {
+  faBan,
+  faFlag,
+  faUserCheck,
+  faUserClock,
+  faUserPlus,
+} from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useState } from 'react';
 import { useBlockUser, useSendFriendRequest } from '../../../../data/friends';
 import { GlassMenu, type GlassMenuEntry } from '../../../atoms/GlassMenu';
 import { ConfirmUserDialog, type ConfirmUserAction } from '../../friends/ConfirmUserDialog';
 import { useFriendState } from '../../friends/useFriendState';
+import { ReportUserDialog, type ReportTarget } from '../../reports/ReportUserDialog';
+import { useGameSession } from '../useGameRelay';
 
 /**
  * Online games with a real opponent (ADR-075): a click on the opponent's avatar opens a small menu
- * with "Add friend" (or the state: "Friends" / "Request sent"; an incoming request is accepted)
- * and "Block" (asks first). The trigger is a transparent button over the avatar; no hover state
+ * with "Add friend" (or the state: "Friends" / "Request sent"; an incoming request is accepted),
+ * "Block" (asks first) and "Report" (ADR-083, the report dialog with this game as `ref`). The trigger is a transparent button over the avatar; no hover state
  * in React, cards untouched.
  */
 export function OpponentAvatarMenu({ userId, name }: { userId: string; name: string }) {
@@ -18,6 +26,8 @@ export function OpponentAvatarMenu({ userId, name }: { userId: string; name: str
   const relation = useFriendState(userId);
   const sendRequest = useSendFriendRequest();
   const block = useBlockUser();
+  const gameId = useGameSession((s) => s.gameId);
+  const [report, setReport] = useState<ReportTarget | null>(null);
 
   const known = relation === 'friend' || relation === 'outgoing';
   const entries: GlassMenuEntry[] = [
@@ -41,6 +51,13 @@ export function OpponentAvatarMenu({ userId, name }: { userId: string; name: str
       icon: <FontAwesomeIcon icon={faBan} />,
       disabled: relation === 'blocked',
       onSelect: () => setConfirm({ kind: 'block', userId, displayName: name }),
+    },
+    // ADR-083: the report names this game.
+    {
+      id: 'report',
+      label: 'Report',
+      icon: <FontAwesomeIcon icon={faFlag} />,
+      onSelect: () => setReport({ userId, displayName: name, context: 'game', ref: gameId }),
     },
   ];
 
@@ -70,6 +87,7 @@ export function OpponentAvatarMenu({ userId, name }: { userId: string; name: str
         onClose={() => setConfirm(null)}
         onConfirm={(action) => block.mutate({ userId: action.userId })}
       />
+      <ReportUserDialog target={report} onClose={() => setReport(null)} />
     </>
   );
 }

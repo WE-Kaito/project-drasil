@@ -4,6 +4,8 @@ import { matchMaker, Server } from '@colyseus/core';
 import { Client, type Room as ClientRoom } from '@colyseus/sdk';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import {
+  ACCOUNT_BANNED,
+  BANNED_CLOSE_CODE,
   FRIENDS_EVENT,
   PRESENCE_MESSAGE,
   PRESENCE_ROOM,
@@ -13,6 +15,7 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PresenceRoom } from '../src/rooms/PresenceRoom';
 import { releaseRoom, setSeated } from '../src/rooms/inGame';
+import { kickBannedUser } from '../src/rooms/banKick';
 import { notifyFriendsEvent } from '../src/rooms/presenceNotify';
 
 /*
@@ -242,5 +245,27 @@ describe('PresenceRoom', () => {
     const message = await until(zed.latest, (m) => m.users.some((u) => u.id === 'u-zed'));
     expect(message.users.find((u) => u.id === 'u-zed')?.inGame).toBe(true);
     releaseRoom('game-3');
+  });
+
+  it('live ban (ADR-083): the banned user is told, closed with BANNED_CLOSE_CODE and unlisted', async () => {
+    const amy = await join('tok-amy');
+    const amy2 = await join('tok-amy');
+    const bob = await join('tok-bob');
+    await until(bob.latest, (m) => m.users.length === 2);
+    const told: unknown[] = [];
+    const codes: number[] = [];
+    for (const conn of [amy, amy2]) {
+      conn.room.onMessage(ACCOUNT_BANNED, (m: unknown) => told.push(m));
+      conn.room.onLeave((code: number) => codes.push(code));
+    }
+    const bobTold: unknown[] = [];
+    bob.room.onMessage(ACCOUNT_BANNED, (m: unknown) => bobTold.push(m));
+    await kickBannedUser('u-amy');
+    await vi.waitFor(() => expect(codes).toEqual([BANNED_CLOSE_CODE, BANNED_CLOSE_CODE]));
+    expect(told).toHaveLength(2);
+    const message = await until(bob.latest, (m) => m.users.length === 1);
+    expect(message.users.map((u) => u.id)).toEqual(['u-bob']);
+    expect(bobTold).toHaveLength(0);
+    expect(bob.room.connection.isOpen).toBe(true);
   });
 });

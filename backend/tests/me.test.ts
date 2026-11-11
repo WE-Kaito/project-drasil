@@ -64,6 +64,13 @@ vi.mock('../src/db/client', () => ({
 const notify = vi.fn(async () => {});
 vi.mock('../src/rooms/presenceNotify', () => ({ notifyDisplayNameChanged: notify }));
 
+// Active reports (ADR-083): the count query is mocked; the route passes its clock's now.
+const activeReports = vi.hoisted(() => ({ n: 0 }));
+const countActiveReports = vi.hoisted(() =>
+  vi.fn(async (_id: string, _now: number) => activeReports.n),
+);
+vi.mock('../src/reports/reportStore', () => ({ countActiveReports }));
+
 const { app } = await import('../src/http/app');
 
 function patch(body: unknown, cookie = 'drasil_session=tok') {
@@ -88,10 +95,14 @@ const me = (overrides: Record<string, unknown> = {}) => ({
   useDiscordAvatar: false,
   discordAvatarUnlocked: false,
   discordAvatarUrl: DEFAULT_URL,
+  isAdmin: false,
+  activeReports: 0,
   ...overrides,
 });
 
 beforeEach(() => {
+  activeReports.n = 0;
+  countActiveReports.mockClear();
   otherNames.length = 0;
   Object.assign(user, baseUser);
   set.mockClear();
@@ -135,6 +146,33 @@ describe('/api/me', () => {
     expect(((await res.json()) as { discordAvatarUnlocked: boolean }).discordAvatarUnlocked).toBe(
       unlocked,
     );
+  });
+
+  it('GET isAdmin from ADMIN_DISCORD_IDS (ADR-083)', async () => {
+    Object.assign(user, { discordId: '222222' });
+    const res = await app.request('/api/me', { headers: { Cookie: 'drasil_session=tok' } });
+    expect(((await res.json()) as { isAdmin: boolean }).isAdmin).toBe(true);
+  });
+
+  it('GET activeReports: the active (non-expired) count of the user (ADR-083)', async () => {
+    activeReports.n = 4;
+    const { meClock } = await import('../src/http/me');
+    const before = meClock.now;
+    meClock.now = () => 1_800_000_000_000;
+    try {
+      const res = await app.request('/api/me', { headers: { Cookie: 'drasil_session=tok' } });
+      expect(((await res.json()) as { activeReports: number }).activeReports).toBe(4);
+      expect(countActiveReports).toHaveBeenCalledWith('u1', 1_800_000_000_000);
+    } finally {
+      meClock.now = before;
+    }
+  });
+
+  it('PATCH answers the same fields (activeReports included)', async () => {
+    activeReports.n = 2;
+    const res = await patch({ avatarId: 'pteromon' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ activeReports: 2, isAdmin: false });
   });
 
   it('GET reports a stored option without the unlock as off', async () => {

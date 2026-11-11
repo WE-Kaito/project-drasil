@@ -64,6 +64,11 @@ export function removeGame(gameId: string) {
   if (games.delete(gameId)) emit();
 }
 
+/** The running game `gameId` (its Spectate entry), null once the room is gone. */
+export function getGame(gameId: string): SpectateListEntry | null {
+  return games.get(gameId) ?? null;
+}
+
 export function allGames(): SpectateListEntry[] {
   return [...games.values()];
 }

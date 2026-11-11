@@ -1,6 +1,6 @@
 /**
- * `ADMIN_DISCORD_IDS`: comma-separated Discord user ids with admin rights. So far it only unlocks
- * the Discord avatar option (ADR-065). Parsed once at import.
+ * `ADMIN_DISCORD_IDS`: comma-separated Discord user ids with admin rights: the admin area (bans,
+ * reports; ADR-083) and the Discord avatar unlock (ADR-065). Parsed once at import.
  */
 export function parseAdminDiscordIds(raw: string | undefined): ReadonlySet<string> {
   return new Set(

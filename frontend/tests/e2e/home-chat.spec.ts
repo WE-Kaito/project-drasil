@@ -291,7 +291,7 @@ test.describe('desktop 1440x900', () => {
     await expect(page.getByTestId('chat-message')).toHaveCount(30);
   });
 
-  test('ellipsis menu: Report (inert), Add friend, Block (friends: friends.spec.ts)', async ({
+  test('ellipsis menu: Report (opens the report dialog, ADR-083), Add friend, Block (friends: friends.spec.ts)', async ({
     page,
   }) => {
     await setup(page);
@@ -310,6 +310,11 @@ test.describe('desktop 1440x900', () => {
     page.on('request', (r) => requests.push(r.url()));
     await menu.getByRole('menuitem', { name: 'Report' }).click();
     await expect(menu).toHaveCount(0);
+    // The dialog opens; nothing is sent before Send (admin-reports.spec.ts covers sending).
+    const dialog = page.getByTestId('report-dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
     expect(await sent(page)).toEqual([]);
     expect(requests.filter((u) => u.includes('/api/'))).toEqual([]);
     await expect(target.getByTestId('chat-thread')).toHaveCount(0);
@@ -324,9 +329,9 @@ test.describe('desktop 1440x900', () => {
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
 
-    // Own messages: no Add friend / Block (ADR-075).
+    // Own messages: no Add friend / Block (ADR-075), no Report (ADR-083).
     await row(page, 'm25').getByRole('button', { name: 'Message options' }).click();
-    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Delete']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Delete']);
     const del = menu.getByRole('menuitem', { name: 'Delete' });
     await expect(del.getByText('Delete')).toHaveCSS('color', 'oklch(0.808 0.114 19.571)');
     await page.screenshot({ path: `${SHOTS}/home-chat-menu-delete.png` });
@@ -336,7 +341,7 @@ test.describe('desktop 1440x900', () => {
     await row(page, 'm25').getByTestId('chat-body').click();
     await expect(reply(page, 'r6')).toBeVisible();
     await reply(page, 'r5').getByRole('button', { name: 'Message options' }).click();
-    await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Delete']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Delete']);
     await page.keyboard.press('Escape');
     await reply(page, 'r6').getByRole('button', { name: 'Message options' }).click();
     await expect(menu.getByRole('menuitem')).toHaveText(['Report', 'Add friend', 'Block']);

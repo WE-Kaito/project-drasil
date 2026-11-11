@@ -24,6 +24,9 @@ const tamer = {
   useDiscordAvatar: false,
   discordAvatarUnlocked: false,
   discordAvatarUrl: 'https://cdn.discordapp.com/embed/avatars/0.png',
+  // ADR-083
+  isAdmin: false,
+  activeReports: 0,
 };
 
 const card = (

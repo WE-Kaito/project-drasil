@@ -2,6 +2,7 @@ import { matchMaker, Server } from '@colyseus/core';
 import { Client, type Room as ClientRoom } from '@colyseus/sdk';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import {
+  BANNED_CLOSE_CODE,
   CHAT_MAX_LENGTH,
   CHAT_MESSAGE,
   EARLY_EXIT_GRACE_MS,
@@ -38,6 +39,7 @@ import {
 } from '@drasil/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { recordResult } from '../src/db/gameResults';
+import { kickBannedUser } from '../src/rooms/banKick';
 import { registerGameSetup, type GameSetupPlayer } from '../src/rooms/gameSetups';
 import { GameRoom } from '../src/rooms/GameRoom';
 import { isSeatedIn } from '../src/rooms/inGame';
@@ -1626,5 +1628,51 @@ describe('GameRoom inactivity timer (ADR-067)', () => {
       }),
     );
     expect(a.inactivity.at(-1)?.deadline).toBe(deadline);
+  });
+});
+
+describe('GameRoom live ban (ADR-083)', () => {
+  it('a seated player banned mid-game: log line for everyone, forfeit (left), kicked for good', async () => {
+    const { gameId, a, b, seatA, seatB } = await playing();
+    pastGrace();
+    const logB = collect<RoomLogItem>(b.room, GAME_LOG);
+    const codes: number[] = [];
+    a.room.onLeave((code: number) => codes.push(code));
+    await kickBannedUser('u-amy');
+    await until(() => expect(codes).toEqual([BANNED_CLOSE_CODE]));
+    await until(() =>
+      expect(b.actions.at(-1)).toMatchObject({ type: 'forfeit', seat: seatA, reason: 'left' }),
+    );
+    expect(logB).toEqual([{ seq: expect.any(Number), entry: { kind: 'banned', seat: seatA } }]);
+    const snap = localRoom(gameId).snapshot();
+    expect(snap.state.result).toEqual({ winner: seatB, reason: 'left' });
+    // The history keeps the notice right before the forfeit line.
+    expect(snap.log.slice(-2).map((item) => item.entry.kind)).toEqual(['banned', 'forfeit']);
+    await until(() => expect(recordResultMock).toHaveBeenCalledTimes(1));
+    expect(recordResultMock).toHaveBeenCalledWith({
+      winnerUserId: 'u-bob',
+      loserUserId: 'u-amy',
+      format: 'standard',
+    });
+    expect(b.room.connection.isOpen).toBe(true);
+    await until(() => expect(isSeatedIn(gameId, 'u-amy')).toBe(false));
+  });
+
+  it('banned before the game runs: the notice only, no result', async () => {
+    const { gameId, b, seatB } = await pair();
+    const logB = collect<RoomLogItem>(b.room, GAME_LOG);
+    await kickBannedUser('u-bob');
+    await until(() => expect(logB).toHaveLength(1));
+    expect(logB[0]!.entry).toEqual({ kind: 'banned', seat: seatB });
+    await settle();
+    expect(localRoom(gameId).snapshot().state.result).toBeNull();
+  });
+
+  it('a banned user who is not in the room changes nothing', async () => {
+    const { gameId, a, b } = await playing();
+    await kickBannedUser('u-cat');
+    await settle();
+    expect(localRoom(gameId).snapshot().state.result).toBeNull();
+    expect(a.room.connection.isOpen && b.room.connection.isOpen).toBe(true);
   });
 });

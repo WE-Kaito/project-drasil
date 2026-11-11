@@ -6,7 +6,8 @@ import { GlassDialog } from '../../atoms/GlassDialog';
 import { FILLED } from '../game/end/RematchButton';
 
 export interface ConfirmUserAction {
-  kind: 'unfriend' | 'block';
+  /** `ban` / `unban`: the admin area (ADR-083). */
+  kind: 'unfriend' | 'block' | 'ban' | 'unban';
   userId: string;
   displayName: string;
 }
@@ -21,10 +22,19 @@ const COPY = {
     question: (name: string) =>
       `Block ${name}? You will no longer see their chat messages, and they cannot send you requests or be matched with you.`,
   },
+  ban: {
+    title: 'Ban player',
+    question: (name: string) =>
+      `Ban ${name}? They are signed out of every room at once and can no longer use the app.`,
+  },
+  unban: {
+    title: 'Unban player',
+    question: (name: string) => `Unban ${name}? They can sign in and play again.`,
+  },
 } as const;
 
 /**
- * "Remove friend" / "Block player" confirmation, styled like the delete-message dialog (filled
+ * "Remove friend" / "Block player" / "Ban player" / "Unban player" confirmation, styled like the delete-message dialog (filled
  * No / Yes, 48 px apart). Escape / the close button = No.
  */
 export function ConfirmUserDialog({

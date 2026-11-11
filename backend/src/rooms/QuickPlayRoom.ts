@@ -15,6 +15,7 @@ import { getCardIndex } from '../cards/cardIndex';
 import { blockedEither } from '../friends/friendStore';
 import { registerGameSetup, takeGameSetup, type GameSetupPlayer } from './gameSetups';
 import { loadQuickPlayDeck, type QuickPlayDeck } from './quickPlayDecks';
+import { closeUserConnections } from './banKick';
 import { authenticateRoomJoin, type RoomAuth } from './roomAuth';
 
 /**
@@ -117,6 +118,11 @@ export class QuickPlayRoom extends Room {
     this.queue.push({ client, auth });
     this.broadcastCount();
     this.pairUp();
+  }
+
+  /** Live ban (ADR-083, via `kickBannedUser`): closes the user's connections here. */
+  kickBanned(userId: string) {
+    closeUserConnections(this, userId);
   }
 
   override onLeave(client: Client) {

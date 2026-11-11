@@ -30,7 +30,11 @@ test('authenticated visit to /login redirects to / and shows the display name', 
   await page.goto('/login');
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('banner').getByText('Tamer')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible();
+  // Icon only (human 2026-11-11): the accessible name stays, no visible label.
+  const logout = page.getByRole('button', { name: 'Logout' });
+  await expect(logout).toBeVisible();
+  await expect(logout).toHaveText('');
+  await expect(logout.locator('svg')).toBeVisible();
 });
 
 test('banned user sees the ban reason instead of the login button', async ({ page }) => {

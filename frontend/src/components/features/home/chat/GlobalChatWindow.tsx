@@ -15,6 +15,7 @@ import { GlassWindow } from '../../../organisms/GlassWindow';
 import { friendsErrorText, useBlockUser, useSendFriendRequest } from '../../../../data/friends';
 import { useMe } from '../../../../data/useMe';
 import { ConfirmUserDialog, type ConfirmUserAction } from '../../friends/ConfirmUserDialog';
+import { ReportUserDialog, type ReportTarget } from '../../reports/ReportUserDialog';
 import { useFriendState } from '../../friends/useFriendState';
 import { useStickToBottom } from '../../../../hooks/useStickToBottom';
 import { globalChat, useGlobalChat } from '../../../../state/globalChatStore';
@@ -25,14 +26,6 @@ import { loadOlderGlobalChat, useGlobalChatConnection } from './useGlobalChatCon
 
 /** Distance from the top that loads the next older page, px. */
 const LOAD_OLDER_AT = 48;
-
-/** "Report" is inert by design for now (human 2026-11-08): choosing it only closes the menu. */
-const REPORT: GlassMenuEntry = {
-  id: 'report',
-  label: 'Report',
-  icon: <FontAwesomeIcon icon={faFlag} />,
-  onSelect: () => {},
-};
 
 function StatusLabel() {
   const status = useGlobalChat((s) => s.status);
@@ -151,6 +144,7 @@ export function GlobalChatWindow({ className }: { className?: string }) {
   const sendRequest = useSendFriendRequest();
   const block = useBlockUser();
   const [confirmBlock, setConfirmBlock] = useState<ConfirmUserAction | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   /**
    * Another user's message (ADR-075): "Add friend" sends a request (shows the state instead when
    * already friends or pending; an incoming request is accepted), "Block" asks first. An own
@@ -179,7 +173,23 @@ export function GlobalChatWindow({ className }: { className?: string }) {
     };
   };
   const friend = friendEntry();
-  const entries: GlassMenuEntry[] = [REPORT, ...(friend ? [friend] : [])];
+  // "Report" (ADR-083): another user's message only; the report names the message.
+  const report: GlassMenuEntry | null =
+    menu !== null && author && !ownMessage
+      ? {
+          id: 'report',
+          label: 'Report',
+          icon: <FontAwesomeIcon icon={faFlag} />,
+          onSelect: () =>
+            setReportTarget({
+              userId: author.id,
+              displayName: author.displayName,
+              context: 'chat',
+              ref: menu.id,
+            }),
+        }
+      : null;
+  const entries: GlassMenuEntry[] = [...(report ? [report] : []), ...(friend ? [friend] : [])];
   if (menu !== null && author && !ownMessage) {
     entries.push({
       id: 'block',
@@ -236,6 +246,7 @@ export function GlobalChatWindow({ className }: { className?: string }) {
         onClose={() => setConfirmBlock(null)}
         onConfirm={(action) => block.mutate({ userId: action.userId })}
       />
+      <ReportUserDialog target={reportTarget} onClose={() => setReportTarget(null)} />
     </GlassWindow>
   );
 }
