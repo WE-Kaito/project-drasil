@@ -12,22 +12,35 @@ import {
   isEggSleeveId,
   isSleeveId,
   isStarterDeckId,
+  parseBrowseQuery,
   validateDeck,
+  deckTraits,
+  type DeckBrowsePage,
   type DeckDto,
   type DeckNotFound,
   type DeckOrderError,
   type DeckQuota,
   type DeckStatistics,
+  type DeckVoteError,
+  type DeckVoteResult,
   type DeckWriteError,
+  type PublicDeckDto,
   type StarterDeckDto,
 } from '@drasil/shared';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { requireSession, type SessionVariables } from '../auth/middleware';
-import { getCardIndex, getStarterDtos } from '../cards/cardIndex';
+import { getCardIndex, getCardSetTraits, getStarterDtos } from '../cards/cardIndex';
 import { db } from '../db/client';
 import { rowFormats } from '../db/deckFormats';
 import { decks, type Deck } from '../db/schema';
+import {
+  browsePublicDecks,
+  findPublicDeck,
+  setDeckPublic,
+  setDeckVote,
+  type PublicDeckRow,
+} from '../decks/publicDecks';
 
 /**
  * Stored statistics; rows from before migration 0005 hold `{}` and are computed from the current
@@ -50,9 +63,26 @@ const toDeckDto = (deck: Deck): DeckDto => ({
   eggSleeveId: deck.eggSleeveId,
   statistics: statisticsOf(deck),
   allowedFormats: rowFormats(deck),
+  isPublic: deck.isPublic,
   createdAt: deck.createdAt.toISOString(),
   updatedAt: deck.updatedAt.toISOString(),
 });
+
+const toPublicDeckDto = ({ deck, ownerName, votedByMe }: PublicDeckRow): PublicDeckDto => ({
+  ...toDeckDto(deck),
+  ownerName,
+  votes: deck.voteCount,
+  votedByMe,
+});
+
+/** Body `{ [key]: boolean }` of the publish / vote routes, else null. */
+async function readFlag(c: Context, key: string): Promise<boolean | null> {
+  const body: unknown = await c.req.json().catch(() => null);
+  const value = isRecord(body) ? body[key] : undefined;
+  return typeof value === 'boolean' ? value : null;
+}
+
+const invalidBody = { error: 'invalid_body' } as const;
 
 const notFound = { error: 'not_found' } as const satisfies DeckNotFound;
 const cardsUnavailable = { error: 'cards_unavailable' } as const satisfies DeckWriteError;
@@ -165,19 +195,43 @@ deckRoutes.get('/starters', (c) => {
 });
 
 /**
- * One own deck. Unknown and foreign ids answer the same 404 (no 403, so ids of other users' decks
- * do not leak); starter ids live in code and never reach this route.
+ * Browse (ADR-082): one page of the published decks of every user the session user does not block
+ * and is not blocked by (their own published decks included), filtered by `name`, `colors` +
+ * `colorMode`, `trait`, `format`; most votes first, then newest created. `page` is 1-based,
+ * `pageSize` capped at `BROWSE_PAGE_SIZE`. Starter decks live in code and never appear.
+ */
+deckRoutes.get('/browse', async (c) => {
+  const query = parseBrowseQuery(c.req.query());
+  const { rows, total } = await browsePublicDecks(c.get('user').id, query);
+  return c.json<DeckBrowsePage>({ items: rows.map(toPublicDeckDto), total });
+});
+
+/** Every trait of the current card set (the Browse trait select); 503 before the first load. */
+deckRoutes.get('/traits', (c) => {
+  const traits = getCardSetTraits();
+  if (!traits) return c.json(cardsUnavailable, 503);
+  return c.json<string[]>(traits);
+});
+
+/**
+ * One deck: an own deck as `DeckDto`, another user's published deck visible to the session user
+ * (no block either way, ADR-082) as `PublicDeckDto`. Unknown, unpublished foreign and blocked ids
+ * answer the same 404 (no 403, so ids of other users' decks do not leak); starter ids live in code
+ * and never reach this route.
  */
 deckRoutes.get('/:id', async (c) => {
   const id = c.req.param('id');
   if (isStarterDeckId(id)) return c.json(notFound, 404);
+  const userId = c.get('user').id;
   const [deck] = await db
     .select()
     .from(decks)
-    .where(and(eq(decks.id, id), eq(decks.ownerId, c.get('user').id)))
+    .where(and(eq(decks.id, id), eq(decks.ownerId, userId)))
     .limit(1);
-  if (!deck) return c.json(notFound, 404);
-  return c.json<DeckDto>(toDeckDto(deck));
+  if (deck) return c.json<DeckDto>(toDeckDto(deck));
+  const published = await findPublicDeck(userId, id);
+  if (!published) return c.json(notFound, 404);
+  return c.json<PublicDeckDto>(toPublicDeckDto(published));
 });
 
 /**
@@ -210,8 +264,9 @@ deckRoutes.post('/', async (c) => {
       mainSleeveId: parsed.input.mainSleeveId ?? DEFAULT_SLEEVE_ID,
       eggSleeveId: parsed.input.eggSleeveId ?? DEFAULT_EGG_SLEEVE_ID,
       statistics: deckStatistics(main, egg, index),
-      // Server-computed, never taken from the body (ADR-080).
+      // Server-computed, never taken from the body (ADR-080, ADR-082).
       allowedFormats: allowedFormats({ main, egg }, index),
+      traits: deckTraits(main, egg, index),
     })
     .returning();
   if (!row) throw new Error('deck insert returned no row');
@@ -258,6 +313,33 @@ deckRoutes.put('/order', async (c) => {
   return c.body(null, 204);
 });
 
+/** Publishes / unpublishes an own deck (ADR-082): `{ public: boolean }`; 404 for any other id. */
+deckRoutes.put('/:id/public', async (c) => {
+  const id = c.req.param('id');
+  const flag = await readFlag(c, 'public');
+  if (flag === null) return c.json(invalidBody, 400);
+  if (isStarterDeckId(id)) return c.json(notFound, 404);
+  const row = await setDeckPublic(c.get('user').id, id, flag);
+  if (!row) return c.json(notFound, 404);
+  return c.json<DeckDto>(toDeckDto(row));
+});
+
+/**
+ * Upvotes (`{ up: true }`) or takes back the vote (`{ up: false }`) on another user's published,
+ * visible deck (ADR-082); idempotent. 404 for unknown, unpublished and blocked decks, 403
+ * `own_deck` for an own deck (own decks cannot be voted on).
+ */
+deckRoutes.put('/:id/vote', async (c) => {
+  const id = c.req.param('id');
+  const up = await readFlag(c, 'up');
+  if (up === null) return c.json(invalidBody, 400);
+  if (isStarterDeckId(id)) return c.json(notFound, 404);
+  const outcome = await setDeckVote(c.get('user').id, id, up);
+  if (outcome.status === 'not_found') return c.json(notFound, 404);
+  if (outcome.status === 'own_deck') return c.json<DeckVoteError>({ error: 'own_deck' }, 403);
+  return c.json<DeckVoteResult>({ votes: outcome.votes, votedByMe: outcome.votedByMe });
+});
+
 /** Replaces name and lists of an own deck; cover and sleeves only when given. 404 otherwise. */
 deckRoutes.put('/:id', async (c) => {
   const id = c.req.param('id');
@@ -279,6 +361,7 @@ deckRoutes.put('/:id', async (c) => {
       ...(eggSleeveId !== undefined && { eggSleeveId }),
       statistics: deckStatistics(main, egg, index),
       allowedFormats: allowedFormats({ main, egg }, index),
+      traits: deckTraits(main, egg, index),
       updatedAt: new Date(),
     })
     .where(and(eq(decks.id, id), eq(decks.ownerId, ownerId)))

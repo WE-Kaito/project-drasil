@@ -39,6 +39,9 @@ const row = (id: string, ownerId: string, over: Partial<Row> = {}): Row => ({
   eggSleeveId: 'default',
   statistics: STATS,
   allowedFormats: ['unlimited'],
+  isPublic: false,
+  traits: [],
+  voteCount: 0,
   position: 0,
   createdAt: new Date('2026-10-18T10:00:00Z'),
   updatedAt: new Date('2026-10-18T11:00:00Z'),
@@ -85,6 +88,9 @@ const byDisplayOrder = (a: Row, b: Row) =>
   (a.position as number) - (b.position as number) ||
   (a.createdAt as Date).getTime() - (b.createdAt as Date).getTime() ||
   a.id.localeCompare(b.id);
+
+// Other users' published decks (ADR-082) are covered in publicDecks.test.ts; here none is visible.
+vi.mock('../src/decks/publicDecks', () => ({ findPublicDeck: vi.fn(async () => null) }));
 
 let transactions = 0;
 let lockedSelects = 0;
@@ -238,6 +244,7 @@ describe('GET /api/decks', () => {
       eggSleeveId: 'default',
       statistics: STATS,
       allowedFormats: ['unlimited'],
+      isPublic: false,
       createdAt: '2026-10-18T10:00:00.000Z',
       updatedAt: '2026-10-18T11:00:00.000Z',
     });
@@ -372,6 +379,19 @@ describe('POST /api/decks', () => {
     expect(
       ((await (await send('POST', '/api/decks', valid)).json()) as DeckDto).allowedFormats,
     ).toEqual([]);
+  });
+
+  it('stores the trait keys on POST and PUT (ADR-082); unknown cards add none', async () => {
+    setCards(
+      CARDS.map((c) => ({
+        ...c,
+        digiType: c.uniqueCardNumber === 'BT1-009' ? ['Dragon', 'Vaccine'] : ['Rookie '],
+      })),
+    );
+    expect((await send('POST', '/api/decks', valid)).status).toBe(201);
+    expect(rows.at(-1)!.traits).toEqual(['DRAGON', 'ROOKIE', 'VACCINE']);
+    await send('PUT', '/api/decks/d1', { ...valid, main: ['BT1-009', 'XX-404'], egg: [] });
+    expect(rows[0]!.traits).toEqual(['DRAGON', 'VACCINE']);
   });
 
   it('keeps a given cover and sleeves', async () => {

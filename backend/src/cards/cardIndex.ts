@@ -1,6 +1,7 @@
 import {
   STARTER_DECKS,
   allowedFormats,
+  cardSetTraits,
   deckStatistics,
   expandDeck,
   indexCards,
@@ -13,6 +14,7 @@ interface Derived {
   etag: string;
   index: CardIndex;
   starters: StarterDeckDto[] | null;
+  traits: string[] | null;
 }
 
 let derived: Derived | null = null;
@@ -22,7 +24,8 @@ function current(): Derived | null {
   const etag = getEtag();
   const cards = getCards();
   if (etag === null || cards === null) return null;
-  if (derived?.etag !== etag) derived = { etag, index: indexCards(cards), starters: null };
+  if (derived?.etag !== etag)
+    derived = { etag, index: indexCards(cards), starters: null, traits: null };
   return derived;
 }
 
@@ -50,4 +53,12 @@ export function getStarterDtos(): StarterDeckDto[] | null {
     };
   });
   return state.starters;
+}
+
+/** Every trait of the card set (`cardSetTraits`, ADR-082), cached per card set; null before the first load. */
+export function getCardSetTraits(): string[] | null {
+  const state = current();
+  if (!state) return null;
+  state.traits ??= cardSetTraits(getCards() ?? []);
+  return state.traits;
 }

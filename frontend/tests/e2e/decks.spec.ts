@@ -98,6 +98,10 @@ async function loggedIn(page: Page) {
   await page.route('**/api/decks', (route) => route.fulfill(json([])));
   await page.route('**/api/decks/starters', (route) => route.fulfill(json(STARTERS)));
   await page.route('**/api/decks/quota', (route) => route.fulfill(json({ count: 0, max: 32 })));
+  await page.route(/\/api\/decks\/browse(\?.*)?$/, (route) =>
+    route.fulfill(json({ items: [], total: 0 })),
+  );
+  await page.route('**/api/decks/traits', (route) => route.fulfill(json([])));
   await page.route('https://web-garage.takaotaku.de/**', (route) =>
     route.fulfill({ path: 'public/cards/token.jpg' }),
   );
@@ -107,7 +111,17 @@ async function loggedIn(page: Page) {
 
 /** The view toggle lives in the page bar, next to the back button and the "Decks" title. */
 const toggle = (page: Page) =>
-  page.getByRole('navigation', { name: 'Page' }).getByRole('switch', { name: 'Starter decks' });
+  page.getByRole('navigation', { name: 'Page' }).getByRole('switch', { name: 'Browse' });
+
+/**
+ * The starter decks sit one slide right of My Decks (human 2026-11-11; the old `?view=starter` is
+ * gone): slide over with the side handle.
+ */
+async function gotoStarters(page: Page) {
+  await page.goto('/decks');
+  await page.getByRole('button', { name: 'Show starter decks' }).click();
+  await expect(page.getByTestId('own-decks-slider')).toHaveAttribute('data-pane', 'starter');
+}
 
 test('/decks defaults to own decks: only the new-deck tile when empty', async ({ page }) => {
   await loggedIn(page);
@@ -117,17 +131,24 @@ test('/decks defaults to own decks: only the new-deck tile when empty', async ({
   await expect(page.getByRole('article')).toHaveCount(0);
 });
 
-test('toggle switches to ?view=starter with every starter panel, and back', async ({ page }) => {
+test('the starter slide holds every starter panel', async ({ page }) => {
   await loggedIn(page);
-  await page.goto('/decks');
-  await toggle(page).click();
-  await expect(page).toHaveURL(/\/decks\?view=starter$/);
-  await expect(toggle(page)).toHaveAttribute('aria-checked', 'true');
+  await gotoStarters(page);
   const panels = page.getByRole('article');
   await expect(panels).toHaveCount(STARTER_DECKS.length);
   for (const { name } of STARTER_DECKS) {
     await expect(page.getByRole('article', { name, exact: true })).toBeVisible();
   }
+});
+
+test('toggle switches to ?view=browse, and back', async ({ page }) => {
+  await loggedIn(page);
+  await page.goto('/decks');
+  await toggle(page).click();
+  await expect(page).toHaveURL(/\/decks\?view=browse$/);
+  await expect(toggle(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('search', { name: 'Browse filters' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New deck' })).toHaveCount(0);
   await toggle(page).click();
   await expect(page).toHaveURL(/\/decks\?view=own$/);
   await expect(page.getByRole('button', { name: 'New deck' })).toBeVisible();
@@ -148,9 +169,9 @@ test('toggle: one control in the Play | Watch look; any spot flips it, pill firs
   const starter = sw.locator('[data-active]').nth(1);
   await expect(own).toHaveAttribute('data-active', 'true');
 
-  // a click on the selected ("My decks") half still flips it
+  // a click on the selected ("My Decks") half still flips it
   await sw.click({ position: { x: box.width * 0.25, y: box.height / 2 } });
-  await expect(page).toHaveURL(/\/decks\?view=starter$/);
+  await expect(page).toHaveURL(/\/decks\?view=browse$/);
   await expect(sw).toHaveAttribute('aria-checked', 'true');
   // mid-slide: the pill is moving, the new label is not lit yet
   const lit = 'rgb(248, 248, 255)'; // ghostwhite
@@ -174,7 +195,7 @@ test('toggle: keyboard (Enter / Space), focus stays', async ({ page }) => {
   await sw.focus();
   await page.keyboard.press('Space');
   await expect(sw).toHaveAttribute('aria-checked', 'true');
-  await expect(page).toHaveURL(/\/decks\?view=starter$/);
+  await expect(page).toHaveURL(/\/decks\?view=browse$/);
   await page.keyboard.press('Enter');
   await expect(sw).toHaveAttribute('aria-checked', 'false');
   await expect(page).toHaveURL(/\/decks\?view=own$/);
@@ -196,7 +217,7 @@ test('a fully resolved panel shows counts, format icons, colour stripe, sleeves 
   page,
 }) => {
   await loggedIn(page);
-  await page.goto('/decks?view=starter');
+  await gotoStarters(page);
   const panel = page.getByRole('article', { name: GALLANTMON, exact: true });
   await expect(panel.getByTestId('count-digimon')).toHaveText('40');
   await expect(panel.getByTestId('count-tamer')).toHaveText('4');
@@ -252,7 +273,7 @@ test('unknown cards: counted from the statistics, no missing label, stored cover
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
   await loggedIn(page);
-  await page.goto('/decks?view=starter');
+  await gotoStarters(page);
   const panel = page.getByRole('article', { name: VORTEX, exact: true });
   // Unresolved cards count as Digimon (fallback card), like the old app.
   await expect(panel.getByTestId('count-digimon')).toHaveText('50');
@@ -269,7 +290,7 @@ test('unknown cards: counted from the statistics, no missing label, stored cover
 
 test('the scroll button opens the starter deck view', async ({ page }) => {
   await loggedIn(page);
-  await page.goto('/decks?view=starter');
+  await gotoStarters(page);
   await page.getByRole('button', { name: `See ${GALLANTMON}` }).click();
   await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
 });
@@ -282,7 +303,7 @@ test('503 from /api/decks/starters shows an error with a working retry', async (
       ? route.fulfill(json(STARTERS))
       : route.fulfill(json({ error: 'cards_unavailable' }, status)),
   );
-  await page.goto('/decks?view=starter');
+  await gotoStarters(page);
   await expect(page.getByRole('alert')).toHaveText('Starter decks are unavailable right now.', {
     timeout: 15_000,
   });
@@ -300,7 +321,7 @@ test('a loader with label shows until the decks have arrived', async ({ page }) 
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.fulfill(json(STARTERS));
   });
-  await page.goto('/decks?view=starter');
+  await gotoStarters(page);
   const loading = page.getByRole('status').filter({ hasText: 'Loading decks…' });
   await expect(loading).toBeVisible();
   await expect(loading.getByTestId('magic-loader')).toBeVisible();
@@ -311,46 +332,58 @@ test('a loader with label shows until the decks have arrived', async ({ page }) 
 });
 
 /**
- * The loader sits in the middle of the area between the page bar and the viewport bottom (minus
- * the main's 16px padding), both ways, and the page does not scroll.
+ * The loader sits in its pane below the page bar (human 2026-11-11: the starter slide), centred both
+ * ways in the area below the bar, and the page does not scroll sideways.
  */
 async function expectCentredWithoutScroll(page: Page) {
   const viewport = page.viewportSize()!;
-  const bar = (await page.getByRole('navigation', { name: 'Page' }).boundingBox())!;
-  const status = (await page
-    .getByRole('status')
-    .filter({ hasText: 'Loading decks…' })
-    .boundingBox())!;
-  const areaTop = bar.y + bar.height + 16;
+  const header = (await page.getByRole('navigation', { name: 'Page' }).boundingBox())!;
+  const loader = page.getByRole('status').filter({ hasText: 'Loading decks…' });
+  // after the slide (transform) has ended
+  await expect
+    .poll(async () => {
+      const box = (await loader.boundingBox())!;
+      return Math.abs(box.x + box.width / 2 - viewport.width / 2) < 2;
+    })
+    .toBe(true);
+  const status = (await loader.boundingBox())!;
+  expect(status.y).toBeGreaterThan(header.y + header.height - 1);
+  // vertically centred in the area below the page bar (inside the main's 16px padding)
+  const areaTop = header.y + header.height + 16;
   const areaBottom = viewport.height - 16;
   expect(Math.abs(status.y + status.height / 2 - (areaTop + areaBottom) / 2)).toBeLessThan(2);
-  expect(Math.abs(status.x + status.width / 2 - viewport.width / 2)).toBeLessThan(2);
-  const scroll = await page.evaluate(() => {
-    const el = (
-      globalThis as unknown as {
-        document: { documentElement: { scrollWidth: number; scrollHeight: number } };
-      }
-    ).document.documentElement;
-    return { width: el.scrollWidth, height: el.scrollHeight };
-  });
-  expect(scroll.width).toBeLessThanOrEqual(viewport.width);
-  expect(scroll.height).toBeLessThanOrEqual(viewport.height);
+  const width = await page.evaluate(
+    () =>
+      (globalThis as unknown as { document: { documentElement: { scrollWidth: number } } }).document
+        .documentElement.scrollWidth,
+  );
+  expect(width).toBeLessThanOrEqual(viewport.width);
 }
+
+test('My Decks: the loader is centred in the page area while the decks load', async ({ page }) => {
+  await loggedIn(page);
+  await page.route(/\/api\/decks(\?.*)?$/, () => {}); // never answers
+  await page.goto('/decks');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Loading decks…' }).first(),
+  ).toBeVisible();
+  await expectCentredWithoutScroll(page);
+});
 
 test.describe('mobile 360x740', () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
-  test('loading view is centred without scroll', async ({ page }) => {
+  test('loading view is centred in its section without sideways scroll', async ({ page }) => {
     await loggedIn(page);
     await page.route('**/api/decks/starters', () => {}); // never answers
-    await page.goto('/decks?view=starter');
+    await gotoStarters(page);
     await expect(page.getByRole('status').filter({ hasText: 'Loading decks…' })).toBeVisible();
     await expectCentredWithoutScroll(page);
   });
 
-  test('/decks?view=starter has no horizontal scroll', async ({ page }) => {
+  test('/decks with the starter decks open has no horizontal scroll', async ({ page }) => {
     await loggedIn(page);
-    await page.goto('/decks?view=starter');
+    await gotoStarters(page);
     await expect(page.getByRole('article')).toHaveCount(STARTER_DECKS.length);
     // back + title + toggle in one 44px row; labels hidden, icons stay
     const bar = page.getByRole('navigation', { name: 'Page' });
@@ -358,7 +391,7 @@ test.describe('mobile 360x740', () => {
     const sw = await toggle(page).boundingBox();
     expect(Math.abs(back!.y + back!.height / 2 - (sw!.y + sw!.height / 2))).toBeLessThan(1);
     expect(sw!.x + sw!.width).toBeLessThanOrEqual(360);
-    await expect(toggle(page).getByText('Starter decks')).toBeHidden();
+    await expect(toggle(page).getByText('Browse')).toBeHidden();
     const scrollWidth = await page.evaluate(
       () =>
         (globalThis as unknown as { document: { documentElement: { scrollWidth: number } } })
@@ -377,7 +410,7 @@ for (const viewport of [
 
     test('morphs from pill to full-bleed bar on scroll and back', async ({ page }) => {
       await loggedIn(page);
-      await page.goto('/decks?view=starter');
+      await gotoStarters(page);
       await expect(page.getByRole('article')).toHaveCount(STARTER_DECKS.length);
       const nav = page.getByRole('navigation', { name: 'Page' });
       const pill = nav.locator(':scope > div');
@@ -420,7 +453,7 @@ for (const viewport of [
       page,
     }) => {
       await loggedIn(page);
-      await page.goto('/decks?view=starter');
+      await gotoStarters(page);
       await expect(page.getByRole('article')).toHaveCount(STARTER_DECKS.length);
       const nav = page.getByRole('navigation', { name: 'Page' });
       // The sentinel sits directly above the bar, i.e. at the header's bottom edge.

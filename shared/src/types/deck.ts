@@ -19,9 +19,50 @@ export interface DeckDto {
   statistics: DeckStatistics;
   /** Formats the deck may play (`allowedFormats`), computed server-side on save (ADR-080). */
   allowedFormats: DeckFormat[];
+  /** Published: findable in Browse by every user (ADR-082). Default `false`. */
+  isPublic: boolean;
   /** ISO timestamps. */
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * `GET /api/decks/browse` item and `GET /api/decks/:id` of another user's published deck
+ * (ADR-082): the deck plus its owner's display name and the votes.
+ */
+export interface PublicDeckDto extends DeckDto {
+  ownerName: string;
+  /** Number of upvotes. */
+  votes: number;
+  /** The session user has upvoted it. */
+  votedByMe: boolean;
+}
+
+/** `GET /api/decks/browse`: one page in Browse order, `total` = all matches. */
+export interface DeckBrowsePage {
+  items: PublicDeckDto[];
+  total: number;
+}
+
+/** `PUT /api/decks/:id/public` body (owner only). */
+export interface DeckPublicRequest {
+  public: boolean;
+}
+
+/** `PUT /api/decks/:id/vote` body: `true` upvotes, `false` takes the vote back. */
+export interface DeckVoteRequest {
+  up: boolean;
+}
+
+/** `PUT /api/decks/:id/vote` 200 body. */
+export interface DeckVoteResult {
+  votes: number;
+  votedByMe: boolean;
+}
+
+/** `PUT /api/decks/:id/vote` 403 body: own decks cannot be voted on (ADR-082). */
+export interface DeckVoteError {
+  error: 'own_deck';
 }
 
 /** `GET /api/decks/starters`: a starter deck with its statistics (no owner, no timestamps). */

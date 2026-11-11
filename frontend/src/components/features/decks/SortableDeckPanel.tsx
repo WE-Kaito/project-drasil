@@ -3,6 +3,7 @@ import { faPen } from '@fortawesome/free-solid-svg-icons';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { DeckPanel } from './DeckPanel';
+import { DeckPublishButton } from './DeckTileButtons';
 
 /**
  * An own deck tile that can be reordered (human 2026-11-09, replaces the old ":::" handle): the
@@ -10,7 +11,8 @@ import { DeckPanel } from './DeckPanel';
  * pick up, arrows, Space to drop) with the board's grab cursor (`cursor-hand`) and grabbing while
  * dragged; the edit button on the top edge keeps its own cursor and never starts a drag. A click on
  * the tile does nothing (as before: only the button opens the deck). While dragged the tile sits
- * above the others with a soft grey glow (old app's look).
+ * above the others with a soft grey glow (old app's look). The publish toggle (ADR-082) sits in the
+ * format column and never starts a drag either.
  */
 export function SortableDeckPanel({ deck, onOpen }: { deck: DeckDto; onOpen: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -45,6 +47,9 @@ export function SortableDeckPanel({ deck, onOpen }: { deck: DeckDto; onOpen: () 
           icon: faPen,
           onClick: onOpen,
         }}
+        corner={
+          <DeckPublishButton id={deck.id} name={deck.name} isPublic={deck.isPublic === true} />
+        }
       />
     </div>
   );

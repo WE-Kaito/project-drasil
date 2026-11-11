@@ -78,9 +78,9 @@ startCardSync({
   now: () => new Date(),
   db: cardDb,
   log: console,
-  // ADR-080: backfill / refresh the decks' stored formats with the loaded card set.
+  // ADR-080 / ADR-082: backfill / refresh the decks' stored formats and traits with the loaded card set.
   onCardsChanged: async () => {
     const written = await refreshDeckFormats();
-    if (written > 0) console.info(`decks: refreshed the formats of ${written} decks`);
+    if (written > 0) console.info(`decks: refreshed the formats / traits of ${written} decks`);
   },
 });

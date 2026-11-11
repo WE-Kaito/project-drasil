@@ -19,6 +19,7 @@ const deck = (
   eggSleeveId: 'default',
   statistics: { ...EMPTY_STATISTICS, main: 50, egg: 1, digimon: 50, lv3: 50, red: 51 },
   allowedFormats: ['standard', 'unlimited'],
+  isPublic: false,
   createdAt: '2026-10-18T10:00:00.000Z',
   updatedAt: '2026-10-18T10:00:00.000Z',
   ...over,
@@ -126,34 +127,35 @@ test.describe('desktop 1440', () => {
     // the old ready chip is gone
     await expect(page.locator('[data-readiness]')).toHaveCount(0);
 
-    // Format icons, staggered: Standard, Highlander, Pauper, Unlimited; aquamarine / coral.
+    // Format icons, a 2×2 grid (human 2026-11-11): Standard | Unlimited over Highlander | Pauper;
+    // aquamarine / coral.
     const icons = (name: string) => tile(page, name).getByTestId('deck-formats').getByRole('img');
     await expect(icons('Alpha')).toHaveCount(4);
     expect(
       await icons('Alpha').evaluateAll((els) => els.map((el) => el.getAttribute('data-format'))),
-    ).toEqual(['standard', 'highlander', 'pauper', 'unlimited']);
+    ).toEqual(['standard', 'unlimited', 'highlander', 'pauper']);
     const label = (name: string) =>
       icons(name).evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
     expect(await label('Alpha')).toEqual([
       'Standard: allowed',
+      'Unlimited: allowed',
       'Highlander: not allowed (duplicate cards)',
       'Pauper: not allowed (rare cards)',
-      'Unlimited: allowed',
     ]);
     expect(await label('Bravo')).toEqual([
       'Standard: allowed',
+      'Unlimited: allowed',
       'Highlander: allowed',
       'Pauper: allowed',
-      'Unlimited: allowed',
     ]);
     expect((await label('Charlie')).every((l) => l?.endsWith('(main deck not 50 cards)'))).toBe(
       true,
     );
     expect(await label('Delta')).toEqual([
       'Standard: not allowed (banned / restricted cards)',
+      'Unlimited: allowed',
       'Highlander: not allowed (banned / restricted cards)',
       'Pauper: not allowed (banned / restricted cards)',
-      'Unlimited: allowed',
     ]);
     const colours = await icons('Alpha').evaluateAll((els) =>
       els.map((el) => (globalThis as any).getComputedStyle(el).color as string),
@@ -161,20 +163,32 @@ test.describe('desktop 1440', () => {
     // aquamarine rgb(127, 255, 212), coral rgb(255, 127, 80)
     expect(colours).toEqual([
       'rgb(127, 255, 212)',
-      'rgb(255, 127, 80)',
-      'rgb(255, 127, 80)',
       'rgb(127, 255, 212)',
+      'rgb(255, 127, 80)',
+      'rgb(255, 127, 80)',
     ]);
-    // zig-zag: standard / pauper right, highlander / unlimited left, each a bit lower, same size
+    // 2×2: same row tops, same column lefts, right column right of the left, bottom row below,
+    // a small gap, all 12 px
     const boxes = await Promise.all(
       [0, 1, 2, 3].map(async (i) => (await icons('Alpha').nth(i).boundingBox())!),
     );
-    expect(boxes[0]!.x).toBeGreaterThan(boxes[1]!.x);
-    expect(boxes[2]!.x).toBeGreaterThan(boxes[3]!.x);
-    for (let i = 1; i < 4; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
-    expect(new Set(boxes.map((b) => Math.round(b.width))).size).toBe(1);
+    const [std, unl, hl, pau] = boxes as [
+      (typeof boxes)[0],
+      (typeof boxes)[0],
+      (typeof boxes)[0],
+      (typeof boxes)[0],
+    ];
+    expect(Math.abs(std!.y - unl!.y)).toBeLessThan(0.5);
+    expect(Math.abs(hl!.y - pau!.y)).toBeLessThan(0.5);
+    expect(Math.abs(std!.x - hl!.x)).toBeLessThan(0.5);
+    expect(Math.abs(unl!.x - pau!.x)).toBeLessThan(0.5);
+    expect(unl!.x - (std!.x + std!.width)).toBeGreaterThan(0);
+    expect(unl!.x - (std!.x + std!.width)).toBeLessThanOrEqual(3);
+    expect(hl!.y - (std!.y + std!.height)).toBeGreaterThan(0);
+    expect(hl!.y - (std!.y + std!.height)).toBeLessThanOrEqual(3);
+    expect(new Set(boxes.map((b) => Math.round(b!.width)))).toEqual(new Set([12]));
     // the tooltip is the label
-    await expect(icons('Alpha').nth(2)).toHaveAttribute(
+    await expect(icons('Alpha').nth(3)).toHaveAttribute(
       'title',
       'Pauper: not allowed (rare cards)',
     );
@@ -221,7 +235,14 @@ test.describe('desktop 1440', () => {
         json(STARTER_DECKS.slice(0, 2).map((d) => ({ ...deck(d.id, d.name), ownerId: null }))),
       ),
     );
-    await page.goto('/decks?view=starter');
+    // no own decks here: only the starter tiles
+    await page.route('**/api/decks', (route) => route.fulfill(json([])));
+    await page.goto('/decks');
+    // the starter decks sit one slide right of My Decks (human 2026-11-11)
+    await page.getByRole('button', { name: 'Show starter decks' }).click();
+    await expect(
+      page.getByRole('region', { name: 'Starter decks' }).getByRole('article'),
+    ).toHaveCount(2);
     await expect(page.getByRole('article')).toHaveCount(2);
     await expect(page.getByTestId('sortable-deck')).toHaveCount(0);
     await expect(page.getByTestId('deck-inner-action')).toHaveCount(0);

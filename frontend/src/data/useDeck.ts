@@ -7,12 +7,17 @@ import {
 } from '@drasil/shared';
 import { useQuery } from '@tanstack/react-query';
 
-/** A deck to show: an own deck from the API, or a starter deck from code (`ownerId: null`). */
+/**
+ * A deck to show: an own deck or another user's published deck (ADR-082, with `ownerName`) from
+ * the API, or a starter deck from code (`ownerId: null`).
+ */
 export type ViewDeck = Omit<
   DeckDto,
-  'ownerId' | 'statistics' | 'allowedFormats' | 'createdAt' | 'updatedAt'
+  'ownerId' | 'statistics' | 'allowedFormats' | 'isPublic' | 'createdAt' | 'updatedAt'
 > & {
   ownerId: string | null;
+  /** Another user's published deck: the owner's display name. */
+  ownerName?: string;
   /** Stored, server-computed formats of an own deck from the API; starter decks have none. */
   allowedFormats?: readonly DeckFormat[];
 };
@@ -53,7 +58,8 @@ async function fetchDeck(id: string): Promise<DeckDto> {
 
 /**
  * Deck by route id: `starter-*` resolves synchronously from `STARTER_DECKS` (an unknown starter id
- * is not found), any other id is fetched (`['deck', id]`); 404 = unknown or not owned.
+ * is not found), any other id is fetched (`['deck', id]`); 404 = unknown, or another user's deck
+ * that is not published or blocked (ADR-082).
  */
 export function useDeck(id: string): DeckResult {
   const starter = isStarterDeckId(id);

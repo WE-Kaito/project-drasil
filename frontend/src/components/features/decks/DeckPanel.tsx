@@ -61,6 +61,14 @@ export interface DeckPanelProps {
     icon?: IconDefinition;
     onClick: () => void;
   };
+  /**
+   * A small control in the format column between the corner button (above) and the format icons
+   * (below) (human 2026-11-11): the publish toggle on own decks, the vote button in Browse. Never
+   * starts the tile's drag.
+   */
+  corner?: ReactNode;
+  /** The owner's display name, small beside the deck name in the title band (Browse tiles). */
+  owner?: string;
 }
 
 /** The button never starts the tile's reorder drag (pointer or keyboard, `SortableDeckPanel`). */
@@ -143,6 +151,8 @@ export function DeckPanel({
   framed = true,
   allowedFormats,
   action,
+  corner,
+  owner,
 }: DeckPanelProps) {
   const edge = action?.placement === 'edge';
   const inner = action?.placement === 'inner';
@@ -152,6 +162,17 @@ export function DeckPanel({
     <article aria-label={name} className={framed ? `${PANEL_BOX} ${DECK_PANEL_FRAME}` : PANEL_BOX}>
       {title !== undefined ? (
         <div className={`${TITLE} z-[2] flex`}>{title}</div>
+      ) : owner !== undefined ? (
+        <h2 className={cn(TITLE, 'flex items-baseline gap-[6px]', edge && 'max-w-[226px]')}>
+          <span className="min-w-0 truncate">{name}</span>
+          <span
+            data-testid="deck-owner"
+            className="max-w-[45%] shrink-0 truncate text-[11px] text-sky-200/75 [text-shadow:none]"
+          >
+            <span className="sr-only">by </span>
+            {owner}
+          </span>
+        </h2>
       ) : (
         <h2 className={cn(TITLE, 'overflow-x-clip', edge && TITLE_BESIDE_EDGE)}>{name}</h2>
       )}
@@ -221,15 +242,27 @@ export function DeckPanel({
         />
         <TypeCount area="col-[7] row-[5]" icon={faEgg} small label="Egg" count={egg.length} />
 
-        {allowedFormats && (
+        {(allowedFormats || corner) && (
           <div
+            data-testid="deck-format-column"
             className={cn(
-              'z-[1] col-[7] row-[1/4] flex translate-x-[6px] flex-col items-center gap-[4px] self-stretch',
+              'z-[1] col-[7] row-[1/4] flex translate-x-[6px] flex-col items-center gap-[5px] self-stretch',
               // below a corner button (edge / inner) the icons sit at the bottom of the column
               action ? 'justify-end' : 'justify-center',
             )}
           >
-            <DeckFormatIcons main={main} egg={egg} allowed={allowedFormats} />
+            {corner && (
+              <div
+                data-testid="deck-corner"
+                className="relative z-[4] flex items-center"
+                onMouseDown={keepFromDrag}
+                onTouchStart={keepFromDrag}
+                onKeyDown={keepFromDrag}
+              >
+                {corner}
+              </div>
+            )}
+            {allowedFormats && <DeckFormatIcons main={main} egg={egg} allowed={allowedFormats} />}
           </div>
         )}
 

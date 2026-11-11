@@ -199,8 +199,14 @@ export type { CardCount, StarterDeck, StarterDeckId } from './data/starterDecks'
 export * from './decks/index';
 export { STARTER_ID_PREFIX, isStarterDeckId } from './types/deck';
 export type {
+  DeckBrowsePage,
   DeckDto,
   DeckNotFound,
+  DeckPublicRequest,
+  DeckVoteError,
+  DeckVoteRequest,
+  DeckVoteResult,
+  PublicDeckDto,
   DeckOrderError,
   DeckOrderRequest,
   DeckQuota,

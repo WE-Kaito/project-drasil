@@ -61,15 +61,19 @@ function NewDeckPage() {
 }
 
 /**
- * `/decks/:id`: starter ids come from code, other ids from `GET /api/decks/:id`; unknown and foreign
- * ids are "not found". Own decks open in the editor, starter decks view-only.
+ * `/decks/:id`: starter ids come from code, other ids from `GET /api/decks/:id`; unknown ids and
+ * other users' unpublished (or blocked) decks are "not found". Own decks open in the editor,
+ * starter decks and other users' published decks (ADR-082) view-only, with the import / add path.
+ * Back: a foreign deck returns to Browse, any other to My Decks (the starter decks live there now).
  */
 function ExistingDeckPage({ id }: { id: string }) {
   const starter = isStarterDeckId(id);
-  const back = starter ? '/decks?view=starter' : '/decks';
   const result = useDeck(id);
   const cards = useCards();
   const { data: me } = useMe();
+  const foreign =
+    !starter && result.status === 'ok' && !!me && !me.banned && result.deck.ownerId !== me.id;
+  const back = foreign ? '/decks?view=browse' : '/decks';
 
   if (result.status === 'notFound') {
     return (

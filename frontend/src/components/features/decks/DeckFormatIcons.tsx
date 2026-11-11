@@ -30,15 +30,13 @@ export function formatStatusLabel(
 }
 
 /**
- * Staggered order and spots (human 2026-11-09): Standard top right, Highlander below left, Pauper
- * below right, Unlimited below left; 12 px icons stepping 11 px down, so neighbours overlap a little.
+ * Deck tile order (human 2026-11-11, replaces the 2026-11-09 zig-zag): a compact 2×2 grid, top row
+ * Standard | Unlimited, bottom row Highlander | Pauper.
  */
-const STAGGER: readonly { format: DeckFormat; spot: string }[] = [
-  { format: 'standard', spot: 'right-0 top-0' },
-  { format: 'highlander', spot: 'left-0 top-[14px]' },
-  { format: 'pauper', spot: 'right-0 top-[22px]' },
-  { format: 'unlimited', spot: 'left-0 top-[33px]' },
-];
+const GRID: readonly DeckFormat[] = ['standard', 'unlimited', 'highlander', 'pauper'];
+
+/** The deck window title bar's inline row keeps its order (human 2026-11-09). */
+const ROW: readonly DeckFormat[] = ['standard', 'highlander', 'pauper', 'unlimited'];
 
 const ICON =
   'drop-shadow-[0_0_2px_rgba(0,0,0,0.9)] data-[allowed=false]:text-[coral] data-[allowed=true]:text-[aquamarine]';
@@ -46,22 +44,22 @@ const ICON =
 /**
  * The deck's format icons (ADR-080), all the same size, aquamarine when `allowed` holds the format,
  * coral when not; label and native tooltip say why not (`formatBlockReason`, no card data needed).
- * `stagger` (deck tiles): a small zig-zag (see `STAGGER`) of 12 px icons. `row` (deck window title
- * bar, 36 px high): the same order as one inline row of 14 px icons. `copy` drops the test id (the
+ * `grid` (deck tiles): a compact 2×2 grid (see `GRID`) of 12 px icons. `row` (deck window title
+ * bar, 36 px high): one inline row of 14 px icons (see `ROW`). `copy` drops the test id (the
  * title bar's marquee repeat).
  */
 export function DeckFormatIcons({
   main,
   egg,
   allowed,
-  layout = 'stagger',
+  layout = 'grid',
   copy = false,
   className,
 }: {
   main: readonly string[];
   egg: readonly string[];
   allowed: readonly DeckFormat[];
-  layout?: 'stagger' | 'row';
+  layout?: 'grid' | 'row';
   copy?: boolean;
   className?: string;
 }) {
@@ -72,14 +70,16 @@ export function DeckFormatIcons({
       data-testid={copy ? undefined : 'deck-formats'}
       data-layout={layout}
       className={cn(
-        row ? 'flex shrink-0 items-center gap-[3px]' : 'relative h-[45px] w-[22px] shrink-0',
+        row
+          ? 'flex shrink-0 items-center gap-[3px]'
+          : 'grid shrink-0 grid-cols-[12px_12px] grid-rows-[12px_12px] gap-[2px]',
         className,
       )}
     >
-      {STAGGER.map(({ format, spot }) => {
+      {(row ? ROW : GRID).map((format) => {
         const label = formatStatusLabel(format, { main, egg }, allowed);
         return (
-          <li key={format} className={row ? 'flex' : `absolute flex ${spot}`}>
+          <li key={format} className="flex">
             <InlineSvg
               svg={SVG[format]}
               role="img"

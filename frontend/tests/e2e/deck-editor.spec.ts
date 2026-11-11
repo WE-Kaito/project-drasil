@@ -209,7 +209,7 @@ test('/decks: plus tile after the decks, opens /decks/new; no card list request'
   const tile = section.getByRole('button', { name: 'New deck' });
   await expect(tile).toBeEnabled();
   // The tile is the last item of the list.
-  const last = section.locator(':scope > *').last();
+  const last = section.getByTestId('my-deck-tiles').locator(':scope > *').last();
   await expect(last.getByRole('button', { name: 'New deck' }).or(last)).toHaveAttribute(
     'aria-label',
     'New deck',

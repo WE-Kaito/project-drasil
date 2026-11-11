@@ -115,10 +115,55 @@ export const decks = pgTable(
      * compute it.
      */
     allowedFormats: text('allowed_formats').array().$type<DeckFormat[]>(),
+    /** Published: findable in Browse by every user (ADR-082). Only the owner toggles it. */
+    isPublic: boolean('is_public').notNull().default(false),
+    /**
+     * The deck's trait keys (`deckTraits`: trimmed, upper-cased, sorted, unique) for the Browse
+     * trait filter (ADR-082), computed on every write and refreshed with the formats after each
+     * card set load (`refreshDeckFormats`, also the backfill of the rows from before 0013). Null
+     * only until that first refresh; such a row matches no trait.
+     */
+    traits: text('traits').array(),
+    /**
+     * Number of `deck_votes` rows, kept in step by `PUT /api/decks/:id/vote` in the same
+     * transaction (ADR-082): Browse sorts by it without an aggregate.
+     */
+    voteCount: integer('vote_count').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('decks_owner_id_idx').on(t.ownerId)],
+  (t) => [
+    index('decks_owner_id_idx').on(t.ownerId),
+    // Browse order over the published decks (ADR-082): votes, then newest, then id.
+    index('decks_public_browse_idx')
+      .on(
+        t.voteCount.desc().nullsFirst(),
+        t.createdAt.desc().nullsFirst(),
+        t.id.desc().nullsFirst(),
+      )
+      .where(sql`${t.isPublic}`),
+  ],
+);
+
+/**
+ * Upvotes on published decks (ADR-082): one row per deck and voter. `decks.vote_count` mirrors the
+ * row count. Rows stay when a deck is unpublished (publishing again restores its votes).
+ */
+export const deckVotes = pgTable(
+  'deck_votes',
+  {
+    deckId: text('deck_id')
+      .notNull()
+      .references(() => decks.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.deckId, t.userId] }),
+    index('deck_votes_user_id_idx').on(t.userId),
+  ],
 );
 
 /**

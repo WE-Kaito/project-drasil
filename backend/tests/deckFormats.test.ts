@@ -13,7 +13,13 @@ const card = (id: string, rarity: Card['rarity']): Card => ({
   rarity,
 });
 
-type Row = { id: string; main: string[]; egg: string[]; allowedFormats: string[] | null };
+type Row = {
+  id: string;
+  main: string[];
+  egg: string[];
+  allowedFormats: string[] | null;
+  traits?: string[] | null;
+};
 
 /** Fake drizzle over `rows`: select → all rows; update → the row of the `id` param. */
 function fakeDb(rows: Row[]) {
@@ -28,7 +34,7 @@ function fakeDb(rows: Row[]) {
   const db = {
     select: () => ({ from: async () => rows.map((r) => ({ ...r })) }),
     update: () => ({
-      set: (values: { allowedFormats: string[] }) => ({
+      set: (values: { allowedFormats: string[]; traits: string[] }) => ({
         where: (where: unknown) => ({
           returning: async () => {
             const [id, main] = params(where) as [string, string[]];
@@ -36,6 +42,7 @@ function fakeDb(rows: Row[]) {
             // the lists changed meanwhile: no write
             if (!row || JSON.stringify(row.main) !== JSON.stringify(main)) return [];
             row.allowedFormats = values.allowedFormats;
+            row.traits = values.traits;
             updates.push({ id, allowedFormats: values.allowedFormats });
             return [{ id }];
           },
@@ -57,7 +64,13 @@ describe('refreshDeckFormats (ADR-080 backfill / refresh)', () => {
   it('computes NULL rows (backfill) and changed values, skips equal ones', async () => {
     const rows: Row[] = [
       { id: 'a', main: commons, egg: ['E-1'], allowedFormats: null },
-      { id: 'b', main: commons, egg: [], allowedFormats: ['standard', 'unlimited', 'pauper'] },
+      {
+        id: 'b',
+        main: commons,
+        egg: [],
+        allowedFormats: ['standard', 'unlimited', 'pauper'],
+        traits: ['UNKNOWN'],
+      },
       { id: 'c', main: [...commons.slice(1), 'R-1'], egg: [], allowedFormats: ['pauper'] },
       { id: 'd', main: ['C-1'], egg: [], allowedFormats: null },
     ];
@@ -71,6 +84,24 @@ describe('refreshDeckFormats (ADR-080 backfill / refresh)', () => {
       [],
     ]);
     // a second run writes nothing
+    expect(await refreshDeckFormats(db)).toBe(0);
+  });
+
+  it('backfills the traits (ADR-082) of a row whose formats are already right', async () => {
+    setCards([{ ...card('C-1', 'C'), digiType: ['Dragon', 'Vaccine'] }, card('E-1', 'U')]);
+    const rows: Row[] = [
+      {
+        id: 'a',
+        main: commons,
+        egg: ['E-1'],
+        allowedFormats: ['standard', 'unlimited', 'pauper'],
+        traits: null,
+      },
+    ];
+    const { db, updates } = fakeDb(rows);
+    expect(await refreshDeckFormats(db)).toBe(1);
+    expect(updates.map((u) => u.id)).toEqual(['a']);
+    expect(rows[0]!.traits).toEqual(['DRAGON', 'UNKNOWN', 'VACCINE']);
     expect(await refreshDeckFormats(db)).toBe(0);
   });
 

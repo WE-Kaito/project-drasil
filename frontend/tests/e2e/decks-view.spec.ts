@@ -453,12 +453,14 @@ test.describe('desktop', () => {
 
   test('deck panel actions open the deck view; back returns to the list', async ({ page }) => {
     await loggedIn(page);
-    await page.goto('/decks?view=starter');
+    // the starter decks sit one slide right of My Decks on /decks (human 2026-11-11)
+    await page.goto('/decks');
+    await page.getByRole('button', { name: 'Show starter decks' }).click();
     await page.getByRole('button', { name: `See ${GALLANTMON_DECK}` }).click();
     await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Gallantmon' })).toBeVisible();
     await page.getByRole('button', { name: 'Back' }).click();
-    await expect(page).toHaveURL(/\/decks\?view=starter$/);
+    await expect(page).toHaveURL(/\/decks$/);
 
     await page.goto('/decks');
     await page.getByRole('button', { name: 'Open Own Deck' }).click();
@@ -900,6 +902,36 @@ test.describe('deck window title bar: format icons and marquee', () => {
     const group = (await page.getByRole('group', { name: 'Sort stacks' }).boundingBox())!;
     expect(row.x + row.width).toBeLessThan(group.x);
     await page.screenshot({ path: `${SHOTS}/deck-window-formats-1440.png` });
+  });
+
+  test("another user's published deck (ADR-082): view-only with import, back goes to Browse", async ({
+    page,
+  }) => {
+    await loggedIn(page);
+    await page.route('**/api/decks/pub1', (route) =>
+      route.fulfill(
+        json({
+          ...OWN_DECK,
+          id: 'pub1',
+          ownerId: 'u2',
+          name: 'Bobs Deck',
+          isPublic: true,
+          ownerName: 'Bob',
+          votes: 3,
+          votedByMe: false,
+        }),
+      ),
+    );
+    await page.route(/\/api\/decks\/browse(\?.*)?$/, (route) =>
+      route.fulfill(json({ items: [], total: 0 })),
+    );
+    await page.route('**/api/decks/traits', (route) => route.fulfill(json([])));
+    await page.goto('/decks/pub1');
+    await expect(page.getByRole('heading', { level: 1, name: 'Bobs Deck' })).toBeVisible();
+    // no editor (no name input, no save)
+    await expect(page.getByRole('button', { name: /save/i })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page).toHaveURL(/\/decks\?view=browse$/);
   });
 
   test('view: a saved deck shows its stored formats', async ({ page }) => {
