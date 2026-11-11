@@ -21,6 +21,7 @@ import { InactivityStopwatch } from './inactivity/InactivityStopwatch';
 import { BoardDnd } from './dnd/BoardDnd';
 import { BoardDialogs } from './menus/BoardDialogs';
 import { PlayerHalf } from './PlayerHalf';
+import { usePilePeekGuard } from './pilePeek';
 import { useTableTilt } from './tableTilt';
 import { MemoryBar, PhaseIndicator, UnsuspendAllButton, UnsuspendAllSlot } from './zones/Controls';
 import { useGameSession } from './useGameRelay';
@@ -93,6 +94,7 @@ export function Board() {
   useMemoryRowAnchor(rootRef);
   useDocumentLock();
   useEffectBeams();
+  usePilePeekGuard();
   // In-game dialogs render inside the board (scoped overlay), so they need the element itself.
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   // Before a deck is picked the board is empty and card data must not be requested yet.

@@ -159,7 +159,7 @@ export function DeckPile() {
  * Legacy PlayerEggDeck: click hatches into the breeding area — only while that area is empty
  * (human 2026-11-05, divergence #88; a UI guard, not a reducer rule: dragging an egg card there
  * stays unrestricted). Compact landscape: a small pile left of the deck below the breeding area,
- * its count above it (human 2026-11-05).
+ * its count above it (human 2026-11-05). Its menu (`eggDeck`): "Look at top card" only (#120).
  */
 export function EggPile() {
   const count = useGameStore((s) => s.eggDeck.length);
@@ -169,7 +169,7 @@ export function EggPile() {
   const sleeve = useGameSession((s) => s.eggSleeveId);
   const { sendAction } = useGameRelay();
   return (
-    <div className={PILE_COLUMN}>
+    <div data-menu="eggDeck" className={PILE_COLUMN}>
       <CountBadge testId="eggDeck-count" count={count} above />
       <DropZone
         target={{ kind: 'pile', zone: 'eggDeck', position: 'top' }}

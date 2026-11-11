@@ -36,6 +36,7 @@ import { useGameStore } from '../../../../state/gameStore';
 import { boardUi, useBoardUi } from '../boardUiStore';
 import { fitsPile } from '../cardFace';
 import { cardMove, cardsMove, pileTarget } from '../dnd/dropModel';
+import { pilePeek, usePilePeek, type PeekPile } from '../pilePeek';
 import { targetingStore } from '../targeting/targeting';
 
 export type MenuKind =
@@ -43,6 +44,8 @@ export type MenuKind =
   | 'field'
   | 'linked'
   | 'deck'
+  /** The own egg deck: only "Look at top card" (human 2026-11-11, divergence #120). */
+  | 'eggDeck'
   | 'security'
   | 'securityCard'
   | 'trash'
@@ -76,6 +79,21 @@ const showZoneEntry = (zone: 'hand' | 'security'): GlassMenuAction => ({
   separatorBefore: true,
   onSelect: () => boardUi.set({ zoneDialog: zone }),
 });
+
+/**
+ * "Look at top card" on the own deck / egg deck (human 2026-11-11, divergence #120): local only
+ * (`pilePeek`), nothing is sent; toggles to "Stop looking" while the pile's top card is shown.
+ */
+const peekEntry = (pile: PeekPile, count: number, started: boolean): GlassMenuAction => {
+  const open = usePilePeek.getState()[pile] !== null;
+  return {
+    id: 'peek-top',
+    label: open ? 'Stop looking' : 'Look at top card',
+    icon: icon(open ? faEyeSlash : faEye),
+    disabled: !open && (!started || count === 0),
+    onSelect: () => pilePeek.toggle(pile),
+  };
+};
 
 /** Legacy "Activate Effect": effect highlight (2.6 s, cleared by the relay) + log line. */
 export const activateEffect = (send: Send, seat: Seat, uid: string) => {
@@ -387,12 +405,17 @@ export function menuEntries(target: MenuTarget, send: Send, log: Log): GlassMenu
           onSelect: () => send({ type: 'clearBattleAreaModifiers', seat }),
         },
       ];
+    case 'eggDeck':
+      return [peekEntry('eggDeck', p.eggDeck.length, started)];
+
     case 'deck':
       return [
+        peekEntry('deck', p.deck.length, started),
         {
           id: 'reveal-top',
           label: 'Reveal Top Deck Card',
           icon: icon(faEye),
+          separatorBefore: true,
           disabled: !started || p.deck.length === 0,
           onSelect: () => send({ type: 'revealFromDeck', seat, position: 'top' }),
         },

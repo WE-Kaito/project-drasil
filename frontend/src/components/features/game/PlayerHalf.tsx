@@ -15,6 +15,7 @@ import {
   OpponentSecurity,
 } from './zones/OpponentZones';
 import { DeckPile, EggPile, SecurityPile, TrashPile } from './zones/Piles';
+import { PilePeekLayer } from './zones/PilePeek';
 import { PlayerBadge } from './zones/PlayerBadge';
 import { HalfSideContext } from './zones/halfSide';
 import { useGameSession } from './useGameRelay';
@@ -265,6 +266,8 @@ export function PlayerHalf({
         >
           <z.Hand />
         </div>
+        {/* "Look at top card" (divergence #120): own seat only, never for spectators. */}
+        {!mirrored && !spectator && <PilePeekLayer />}
       </div>
     </HalfSideContext>
   );

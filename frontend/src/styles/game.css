@@ -1080,3 +1080,35 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
     opacity: 0.3;
   }
 }
+
+/*
+ * "Look at top card" (human 2026-11-11, divergence #120, `PilePeek`): outside compact the own
+ * deck / egg deck top card slides up out of its pile by one card height + 5 px and stays right
+ * above it. Compact: flat in the battle area's bottom-left corner, it only rises in. Local UI only.
+ */
+.pile-peek {
+  transform: translateY(calc(-1 * var(--card-h) - 5px));
+  animation: pile-peek-slide 350ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes pile-peek-slide {
+  from {
+    transform: translateY(0);
+  }
+}
+@media (max-height: 599px) {
+  .pile-peek {
+    transform: none;
+    animation-name: pile-peek-rise;
+  }
+}
+@keyframes pile-peek-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pile-peek {
+    animation: none;
+  }
+}

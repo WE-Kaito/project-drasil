@@ -8,6 +8,7 @@ import { useGameStore } from '../../../state/gameStore';
 import { hoverStore } from '../../../state/hoverStore';
 import { GlassMenu } from '../../atoms/GlassMenu';
 import { anyCard } from './cardFace';
+import { pilePeek } from './pilePeek';
 import { menuEntries, type MenuKind, type MenuTarget } from './menus/menuEntries';
 import { useTargeting } from './targeting/targeting';
 import { useGameRelay, useGameSession } from './useGameRelay';
@@ -20,6 +21,7 @@ const MENU_LABEL: Record<MenuKind, string> = {
   field: 'Field card',
   linked: 'Linked card',
   deck: 'Deck',
+  eggDeck: 'Egg deck',
   security: 'Security stack',
   securityCard: 'Security card',
   trash: 'Trash',
@@ -79,12 +81,14 @@ export function BoardInteractions({ children }: { children: ReactNode }) {
       if (hoveredId === last) return;
       last = hoveredId;
       // Either seat (human 2026-11-05): face-up cards always; a face-down card only for its owner
-      // in the own hand (never an opponent hand / security / deck card, never for spectators).
+      // in the own hand (never an opponent hand / security / deck card, never for spectators),
+      // or an own deck / egg deck top card this client looks at (`pilePeek`, divergence #120).
       const found = hoveredId ? anyCard(hoveredId) : null;
       const visible =
         found &&
         (found.card.faceUp ||
-          (found.own && found.zone === 'hand' && !useGameSession.getState().spectator));
+          (found.own && found.zone === 'hand' && !useGameSession.getState().spectator) ||
+          (found.own && pilePeek.isPeeked(found.card.uid)));
       // With the uid: the details derive the stack top's sources / linked cards from it.
       if (visible) cardSelectionStore.setHovered(found.card.cardId, found.card.uid);
       else cardSelectionStore.setHovered(null);
