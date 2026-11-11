@@ -35,6 +35,7 @@ import { defaultDeck, deckPlaceholder, useDeckChoices } from '../../gameLobby/de
 import { readQuickPlayPrefs } from '../../gameLobby/quickPlayStore';
 import { FILLED } from '../end/RematchButton';
 import { useGameRelay } from '../useGameRelay';
+import { LobbySettings } from './LobbySettings';
 
 const HEADLINE =
   'font-frutiger text-lg leading-5 font-bold text-[color:var(--headline-dodger)] [text-shadow:var(--headline-dodger-glow)]';
@@ -129,7 +130,8 @@ function ParticipantRow({
 /**
  * The lobby stage of a custom room (ADR-078) on `/game/:id`, before the leader starts: the room
  * card (participants with roles, leader crown and the leader's kick; format pills, editable by
- * the leader; visibility; the own seat switch; the leader's Start with its hint) beside the own
+ * the leader; the settings badges and the leader's settings editor; the own seat switch; the
+ * leader's Start with its hint) beside the own
  * deck block (players in Standard: the Quick Play deck select and tile, the remembered Quick Play
  * deck preselected; Starter Matchups: the Starter card; spectators: a hint). Every change goes to
  * the room (`lobbyRequest`), which decides and echoes the new status; nothing is predicted.
@@ -170,7 +172,7 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
           <div className="flex items-center justify-between gap-2 px-1">
             <h2 className={HEADLINE}>Lobby</h2>
             <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-              {/* Room settings, fixed at creation (human 2026-11-09). */}
+              {/* The room settings at a glance; the leader edits them below (human 2026-11-11). */}
               {lobby.hasPassword && (
                 <span
                   data-testid="lobby-password"
@@ -239,6 +241,7 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
               ))}
             </div>
           </fieldset>
+          {isLeader && <LobbySettings lobby={lobby} />}
           <div className="mt-auto flex flex-col items-center gap-2">
             <div className="flex flex-wrap justify-center gap-2">
               {player ? (

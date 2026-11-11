@@ -72,6 +72,11 @@ interface SessionState {
   /** `connecting`: online join / first snapshot pending; `error`: see `error`. */
   status: 'idle' | 'connecting' | 'playing' | 'error';
   mode: 'local' | 'online';
+  /**
+   * Online: the room this session belongs to (null when idle / local). `GamePage` renders a
+   * session only when it is the page's room, so a stale or not-yet-joined one never shows the board.
+   */
+  gameId: string | null;
   error: GameError | null;
   /**
    * Online: a watcher without a seat (read-only; both halves opponent-style, ADR-081). Seat
@@ -165,6 +170,7 @@ export const TEST_OPPONENT_AVATAR = 'elizamon';
 const IDLE_SESSION: SessionState = {
   status: 'idle',
   mode: 'local',
+  gameId: null,
   error: null,
   spectator: false,
   perspective: 0,
@@ -452,6 +458,7 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
     ...IDLE_SESSION,
     status: 'connecting',
     mode: 'online',
+    gameId,
     rpsDone: false,
   });
 
@@ -729,7 +736,7 @@ function deckPick(request: DeckPickRequest) {
   active?.deckPick(request);
 }
 
-/** Online custom rooms (ADR-078): a lobby-stage request (title, format, role, deck, kick, start). */
+/** Online custom rooms (ADR-078): a lobby-stage request (settings, role, deck, kick, start). */
 function lobbyRequest(request: LobbyRequest) {
   active?.lobby(request);
 }

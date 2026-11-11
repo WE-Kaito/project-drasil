@@ -584,6 +584,61 @@ test.describe('lobby stage', () => {
       .toEqual({ kind: 'format', format: 'standard' });
   });
 
+  test('as the leader: visibility, spectators and password editable like Create room', async ({
+    page,
+  }) => {
+    // human 2026-11-11: an invited room (private, defaults) gets every setting in the lobby.
+    await setup(page, { lobbies: [lobbyStatus('g1', { visibility: 'private' })] });
+    await page.goto('/game/g1');
+    const settings = page.getByRole('group', { name: 'Room settings' });
+    await expect(settings).toBeVisible();
+    const priv = settings.getByRole('switch', { name: 'Private room' });
+    const spectators = settings.getByRole('switch', { name: 'Allow spectators' });
+    await expect(priv).toHaveAttribute('aria-checked', 'true');
+    await expect(spectators).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('lobby-password-state')).toHaveText('(none)');
+    await expect(settings.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+    const set = settings.getByRole('button', { name: 'Set' });
+    await expect(set).toBeDisabled();
+    // Nothing is predicted: the switches send, the room's echo moves them.
+    await priv.click();
+    await spectators.click();
+    const password = settings.getByLabel('Room password');
+    await expect(password).toHaveAttribute('type', 'password');
+    await password.fill('s3cret');
+    await set.click();
+    await expect(password).toHaveValue('');
+    await expect
+      .poll(async () => (await lobbySent(page)).slice(-3))
+      .toEqual([
+        { kind: 'visibility', visibility: 'public' },
+        { kind: 'spectators', spectatorsAllowed: false },
+        { kind: 'password', password: 's3cret' },
+      ]);
+    await pushLobby(
+      page,
+      lobbyStatus('g1', { visibility: 'public', spectatorsAllowed: false, hasPassword: true }),
+    );
+    await expect(priv).toHaveAttribute('aria-checked', 'false');
+    await expect(spectators).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('lobby-visibility')).toHaveText('Public');
+    await expect(page.getByTestId('lobby-spectators')).toHaveText('No spectators');
+    await expect(page.getByTestId('lobby-password')).toHaveText('Password');
+    await expect(page.getByTestId('lobby-password-state')).toHaveText('(set)');
+    await page.waitForTimeout(300); // the switches' transition
+    await page.screenshot({ path: `${SHOTS}/custom-rooms-lobby-edit-settings.png` });
+    // Change (Enter) and remove.
+    await password.fill('other');
+    await password.press('Enter');
+    await settings.getByRole('button', { name: 'Remove' }).click();
+    await expect
+      .poll(async () => (await lobbySent(page)).slice(-2))
+      .toEqual([
+        { kind: 'password', password: 'other' },
+        { kind: 'password', password: null },
+      ]);
+  });
+
   test('as a guest: read-only title, no kick / start, switch to spectator', async ({ page }) => {
     await setup(page, {
       lobbies: [
@@ -602,6 +657,7 @@ test.describe('lobby stage', () => {
     await expect(page.getByRole('textbox', { name: 'Room title' })).toHaveCount(0);
     await expect(participants(page).getByRole('button', { name: /Remove/ })).toHaveCount(0);
     await expect(page.getByTestId('lobby-start')).toHaveCount(0);
+    await expect(page.getByTestId('lobby-settings')).toHaveCount(0);
     await expect(page.getByTestId('lobby-hint')).toHaveText('Waiting for the leader to start.');
     await expect(
       page.getByRole('radiogroup', { name: 'Format' }).getByRole('radio').first(),
@@ -714,6 +770,31 @@ test.describe('invites in the friends panel', () => {
     await expect(page.getByTestId('invite-status')).toHaveText('Invite sent to Amy.');
     await pushPresenceEvent(page, 'onLobbyInviteResult', { userId: 'u-amy', error: 'in_game' });
     await expect(page.getByTestId('invite-status')).toHaveText('This player is in a game.');
+  });
+
+  test('Invite: the new room shows its lobby without a board flash first', async ({ page }) => {
+    await setup(page, {
+      createdId: 'g-new',
+      lobbies: [lobbyStatus('g-new', { visibility: 'private' })],
+    });
+    // Records every board that ever reaches the DOM, however briefly (bug 2026-11-11: the idle
+    // session before the join rendered the board for a moment).
+    await page.addInitScript(`
+      window.__drasilBoardSeen = 0;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="game-board"]')) window.__drasilBoardSeen += 1;
+      }).observe(document, { childList: true, subtree: true });
+    `);
+    await page.goto('/game');
+    await openPanel(page);
+    await page.getByRole('button', { name: 'Invite Amy' }).click();
+    await expect(page).toHaveURL(/\/game\/g-new$/);
+    await expect(page.getByTestId('lobby-stage')).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => (globalThis as unknown as { __drasilBoardSeen: number }).__drasilBoardSeen,
+      ),
+    ).toBe(0);
   });
 
   test('seated in a running game: Invite stays disabled', async ({ page }) => {

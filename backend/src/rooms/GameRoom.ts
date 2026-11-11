@@ -36,6 +36,7 @@ import {
   isClientAction,
   isKnownStarterDeckId,
   isLobbyFormat,
+  isLobbyVisibility,
   isRpsChoice,
   lobbyDeckEligible,
   lobbyEntryBlocker,
@@ -46,6 +47,7 @@ import {
   mulliganActions,
   nextMatchup,
   normalizeChatText,
+  normalizeLobbyPassword,
   normalizeLobbyTitle,
   redactForSpectator,
   redactLogEntry,
@@ -138,7 +140,7 @@ interface Lobby {
   leaderName: string;
   format: LobbyFormat;
   visibility: LobbyVisibility;
-  /** Fixed at creation (human 2026-11-09). */
+  /** Set at creation (human 2026-11-09); the leader may change it until the start (2026-11-11). */
   spectatorsAllowed: boolean;
   /** Null: none. Only ever compared here, never sent. */
   password: string | null;
@@ -491,9 +493,14 @@ export class GameRoom extends Room {
       !this.lobby.admitted.has(auth.userId)
     )
       throw new ServerError(403, 'private');
-    // Custom room settings (human 2026-11-09): watchers only with spectators allowed, and the
-    // password for anyone not admitted before.
-    if (seat === null && this.lobby && !this.lobby.spectatorsAllowed)
+    // Custom room settings (human 2026-11-09): watchers only with spectators allowed (earlier
+    // members stay welcome, human 2026-11-11), and the password for anyone not admitted before.
+    if (
+      seat === null &&
+      this.lobby &&
+      !this.lobby.spectatorsAllowed &&
+      !this.lobby.admitted.has(auth.userId)
+    )
       throw new ServerError(403, 'no_spectators');
     if (seat === null && this.seatMeta) {
       // ADR-081: no spectator next to a block; a player's friend needs no password.
@@ -913,7 +920,10 @@ export class GameRoom extends Room {
 
   /**
    * A member's lobby request (ADR-078). Dropped: non-members, after the start, malformed or
-   * unauthorised requests (title / format / kick / start are the leader's).
+   * unauthorised requests (the room settings, kick and start are the leader's). The settings
+   * (human 2026-11-11) follow the create rules of `POST /api/lobbies`; a change never removes
+   * anyone: members and earlier members stay admitted (private room, new password), spectators
+   * stay when spectators are switched off.
    */
   private lobbyRequest(client: Client, payload: unknown) {
     const lobby = this.lobby;
@@ -935,6 +945,24 @@ export class GameRoom extends Room {
         lobby.format = request.format;
         this.format = lobbyPlayMode(request.format);
         break;
+      case 'visibility':
+        if (!leader || !isLobbyVisibility(request.visibility)) return;
+        if (request.visibility === lobby.visibility) return;
+        lobby.visibility = request.visibility;
+        break;
+      case 'spectators':
+        if (!leader || typeof request.spectatorsAllowed !== 'boolean') return;
+        if (request.spectatorsAllowed === lobby.spectatorsAllowed) return;
+        lobby.spectatorsAllowed = request.spectatorsAllowed;
+        break;
+      case 'password': {
+        // `null` / `''` removes; a missing field is malformed, not a removal.
+        if (!leader || !('password' in request)) return;
+        const password = normalizeLobbyPassword(request.password);
+        if (password === undefined || password === lobby.password) return;
+        lobby.password = password;
+        break;
+      }
       case 'role':
         if (request.role === 'spectator' && member.role === 'player') {
           if (!lobby.spectatorsAllowed) return; // human 2026-11-09

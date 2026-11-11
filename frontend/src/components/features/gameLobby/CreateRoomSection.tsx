@@ -1,6 +1,5 @@
 import {
   LOBBY_FORMATS,
-  LOBBY_PASSWORD_MAX,
   LOBBY_TITLE_MAX,
   defaultLobbyTitle,
   isLobbyFormat,
@@ -17,10 +16,10 @@ import { createLobbyErrorText, useCreateLobby } from '../../../data/lobbies';
 import { useMe } from '../../../data/useMe';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassInput } from '../../atoms/GlassInput';
-import { GlassSwitch } from '../../atoms/GlassSwitch';
 import { GlassTile } from '../../atoms/GlassTile';
 import { GlassDropdown } from '../../molecules/GlassDropdown';
 import { readQuickPlayPrefs } from './quickPlayStore';
+import { FIELD_LABEL, RoomPasswordInput, RoomSettingSwitches } from './RoomSettingControls';
 
 /** The format select's options: the four deck formats, then Starter Matchups (a mode, ADR-080). */
 const FORMAT_GROUPS = [
@@ -33,12 +32,6 @@ const FORMAT_GROUPS = [
     })),
   },
 ];
-
-const FIELD_LABEL = 'text-xs font-semibold tracking-wide text-sky-100/70';
-
-/** A settings row: label left, the on / off switch right-aligned. */
-const SWITCH_ROW =
-  'flex min-h-10 items-center justify-between gap-3 rounded-lg px-1 text-sm text-[ghostwhite]';
 
 /**
  * "Create room" on `/game` (ADR-078), beside the Quick Play card (below it on mobile), one column
@@ -87,17 +80,11 @@ export function CreateRoomSection({ userId, disabled }: { userId: string; disabl
         </label>
         <label className="flex flex-col gap-1">
           <span className={FIELD_LABEL}>Password (optional)</span>
-          <GlassInput
-            type="password"
+          <RoomPasswordInput
             aria-label="Room password"
             placeholder="No password"
-            autoComplete="new-password"
             value={password}
-            maxLength={LOBBY_PASSWORD_MAX}
             onChange={(e) => setPassword(e.target.value)}
-            // no leading search icon
-            icon={<span hidden />}
-            className="h-10"
           />
         </label>
         <div className="flex flex-col gap-1">
@@ -119,25 +106,12 @@ export function CreateRoomSection({ userId, disabled }: { userId: string; disabl
             {lobbyFormatDescription(format)}
           </p>
         </div>
-        <label className={SWITCH_ROW}>
-          <span>Allow spectators</span>
-          <GlassSwitch
-            checked={spectatorsAllowed}
-            onCheckedChange={setSpectatorsAllowed}
-            data-testid="spectators-toggle"
-          />
-        </label>
-        <label className={SWITCH_ROW}>
-          <span>
-            Private room <span className="text-xs text-white/55">(not listed)</span>
-          </span>
-          <GlassSwitch
-            checked={visibility === 'private'}
-            onCheckedChange={(priv) => setVisibility(priv ? 'private' : 'public')}
-            aria-label="Private room"
-            data-testid="private-toggle"
-          />
-        </label>
+        <RoomSettingSwitches
+          spectatorsAllowed={spectatorsAllowed}
+          visibility={visibility}
+          onSpectatorsChange={setSpectatorsAllowed}
+          onVisibilityChange={setVisibility}
+        />
         {/* The last group: Create and its error line. */}
         <div data-testid="create-room-action" className="flex flex-col gap-3">
           <GlassButton

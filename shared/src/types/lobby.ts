@@ -1,6 +1,6 @@
 /**
  * Custom rooms (human 2026-11-08, ADR-078). A custom room is a game room (`GAME_ROOM`) created by
- * `POST /api/lobbies` with a pre-boot lobby stage: the leader edits title and format, up to two
+ * `POST /api/lobbies` with a pre-boot lobby stage: the leader edits every room setting, up to two
  * players pick their decks, spectators wait; the leader's Start turns the room into the exact
  * Quick Play flow (Starter: deck pick, then rock-paper-scissors, mulligan, …). The lobby stage is
  * room metadata (plain messages, ADR-019), never part of `GameState`.
@@ -96,7 +96,8 @@ export interface LobbyStatus {
   visibility: LobbyVisibility;
   /**
    * Spectators may join (human 2026-11-09). False: a newcomer is refused once both seats are
-   * taken, and nobody may switch to spectator. Fixed at creation.
+   * taken, and nobody may switch to spectator. The leader may change it in the lobby stage
+   * (human 2026-11-11); current spectators stay.
    */
   spectatorsAllowed: boolean;
   /** Joining needs the room password (unless invited or already admitted). Never the password. */
@@ -112,6 +113,18 @@ export type LobbyRequest =
   | { kind: 'title'; title: string }
   /** Leader only. */
   | { kind: 'format'; format: LobbyFormat }
+  /**
+   * Leader only (human 2026-11-11): the create form's other settings, editable until the start.
+   * Everyone already admitted stays admitted; nobody is removed.
+   */
+  | { kind: 'visibility'; visibility: LobbyVisibility }
+  /** Leader only. Off: current spectators stay (they may still take a free seat). */
+  | { kind: 'spectators'; spectatorsAllowed: boolean }
+  /**
+   * Leader only: set / change (1–`LOBBY_PASSWORD_MAX` characters, kept as typed) or remove
+   * (`null` or `''`). Same rule as `CreateLobbyRequest.password` (`normalizeLobbyPassword`).
+   */
+  | { kind: 'password'; password: string | null }
   /** Own role; `player` only while a seat is free. */
   | { kind: 'role'; role: LobbyRole }
   /** Own deck (players): the server loads it like the Quick Play queue does. */

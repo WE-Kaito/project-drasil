@@ -593,6 +593,157 @@ describe('room settings (human 2026-11-09): title, password, spectators', () => 
   });
 });
 
+describe('editing the room settings in the lobby (human 2026-11-11)', () => {
+  it('visibility, spectators, password: leader only, validated, broadcast and listed at once', async () => {
+    const danList = await viewList('tok-dan');
+    const gameId = await newLobby('amy');
+    const amy = await enter('tok-amy', gameId);
+    const bob = await enter('tok-bob', gameId);
+    bob.send({ kind: 'role', role: 'spectator' });
+    await until(() => expect(roles(last(amy.lobby))).toEqual(['Amy:player', 'bob:spectator']));
+    await until(() =>
+      expect(last(danList).rooms).toMatchObject([
+        { gameId, hasPassword: false, spectatorsAllowed: true },
+      ]),
+    );
+    const before = last(bob.lobby);
+    // Not the leader.
+    bob.send({ kind: 'visibility', visibility: 'private' });
+    bob.send({ kind: 'spectators', spectatorsAllowed: false });
+    bob.send({ kind: 'password', password: 'hijack' });
+    // Malformed (same rules as `POST /api/lobbies`).
+    const bad: unknown[] = [
+      { kind: 'visibility', visibility: 'secret' },
+      { kind: 'spectators', spectatorsAllowed: 'no' },
+      { kind: 'password', password: 'x'.repeat(65) },
+      { kind: 'password', password: 7 },
+      { kind: 'password' },
+    ];
+    for (const request of bad) amy.room.send(GAME_LOBBY, request);
+    await settle();
+    expect(last(bob.lobby)).toEqual(before);
+    expect(getLobby(gameId)).toMatchObject({
+      visibility: 'public',
+      listing: { hasPassword: false, spectatorsAllowed: true },
+    });
+
+    amy.send({ kind: 'spectators', spectatorsAllowed: false });
+    amy.send({ kind: 'password', password: ' n3w secret ' });
+    await until(() =>
+      expect(last(bob.lobby)).toMatchObject({ spectatorsAllowed: false, hasPassword: true }),
+    );
+    await until(() =>
+      expect(last(danList).rooms).toMatchObject([
+        { gameId, hasPassword: true, spectatorsAllowed: false },
+      ]),
+    );
+    // The password never leaves the server.
+    expect(JSON.stringify(last(bob.lobby))).not.toContain('n3w');
+    expect(JSON.stringify(last(danList))).not.toContain('n3w');
+    // Spectators off: Bob stays a spectator and may still take the free seat.
+    expect(roles(last(amy.lobby))).toEqual(['Amy:player', 'bob:spectator']);
+    amy.send({ kind: 'visibility', visibility: 'private' });
+    await until(() => expect(last(bob.lobby).visibility).toBe('private'));
+    await until(() => expect(last(danList).rooms).toEqual([]));
+    expect(getLobby(gameId)?.visibility).toBe('private');
+    bob.send({ kind: 'role', role: 'player' });
+    await until(() => expect(roles(last(amy.lobby))).toEqual(['Amy:player', 'bob:player']));
+
+    // Back to public, no password, spectators allowed.
+    amy.send({ kind: 'visibility', visibility: 'public' });
+    amy.send({ kind: 'password', password: null });
+    amy.send({ kind: 'spectators', spectatorsAllowed: true });
+    await until(() =>
+      expect(last(bob.lobby)).toMatchObject({
+        visibility: 'public',
+        spectatorsAllowed: true,
+        hasPassword: false,
+      }),
+    );
+    expect(getLobby(gameId)).toMatchObject({
+      visibility: 'public',
+      listing: { hasPassword: false, spectatorsAllowed: true },
+    });
+  });
+
+  it('join effects: newcomers meet the new settings, everyone admitted before stays admitted', async () => {
+    const gameId = await newLobby('amy');
+    const amy = await enter('tok-amy', gameId);
+    const bob = await enter('tok-bob', gameId);
+    await until(() => expect(roles(last(amy.lobby))).toEqual(['Amy:player', 'bob:player']));
+    amy.send({ kind: 'visibility', visibility: 'private' });
+    amy.send({ kind: 'password', password: 'pw' });
+    await until(() =>
+      expect(last(bob.lobby)).toMatchObject({ visibility: 'private', hasPassword: true }),
+    );
+    // Private: a newcomer needs an invite, even with the password.
+    await expect(
+      client.joinById(gameId, { token: 'tok-cat', password: 'pw' }),
+    ).rejects.toMatchObject({ code: 403, message: 'private' });
+    // Bob was in before: back in without an invite or the password.
+    await bob.room.leave();
+    await until(() => expect(roles(last(amy.lobby))).toEqual(['Amy:player']));
+    const bobAgain = await enter('tok-bob', gameId);
+    await until(() => expect(roles(last(bobAgain.lobby))).toEqual(['Amy:player', 'bob:player']));
+    // Public again: the password applies to newcomers.
+    amy.send({ kind: 'visibility', visibility: 'public' });
+    await until(() => expect(last(amy.lobby).visibility).toBe('public'));
+    await expect(client.joinById(gameId, { token: 'tok-cat' })).rejects.toMatchObject({
+      code: 403,
+      message: 'password',
+    });
+    // A changed password: the old one no longer admits.
+    amy.send({ kind: 'password', password: 'pw2' });
+    await settle();
+    await expect(
+      client.joinById(gameId, { token: 'tok-cat', password: 'pw' }),
+    ).rejects.toMatchObject({ code: 403, message: 'password' });
+    const cat = await enter('tok-cat', gameId, 'pw2');
+    await until(() =>
+      expect(roles(last(cat.lobby))).toEqual(['Amy:player', 'bob:player', 'Cat:spectator']),
+    );
+    // Spectators off: Cat stays; a newcomer is refused while both seats are taken.
+    amy.send({ kind: 'password', password: '' });
+    amy.send({ kind: 'spectators', spectatorsAllowed: false });
+    await until(() =>
+      expect(last(cat.lobby)).toMatchObject({ spectatorsAllowed: false, hasPassword: false }),
+    );
+    expect(roles(last(cat.lobby))).toEqual(['Amy:player', 'bob:player', 'Cat:spectator']);
+    await expect(client.joinById(gameId, { token: 'tok-dan' })).rejects.toMatchObject({
+      code: 409,
+      message: 'full',
+    });
+    // After the start the settings are fixed.
+    amy.send({ kind: 'deck', deckKey: 'mine:ready' });
+    bobAgain.send({ kind: 'deck', deckKey: 'mine:ready' });
+    await until(() => expect(last(amy.lobby).participants[1]!.deck?.eligible).toBe(true));
+    amy.send({ kind: 'start' });
+    await until(() => expect(last(amy.lobby).started).toBe(true));
+    // Spectators off after the start: an earlier member watches again (a fresh join, not a
+    // reconnect), a newcomer is still refused (human 2026-11-11).
+    await cat.room.leave();
+    await settle();
+    const catAgain = await enter('tok-cat', gameId);
+    expect(
+      (matchMaker.getLocalRoomById(gameId) as GameRoom).seatOf(catAgain.room.sessionId),
+    ).toBeNull();
+    await expect(client.joinById(gameId, { token: 'tok-dan' })).rejects.toMatchObject({
+      code: 403,
+      message: 'no_spectators',
+    });
+    amy.send({ kind: 'spectators', spectatorsAllowed: true });
+    amy.send({ kind: 'visibility', visibility: 'private' });
+    amy.send({ kind: 'password', password: 'late' });
+    await settle();
+    const game = matchMaker.getLocalRoomById(gameId) as GameRoom;
+    expect(game.lobbyStatus(null)).toMatchObject({
+      visibility: 'public',
+      spectatorsAllowed: false,
+      hasPassword: false,
+    });
+  });
+});
+
 describe('invites through the presence room', () => {
   it('a member invites an online friend; joining uses the invite up', async () => {
     friendPairs.push(['u-amy', 'u-bob']);

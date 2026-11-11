@@ -907,3 +907,11 @@
 - Removed (same day): the first version's headline accordions (`HeadlineAccordion`) — replaced by the side-handle slide on human request.
 - Migration 0013 (not applied here — human step): adds the columns, `deck_votes`, the indexes; traits are backfilled by the backend after the next card load (no SQL backfill).
 - No dependency, no env variable. Assets copied: none. Divergences: none (no old behavior involved).
+
+## 2026-11-11 — Lobby stage: the leader edits every room setting (human request)
+
+- Old code provided: none (human request 2026-11-11: rooms created through the friends Invite are private with defaults and had no settings UI). No legacy read.
+- Created: `frontend/src/components/features/gameLobby/RoomSettingControls.tsx` (`FIELD_LABEL`, `RoomPasswordInput`, `RoomSettingSwitches`, shared by the Create room card and the lobby), `frontend/src/components/features/game/lobby/LobbySettings.tsx` (leader's "Room settings" group: the two switches + password Set / Change (Enter) / Remove; nothing predicted).
+- Changed: shared `types/lobby.ts` (`LobbyRequest` + `visibility` / `spectators` / `password`, docs); backend `rooms/GameRoom.ts` (`lobbyRequest` handles the three kinds: leader only, lobby stage only, validated with the create rules, no-ops dropped, then `lobbyChanged()`); frontend `gameLobby/CreateRoomSection.tsx` (uses `RoomSettingControls`, same DOM), `game/lobby/LobbyStage.tsx` (renders `LobbySettings` for the leader under the format pills; the badges stay for everyone), `game/useGameRelay.ts` (doc line). Tests: backend `CustomRoom.test.ts` (+2: leader-only / malformed rejected / broadcast + registry + password never sent; join effects: private, password, changed password, admitted members, spectators off, fixed after the start); e2e `custom-rooms.spec.ts` (+1 leader edit test with screenshot `custom-rooms-lobby-edit-settings.png`; guest test asserts no settings group).
+- Semantics (human 2026-11-11): nobody is kicked by a change; `admitted` is kept; spectators stay when switched off and may still take a free seat.
+- No migration, no dependency, no env variable. Assets copied: none. Divergences: none (no old behavior involved).

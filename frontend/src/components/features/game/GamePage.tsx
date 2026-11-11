@@ -66,7 +66,13 @@ export function GamePage() {
   // work in portrait too, so no rotate screen yet.
   const deckStage = useGameSession((s) => s.format === 'starter' && !s.deckPickDone);
   const rpsStage = useGameSession((s) => !s.rpsDone);
-  const lobby = useGameSession((s) => (s.lobby && !s.lobby.started ? s.lobby : null));
+  // Only this page's room counts (bug 2026-11-11): before `joinOnlineGame` ran (card index still
+  // loading) the session is idle, and on a switch from another room it is that room's for one
+  // render; neither may show a board or a lobby, only "Joining the game…".
+  const joined = useGameSession((s) => s.gameId === gameId);
+  const lobby = useGameSession((s) =>
+    s.gameId === gameId && s.lobby && !s.lobby.started ? s.lobby : null,
+  );
   const lobbyClosed = useGameSession((s) => s.lobbyClosed);
   const navigate = useNavigate();
 
@@ -123,7 +129,7 @@ export function GamePage() {
         <main className="mx-auto flex h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] min-h-0 w-full max-w-[120rem] flex-none min-[1921px]:max-w-[160rem] flex-col overflow-y-auto overscroll-contain p-2 pt-4 sm:p-4 md:pt-2 md:pb-2 compact:h-dvh compact:overflow-clip compact:p-1">
           {lobby && userId ? (
             <LobbyStage lobby={lobby} meId={userId} />
-          ) : status === 'connecting' ? (
+          ) : !joined || status === 'connecting' ? (
             <p role="status" className="m-auto text-sm text-neutral-200">
               Joining the game…
             </p>
