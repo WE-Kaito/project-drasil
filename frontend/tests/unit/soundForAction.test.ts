@@ -280,12 +280,9 @@ describe('soundForAction', () => {
       const top = state.players[0].battleArea.find((x) => x.id === stackId)!.cards[0]!.uid;
       expect(both(state, { type: 'flipCards', seat: 0, uids: [top] })).toEqual([null, null]);
     });
-    it('flipCards turning a face-down security card up → security-reveal once', () => {
+    it('flipCards turning face-down security cards up: silent (human 2026-11-11)', () => {
       const sec = s.players[0].security.slice(0, 2).map((c) => c.uid);
-      expect(both(s, { type: 'flipCards', seat: 0, uids: sec })).toEqual([
-        'security-reveal',
-        'security-reveal',
-      ]);
+      expect(both(s, { type: 'flipCards', seat: 0, uids: sec })).toEqual([null, null]);
     });
   });
 
@@ -481,7 +478,7 @@ describe('soundForAction', () => {
     const trash: MoveTarget = { kind: 'pile', zone: 'trash', position: 'top' };
     const hand: MoveTarget = { kind: 'pile', zone: 'hand', position: 'top' };
 
-    it('1: revealing a security card → security-reveal (menu, move, face-up flip)', () => {
+    it('1: revealing a security card → security-reveal (menu, move); a flip is silent', () => {
       const sec = s.players[0].security[0]!.uid;
       expect(both(s, { type: 'securityTopToReveal', seat: 0 })).toEqual([
         'security-reveal',
@@ -492,10 +489,8 @@ describe('soundForAction', () => {
         'security-reveal',
       ]);
       expect(s.players[0].security[0]!.faceUp).toBe(false);
-      expect(both(s, { type: 'flip', seat: 0, uid: sec })).toEqual([
-        'security-reveal',
-        'security-reveal',
-      ]);
+      // Turning it face up in security is no reveal (human 2026-11-11).
+      expect(both(s, { type: 'flip', seat: 0, uid: sec })).toEqual([null, null]);
       // Turning it face down again reveals nothing.
       const up = play([{ type: 'flip', seat: 0, uid: sec }], s);
       expect(both(up, { type: 'flip', seat: 0, uid: sec })).toEqual([null, null]);

@@ -22,7 +22,7 @@ import type { SoundId } from './sounds';
  * all", drops to hand / deck / egg deck were silent on the other side.
  *
  * Human rules (2026-10-29), for every route to the result: a security card revealed (to the reveal
- * area, or turned face up in security) → security-reveal; anything into a trash → trash-card;
+ * area; a flip in security stays silent, human 2026-11-11) → security-reveal; anything into a trash → trash-card;
  * suspend / unsuspend (also unsuspend all) → suspend / unsuspend; any modifier change →
  * modify-card; anything into a hand except the `draw` action → card-to-hand; a memory change
  * from the viewer's side → memory-plus (own memory up) / memory-minus (down).
@@ -101,23 +101,11 @@ export function soundForAction(
       return own ? 'modify-card' : null;
     case 'createToken':
       return 'place-card';
-    case 'flip': {
-      // Rule 1 (human 2026-10-29): turning a security card face up is a security reveal.
-      const before = findCard(prev.players[action.seat], action.uid);
-      const after = findCard(next.players[action.seat], action.uid);
-      return before?.zone === 'security' && !before.card.faceUp && after?.card.faceUp
-        ? 'security-reveal'
-        : null;
-    }
+    case 'flip':
     case 'flipCards':
-      // Once for the batch: a security reveal if any of its flips is one (like `flip`), else silent.
-      return action.uids.some((uid) => {
-        const before = findCard(prev.players[action.seat], uid);
-        const after = findCard(next.players[action.seat], uid);
-        return before?.zone === 'security' && !before.card.faceUp && after?.card.faceUp;
-      })
-        ? 'security-reveal'
-        : null;
+      // Silent, also a security card turned face up (human 2026-11-11, replaces rule 1's flip part):
+      // only a move of a security card to the reveal area is a security reveal.
+      return null;
     case 'training':
       return null;
 
