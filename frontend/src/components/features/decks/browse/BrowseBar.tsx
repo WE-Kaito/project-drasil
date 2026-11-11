@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useDeckTraits } from '../../../../data/publicDecks';
 import { ColorCheckbox } from '../../../atoms/ColorCheckbox';
-import { GlassPanel } from '../../../atoms/GlassPanel';
+import { GlassTile } from '../../../atoms/GlassTile';
 import { GlassDropdown } from '../../../molecules/GlassDropdown';
 import { SearchCombobox } from '../../../molecules/SearchCombobox';
 import { SegmentedSwitch } from '../../../molecules/SegmentedSwitch';
@@ -71,8 +71,9 @@ export function BrowseBar({
     });
 
   return (
-    <GlassPanel
-      glare={false}
+    // A tint-only GlassTile like the Quick Play cards (human 2026-11-11): the GlassPanel's hidden
+    // top glare layer and backdrop blur flashed a gloss over the bar's upper part at times.
+    <GlassTile
       role="search"
       aria-label="Browse filters"
       data-testid="browse-bar"
@@ -142,6 +143,6 @@ export function BrowseBar({
           />
         </div>
       </div>
-    </GlassPanel>
+    </GlassTile>
   );
 }
