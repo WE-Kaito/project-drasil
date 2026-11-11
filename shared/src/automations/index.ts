@@ -8,6 +8,7 @@ export {
   battleAreaModifierTargets,
   defaultModifiers,
   entersSick,
+  gainsRush,
   isDefaultModifiers,
   inheritModifiers,
   validateModifiers,

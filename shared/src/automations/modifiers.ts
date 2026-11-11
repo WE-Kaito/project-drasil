@@ -123,6 +123,13 @@ export const withSickMarker = (m: Modifiers): Modifiers =>
 export const withoutSickMarker = (m: Modifiers): Modifiers =>
   addModifiers(m, { plusDp: 0, plusSecurityAttacks: 0, markers: { SICK: false } });
 
+/**
+ * A "Set Modifiers" that adds the Rush tag (human 2026-11-11, divergence #121): the card may attack
+ * this turn, so the reducer drops its SICK marker with it.
+ */
+export const gainsRush = (before: Modifiers, after: Modifiers): boolean =>
+  after.keywords.includes('Rush') && !before.keywords.includes('Rush');
+
 /** True when `m` equals the defaults for these printed colours (nothing for a clear to reset). */
 export function isDefaultModifiers(m: Modifiers, printedColors: readonly string[]): boolean {
   return (

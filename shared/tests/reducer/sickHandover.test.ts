@@ -147,3 +147,28 @@ describe('turn handover clears the ending seat’s SICK', () => {
     expect(topKw(pass(played, 0), 0, 0)).toEqual([]);
   });
 });
+
+describe('Set Modifiers adding Rush drops SICK (human 2026-11-11, divergence #121)', () => {
+  const set = (s: GameState, uid: string, keywords: string[]) =>
+    ok(s, {
+      type: 'setModifiers',
+      seat: 0,
+      uid,
+      modifiers: { plusDp: 0, plusSecurityAttacks: 0, keywords, colors: ['Red'] },
+    });
+
+  it('Rush newly added: SICK goes, the other tags stay', () => {
+    const s = atMain(0, [[kw('x', ['SICK', 'Blocker'])]], []);
+    expect(topKw(set(s, 'x', ['SICK', 'Blocker', 'Rush']), 0, 0)).toEqual(['Blocker', 'Rush']);
+  });
+
+  it('Rush already there: a later SICK mark stays', () => {
+    const s = atMain(0, [[kw('x', ['Rush'])]], []);
+    expect(topKw(set(s, 'x', ['Rush', 'SICK']), 0, 0)).toEqual(['Rush', 'SICK']);
+  });
+
+  it('no Rush: SICK is kept as sent', () => {
+    const s = atMain(0, [[kw('x', [])]], []);
+    expect(topKw(set(s, 'x', ['SICK']), 0, 0)).toEqual(['SICK']);
+  });
+});

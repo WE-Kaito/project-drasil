@@ -12,7 +12,9 @@ import {
   battleAreaClearTargets,
   battleAreaModifierTargets,
   defaultModifiers,
+  gainsRush,
   validateModifiers,
+  withoutSickMarker,
 } from '../automations/modifiers';
 import { clearSickStacks, makeStackId, unsuspendStacks } from '../automations/stacks';
 import { printedColors, resolveCard, tokenLookup, type ReducerContext } from './context';
@@ -493,7 +495,10 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
         state: withPlayer(
           state,
           seat,
-          cardWith(me, action.uid, (c) => ({ ...c, modifiers })),
+          cardWith(me, action.uid, (c) => ({
+            ...c,
+            modifiers: gainsRush(c.modifiers, modifiers) ? withoutSickMarker(modifiers) : modifiers,
+          })),
         ),
       };
     }
