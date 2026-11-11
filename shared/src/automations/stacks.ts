@@ -1,4 +1,5 @@
 import type { PlayerState, Stack } from '../types/state';
+import { withoutSickMarker } from './modifiers';
 
 /** All stacks of a seat: battle area (left → right), then the breeding stack. */
 export const stacksOf = (p: PlayerState): Stack[] =>
@@ -37,4 +38,25 @@ export function unsuspendStacks(p: PlayerState): PlayerState {
   const breedingArea = p.breedingArea ? fix(p.breedingArea) : null;
   if (!changedBattle && breedingArea === p.breedingArea) return p;
   return { ...p, battleArea: changedBattle ? battleArea : p.battleArea, breedingArea };
+}
+
+/**
+ * SICK cleared at the turn handover (human 2026-11-11, divergence #119): the SICK marker is
+ * removed from the top card of every battle-area stack of the seat whose turn ends (the cards
+ * `isSickStack` reads; other keywords stay). Breeding area untouched. Untouched stacks keep their
+ * identity; nothing sick returns `p` itself.
+ */
+export function clearSickStacks(p: PlayerState): PlayerState {
+  let changed = false;
+  const battleArea = p.battleArea.map((s) => {
+    if (!isSickStack(s)) return s;
+    changed = true;
+    const top = s.cards[s.cards.length - 1]!;
+    const cards = [
+      ...s.cards.slice(0, -1),
+      { ...top, modifiers: withoutSickMarker(top.modifiers) },
+    ];
+    return { ...s, cards };
+  });
+  return changed ? { ...p, battleArea } : p;
 }

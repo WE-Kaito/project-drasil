@@ -183,7 +183,7 @@ function TokenDialog() {
   );
 }
 
-/** Legacy ModifierMenu battle keywords, verbatim order. */
+/** Legacy ModifierMenu battle keywords, verbatim order, plus Rush (human 2026-11-11, #121). */
 const BATTLE_KEYWORDS = [
   'Alliance',
   'Alliance ×2',
@@ -213,6 +213,7 @@ const BATTLE_KEYWORDS = [
   'Reboot',
   'Retaliation',
   'Retal. ×2',
+  'Rush',
   'Scapegoat',
   'Vortex',
 ];

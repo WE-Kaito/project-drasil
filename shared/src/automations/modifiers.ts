@@ -119,6 +119,10 @@ export function entersSick(card: Pick<Card, 'cardType' | 'mainEffect'> | undefin
 export const withSickMarker = (m: Modifiers): Modifiers =>
   addModifiers(m, { plusDp: 0, plusSecurityAttacks: 0, markers: { SICK: true } });
 
+/** The SICK marker removed the way the "Set Modifiers" marker toggle removes it (other keywords stay). */
+export const withoutSickMarker = (m: Modifiers): Modifiers =>
+  addModifiers(m, { plusDp: 0, plusSecurityAttacks: 0, markers: { SICK: false } });
+
 /** True when `m` equals the defaults for these printed colours (nothing for a clear to reset). */
 export function isDefaultModifiers(m: Modifiers, printedColors: readonly string[]): boolean {
   return (

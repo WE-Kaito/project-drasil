@@ -14,7 +14,7 @@ import {
   defaultModifiers,
   validateModifiers,
 } from '../automations/modifiers';
-import { makeStackId, unsuspendStacks } from '../automations/stacks';
+import { clearSickStacks, makeStackId, unsuspendStacks } from '../automations/stacks';
 import { printedColors, resolveCard, tokenLookup, type ReducerContext } from './context';
 import { createInitialState } from './initialState';
 import {
@@ -585,7 +585,11 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
       if (state.phase === 'MAIN') {
         // Legacy QoL: passing the turn needs the acting seat's memory below 0.
         if (memoryOf(state, seat) >= 0) return reject(state, 'memory-not-negative');
-        return { state: { ...state, phase: 'UNSUSPEND', turn: other(seat), attackPhase: null } };
+        // Turn handover (human 2026-11-11, divergence #119): the ending seat's SICK markers go.
+        const handedOver = withPlayer(state, seat, clearSickStacks(state.players[seat]));
+        return {
+          state: { ...handedOver, phase: 'UNSUSPEND', turn: other(seat), attackPhase: null },
+        };
       }
       return { state: { ...state, phase: NEXT_PHASE[state.phase], attackPhase: null } };
     }

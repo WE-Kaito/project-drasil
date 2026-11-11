@@ -922,3 +922,10 @@
 - Created: `shared/tests/reducer/autoSick.test.ts` (18 cases: `entersSick`; hand → new stack with / without Rush, "gains ＜Rush＞" prose, inherited Rush, other card types, face down, at an index, existing keywords; no SICK onto / under a stack, into breeding, from trash / reveal / security / deck / breeding / battle area; `moveCards` multi-card).
 - Changed: shared `automations/modifiers.ts` (`entersSick`, `withSickMarker`), `automations/index.ts` (exports), `reducers/zones.ts` (`moveOne`: hand → `newStack`, face up, `entersSick` → `withSickMarker`; catalog via `resolveCard(ctx, …)`); frontend `tests/unit/soundForAction.test.ts` (the two `unsuspendAll` sound cases clear the auto-SICK first: `unsuspendAll` leaves sick stacks suspended).
 - No migration, no dependency, no env variable. Assets copied: none. Divergences: #119. Backend redeploy needed (shared reducer runs in `GameRoom`).
+
+## 2026-11-11 — SICK cleared at the turn handover (human decision)
+
+- Old code provided: none (human decision 2026-11-11: "SICK is removed automatically at the turn handover."). No legacy read.
+- Created: `shared/tests/reducer/sickHandover.test.ts` (`withoutSickMarker`; ending seat cleared for both seats; opponent's SICK kept; TAUNT / IMMUNE / tags and suspension kept; top card only, sources / linked / breeding untouched; identity of untouched stacks and of both players when nothing is sick; non-handover phase steps, a rejected pass and `setStartingPlayer` do not clear; auto-SICK from play survives the own turn and goes at its end).
+- Changed: shared `automations/modifiers.ts` (`withoutSickMarker`, the "Set Modifiers" unmark via `addModifiers`), `automations/stacks.ts` (`clearSickStacks`), `automations/index.ts` (exports), `reducers/applyAction.ts` (`nextPhase` MAIN → other seat clears the acting seat's SICK first).
+- No migration, no dependency, no env variable. Assets copied: none. Divergences: #119 (follow-up rule). Backend redeploy needed (shared reducer runs in `GameRoom`).

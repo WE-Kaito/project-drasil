@@ -12,10 +12,12 @@ export {
   inheritModifiers,
   validateModifiers,
   withSickMarker,
+  withoutSickMarker,
 } from './modifiers';
 export type { MarkerChanges, MarkerKeyword } from './modifiers';
 export {
   anySuspended,
+  clearSickStacks,
   isEmptyStack,
   isSickStack,
   makeStackId,
