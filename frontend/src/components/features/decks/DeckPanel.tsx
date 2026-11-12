@@ -12,9 +12,9 @@ import {
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faChild, faDragon, faEgg, faMicrochip } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { ReactNode, SyntheticEvent } from 'react';
+import { useId, type ReactNode, type SyntheticEvent } from 'react';
 import { cn } from '@/lib/utils';
-import { GlossButton } from '../../atoms/GlossButton';
+import { GlassButton } from '../../atoms/GlassButton';
 import { LevelChart } from '../../molecules/LevelChart';
 import { eggSleeveUrl, showCardBackOnError, sleeveUrl } from '../../../data/sleeves';
 import { DeckFormatIcons } from './DeckFormatIcons';
@@ -47,24 +47,27 @@ export interface DeckPanelProps {
    */
   allowedFormats?: readonly DeckFormat[];
   /**
-   * The panel's button (human 2026-11-09). `edge`: icon only, glossy liquid glass, flush with the
-   * frame's top and right edge and reaching half its height into the inner box (`/decks`: pen on
-   * own decks, scroll on starter decks); `inner`: half as high, icon only, inside the inner box
-   * flush with its top and right edge (the game lobby tile's scroll button). Leave out for a panel without
-   * a button.
+   * The panel's button (human 2026-11-12: one place everywhere): icon only, the dialogs' glass
+   * button, filling the format column between the inner box's top rim and the format icons
+   * (`/decks`: pen on own decks, scroll on starter and Browse decks; the game lobby tile's scroll
+   * button). Leave out for a panel without a button.
    */
   action?: {
-    placement: 'edge' | 'inner';
-    /** Unused visually (both placements show only `icon`); kept as the button's short name. */
+    /**
+     * The button's look (human 2026-11-12): both a slight cornflower blue tint; `edit` (the pen)
+     * also gives the icon a very thin toxic green neon outline, 1 px inside its edge. `list` (the scroll: view the
+     * deck) is the default.
+     */
+    kind?: 'list' | 'edit';
+    /** Unused visually (only `icon` shows); kept as the button's short name. */
     text: string;
     label: string;
     icon?: IconDefinition;
     onClick: () => void;
   };
   /**
-   * A small control in the format column between the corner button (above) and the format icons
-   * (below) (human 2026-11-11): the publish toggle on own decks, the vote button in Browse. Never
-   * starts the tile's drag.
+   * A small control in the frame's top right corner, in the glass title band (human 2026-11-12):
+   * the publish toggle on own decks, the vote button in Browse. Never starts the tile's drag.
    */
   corner?: ReactNode;
   /** The owner's display name, small beside the deck name in the title band (Browse tiles). */
@@ -78,17 +81,59 @@ const keepFromDrag = (event: SyntheticEvent) => event.stopPropagation();
 const DECK_PANEL_TITLE_TEXT =
   'text-left text-[16px] font-normal text-[ghostwhite] [text-shadow:1px_1px_2px_black]';
 const TITLE = `absolute top-[2px] left-[10px] max-w-[240px] ${DECK_PANEL_TITLE_TEXT}`;
-/** With the edge button the name stops before it. */
-const TITLE_BESIDE_EDGE = 'max-w-[226px] truncate';
+/** With a corner control the name stops before it. */
+const TITLE_BESIDE_CORNER = 'max-w-[200px] truncate';
 /**
- * The grid (inner box) starts 24.3 px below the frame's top edge (186 − 158.7 + 3 px padding), so
- * a 48 px button flush with the frame top reaches half its height into it.
+ * The dialogs' glass button, filling the format column from the inner box's top rim (its 6 px
+ * padding) down to the format icons (the column's 5 px gap); 30 px wide, centred over the icons,
+ * so it keeps ~6 px from the right rim.
  */
-const EDGE_BUTTON =
-  'absolute top-0 right-0 z-[3] h-[48px] w-[39px] rounded-[6px_12px_6px_6px] px-0 max-sm:min-h-0 [&>span:nth-child(1)]:rounded-[5px_11px_40%_40%]';
-/** Half the edge button's height, flush with the inner box's top and right edge (10 px corner). */
-const INNER_BUTTON =
-  'absolute top-0 right-0 z-[3] h-[24px] w-[32px] rounded-[6px_10px_6px_6px] px-0 max-sm:min-h-0 [&>span:nth-child(1)]:rounded-[5px_9px_40%_40%]';
+const INNER_BUTTON = 'h-auto min-h-0 w-[30px] flex-1 px-0 max-sm:min-h-0';
+
+/**
+ * A slight cornflower blue wash over the glass surface (human 2026-11-12); `!` like the glass
+ * variant's own gradient, which it replaces (tailwind-merge keeps the last background image).
+ */
+const INNER_TINT =
+  'bg-[image:linear-gradient(rgba(100,149,237,0.2),rgba(100,149,237,0.2)),var(--glass-gradient)]! hover:bg-[image:linear-gradient(rgba(100,149,237,0.28),rgba(100,149,237,0.28)),var(--glass-gradient-hover)]!';
+
+/** Icon size inside the panel's button. */
+const INNER_ICON_PX = 12;
+
+/**
+ * The pen with a very thin toxic green neon outline (human 2026-11-12) set 1 px inside its edge:
+ * the icon's path stroked 2 px wide and clipped to the icon's own shape, so only the inner half
+ * shows, with a faint glow (clipped alike). Font Awesome's path data, so it scales with the icon.
+ */
+function NeonOutlineIcon({ icon }: { icon: IconDefinition }) {
+  const clip = useId();
+  const [width, height, , , path] = icon.icon;
+  const d = Array.isArray(path) ? path.join(' ') : path;
+  const unit = height / INNER_ICON_PX;
+  return (
+    <svg
+      aria-hidden
+      data-testid="neon-outline-icon"
+      viewBox={`0 0 ${width} ${height}`}
+      className="h-[12px] w-auto overflow-visible"
+    >
+      <defs>
+        <clipPath id={clip}>
+          <path d={d} />
+        </clipPath>
+      </defs>
+      <path d={d} fill="currentColor" />
+      <path
+        d={d}
+        fill="none"
+        stroke="#39ff14"
+        strokeWidth={2 * unit}
+        clipPath={`url(#${clip})`}
+        className="[filter:drop-shadow(0_0_1px_rgba(57,255,20,0.8))]"
+      />
+    </svg>
+  );
+}
 
 const PANEL_BOX =
   'relative box-content flex h-[180px] w-[280px] shrink-0 items-end justify-center p-[3px]';
@@ -154,8 +199,6 @@ export function DeckPanel({
   corner,
   owner,
 }: DeckPanelProps) {
-  const edge = action?.placement === 'edge';
-  const inner = action?.placement === 'inner';
   const cover = coverCardNumber ? cardImageUrl(coverCardNumber) : TOKEN_IMAGE_PATH;
 
   return (
@@ -163,7 +206,7 @@ export function DeckPanel({
       {title !== undefined ? (
         <div className={`${TITLE} z-[2] flex`}>{title}</div>
       ) : owner !== undefined ? (
-        <h2 className={cn(TITLE, 'flex items-baseline gap-[6px]', edge && 'max-w-[226px]')}>
+        <h2 className={cn(TITLE, 'flex items-baseline gap-[6px]', corner && 'max-w-[200px]')}>
           <span className="min-w-0 truncate">{name}</span>
           <span
             data-testid="deck-owner"
@@ -174,46 +217,23 @@ export function DeckPanel({
           </span>
         </h2>
       ) : (
-        <h2 className={cn(TITLE, 'overflow-x-clip', edge && TITLE_BESIDE_EDGE)}>{name}</h2>
+        <h2 className={cn(TITLE, 'overflow-x-clip', corner && TITLE_BESIDE_CORNER)}>{name}</h2>
       )}
-      {action && edge && (
-        <GlossButton
-          type="button"
-          aria-label={action.label}
-          title={action.label}
-          // Plays its own sound (deck open → draw-card), not the UI click.
-          data-sfx="own"
-          data-testid="deck-edge-action"
-          onClick={action.onClick}
+      {corner && (
+        <div
+          data-testid="deck-corner"
+          className="absolute top-0 right-0 z-[3] flex"
           onMouseDown={keepFromDrag}
           onTouchStart={keepFromDrag}
           onKeyDown={keepFromDrag}
-          className={EDGE_BUTTON}
         >
-          {action.icon && <FontAwesomeIcon icon={action.icon} className="text-[14px]" />}
-        </GlossButton>
+          {corner}
+        </div>
       )}
       <div
         data-testid="deck-panel-grid"
         className="relative box-content grid h-[81.5%] w-full grid-cols-[1fr_1fr_1fr_0.8fr_0.8fr_1.2fr_1.2fr] grid-rows-6 items-center justify-center gap-[4px] rounded-[10px] bg-[#070707] p-[6px] shadow-[inset_0_0_3px_0_rgba(0,0,0,0.7)]"
       >
-        {action && inner && (
-          <GlossButton
-            type="button"
-            aria-label={action.label}
-            title={action.label}
-            data-sfx="own"
-            data-testid="deck-inner-action"
-            onClick={action.onClick}
-            onMouseDown={keepFromDrag}
-            onTouchStart={keepFromDrag}
-            onKeyDown={keepFromDrag}
-            className={INNER_BUTTON}
-          >
-            {action.icon && <FontAwesomeIcon icon={action.icon} className="text-[11px]" />}
-          </GlossButton>
-        )}
-
         <LevelChart
           heights={levelBarHeights(statisticsLevels(statistics))}
           className="col-[4/6] row-[4/6] -translate-x-[3px] -translate-y-[12px]"
@@ -242,7 +262,7 @@ export function DeckPanel({
         />
         <TypeCount area="col-[7] row-[5]" icon={faEgg} small label="Egg" count={egg.length} />
 
-        {(allowedFormats || corner) && (
+        {(allowedFormats || action) && (
           <div
             data-testid="deck-format-column"
             className={cn(
@@ -251,16 +271,30 @@ export function DeckPanel({
               action ? 'justify-end' : 'justify-center',
             )}
           >
-            {corner && (
-              <div
-                data-testid="deck-corner"
-                className="relative z-[4] flex items-center"
+            {action && (
+              <GlassButton
+                blur={false}
+                size="sm"
+                type="button"
+                aria-label={action.label}
+                title={action.label}
+                // Plays its own sound (deck open → draw-card), not the UI click.
+                data-sfx="own"
+                data-testid="deck-inner-action"
+                onClick={action.onClick}
                 onMouseDown={keepFromDrag}
                 onTouchStart={keepFromDrag}
                 onKeyDown={keepFromDrag}
+                data-kind={action.kind ?? 'list'}
+                className={cn(INNER_BUTTON, INNER_TINT)}
               >
-                {corner}
-              </div>
+                {action.icon &&
+                  (action.kind === 'edit' ? (
+                    <NeonOutlineIcon icon={action.icon} />
+                  ) : (
+                    <FontAwesomeIcon icon={action.icon} className="text-[12px]" />
+                  ))}
+              </GlassButton>
             )}
             {allowedFormats && <DeckFormatIcons main={main} egg={egg} allowed={allowedFormats} />}
           </div>

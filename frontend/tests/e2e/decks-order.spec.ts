@@ -193,19 +193,28 @@ test.describe('desktop 1440', () => {
       'Pauper: not allowed (rare cards)',
     );
 
-    // The edit button (icon only) is flush with the frame's top and right edge and reaches half
-    // its height into the inner box; the format icons sit below it.
+    // The edit button (icon only) sits where the game lobby tile has its scroll button (human
+    // 2026-11-12): inside the inner box, filling the format column above the format icons.
     const alpha = tile(page, 'Alpha');
     const edit = alpha.getByRole('button', { name: 'Open Alpha' });
     await expect(edit).toHaveText('');
-    const tb = (await alpha.getByRole('article').boundingBox())!;
+    await expect(edit).toHaveAttribute('data-testid', 'deck-inner-action');
     const eb = (await edit.boundingBox())!;
     const gb = (await alpha.getByTestId('deck-panel-grid').boundingBox())!;
-    expect(Math.abs(eb.y - tb.y)).toBeLessThanOrEqual(1);
-    expect(Math.abs(eb.x + eb.width - (tb.x + tb.width))).toBeLessThanOrEqual(1);
-    expect(Math.abs(eb.y + eb.height / 2 - gb.y)).toBeLessThanOrEqual(1.5);
+    expect(eb.y).toBeGreaterThanOrEqual(gb.y);
+    expect(eb.x + eb.width).toBeLessThanOrEqual(gb.x + gb.width);
+    expect(Math.round(eb.width)).toBe(30);
+    expect(eb.height).toBeGreaterThanOrEqual(30);
     const fb = (await alpha.getByTestId('deck-formats').boundingBox())!;
     expect(fb.y).toBeGreaterThanOrEqual(eb.y + eb.height);
+    // cornflower blue tint like the list button; the pen glows thin toxic green (human 2026-11-12)
+    expect(
+      await edit.evaluate((el) => (globalThis as any).getComputedStyle(el).backgroundImage),
+    ).toContain('rgba(100, 149, 237, 0.2)');
+    const pen = edit.getByTestId('neon-outline-icon');
+    await expect(pen.locator('path[stroke="#39ff14"][clip-path]')).toHaveCount(1);
+    expect(Math.round((await pen.boundingBox())!.height)).toBe(12);
+    if (SHOTS) await alpha.screenshot({ path: `${SHOTS}/deck-tile-edit.png`, scale: 'device' });
     // no hover effect on cover and sleeves
     await expect(alpha.getByRole('img', { name: 'Main deck sleeve' })).not.toHaveClass(/hover:/);
     await expect(alpha.getByRole('img', { name: 'Alpha cover' })).not.toHaveClass(/hover:/);
@@ -245,16 +254,20 @@ test.describe('desktop 1440', () => {
     ).toHaveCount(2);
     await expect(page.getByRole('article')).toHaveCount(2);
     await expect(page.getByTestId('sortable-deck')).toHaveCount(0);
-    await expect(page.getByTestId('deck-inner-action')).toHaveCount(0);
-    const see = page.getByTestId('deck-edge-action');
+    const see = page.getByTestId('deck-inner-action');
     await expect(see).toHaveCount(2);
     await expect(see.first()).toHaveText('');
     await expect(see.first().locator('svg[data-icon="scroll"]')).toHaveCount(1);
-    const tb = (await page.getByRole('article').first().boundingBox())!;
+    // inside the inner box, above the format icons (the game lobby tile's place)
+    const gb = (await page.getByTestId('deck-panel-grid').first().boundingBox())!;
     const sb = (await see.first().boundingBox())!;
-    expect(Math.round(sb.height)).toBe(48);
-    expect(Math.abs(sb.y - tb.y)).toBeLessThanOrEqual(1);
-    expect(Math.abs(sb.x + sb.width - (tb.x + tb.width))).toBeLessThanOrEqual(1);
+    const fb = (await page.getByTestId('deck-formats').first().boundingBox())!;
+    expect(sb.y).toBeGreaterThanOrEqual(gb.y);
+    expect(sb.y + sb.height).toBeLessThanOrEqual(fb.y);
+    // slight cornflower blue tint on the list button (human 2026-11-12)
+    expect(
+      await see.first().evaluate((el) => (globalThis as any).getComputedStyle(el).backgroundImage),
+    ).toContain('rgba(100, 149, 237, 0.2)');
     await expect(page.getByTestId('deck-formats')).toHaveCount(2);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/decks-starter-see.png` });
   });

@@ -41,10 +41,10 @@ export function SortableDeckPanel({ deck, onOpen }: { deck: DeckDto; onOpen: () 
         statistics={deck.statistics}
         allowedFormats={deck.allowedFormats}
         action={{
-          placement: 'edge',
           text: 'EDIT',
           label: `Open ${deck.name}`,
           icon: faPen,
+          kind: 'edit',
           onClick: onOpen,
         }}
         corner={

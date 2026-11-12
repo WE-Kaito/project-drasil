@@ -133,6 +133,11 @@ async function setup(page: Page) {
 
 const colorOf = (loc: Locator) =>
   loc.evaluate((el) => (globalThis as any).getComputedStyle(el).color as string);
+const cssOfEl = (loc: Locator, prop: string) =>
+  loc.evaluate(
+    (el, p) => (globalThis as any).getComputedStyle(el).getPropertyValue(p) as string,
+    prop,
+  );
 const AQUAMARINE = 'rgb(127, 255, 212)';
 const DODGER = 'rgb(30, 144, 255)';
 
@@ -238,7 +243,7 @@ test.describe('desktop 1440', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  test('publish toggle: red struck globe / green globe, between the edit button and the icons', async ({
+  test('publish toggle: red struck globe / green globe, a tab in the frame top right corner', async ({
     page,
   }) => {
     const api = await setup(page);
@@ -257,14 +262,25 @@ test.describe('desktop 1440', () => {
     await expect(bravo.getByTestId('deck-publish-slash')).toHaveCount(0);
     expect(await colorOf(bravo.locator('svg[data-icon="globe"]'))).toBe('rgb(61, 220, 132)');
 
-    // geometry: ~22×18, below the edit button, above the format icons
+    // geometry (human 2026-11-12): flush with the frame's top right corner (rounded like it), as
+    // high as the glassy title band (down to the inner box), 48 px wide; no visible body
     const pb = (await publish.boundingBox())!;
-    const eb = (await alpha.getByRole('button', { name: 'Open Alpha' }).boundingBox())!;
-    const fb = (await alpha.getByTestId('deck-formats').boundingBox())!;
-    expect(Math.round(pb.width)).toBe(22);
-    expect(Math.round(pb.height)).toBe(18);
-    expect(pb.y).toBeGreaterThanOrEqual(eb.y + eb.height);
-    expect(pb.y + pb.height).toBeLessThanOrEqual(fb.y);
+    const tb = (await alpha.getByRole('article').boundingBox())!;
+    const gb = (await alpha.getByTestId('deck-panel-grid').boundingBox())!;
+    expect(Math.round(pb.width)).toBe(48);
+    expect(Math.abs(pb.y - tb.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(pb.x + pb.width - (tb.x + tb.width))).toBeLessThanOrEqual(1);
+    expect(Math.abs(pb.y + pb.height - gb.y)).toBeLessThanOrEqual(1);
+    expect(await cssOfEl(publish, 'border-top-right-radius')).toBe('12px');
+    expect(await cssOfEl(publish, 'background-image')).toBe('none');
+    expect(await cssOfEl(publish, 'box-shadow')).toBe('none');
+    // hover: cornflower blue gradient, 0 → 20 % opacity left to right
+    await publish.hover();
+    await expect
+      .poll(() => cssOfEl(publish, 'background-image'))
+      .toContain('rgba(100, 149, 237, 0.2)');
+    if (SHOTS)
+      await alpha.screenshot({ path: `${SHOTS}/deck-tile-publish-hover.png`, scale: 'device' });
     if (SHOTS) await alpha.screenshot({ path: `${SHOTS}/deck-tile-publish.png`, scale: 'device' });
 
     await publish.click();
@@ -421,14 +437,17 @@ test.describe('desktop 1440', () => {
     await expect(vote).toHaveAttribute('aria-pressed', 'false');
     expect(await colorOf(vote.locator('svg'))).toBe(AQUAMARINE);
     expect(await colorOf(count)).toBe(AQUAMARINE);
-    // in the format column between the See button and the icons
-    const vb = (await vote.boundingBox())!;
+    // the frame's top right corner tab (like the publish toggle); See sits in the format column
+    const vb = (await tile.getByTestId('deck-vote').boundingBox())!;
+    const ab = (await tile.boundingBox())!;
+    const gb = (await tile.getByTestId('deck-panel-grid').boundingBox())!;
+    expect(Math.abs(vb.y - ab.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(vb.x + vb.width - (ab.x + ab.width))).toBeLessThanOrEqual(1);
+    expect(vb.y + vb.height).toBeLessThanOrEqual(gb.y);
     const sb = (await tile.getByRole('button', { name: 'See Bob deck 24' }).boundingBox())!;
     const fb = (await tile.getByTestId('deck-formats').boundingBox())!;
-    expect(vb.y).toBeGreaterThanOrEqual(sb.y + sb.height);
-    expect(vb.y + vb.height).toBeLessThanOrEqual(fb.y);
-    expect(Math.round(vb.width)).toBe(22);
-    expect(Math.round(vb.height)).toBe(18);
+    expect(sb.y).toBeGreaterThanOrEqual(gb.y);
+    expect(sb.y + sb.height).toBeLessThanOrEqual(fb.y);
     if (SHOTS) await tile.screenshot({ path: `${SHOTS}/deck-tile-vote.png`, scale: 'device' });
 
     await vote.click();

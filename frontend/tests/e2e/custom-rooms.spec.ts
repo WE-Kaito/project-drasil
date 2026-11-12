@@ -540,20 +540,21 @@ test.describe('lobby stage', () => {
         ((await lobbySent(page)) as { kind?: string }[]).filter((r) => r.kind === 'deck'),
       )
       .toEqual([{ kind: 'deck', deckKey: 'mine:d1' }]);
-    // The small LIST button (text only) sits in the inner box's top right corner, above the
-    // format icons, and opens the deck dialog.
+    // The LIST button (the dialogs' glass button, scroll icon only) fills the format column
+    // between the inner box's top rim and the format icons, with a small padding around it, and
+    // opens the deck dialog.
     const tile = page.getByTestId('lobby-deck');
     const show = tile.getByRole('button', { name: 'View deck' });
-    // icon only (scroll), like the /decks edge buttons (human 2026-11-09)
     await expect(show).toHaveText('');
     await expect(show.locator('svg[data-icon="scroll"]')).toHaveCount(1);
     const sb = (await show.boundingBox())!;
     const grid = (await tile.getByTestId('deck-panel-grid').boundingBox())!;
-    expect(Math.round(sb.height)).toBe(24);
-    expect(Math.abs(sb.y - grid.y)).toBeLessThanOrEqual(1);
-    expect(Math.abs(sb.x + sb.width - (grid.x + grid.width))).toBeLessThanOrEqual(1);
     const icons = (await tile.getByTestId('deck-formats').boundingBox())!;
-    expect(sb.y + sb.height).toBeLessThanOrEqual(icons.y + 1);
+    // 6 px below the rim, 5 px above the icons, centred over them, clear of the right rim
+    expect(Math.round(sb.y - grid.y)).toBe(6);
+    expect(Math.round(icons.y - (sb.y + sb.height))).toBe(5);
+    expect(Math.abs(sb.x + sb.width / 2 - (icons.x + icons.width / 2))).toBeLessThanOrEqual(1);
+    expect(grid.x + grid.width - (sb.x + sb.width)).toBeGreaterThanOrEqual(4);
     await tile.screenshot({ path: `${SHOTS}/lobby-deck-tile-show.png` });
     await show.click();
     await expect(page.getByRole('dialog')).toBeVisible();

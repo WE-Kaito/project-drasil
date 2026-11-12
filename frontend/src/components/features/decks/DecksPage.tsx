@@ -88,7 +88,6 @@ function StarterDecksSection() {
           statistics={deck.statistics}
           allowedFormats={deck.allowedFormats}
           action={{
-            placement: 'edge',
             text: 'SEE',
             label: `See ${deck.name}`,
             icon: faScroll,
