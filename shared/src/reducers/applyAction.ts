@@ -67,6 +67,18 @@ function withPlayer(state: GameState, seat: Seat, player: PlayerState): GameStat
   return { ...state, players };
 }
 
+/** Memory the opponent gets when PASS TURN finds the memory not yet on its side (#126). */
+export const PASS_TURN_MEMORY = 3;
+
+/**
+ * Turn handover (passing from MAIN, PASS TURN): the other seat's UNSUSPEND, no attack phase; the
+ * ending seat's SICK markers go (human 2026-11-11, divergence #119).
+ */
+function handOver(state: GameState, seat: Seat): GameState {
+  const handedOver = withPlayer(state, seat, clearSickStacks(state.players[seat]));
+  return { ...handedOver, phase: 'UNSUSPEND', turn: other(seat), attackPhase: null };
+}
+
 /** Memory as seen by `seat` (the gauge is stored from seat 0's perspective). */
 export const memoryOf = (state: GameState, seat: Seat): number =>
   seat === 0 ? state.memory : 0 - state.memory;
@@ -590,13 +602,21 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
       if (state.phase === 'MAIN') {
         // Legacy QoL: passing the turn needs the acting seat's memory below 0.
         if (memoryOf(state, seat) >= 0) return reject(state, 'memory-not-negative');
-        // Turn handover (human 2026-11-11, divergence #119): the ending seat's SICK markers go.
-        const handedOver = withPlayer(state, seat, clearSickStacks(state.players[seat]));
-        return {
-          state: { ...handedOver, phase: 'UNSUSPEND', turn: other(seat), attackPhase: null },
-        };
+        return { state: handOver(state, seat) };
       }
       return { state: { ...state, phase: NEXT_PHASE[state.phase], attackPhase: null } };
+    }
+
+    // PASS TURN (human 2026-11-12, divergence #126): from any phase but UNSUSPEND, once the game
+    // runs. Memory not yet on the opponent's side (≥ 0 for the passing seat) → the opponent gets 3.
+    case 'passTurn': {
+      if (state.bootStage !== 3) return reject(state, 'not-started');
+      if (seat !== state.turn) return reject(state, 'not-your-turn');
+      if (state.phase === 'UNSUSPEND') return reject(state, 'unsuspend-phase');
+      const handedOver = handOver(state, seat);
+      if (memoryOf(state, seat) < 0) return { state: handedOver };
+      const memory = seat === 0 ? -PASS_TURN_MEMORY : PASS_TURN_MEMORY;
+      return { state: { ...handedOver, memory } };
     }
 
     case 'setAttackPhase':

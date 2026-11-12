@@ -5,6 +5,7 @@ import {
   createInitialState,
   describeAction,
   logEntryText,
+  plainText,
   redactLogEntry,
   HIDDEN_CARD_ID,
   type Action,
@@ -719,6 +720,24 @@ describe('describeAction: full visible log (human 2026-11-11, ADR-084)', () => {
     });
   });
 
+  it('pass turn: the turn passes; the memory change only when it gave the opponent 3', () => {
+    // booted(): turn 0, phase BREEDING, memory 0
+    expect(on(s, { type: 'passTurn', seat: 0 })).toEqual({
+      kind: 'phase',
+      phase: 'UNSUSPEND',
+      turnPassed: true,
+      memory: { from: 0, to: -3 },
+      seat: 0,
+    });
+    const negative = play([{ type: 'setMemory', seat: 0, value: -2 }], s);
+    expect(on(negative, { type: 'passTurn', seat: 0 })).toEqual({
+      kind: 'phase',
+      phase: 'UNSUSPEND',
+      turnPassed: true,
+      seat: 0,
+    });
+  });
+
   it('attack phase steps and their end; the same step again is silent', () => {
     expect(on(s, { type: 'setAttackPhase', seat: 0, step: 'WHEN_ATTACKING' })).toEqual({
       kind: 'attackPhase',
@@ -798,6 +817,28 @@ describe('logEntryText (report transcript, ADR-084)', () => {
     expect(logEntryText({ kind: 'phase', phase: 'UNSUSPEND', turnPassed: true, seat: 0 })).toBe(
       'Pass Turn',
     );
+    expect(
+      logEntryText({
+        kind: 'phase',
+        phase: 'UNSUSPEND',
+        turnPassed: true,
+        memory: { from: 0, to: -3 },
+        seat: 0,
+      }),
+    ).toBe('Pass Turn (Memory 0 ➟ -3)');
+    // the reader on the other side sees the gauge mirrored
+    expect(
+      plainText(
+        {
+          kind: 'phase',
+          phase: 'UNSUSPEND',
+          turnPassed: true,
+          memory: { from: 1, to: -3 },
+          seat: 0,
+        },
+        false,
+      ),
+    ).toBe('Pass Turn (Memory -1 ➟ 3)');
     expect(logEntryText({ kind: 'attackPhase', step: 'COUNTER_BLOCK', seat: 0 })).toBe(
       'Attack Phase ➟ COUNTER＋BLOCK',
     );

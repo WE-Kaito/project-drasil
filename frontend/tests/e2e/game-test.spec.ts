@@ -213,11 +213,14 @@ async function expectPhaseInBreedingColumn(page: Page) {
   expect(Math.abs(p.width - col.width)).toBeLessThanOrEqual(1);
   expect(bottom(area)).toBeLessThanOrEqual(p.y);
   expect(Math.abs(area.y - col.y)).toBeLessThanOrEqual(1);
-  // the own column: the UNSUSPEND ALL slot on top, as high and wide as the phase button
+  // the own column: the UNSUSPEND ALL / PASS TURN (#126) slot on top, as high and wide as the
+  // phase button
   const ownCol = (await page.locator('[data-cell="breeding"]').boundingBox())!;
   const slot = page
     .locator('[data-cell="breeding"]')
-    .locator('[data-testid="unsuspend-all"], [data-testid="unsuspend-all-slot"]');
+    .locator(
+      '[data-testid="unsuspend-all"], [data-testid="unsuspend-all-slot"], [data-testid="pass-turn"]',
+    );
   await expect(slot).toHaveCount(1);
   const u = (await slot.boundingBox())!;
   expect(Math.abs(u.y - ownCol.y)).toBeLessThanOrEqual(1);
@@ -274,7 +277,11 @@ async function expectPhaseOnPlane(page: Page) {
   // same pivot line: both origins at their box bottom, both boxes end on it
   const [colBox, ownBox] = [(await column.boundingBox())!, (await own.boundingBox())!];
   expect(Math.abs(bottom(colBox) - bottom(ownBox))).toBeLessThanOrEqual(1);
-  for (const sel of ['[data-testid="phase"]', '[data-testid="unsuspend-all"]']) {
+  for (const sel of [
+    '[data-testid="phase"]',
+    '[data-testid="unsuspend-all"]',
+    '[data-testid="pass-turn"]',
+  ]) {
     const btn = page.locator(sel);
     if ((await btn.count()) === 0) continue;
     const b = (await btn.boundingBox())!;
@@ -551,6 +558,53 @@ test.describe('desktop', () => {
     await expect(log).toContainText('Draw Card');
     await expect(log).toContainText('Memory 0 ➟ -2');
     await expect(log).toContainText('Hand ➟ Battle Area');
+  });
+
+  test('PASS TURN (#126): on my turn outside UNSUSPEND; passes; memory 0 → the opponent gets 3, negative stays', async ({
+    page,
+  }) => {
+    await startGame(page);
+    const phase = page.getByTestId('phase');
+    const pass = page.getByTestId('pass-turn');
+    const log = page.getByTestId('log');
+    await expect(phase).toContainText('BREEDING');
+    await expect(pass).toHaveAccessibleName('Pass turn');
+    await expect(page.locator('[data-cell="breeding"]').getByTestId('pass-turn')).toBeVisible();
+    await phase.click();
+    await expect(phase).toContainText('MAIN');
+    await expect(pass).toBeVisible();
+    // memory 0: the click passes and hands the opponent 3; hidden during the opponent's turn
+    await expect(page.getByRole('button', { name: 'Memory 0' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await pass.click();
+    // memory left: confirm first (human 2026-11-12)
+    await page.getByTestId('pass-turn-confirm').click();
+    await expect(log).toContainText('Pass Turn (Memory 0 ➟ -3)');
+    // the solo opponent plays its turn and passes back (with 3 for me); nothing suspended →
+    // my UNSUSPEND moves on to DRAW, PASS TURN is back
+    await expect(phase).toContainText('DRAW', { timeout: 5000 });
+    await expect(phase).toHaveAttribute('data-state', 'mine');
+    await expect(pass).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Memory 3' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // memory already on the opponent's side: kept
+    await page.getByRole('button', { name: 'Memory -4' }).click();
+    await expect(page.getByRole('button', { name: 'Memory -4' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await pass.click();
+    await expect(phase).toHaveAttribute('data-state', 'theirs');
+    await expect(pass).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Memory -4' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(phase).toHaveAttribute('data-state', 'mine', { timeout: 5000 });
   });
 
   test('fixture deck: appmon links sideways, under-stack, token, menus, indicator', async ({
@@ -3032,6 +3086,57 @@ test.describe('compact landscape 667×375', () => {
     await expect(unsuspend).toHaveCount(0);
   });
 
+  test('PASS TURN (#126): vertical, one line, right above the phase button on the table plane; passes', async ({
+    page,
+  }) => {
+    const phase = page.getByTestId('phase');
+    const pass = page.getByTestId('pass-turn');
+    await expect(phase).toContainText('BREEDING');
+    await expect(pass).toBeVisible();
+    await expect(pass).toHaveAccessibleName('Pass turn');
+    const before = (await phase.boundingBox())!;
+    const u = (await pass.boundingBox())!;
+    expect(u.height).toBeGreaterThan(u.width * 2);
+    expect(u.y).toBeGreaterThanOrEqual(0);
+    // one vertical line (human 2026-11-12), inside the button (layout boxes: the plane's own
+    // coordinates; on screen the tilt skews them)
+    const btnW = await pass.evaluate(
+      (el) => (el as unknown as { offsetWidth: number }).offsetWidth,
+    );
+    const line = await pass.getByTestId('pass-turn-label').evaluate((e) => {
+      const r = e as unknown as {
+        textContent: string;
+        offsetLeft: number;
+        offsetWidth: number;
+        offsetHeight: number;
+      };
+      return { text: r.textContent.trim(), l: r.offsetLeft, w: r.offsetWidth, h: r.offsetHeight };
+    });
+    expect(line.text).toBe('PASS TURN');
+    expect(line.h).toBeGreaterThan(line.w * 4);
+    expect(line.l).toBeGreaterThanOrEqual(0);
+    expect(line.l + line.w).toBeLessThanOrEqual(btnW);
+    await expectPhaseOnPlane(page);
+    // clear of the edge handles (page bar, log, chat)
+    for (const id of ['page-bar-handle', 'log-tab', 'chat-handle']) {
+      const h = (await page.getByTestId(id).boundingBox())!;
+      const apart = right(u) <= h.x || right(h) <= u.x || bottom(u) <= h.y || bottom(h) <= u.y;
+      expect(apart, id).toBe(true);
+    }
+    await page.screenshot({ path: `${SHOTS}/compact-667x375-pass-turn.png` });
+    await pass.click();
+    // memory 0: the confirmation (a top-layer dialog, also from the tilted plane)
+    await expect(page.getByTestId('pass-turn-dialog')).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/compact-667x375-pass-turn-confirm.png` });
+    await page.getByTestId('pass-turn-confirm').click();
+    await expect(phase).toHaveAttribute('data-state', 'theirs');
+    await expect(pass).toHaveCount(0);
+    const p = (await phase.boundingBox())!;
+    expect(Math.abs(p.x - before.x)).toBeLessThanOrEqual(1);
+    await expect(phase).toHaveAttribute('data-state', 'mine', { timeout: 5000 });
+    await expect(pass).toBeVisible();
+  });
+
   test('drops into every moved zone: battle (also beside the hand cards), stack, breeding, hand, security top / under, deck top / bottom, egg deck, trash; hold pick-up; draw; security reveal', async ({
     page,
   }) => {
@@ -3675,12 +3780,13 @@ test.describe('phase button below the opponent breeding column, UNSUSPEND ALL on
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${SHOTS}/v-phase-${w}x${h}.png` });
       await page.screenshot({ path: `${SHOTS}/phase-${w}x${h}.png` });
-      // a suspended stack, but not my UNSUSPEND: only the invisible placeholder
+      // a suspended stack, but not my UNSUSPEND: no UNSUSPEND ALL; my BREEDING shows PASS TURN
+      // in the slot (#126; the placeholder's box: online-game.spec.ts)
       await expect(page.getByTestId('unsuspend-all')).toHaveCount(0);
-      const slot = page.getByTestId('unsuspend-all-slot');
-      await expect(slot).toHaveCount(1);
-      await expect(slot).toHaveCSS('visibility', 'hidden');
-      await expect(slot).toHaveAttribute('aria-hidden', 'true');
+      await expect(page.getByTestId('unsuspend-all-slot')).toHaveCount(0);
+      await expect(
+        page.locator('[data-cell="breeding"]').getByRole('button', { name: 'Pass turn' }),
+      ).toBeVisible();
       const hidden = await layoutBoxes(page);
       for (let i = 0; i < 8 && !(await phase.textContent())!.includes('MAIN'); i++) {
         await phase.click();
@@ -3691,6 +3797,7 @@ test.describe('phase button below the opponent breeding column, UNSUSPEND ALL on
       await send(page, { type: 'setMemory', seat: 0, value: -2 });
       await phase.click();
       await expect(phase).toContainText('UNSUSPEND', { timeout: 5000 });
+      await expect(page.getByTestId('pass-turn')).toHaveCount(0);
       await expectPhaseInBreedingColumn(page);
       // UNSUSPEND ALL in the own breeding column's slot (not the control row), mint, same box
       const unsuspend = page.getByRole('button', { name: 'UNSUSPEND ALL' });
@@ -3729,7 +3836,8 @@ test.describe('phase button below the opponent breeding column, UNSUSPEND ALL on
       await unsuspend.click();
       await expect(stacks(page).first()).toHaveAttribute('data-suspended', 'false');
       await expect(page.getByTestId('unsuspend-all')).toHaveCount(0);
-      await expect(page.getByTestId('unsuspend-all-slot')).toHaveCount(1);
+      // on to DRAW: PASS TURN again in the same box
+      await expect(page.getByTestId('pass-turn')).toBeVisible();
       expect(await layoutBoxes(page)).toEqual(hidden);
     });
 });

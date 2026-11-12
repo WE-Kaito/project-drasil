@@ -119,6 +119,9 @@ export function soundForAction(
     }
     case 'nextPhase':
       return prev.phase === 'MAIN' ? 'pass-turn' : 'next-phase';
+    // PASS TURN (#126): always a turn handover.
+    case 'passTurn':
+      return 'pass-turn';
     case 'setAttackPhase':
       return own ? 'next-attack-phase' : null;
 

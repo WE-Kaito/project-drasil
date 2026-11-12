@@ -164,8 +164,12 @@ export type LogEvent =
     }
   /** One card's "Clear Modifiers". */
   | { kind: 'clearModifiers'; card: LogCard; at: LogPlace }
-  /** "Next Phase": the new phase; `turnPassed`: MAIN → the other seat's UNSUSPEND. */
-  | { kind: 'phase'; phase: Phase; turnPassed: boolean }
+  /**
+   * "Next Phase": the new phase; `turnPassed`: MAIN → the other seat's UNSUSPEND. PASS TURN (#126)
+   * writes the same entry (`turnPassed` true); `memory` only when it gave the opponent 3 memory
+   * (from / to as the acting seat saw it, like the `memory` entry).
+   */
+  | { kind: 'phase'; phase: Phase; turnPassed: boolean; memory?: { from: number; to: number } }
   /** The attack phase step of the acting seat; null: the attack phase ended. */
   | { kind: 'attackPhase'; step: AttackPhase['step'] | null }
   /** Every attack / effect arrow removed at once (`count` > 0). */
@@ -512,6 +516,16 @@ function describeEvent(
     }
     case 'nextPhase':
       return { kind: 'phase', phase: next.phase, turnPassed: next.turn !== prev.turn };
+    case 'passTurn': {
+      const from = memoryOf(prev, seat);
+      const to = memoryOf(next, seat);
+      return {
+        kind: 'phase',
+        phase: next.phase,
+        turnPassed: true,
+        ...(from === to ? {} : { memory: { from, to } }),
+      };
+    }
     case 'setAttackPhase': {
       const before = prev.attackPhase;
       const after = next.attackPhase;

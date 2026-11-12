@@ -649,6 +649,127 @@ test.describe('reveal flights and sounds from the action stream', () => {
       await expect(page.getByTestId('unsuspend-all-slot')).toHaveCount(shown ? 0 : 1);
     });
 
+  /*
+   * PASS TURN (human 2026-11-12, divergence #126): the same slot in every phase but UNSUSPEND, on
+   * the own turn only (never the opponent's turn, never a spectator); the click sends `passTurn`,
+   * the relayed action hands the turn over and gives the opponent 3 memory unless it already had
+   * some. Desktop: the same box as the placeholder.
+   */
+  const phaseOf = (phase: GameState['phase'], turn: 0 | 1, memory = 0): GameState => ({
+    ...booted(),
+    phase,
+    turn,
+    memory,
+  });
+  const slotBox = async (page: Page, testId: string) => {
+    const el = page.locator('[data-cell="breeding"]').getByTestId(testId);
+    await expect(el).toHaveCount(1);
+    return (await el.boundingBox())!;
+  };
+
+  for (const [who, phase, turn, shown] of [
+    ['seat', 'DRAW', 1, true],
+    ['seat', 'BREEDING', 1, true],
+    ['seat', 'MAIN', 1, true],
+    ['seat', 'UNSUSPEND', 1, false],
+    ['seat', 'MAIN', 0, false],
+    ['seat', 'DRAW', 0, false],
+    ['spectator', 'MAIN', 1, false],
+    ['spectator', 'MAIN', 0, false],
+  ] as const)
+    test(`PASS TURN: ${who}, seat ${turn}'s ${phase} → ${shown ? 'shown' : 'hidden'}`, async ({
+      page,
+    }) => {
+      await open(page, playing(who, phaseOf(phase, turn)));
+      await expect(page.getByTestId('phase')).toContainText(phase);
+      await expect(page.getByTestId('pass-turn')).toHaveCount(shown ? 1 : 0);
+      if (shown) {
+        await expect(page.getByRole('button', { name: 'Pass turn' })).toBeVisible();
+        await expect(page.getByTestId('pass-turn')).toHaveText('PASS TURN');
+      } else {
+        await expect(page.getByTestId('unsuspend-all-slot')).toHaveCount(1);
+      }
+    });
+
+  test('PASS TURN: same box as the placeholder, one line, goldenrod; nothing else moves', async ({
+    page,
+  }) => {
+    await open(page, playing('seat', phaseOf('MAIN', 0)));
+    const slot = await slotBox(page, 'unsuspend-all-slot');
+    const phaseBox = (await page.getByTestId('phase').boundingBox())!;
+    const breeding = (await page.getByTestId('breeding-area').boundingBox())!;
+    // the opponent passes to me: the button takes the placeholder's box exactly
+    await roomAction(page, { type: 'passTurn', seat: 0, seq: 10 });
+    await expect(page.getByTestId('phase')).toContainText('UNSUSPEND');
+    // (the room's automation follows: nothing suspended → DRAW)
+    await roomAction(page, { type: 'nextPhase', seat: 1, seq: 11 });
+    await expect(page.getByTestId('phase')).toContainText('DRAW');
+    const pass = page.getByTestId('pass-turn');
+    const box = await slotBox(page, 'pass-turn');
+    for (const k of ['x', 'y', 'width', 'height'] as const)
+      expect(Math.abs(box[k] - slot[k]), k).toBeLessThanOrEqual(0.5);
+    expect((await page.getByTestId('phase').boundingBox())!).toEqual(phaseBox);
+    expect((await page.getByTestId('breeding-area').boundingBox())!).toEqual(breeding);
+    // one line (human 2026-11-12), inside the box
+    const label = (await pass.getByTestId('pass-turn-label').boundingBox())!;
+    await expect(pass.getByTestId('pass-turn-label')).toHaveText('PASS TURN');
+    expect(label.height).toBeLessThan(box.height / 2 + 4);
+    expect(label.x).toBeGreaterThanOrEqual(box.x);
+    expect(label.x + label.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(label.y).toBeGreaterThanOrEqual(box.y);
+    expect(label.y + label.height).toBeLessThanOrEqual(box.y + box.height);
+    await expect(pass).toHaveCSS('border-top-color', 'rgba(218, 165, 32, 0.65)');
+    const [bgImage, glow] = await pass.evaluate((el) => {
+      const c = (
+        globalThis as unknown as {
+          getComputedStyle: (e: unknown) => { backgroundImage: string; boxShadow: string };
+        }
+      ).getComputedStyle(el);
+      return [c.backgroundImage, c.boxShadow];
+    });
+    expect(bgImage).toContain('rgba(238, 190, 70, 0.18)');
+    expect(glow).toContain('rgba(218, 165, 32, 0.9)');
+    await page.screenshot({ path: `${SHOTS}/online-pass-turn.png` });
+  });
+
+  // (gauge from seat 0's view; I am seat 1: gauge −2 = I have 2, gauge 2 = the opponent has 2)
+  for (const [gauge, mine] of [
+    [0, -3], // memory 0: the opponent gets 3
+    [-2, -3], // memory still on my side: the opponent gets 3
+    [2, -2], // already on the opponent's side: kept
+  ] as const)
+    test(`PASS TURN click: gauge ${gauge} → my memory ${mine}; the turn passes`, async ({
+      page,
+    }) => {
+      await open(page, playing('seat', phaseOf('BREEDING', 1, gauge)));
+      const dialog = page.getByTestId('pass-turn-dialog');
+      if (mine === -3) {
+        // memory not used up (human 2026-11-12): a confirmation first; Cancel sends nothing
+        await page.getByTestId('pass-turn').click();
+        await expect(dialog).toBeVisible();
+        await expect(dialog).toContainText(
+          "You didn't use all your memory. Do you really want to pass turn?",
+        );
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).toBeHidden();
+        expect(await sent(page)).not.toContainEqual({ action: { type: 'passTurn', seat: 1 } });
+        await page.getByTestId('pass-turn').click();
+        await dialog.getByRole('button', { name: 'Pass turn' }).click();
+      } else {
+        await page.getByTestId('pass-turn').click();
+        await expect(dialog).toBeHidden();
+      }
+      await expect.poll(() => sent(page)).toContainEqual({ action: { type: 'passTurn', seat: 1 } });
+      await roomAction(page, { type: 'passTurn', seat: 1, seq: 10 });
+      await expect(page.getByTestId('phase')).toHaveAttribute('data-state', 'theirs');
+      await expect(page.getByTestId('pass-turn')).toHaveCount(0);
+      await expect(page.getByTestId('unsuspend-all-slot')).toHaveCount(1);
+      await expect(page.getByRole('button', { name: `Memory ${mine}` })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+
   test("opponent's deck reveal and security reveal: same flight, glow and sound as the actor's", async ({
     page,
   }) => {

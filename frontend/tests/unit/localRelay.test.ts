@@ -141,6 +141,16 @@ describe('LocalRelay', () => {
     expect(log.at(-1)).toMatchObject({ type: 'nextPhase', seat: 0 });
   });
 
+  it('passTurn (#126): the opponent gets 3 memory, the solo opponent plays and passes back', () => {
+    const { relay, log } = started();
+    relay.decideMulligan(false);
+    relay.sendAction({ type: 'passTurn', seat: 0 }); // from BREEDING, memory 0
+    expect(log.at(-1)).toMatchObject({ type: 'passTurn', seat: 0 });
+    expect(relay.getSnapshot().state).toMatchObject({ turn: 1, memory: -3 });
+    vi.advanceTimersByTime(5000);
+    expect(relay.getSnapshot().state).toMatchObject({ turn: 0, phase: 'DRAW', memory: 3 });
+  });
+
   it('clears indicators after 3.5 s and effect highlights after 2.6 s', () => {
     const { relay } = started();
     relay.decideMulligan(false);

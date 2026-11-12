@@ -25,6 +25,7 @@ import {
   INACTIVITY_NOTICE_MS,
   STARTER_DECKS,
   STARTER_MATCHUPS,
+  memoryOf,
   type ChatMessage,
   type DeckPickStatus,
   type GameRoomInfo,
@@ -600,6 +601,22 @@ describe('GameRoom action relay', () => {
     b.room.send(GAME_MULLIGAN, { wanted: false });
     await until(() => expect(flags(again.info.at(-1))).toEqual([true, true]));
     await until(() => expect(localRoom(gameId).snapshot().state.bootStage).toBe(3));
+  });
+
+  it('PASS TURN (#126): only the turn seat; relayed; the opponent gets 3 memory', async () => {
+    const { gameId, a, b, seatA, seatB } = await playing();
+    expect(localRoom(gameId).snapshot().state.turn).toBe(seatA);
+    b.room.send(GAME_ACTION, { type: 'passTurn', seat: seatB }); // not Bob's turn: rejected
+    a.room.send(GAME_ACTION, { type: 'passTurn', seat: seatB }); // acting for Bob: dropped
+    await settle();
+    expect(a.actions).toHaveLength(0);
+    a.room.send(GAME_ACTION, { type: 'passTurn', seat: seatA });
+    // (Bob has nothing suspended: the UNSUSPEND → DRAW automation follows as a nextPhase)
+    await until(() => expect(b.actions[0]).toMatchObject({ type: 'passTurn', seat: seatA }));
+    await until(() => expect(a.actions[0]).toEqual(b.actions[0]));
+    const { state } = localRoom(gameId).snapshot();
+    expect(state.turn).toBe(seatB);
+    expect(memoryOf(state, seatB)).toBe(3);
   });
 
   it('sends a snapshot on request', async () => {

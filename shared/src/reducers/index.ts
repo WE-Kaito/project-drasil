@@ -2,6 +2,7 @@ export {
   isLinkableCard,
   MEMORY_MAX,
   MEMORY_MIN,
+  PASS_TURN_MEMORY,
   SECURITY_SIZE,
   STARTING_HAND_SIZE,
   applyAction,

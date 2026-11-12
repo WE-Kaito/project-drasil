@@ -99,6 +99,11 @@ export type Action =
   /** Memory from the acting seat's perspective (legacy: each client sent its own value), −10..10. */
   | (Base<'setMemory'> & { value: number })
   | Base<'nextPhase'>
+  /**
+   * PASS TURN (human 2026-11-12, divergence #126): from DRAW / BREEDING / MAIN straight to the
+   * other seat's UNSUSPEND; memory not yet on the opponent's side → the opponent gets 3.
+   */
+  | Base<'passTurn'>
   | (Base<'setAttackPhase'> & { step: AttackPhase['step'] | null })
   // ---- indicators and highlights ----
   | (Base<'addIndicator'> & Indicator)

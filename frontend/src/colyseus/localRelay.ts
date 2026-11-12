@@ -230,7 +230,7 @@ export class LocalRelay implements GameRelay {
 
     // Solo opponent: when the turn reaches the empty seat, it runs its phases and passes back.
     if (
-      action.type === 'nextPhase' &&
+      (action.type === 'nextPhase' || action.type === 'passTurn') &&
       next.bootStage === 3 &&
       next.turn !== this.seat &&
       prev.turn === this.seat

@@ -1,7 +1,9 @@
 import { anySuspended, memoryOf } from '@drasil/shared';
 import { cn } from '@/lib/utils';
 import { useGameStore } from '../../../../state/gameStore';
+import { useId, useState } from 'react';
 import { GlassButton } from '../../../atoms/GlassButton';
+import { GlassDialog } from '../../../atoms/GlassDialog';
 import { useGameRelay, useGameSession } from '../useGameRelay';
 
 const MEMORY_VALUES = Array.from({ length: 21 }, (_, i) => 10 - i);
@@ -102,7 +104,7 @@ export function MemoryBar() {
   );
 }
 
-/** The phase button's box outside compact; UNSUSPEND ALL and its placeholder share it exactly. */
+/** The phase button's box outside compact; UNSUSPEND ALL, PASS TURN and their placeholder share it exactly. */
 const PHASE_BOX =
   'flex h-11 w-full min-w-0 shrink-0 flex-col items-center justify-center rounded-[9px] border-2 px-0.5 font-awsum [container-type:inline-size] md:h-10 leading-none text-[ghostwhite] [text-shadow:0_0_3px_black]';
 
@@ -159,33 +161,127 @@ export function PhaseIndicator() {
 }
 
 /**
- * Legacy `areCardsSuspended()` gate: my turn, UNSUSPEND, and any own battle / breeding stack
- * suspended (`anySuspended`, sick ones included like the legacy button; unsuspendAll then leaves
- * those and the phase moves on). Never for spectators. Online it follows the relayed state, so it
- * only shows on the client of the seat whose unsuspend phase it is.
+ * What the slot above the phase button holds (on my turn, never for spectators):
+ * - UNSUSPEND: UNSUSPEND ALL behind the legacy `areCardsSuspended()` gate (any own battle /
+ *   breeding stack suspended, `anySuspended`, sick ones included like the legacy button;
+ *   unsuspendAll then leaves those and the phase moves on), else nothing;
+ * - every other phase, once the game runs: PASS TURN (human 2026-11-12, divergence #126).
+ * Online it follows the relayed state, so it only shows on the client of the seat whose turn it is.
  */
-function useUnsuspendAll() {
+function useTurnSlot() {
   const spectator = useGameSession((s) => s.spectator);
-  const eligible = useGameStore(
-    (s) => s.turn === s.seat && s.phase === 'UNSUSPEND' && anySuspended(s.game.players[s.seat]),
-  );
+  const mode = useGameStore((s): 'unsuspend' | 'pass' | null => {
+    if (s.turn !== s.seat) return null;
+    if (s.phase === 'UNSUSPEND') return anySuspended(s.game.players[s.seat]) ? 'unsuspend' : null;
+    return s.bootStage === 3 ? 'pass' : null;
+  });
   const seat = useGameStore((s) => s.seat);
+  // Memory not used up yet (not on the opponent's side): PASS TURN asks first (human 2026-11-12).
+  const memoryLeft = useGameStore((s) => memoryOf(s.game, s.seat) >= 0);
+  const [confirming, setConfirming] = useState(false);
   const { sendAction } = useGameRelay();
+  const pass = () => sendAction({ type: 'passTurn', seat });
   return {
-    visible: eligible && !spectator,
+    mode: spectator ? null : mode,
     unsuspendAll: () => sendAction({ type: 'unsuspendAll', seat }),
+    passTurn: () => (memoryLeft ? setConfirming(true) : pass()),
+    confirm: {
+      open: confirming,
+      onCancel: () => setConfirming(false),
+      onConfirm: () => {
+        setConfirming(false);
+        pass();
+      },
+    },
   };
+}
+
+/**
+ * PASS TURN with memory left (≥ 0 from my side, human 2026-11-12): a confirmation first; passing
+ * then gives the opponent 3 memory (`passTurn`, #126). Unmounts with the button (turn over).
+ */
+function PassTurnConfirm({
+  open,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+  return (
+    <GlassDialog
+      open={open}
+      onClose={onCancel}
+      labelledBy={titleId}
+      header={
+        <h2 id={titleId} className="pl-2 text-base font-semibold">
+          Pass turn?
+        </h2>
+      }
+    >
+      <div data-testid="pass-turn-dialog" className="flex flex-col gap-4 p-2">
+        <p className="text-sm text-white/85">
+          You didn&apos;t use all your memory. Do you really want to pass turn?
+        </p>
+        <div className="flex justify-end gap-2">
+          <GlassButton blur={false} size="sm" onClick={onCancel}>
+            Cancel
+          </GlassButton>
+          <GlassButton
+            blur={false}
+            size="sm"
+            data-testid="pass-turn-confirm"
+            className="text-[goldenrod]"
+            onClick={onConfirm}
+          >
+            Pass turn
+          </GlassButton>
+        </div>
+      </div>
+    </GlassDialog>
+  );
+}
+
+/** PASS TURN's label: one line (human 2026-11-12); compact turns it vertical. */
+function PassTurnLabel({ className }: { className: string }) {
+  return (
+    <span data-testid="pass-turn-label" className={cn('whitespace-nowrap', className)}>
+      PASS TURN
+    </span>
+  );
 }
 
 /**
  * UNSUSPEND ALL outside compact (human 2026-11-06, divergence #96): on top of the own breeding
  * column, where the phase button was — its box exactly (height, width, radius, border, font), in a
- * mint tone (`--unsuspend-*`, tokens.css). While not eligible an invisible placeholder of the
- * same box keeps the column's layout from shifting.
+ * mint tone (`--unsuspend-*`, tokens.css). In every other phase on my turn the same box holds PASS
+ * TURN in goldenrod (`--pass-turn-*`, #126). Otherwise an invisible placeholder of the same box
+ * keeps the column's layout from shifting.
  */
 export function UnsuspendAllSlot() {
-  const { visible, unsuspendAll } = useUnsuspendAll();
-  if (!visible)
+  const { mode, unsuspendAll, passTurn, confirm } = useTurnSlot();
+  if (mode === 'pass')
+    return (
+      <>
+        <button
+          type="button"
+          data-testid="pass-turn"
+          aria-label="Pass turn"
+          onClick={passTurn}
+          className={cn(
+            PHASE_BOX,
+            'cursor-pointer border-(--pass-turn-border) bg-black/60 bg-(image:--pass-turn-tint) shadow-(--pass-turn-glow) transition-[filter] duration-150 hover:brightness-125',
+          )}
+        >
+          {/* One line, sized like the phase label (fits "UNSUSPEND"), at most 17 px. */}
+          <PassTurnLabel className="text-[min(17px,calc(100cqw/6.6))]" />
+        </button>
+        <PassTurnConfirm {...confirm} />
+      </>
+    );
+  if (mode !== 'unsuspend')
     return (
       <div
         aria-hidden="true"
@@ -211,11 +307,28 @@ export function UnsuspendAllSlot() {
 
 /**
  * Compact landscape only: the legacy UnsuspendAllButton, vertical, anchored right above the phase
- * button on the table plane (absolute, so the phase button never moves). Unchanged by #96.
+ * button on the table plane (absolute, so the phase button never moves). Unchanged by #96. In
+ * every other phase on my turn PASS TURN takes the same place (#126): the phase button's compact
+ * shape in goldenrod, its one line vertical.
  */
 export function UnsuspendAllButton() {
-  const { visible, unsuspendAll } = useUnsuspendAll();
-  if (!visible) return null;
+  const { mode, unsuspendAll, passTurn, confirm } = useTurnSlot();
+  if (mode === 'pass')
+    return (
+      <>
+        <button
+          type="button"
+          data-testid="pass-turn"
+          aria-label="Pass turn"
+          onClick={passTurn}
+          className="absolute bottom-full left-1/2 mb-1.5 flex min-h-32 w-[28px] -translate-x-1/2 cursor-pointer items-center justify-center rounded-md border-2 border-(--pass-turn-border) bg-black/60 bg-(image:--pass-turn-tint) px-0 py-2 font-awsum leading-none text-[ghostwhite] shadow-(--pass-turn-glow) transition-[filter] duration-150 [text-shadow:0_0_3px_black] hover:brightness-125"
+        >
+          <PassTurnLabel className="text-[12px] [writing-mode:vertical-rl]" />
+        </button>
+        <PassTurnConfirm {...confirm} />
+      </>
+    );
+  if (mode !== 'unsuspend') return null;
   return (
     <GlassButton
       data-testid="unsuspend-all"

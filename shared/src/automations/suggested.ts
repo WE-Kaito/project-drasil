@@ -38,7 +38,8 @@ function leftBreeding(prev: GameState, action: Action): boolean {
  * - draw in DRAW on the drawing seat's turn → nextPhase (after 920 ms);
  * - hatch, or moving out of the breeding area, in BREEDING on the seat's turn → nextPhase;
  * - unsuspendAll in UNSUSPEND on the seat's turn → nextPhase (legacy UNSUSPEND ALL button);
- * - a phase change into UNSUSPEND while the turn seat has nothing suspended → nextPhase for that seat.
+ * - a phase change into UNSUSPEND (nextPhase, or passTurn #126) while the turn seat has nothing
+ *   suspended → nextPhase for that seat.
  */
 export function suggestedAutomation(
   state: GameState,
@@ -62,6 +63,7 @@ export function suggestedAutomation(
     case 'unsuspendAll':
       return myTurn && state.phase === 'UNSUSPEND' ? next : null;
     case 'nextPhase':
+    case 'passTurn':
       return state.phase === 'UNSUSPEND' && !anySuspended(state.players[state.turn])
         ? { type: 'nextPhase', seat: state.turn }
         : null;

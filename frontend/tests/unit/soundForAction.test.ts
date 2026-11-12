@@ -404,6 +404,12 @@ describe('soundForAction', () => {
       expect(both(main, { type: 'nextPhase', seat: 0 })).toEqual(['pass-turn', 'pass-turn']);
     });
 
+    it('passTurn (#126) → pass-turn for both, also when it hands the opponent 3 memory', () => {
+      expect(s.phase).toBe('BREEDING');
+      expect(both(s, { type: 'passTurn', seat: 0 })).toEqual(['pass-turn', 'pass-turn']);
+      expect(hear(s, { type: 'passTurn', seat: 0 }).next.memory).toBe(-3);
+    });
+
     it('setAttackPhase → next-attack-phase locally only', () => {
       expect(both(s, { type: 'setAttackPhase', seat: 0, step: 'WHEN_ATTACKING' })).toEqual([
         'next-attack-phase',

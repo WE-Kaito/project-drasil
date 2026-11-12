@@ -114,8 +114,15 @@ export function plainText(entry: LogEntry, mine: boolean): string | null {
       return entry.count === 1
         ? 'Unsuspend All (1 Stack)'
         : `Unsuspend All (${entry.count} Stacks)`;
-    case 'phase':
-      return entry.turnPassed ? 'Pass Turn' : `Phase ➟ ${PHASE[entry.phase]}`;
+    case 'phase': {
+      if (!entry.turnPassed) return `Phase ➟ ${PHASE[entry.phase]}`;
+      // PASS TURN (#126) that gave the opponent 3 memory: the change, from the reader's side.
+      const m = entry.memory;
+      if (!m) return 'Pass Turn';
+      return mine
+        ? `Pass Turn (Memory ${m.from} ➟ ${m.to})`
+        : `Pass Turn (Memory ${-m.from} ➟ ${-m.to})`;
+    }
     case 'attackPhase':
       return entry.step ? `Attack Phase ➟ ${ATTACK_STEP[entry.step]}` : 'Attack Phase End';
     case 'clearIndicators':
