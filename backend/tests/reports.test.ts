@@ -450,9 +450,9 @@ describe('report transcripts (human 2026-11-11, ADR-084)', () => {
     const file = (await lastFile())!;
     expect(file.name).toBe('game-transcript.txt');
     expect(file.type).toMatch(/^text\/plain/);
-    expect(file.text).toContain('[09:00:05 UTC] Seat 1 · Amy: Draw Card');
-    expect(file.text).toContain('[09:00:06 UTC] Bob (chat): you are bad');
-    expect(file.text).toContain('[09:00:07 UTC] Seat 2 · Bob: Guilmon (hidden) Hand ➟ Deck Bottom');
+    expect(file.text).toContain('[09:00:05] :joystick: Amy: Draw Card');
+    expect(file.text).toContain('[09:00:06] :speech_balloon: Bob: you are bad');
+    expect(file.text).toContain('[09:00:07] :joystick: Bob: Guilmon (hidden) Hand ➟ Deck Bottom');
   });
 
   it('game, reporter not a seat: no file, the embed says why; room gone: no call, no file', async () => {
@@ -506,7 +506,7 @@ describe('report transcripts (human 2026-11-11, ADR-084)', () => {
     expect(fieldOf(body, 'Transcript')).toBe('Attached: spectator chat');
     const file = (await lastFile())!;
     expect(file.name).toBe('spectator-chat-transcript.txt');
-    expect(file.text).toContain('[09:00:05 UTC] Bob (spectator chat): rude\n    line 2');
+    expect(file.text).toContain('[09:00:05] :speech_balloon: Bob: rude\n    line 2');
     expect(JSON.stringify(body)).not.toContain('g-7');
   });
 

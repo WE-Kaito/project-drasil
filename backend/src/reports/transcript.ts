@@ -60,34 +60,31 @@ const clock = (ms: number) => {
   return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 };
 
-/** "2026-11-11" in UTC. */
-const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
 /** Continuation lines of a multi-line chat text, indented under their message. */
 const indent = (text: string) => text.replace(/\r?\n/g, '\n    ');
+
+/** Chat lines and game-log lines, told apart by a Discord emoji shortcode. */
+const CHAT = ':speech_balloon:';
+const LOG = ':joystick:';
+
+const width = (s: string) => [...s].length;
+
+/** "Kai2:" padded with spaces to the longest "name:" so the texts line up. */
+const speaker = (name: string, w: number) => `${name}:`.padEnd(w + 1 + name.length - width(name));
 
 interface Line {
   at: number;
   text: string;
 }
 
-/**
- * Lines in time order (both inputs are already chronological; at equal times the game log comes
- * first), with a "--- date ---" line whenever the UTC day changes.
- */
+/** Lines in time order (both inputs are already chronological; at equal times the game log first). */
 function merge(a: readonly Line[], b: readonly Line[]): string[] {
   const out: string[] = [];
   let i = 0;
   let j = 0;
-  let lastDay = '';
   while (i < a.length || j < b.length) {
     const next = j >= b.length || (i < a.length && a[i]!.at <= b[j]!.at) ? a[i++]! : b[j++]!;
-    const d = day(next.at);
-    if (d !== lastDay) {
-      out.push(`--- ${d} ---`);
-      lastDay = d;
-    }
-    out.push(`[${clock(next.at)} UTC] ${next.text}`);
+    out.push(`[${clock(next.at)}] ${next.text}`);
   }
   return out;
 }
@@ -113,39 +110,37 @@ export function buildTranscriptText(
   data: TranscriptData,
   maxBytes: number = TRANSCRIPT_MAX_BYTES,
 ): string {
-  const seatName = (seat: Seat) => `Seat ${seat + 1} · ${data.players[seat]}`;
   const header = [
     data.kind === 'game'
-      ? "Drasil game transcript: players' chat and full game log"
-      : 'Drasil spectator chat transcript',
-    `Players: ${seatName(0)}, ${seatName(1)}`,
+      ? "Drasil game transcript: players' chat and full game log (Times in UTC)"
+      : 'Drasil spectator chat transcript (Times in UTC)',
+    `Players: Seat 1 · ${data.players[0]}, Seat 2 · ${data.players[1]}`,
     `Format: ${data.format}`,
-    `Captured: ${day(data.capturedAt)} ${clock(data.capturedAt)} UTC`,
-    data.kind === 'game'
-      ? 'Times are UTC. Cards hidden from the other seat are named and marked "(hidden)".'
-      : 'Times are UTC.',
     '',
   ];
   if (data.kind === 'spectatorChat') {
+    const w = Math.max(0, ...data.messages.map((m) => width(m.displayName)));
     const lines = merge(
       data.messages.map((m) => ({
         at: m.at,
-        text: `${m.displayName} (spectator chat): ${indent(m.text)}`,
+        text: `${CHAT} ${speaker(m.displayName, w)} ${indent(m.text)}`,
       })),
       [],
     );
     return fit(header, lines.length ? lines : ['(no spectator messages)'], maxBytes);
   }
+  const name = (seat: Seat) => data.players[seat];
+  const w = Math.max(width(data.players[0]), width(data.players[1]));
   // A line without a time (an older room) takes the previous one's.
   let last = 0;
   const log = data.log.map((item) => {
     last = item.at ?? last;
-    const text = logEntryText(item.entry, undefined, (seat) => seatName(seat));
-    return { at: last, text: `${seatName(item.entry.seat)}: ${text}` };
+    const text = logEntryText(item.entry, undefined, name);
+    return { at: last, text: `${LOG} ${speaker(name(item.entry.seat), w)} ${text}` };
   });
   const chat = data.chat.map((m) => ({
     at: m.at,
-    text: `${data.players[m.seat]} (chat): ${indent(m.text)}`,
+    text: `${CHAT} ${speaker(name(m.seat), w)} ${indent(m.text)}`,
   }));
   const lines = merge(log, chat);
   return fit(header, lines.length ? lines : ['(nothing logged yet)'], maxBytes);

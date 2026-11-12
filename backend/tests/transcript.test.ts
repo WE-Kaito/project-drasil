@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildTranscriptText, type TranscriptData } from '../src/reports/transcript';
 
-/* Report transcript text (human 2026-11-11, ADR-084): format, order, day lines, size cap. */
+/* Report transcript text (human 2026-11-11, ADR-084): format, order, name padding, size cap. */
 
 const T0 = Date.UTC(2026, 10, 11, 23, 59, 58);
 
@@ -19,36 +19,36 @@ const game = (over: Partial<Extract<TranscriptData, { kind: 'game' }>> = {}): Tr
 });
 
 describe('buildTranscriptText', () => {
-  it('header, then log and chat merged by time with UTC times and a line per new day', () => {
-    const text = buildTranscriptText(game());
+  it('three header lines, then log and chat merged by time, names padded to line up', () => {
+    const text = buildTranscriptText(game({ players: ['Kaitoukid', 'Kai2'] }));
     expect(text.split('\n')).toEqual([
-      "Drasil game transcript: players' chat and full game log",
-      'Players: Seat 1 · Amy, Seat 2 · Bob',
+      "Drasil game transcript: players' chat and full game log (Times in UTC)",
+      'Players: Seat 1 · Kaitoukid, Seat 2 · Kai2',
       'Format: Standard',
-      'Captured: 2026-11-12 00:00:03 UTC',
-      'Times are UTC. Cards hidden from the other seat are named and marked "(hidden)".',
       '',
-      '--- 2026-11-11 ---',
-      '[23:59:58 UTC] Seat 1 · Amy: Draw Card',
-      '[23:59:59 UTC] Bob (chat): gg',
-      '--- 2026-11-12 ---',
+      '[23:59:58] :joystick: Kaitoukid: Draw Card',
+      '[23:59:59] :speech_balloon: Kai2:      gg',
       // memory from the acting seat's side
-      '[00:00:01 UTC] Seat 2 · Bob: Memory 0 ➟ -2',
+      '[00:00:01] :joystick: Kai2:      Memory 0 ➟ -2',
       '',
     ]);
   });
 
-  it('spectator chat: only the messages, multi-line texts indented', () => {
+  it('spectator chat: only the messages, names padded, multi-line texts indented', () => {
     const text = buildTranscriptText({
       kind: 'spectatorChat',
       players: ['Amy', 'Bob'],
       format: 'Standard',
       capturedAt: T0,
-      messages: [{ id: 'm', userId: 'u', displayName: 'Cat', text: 'a\nb', at: T0 }],
+      messages: [
+        { id: 'm', userId: 'u', displayName: 'Cat', text: 'a\nb', at: T0 },
+        { id: 'n', userId: 'v', displayName: 'Dominik', text: 'hi', at: T0 },
+      ],
     });
-    expect(text).toContain('Drasil spectator chat transcript');
-    expect(text).toContain('[23:59:58 UTC] Cat (spectator chat): a\n    b');
-    expect(text).not.toContain('Seat 1 · Amy:');
+    expect(text).toContain('Drasil spectator chat transcript (Times in UTC)');
+    expect(text).toContain('[23:59:58] :speech_balloon: Cat:     a\n    b');
+    expect(text).toContain('[23:59:58] :speech_balloon: Dominik: hi');
+    expect(text).not.toContain('Amy:');
   });
 
   it('over the size cap: the oldest lines go, a note says how many', () => {
