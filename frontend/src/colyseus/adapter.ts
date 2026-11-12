@@ -14,6 +14,7 @@ import {
   GAME_INFO,
   GAME_LOG,
   GAME_MULLIGAN,
+  GAME_PILE_PEEK,
   GAME_REMATCH,
   GAME_RPS,
   GAME_SNAPSHOT,
@@ -47,6 +48,8 @@ import {
   type GlobalChatPost,
   type InactivityStatus,
   type MulliganRequest,
+  type PilePeekRequest,
+  type PilePeekStatus,
   type PresenceMessage,
   type PresenceUser,
   type GameJoinOptions,
@@ -442,6 +445,8 @@ export interface OnlineGameHandlers {
   onDeckPick?(status: DeckPickStatus): void;
   /** The inactivity timer status (ADR-067), on join / reconnect / snapshot and on every change. */
   onInactivity?(status: InactivityStatus): void;
+  /** "Look at top card" flags per seat (ADR-085), on join / reconnect / snapshot and on change. */
+  onPilePeek?(status: PilePeekStatus): void;
   /** Custom rooms (ADR-078): the lobby stage, on join / reconnect and on every change. */
   onLobby?(status: LobbyStatus): void;
   /** Custom rooms: the leader removed me, or left (the lobby was dissolved). */
@@ -461,6 +466,8 @@ export interface OnlineGame {
   sendDeckPick(request: DeckPickRequest): void;
   /** The opponent of the inactive seat starts its countdown (ADR-067); the room checks it. */
   startInactivityTimer(): void;
+  /** Opens / closes the seat's own "Look at top card" (ADR-085); the room checks it. */
+  sendPilePeek?(request: PilePeekRequest): void;
   sendChat(text: string): void;
   /** Spectators (ADR-081): a message to the spectators' chat. */
   sendSpectatorChat?(text: string): void;
@@ -591,6 +598,7 @@ export async function joinGame(
   room.onMessage(GAME_REMATCH, (status: RematchStatus) => handlers.onRematch?.(status));
   room.onMessage(GAME_DECK_PICK, (status: DeckPickStatus) => handlers.onDeckPick?.(status));
   room.onMessage(GAME_INACTIVITY, (status: InactivityStatus) => handlers.onInactivity?.(status));
+  room.onMessage(GAME_PILE_PEEK, (status: PilePeekStatus) => handlers.onPilePeek?.(status));
   room.onMessage(GAME_LOBBY, (status: LobbyStatus) => handlers.onLobby?.(status));
   room.onDrop(() => handlers.onConnection('reconnecting'));
   room.onReconnect(() => handlers.onConnection('online'));
@@ -620,6 +628,7 @@ export async function joinGame(
     },
     sendDeckPick: (request) => room.send(GAME_DECK_PICK, request),
     startInactivityTimer: () => room.send(GAME_INACTIVITY),
+    sendPilePeek: (request) => room.send(GAME_PILE_PEEK, request),
     sendChat: (text) => room.send(CHAT_MESSAGE, { text }),
     sendSpectatorChat: (text) => room.send(GAME_SPECTATOR_CHAT, { text }),
     requestSnapshot: () => room.send(GAME_SNAPSHOT),

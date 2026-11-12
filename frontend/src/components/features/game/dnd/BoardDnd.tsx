@@ -22,6 +22,7 @@ import { findLocalStack, useGameStore } from '../../../../state/gameStore';
 import { hoverStore } from '../../../../state/hoverStore';
 import { fitsPile } from '../cardFace';
 import { isLinkableSource } from '../zones/StackView';
+import { pilePeek } from '../pilePeek';
 import { useGameRelay, useGameSession } from '../useGameRelay';
 import { buildPreview, DragPreview, markGhosts, type DragPreviewData } from './dragPreview';
 import { COMPACT_QUERY } from '../../../../state/compact';
@@ -292,6 +293,20 @@ export function BoardDnd({ children }: { children: ReactNode }) {
     endDrag();
     const target = over?.data.current as DropTarget | undefined;
     if (!source || !target) return;
+    // The looked-at top card dropped back onto its own pile (human 2026-11-12): the same as
+    // "Stop looking" — the look ends, the card stays on top, no action. Its bottom zone still
+    // moves it to the bottom as usual.
+    if (
+      source.kind === 'card' &&
+      target.kind === 'pile' &&
+      target.position === 'top' &&
+      (target.zone === 'deck' || target.zone === 'eggDeck') &&
+      source.zone === target.zone &&
+      pilePeek.isPeeked(source.uid)
+    ) {
+      pilePeek.stop(target.zone);
+      return;
+    }
     const at = pointerAt(activatorEvent, delta);
     const result = dropToAction(source, target, {
       seat: useGameStore.getState().seat,

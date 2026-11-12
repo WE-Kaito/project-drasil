@@ -17,6 +17,7 @@ import {
   GAME_LOG_HISTORY,
   GAME_MAX_CLIENTS,
   GAME_MULLIGAN,
+  GAME_PILE_PEEK,
   GAME_RECONNECT_SECONDS,
   GAME_REMATCH,
   GAME_RPS,
@@ -32,12 +33,14 @@ import {
   createInitialState,
   defaultLobbyTitle,
   describeAction,
+  endedPeeks,
   expandDeck,
   gameStartActions,
   isClientAction,
   isKnownStarterDeckId,
   isLobbyFormat,
   isLobbyVisibility,
+  isPilePeekRequest,
   isRpsChoice,
   lobbyDeckEligible,
   lobbyEntryBlocker,
@@ -83,6 +86,8 @@ import {
   type LobbyStatus,
   type LobbyVisibility,
   type LobbyFormat,
+  type PeekPile,
+  type PilePeekStatus,
   type PlayMode,
   type ReducerContext,
   type RematchStatus,
@@ -267,6 +272,12 @@ function pushCapped<T>(list: T[], value: T, cap: number) {
  *   may reconnect within the window and count for nothing (wins, inactivity, forfeits).
  *   `GAME_INFO` lists them (`spectatorList`). The running game is listed for the Spectate list
  *   (`publishGame`) from its seating until the room goes away.
+ * - "Look at top card" (human 2026-11-12, ADR-085, divergence #125): `GAME_PILE_PEEK` — a seat
+ *   opens (`uid` = the pile's current top card, else ignored) or closes the look at its own deck /
+ *   egg deck top card while the game runs. The room keeps the peeked uid (never sent) and sends
+ *   everyone the pile flags only (`PilePeekStatus`), on join / reconnect / snapshot and on every
+ *   change. A committed change of that pile (`endedPeeks`: another top card, a reorder), a result
+ *   or the seat's last connection leaving ends it. Room metadata, not game state; no log line.
  *
  * Handlers never throw: errors are logged and the action is dropped.
  */
@@ -341,6 +352,11 @@ export class GameRoom extends Room {
   private seatedAt = 0;
   /** Users banned while in this room (ADR-083): a pending reconnection of theirs is closed. */
   private readonly bannedUsers = new Set<string>();
+  /** "Look at top card" (ADR-085): the peeked top uid per seat and pile, null = closed. */
+  private readonly peeks: [Record<PeekPile, string | null>, Record<PeekPile, string | null>] = [
+    { deck: null, eggDeck: null },
+    { deck: null, eggDeck: null },
+  ];
 
   static override async onAuth(
     token: string,
@@ -407,7 +423,11 @@ export class GameRoom extends Room {
       this.guard('snapshot', () => {
         client.send(GAME_SNAPSHOT, this.snapshotFor(client.sessionId));
         client.send(GAME_INACTIVITY, this.inactivityStatus());
+        client.send(GAME_PILE_PEEK, this.pilePeekStatus());
       }),
+    );
+    this.onMessage(GAME_PILE_PEEK, (client, payload: unknown) =>
+      this.guard('pile peek', () => this.pilePeek(client, payload)),
     );
     this.onMessage(GAME_SPECTATOR_CHAT, (client, payload: unknown) =>
       this.guard('spectator chat', () => this.spectatorChat(client, payload)),
@@ -540,6 +560,7 @@ export class GameRoom extends Room {
     client.send(GAME_REMATCH, this.rematchStatus());
     client.send(GAME_SNAPSHOT, this.snapshotFor(client.sessionId));
     client.send(GAME_INACTIVITY, this.inactivityStatus());
+    client.send(GAME_PILE_PEEK, this.pilePeekStatus());
     this.broadcastInfo();
   }
 
@@ -615,6 +636,7 @@ export class GameRoom extends Room {
     client.send(GAME_REMATCH, this.rematchStatus());
     client.send(GAME_SNAPSHOT, this.snapshotFor(client.sessionId));
     client.send(GAME_INACTIVITY, this.inactivityStatus());
+    client.send(GAME_PILE_PEEK, this.pilePeekStatus());
     this.lobbyChanged();
   }
 
@@ -661,6 +683,7 @@ export class GameRoom extends Room {
     client.send(GAME_REMATCH, this.rematchStatus());
     client.send(GAME_SNAPSHOT, this.snapshotFor(client.sessionId));
     client.send(GAME_INACTIVITY, this.inactivityStatus());
+    client.send(GAME_PILE_PEEK, this.pilePeekStatus());
     this.broadcastInfo();
   }
 
@@ -839,6 +862,15 @@ export class GameRoom extends Room {
       deadline: i?.deadline ?? null,
       serverNow: GameRoom.now(),
     };
+  }
+
+  /** "Look at top card" (ADR-085): which piles each seat looks at, the same for everyone. */
+  pilePeekStatus(): PilePeekStatus {
+    const flags = (seat: Seat) => ({
+      deck: this.peeks[seat].deck !== null,
+      eggDeck: this.peeks[seat].eggDeck !== null,
+    });
+    return { seats: [flags(0), flags(1)] };
   }
 
   /** The rematch votes (ADR-063), the same for everyone. */
@@ -1352,6 +1384,35 @@ export class GameRoom extends Room {
     if (this.commit(action)) this.syncInactivity(seat);
   }
 
+  /**
+   * A seat opens or closes the look at its own deck / egg deck top card (ADR-085). Opening needs
+   * the running game and the pile's current top card as `uid`; spectators and stale or malformed
+   * requests are dropped. Only a change is broadcast.
+   */
+  private pilePeek(client: Client, payload: unknown) {
+    const seat = this.sessions.get(client.sessionId);
+    if (seat === null || seat === undefined) return; // spectators are read-only
+    if (!isPilePeekRequest(payload)) return;
+    const { pile, open } = payload;
+    let next: string | null = null;
+    if (open) {
+      if (!this.running()) return;
+      const top = this.state0.players[seat][pile][0];
+      if (!top || top.uid !== payload.uid) return;
+      next = top.uid;
+    }
+    if (this.peeks[seat][pile] === next) return;
+    this.peeks[seat][pile] = next;
+    this.broadcast(GAME_PILE_PEEK, this.pilePeekStatus());
+  }
+
+  /** Closes the looks a committed change (or the seat leaving) ended; broadcasts once. */
+  private closePeeks(ended: readonly { seat: Seat; pile: PeekPile }[]) {
+    if (ended.length === 0) return;
+    for (const { seat, pile } of ended) this.peeks[seat][pile] = null;
+    this.broadcast(GAME_PILE_PEEK, this.pilePeekStatus());
+  }
+
   private mulligan(client: Client, payload: unknown) {
     const seat = this.sessions.get(client.sessionId);
     if (seat === null || seat === undefined) return;
@@ -1447,6 +1508,8 @@ export class GameRoom extends Room {
     const sequenced: ServerAction = { ...action, seq: this.seq, at: GameRoom.now() };
     const entry = this.recordAction(prev, sequenced, next);
     this.sendCommitted(action, sequenced, prev, next, entry);
+    // After the action, so every client has applied it when its look disappears.
+    this.closePeeks(endedPeeks(this.peeks, prev, next));
     if (prev.bootStage !== 3 && next.bootStage === 3) this.startedAt = GameRoom.now();
     if (action.type === 'resetGame') this.startedAt = null;
     if (prev.result === null && next.result !== null) this.countResult(next.result);
@@ -1562,6 +1625,11 @@ export class GameRoom extends Room {
   /** A seated session left for good: the seat forfeits when it has no connection left (#105). */
   private seatLeft(seat: Seat) {
     if ([...this.sessions.values()].includes(seat)) return; // another tab still holds the seat
+    this.closePeeks(
+      (['deck', 'eggDeck'] as const)
+        .filter((pile) => this.peeks[seat][pile] !== null)
+        .map((pile) => ({ seat, pile })),
+    );
     if (!this.running()) return;
     this.commit({ type: 'forfeit', seat, reason: 'left' });
   }

@@ -1,53 +1,51 @@
+import type { Seat } from '@drasil/shared';
 import { cn } from '@/lib/utils';
-import { showCardBackOnError } from '../../../../data/sleeves';
+import { CARD_BACK_URL } from '../../../../data/sleeves';
 import { useGameStore } from '../../../../state/gameStore';
-import { GameCard } from '../../../atoms/GameCard';
-import { useCardFace } from '../cardFace';
 import { usePilePeek, type PeekPile } from '../pilePeek';
+import { useGameSession } from '../useGameRelay';
+import { BoardCard } from './BoardCard';
+import { useHalfSide } from './halfSide';
+import { useOpponentSleeves } from './OpponentZones';
 
 /**
- * One peeked top card ("Look at top card", divergence #120): face up, read-only (no draggable, not
- * in the card registry), only on this client. The wrapper carries the board's delegated hooks
- * (`data-uid` / `data-card-id` / `data-visible`: a click selects it for the details, hover feeds
- * them through the bridge; `data-menu`: right-click opens its pile's menu with "Stop looking").
+ * The box of one raised card over its pile's grid cell (`[grid-area:deck]` / `egg`, one pile cell
+ * high, the card centred like the pile's). Compact: `contents`, the card a flex item of its layer.
+ */
+const slotBox = (pile: PeekPile, edge: 'end' | 'start') =>
+  cn(
+    'pointer-events-none relative z-20 grid h-[calc(var(--card-h)+0.875rem)] min-h-0 place-items-center compact:contents',
+    edge === 'end' ? 'self-end' : 'self-start',
+    pile === 'deck' ? '[grid-area:deck]' : '[grid-area:egg]',
+  );
+
+/**
+ * One peeked top card ("Look at top card", divergence #120): face up, only on this client. Since
+ * human 2026-11-12 (divergence #125) it is the pile's top card as a normal board card: draggable
+ * like any other (`BoardCard`, a plain card source from the deck / egg deck; the reducer's move
+ * rules decide the rest), registered, hover / click details. Once it is moved away the pile's top
+ * changes and the look ends (`usePilePeekGuard`, the room alike). The wrapper carries the board's
+ * delegated hooks (`data-uid` / `data-card-id` / `data-visible`: a click selects it for the
+ * details; `data-menu`: right-click opens its pile's menu with "Stop looking").
  *
- * Outside compact: a box over the pile's own grid cell (`[grid-area:deck]` / `egg`, one pile cell
- * high, the card centred like the pile's), the card slid up by one card height + 5 px
- * (`pile-peek`, game.css), so it sits right above the pile. Compact: the box is `contents`, the
- * card a flex item of `PilePeekLayer`.
+ * Outside compact the card is slid up by one card height + 5 px (`pile-peek`, game.css), so it
+ * sits right above the pile.
  */
 function PeekSlot({ pile }: { pile: PeekPile }) {
   const uid = usePilePeek((s) => s[pile]);
   const card = useGameStore((s) => (uid ? (s[pile].find((c) => c.uid === uid) ?? null) : null));
-  const face = useCardFace();
   if (!card) return null;
-  const f = face(card);
   return (
-    <div
-      className={cn(
-        'pointer-events-none relative z-20 grid h-[calc(var(--card-h)+0.875rem)] min-h-0 place-items-center self-end compact:contents',
-        pile === 'deck' ? '[grid-area:deck]' : '[grid-area:egg]',
-      )}
-    >
+    <div className={slotBox(pile, 'end')}>
       <div
         data-testid={`${pile}-peek`}
         data-menu={pile}
         data-uid={card.uid}
         data-card-id={card.cardId}
         data-visible="true"
-        aria-label={f.name}
-        className="pile-peek pointer-events-auto relative shrink-0 cursor-pointer rounded-[5px]"
+        className="pile-peek pointer-events-auto relative shrink-0 rounded-[5px]"
       >
-        <GameCard
-          uid={card.uid}
-          register={false}
-          src={f.src}
-          backSrc={f.back}
-          faceUp
-          alt={`${f.name} ${card.cardId}`}
-          onError={showCardBackOnError}
-          className="field-card"
-        />
+        <BoardCard card={card} source={{ kind: 'card', uid: card.uid, zone: pile }} faceUp field />
       </div>
     </div>
   );
@@ -69,6 +67,58 @@ export function PilePeekLayer() {
     >
       <PeekSlot pile="eggDeck" />
       <PeekSlot pile="deck" />
+    </div>
+  );
+}
+
+/**
+ * Another seat's look as the room reports it (human 2026-11-12, divergence #125, ADR-085): only
+ * that the seat looks at a pile, never which card — its sleeve, raised like the owner's own look.
+ * Not a board card: no uid, no hover, no menu, not draggable.
+ */
+function HiddenPeekSlot({ seat, pile }: { seat: Seat; pile: PeekPile }) {
+  const top = useHalfSide() === 'top';
+  const looking = useGameSession((s) => s.pilePeeks?.seats[seat][pile] ?? false);
+  const filled = useGameStore((s) => s.game.players[seat][pile].length > 0);
+  const sleeves = useOpponentSleeves();
+  if (!looking || !filled) return null;
+  return (
+    <div className={slotBox(pile, top ? 'start' : 'end')}>
+      <img
+        src={pile === 'deck' ? sleeves.main : sleeves.egg}
+        alt=""
+        draggable={false}
+        data-testid={`${top ? 'opp' : 'spec'}-${pile}-peek`}
+        onError={(e) => (e.currentTarget.src = CARD_BACK_URL)}
+        className={cn(
+          'field-card pointer-events-none block h-(--card-h) w-(--card-w) shrink-0 rounded-[5px] object-cover select-none',
+          top ? 'pile-peek-down' : 'pile-peek',
+        )}
+      />
+    </div>
+  );
+}
+
+/**
+ * The read-only halves' looks (the opponent's; for spectators both seats'). Rendered inside the
+ * half's `Field`. Outside compact `display: contents` like the own layer: the sleeve sits one card
+ * height + 5 px beyond its pile towards the middle line (own orientation: above; the opponent's
+ * mirrored half: below). Compact: in the table plane (a face-down card needs no readability),
+ * egg deck left of deck in the battle area's corner next to the piles (top half: top-left,
+ * spectators' bottom half: bottom-left).
+ */
+export function HiddenPeekLayer({ seat }: { seat: Seat }) {
+  const top = useHalfSide() === 'top';
+  return (
+    <div
+      data-testid={`${top ? 'opp' : 'spec'}-pile-peek-layer`}
+      className={cn(
+        'contents compact:pointer-events-none compact:relative compact:z-40 compact:flex compact:gap-1 compact:justify-self-start compact:[grid-area:battle]',
+        top ? 'compact:items-start compact:self-start' : 'compact:items-end compact:self-end',
+      )}
+    >
+      <HiddenPeekSlot seat={seat} pile="eggDeck" />
+      <HiddenPeekSlot seat={seat} pile="deck" />
     </div>
   );
 }

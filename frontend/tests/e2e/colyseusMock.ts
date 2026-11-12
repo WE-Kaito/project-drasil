@@ -144,6 +144,7 @@ export async function installColyseusMock(page: Page, scenario: GameScenario | n
           voteRematch: (vote: boolean) => sent.push({ rematch: vote }),
           sendDeckPick: (request: unknown) => sent.push({ deckPick: request }),
           startInactivityTimer: () => sent.push({ inactivity: 'start' }),
+          sendPilePeek: (request: unknown) => sent.push({ pilePeek: request }),
           sendChat: (text: string) => sent.push({ chat: text }),
           sendSpectatorChat: (text: string) => sent.push({ spectatorChat: text }),
           requestSnapshot: () => handlers.onSnapshot!(scenario.snapshot),

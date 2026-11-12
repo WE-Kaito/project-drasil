@@ -14,6 +14,7 @@ import { findLocalStack } from '../../../../state/gameStore';
 import { GameCard } from '../../../atoms/GameCard';
 import { useBoardUi } from '../boardUiStore';
 import { faceOf, localCard } from '../cardFace';
+import { pilePeek } from '../pilePeek';
 import type { DragSource } from './dropModel';
 
 interface PreviewCard {
@@ -37,7 +38,9 @@ function previewCard(uid: string): PreviewCard | null {
   const found = localCard(uid);
   if (!found) return null;
   const f = faceOf(found.card);
-  const peek = found.zone === 'security' && useBoardUi.getState().securityPeek;
+  // "Look at stack" on the security; a looked-at deck / egg deck top card (divergence #125).
+  const peek =
+    (found.zone === 'security' && useBoardUi.getState().securityPeek) || pilePeek.isPeeked(uid);
   return {
     uid,
     src: f.src,

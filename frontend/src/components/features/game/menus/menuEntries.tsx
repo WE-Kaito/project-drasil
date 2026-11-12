@@ -81,8 +81,9 @@ const showZoneEntry = (zone: 'hand' | 'security'): GlassMenuAction => ({
 });
 
 /**
- * "Look at top card" on the own deck / egg deck (human 2026-11-11, divergence #120): local only
- * (`pilePeek`), nothing is sent; toggles to "Stop looking" while the pile's top card is shown.
+ * "Look at top card" on the own deck / egg deck (human 2026-11-11, divergence #120): shown face
+ * up at once (`pilePeek`); online the room is told, the others see it face down (#125, ADR-085).
+ * Toggles to "Stop looking" while the pile's top card is shown. No log line.
  */
 const peekEntry = (pile: PeekPile, count: number, started: boolean): GlassMenuAction => {
   const open = usePilePeek.getState()[pile] !== null;

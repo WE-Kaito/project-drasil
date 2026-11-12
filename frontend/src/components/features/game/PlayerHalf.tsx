@@ -15,7 +15,7 @@ import {
   OpponentSecurity,
 } from './zones/OpponentZones';
 import { DeckPile, EggPile, SecurityPile, TrashPile } from './zones/Piles';
-import { PilePeekLayer } from './zones/PilePeek';
+import { HiddenPeekLayer, PilePeekLayer } from './zones/PilePeek';
 import { PlayerBadge } from './zones/PlayerBadge';
 import { HalfSideContext } from './zones/halfSide';
 import { useGameSession } from './useGameRelay';
@@ -245,6 +245,8 @@ export function PlayerHalf({
           >
             <z.Avatar />
           </div>
+          {/* Another seat's "Look at top card", face down (divergence #125, ADR-085). */}
+          {(mirrored || spectator) && <HiddenPeekLayer seat={seat} />}
         </Field>
         {/*
         Compact landscape: the hand is flat and leaves the grid — an arch centred over the battle area's
@@ -266,7 +268,8 @@ export function PlayerHalf({
         >
           <z.Hand />
         </div>
-        {/* "Look at top card" (divergence #120): own seat only, never for spectators. */}
+        {/* "Look at top card" (divergence #120): own seat only, never for spectators; face up and
+          draggable (#125). */}
         {!mirrored && !spectator && <PilePeekLayer />}
       </div>
     </HalfSideContext>

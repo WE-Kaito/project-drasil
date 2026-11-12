@@ -19,6 +19,8 @@ import {
   type GameSnapshot,
   type GameSpectator,
   type InactivityStatus,
+  type PilePeekRequest,
+  type PilePeekStatus,
   type LobbyRequest,
   type LobbyStatus,
   type ReducerContext,
@@ -151,6 +153,12 @@ interface SessionState {
   /** Online: the room's inactivity timer status (ADR-067); null until it arrived / local. */
   inactivity: InactivityStatus | null;
   /**
+   * Online: which piles each seat looks at ("Look at top card", ADR-085), the room's flags only
+   * (never the card); null until it arrived / local. The other seat's (and for spectators both)
+   * show face down above the pile.
+   */
+  pilePeeks: PilePeekStatus | null;
+  /**
    * Online: the room's clock minus this device's (`serverNow` − `Date.now()` on arrival of the
    * status), so the countdown display reads the room's deadline robustly.
    */
@@ -203,6 +211,7 @@ const IDLE_SESSION: SessionState = {
   deckPick: null,
   deckPickDone: false,
   inactivity: null,
+  pilePeeks: null,
   clockOffset: 0,
   lobby: null,
   lobbyClosed: null,
@@ -222,6 +231,8 @@ interface Connection {
   deckPick(request: DeckPickRequest): void;
   /** Online: start the opponent's inactivity countdown (ADR-067). */
   startInactivityTimer(): void;
+  /** Online: open / close the own "Look at top card" for the room (ADR-085); local: nothing. */
+  pilePeek(request: PilePeekRequest): void;
   /** Online custom rooms (ADR-078): a lobby-stage request. */
   lobby(request: LobbyRequest): void;
   sendChat(text: string): boolean;
@@ -383,6 +394,7 @@ function startGame(deck: SessionDeck, index: CardIndex, options: { rematch?: boo
     pickRps: () => undefined,
     deckPick: () => undefined,
     startInactivityTimer: () => undefined,
+    pilePeek: () => undefined,
     lobby: () => undefined,
     rematch: () => {
       if (lastLocal) startGame(lastLocal.deck, lastLocal.index, { rematch: true });
@@ -569,6 +581,9 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
       if (!live()) return;
       useGameSession.setState({ inactivity: status, clockOffset: status.serverNow - Date.now() });
     },
+    onPilePeek(status: PilePeekStatus) {
+      if (live()) useGameSession.setState({ pilePeeks: status });
+    },
     onLobby(status: LobbyStatus) {
       if (live()) useGameSession.setState({ lobby: status });
     },
@@ -647,6 +662,9 @@ function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
           if (readOnly() || !inactivity?.noticeAvailable) return;
           if (inactivity.inactiveSeat === null || inactivity.inactiveSeat === bottomSeat) return;
           joined.startInactivityTimer();
+        },
+        pilePeek: (request) => {
+          if (!readOnly()) joined.sendPilePeek?.(request);
         },
         lobby: (request) => {
           const { lobby } = useGameSession.getState();
@@ -750,6 +768,14 @@ function startInactivityTimer() {
   active?.startInactivityTimer();
 }
 
+/**
+ * "Look at top card" (ADR-085): tells the room the own look opened (on top card `uid`) or
+ * closed, so the other seat and spectators see it face down. Local games send nothing.
+ */
+export function sendPilePeek(request: PilePeekRequest) {
+  active?.pilePeek(request);
+}
+
 /** The rock-paper-scissors stage finished its reveal: the board (and mulligan) shows. */
 function finishRps() {
   useGameSession.setState({ rpsDone: true });
@@ -803,6 +829,7 @@ const api = {
   pickRps,
   deckPick,
   startInactivityTimer,
+  sendPilePeek,
   lobbyRequest,
   finishRps,
   rematch,

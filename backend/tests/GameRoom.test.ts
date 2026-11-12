@@ -14,6 +14,7 @@ import {
   GAME_LOG,
   GAME_LOG_HISTORY,
   GAME_MULLIGAN,
+  GAME_PILE_PEEK,
   GAME_RECONNECT_SECONDS,
   GAME_REMATCH,
   GAME_ROOM,
@@ -29,6 +30,7 @@ import {
   type GameRoomInfo,
   type GameSnapshot,
   type InactivityStatus,
+  type PilePeekStatus,
   type QuickPlayFormat,
   type RematchStatus,
   type RoomLogItem,
@@ -1706,5 +1708,104 @@ describe('GameRoom live ban (ADR-083)', () => {
     await settle();
     expect(localRoom(gameId).snapshot().state.result).toBeNull();
     expect(a.room.connection.isOpen && b.room.connection.isOpen).toBe(true);
+  });
+});
+
+describe('GameRoom "Look at top card" (ADR-085, divergence #125)', () => {
+  const closed = { deck: false, eggDeck: false };
+  const peekOf = (room: ClientRoom) => collect<PilePeekStatus>(room, GAME_PILE_PEEK);
+
+  it('the owner opens and closes its look; everyone gets the pile flags, never the card', async () => {
+    const { gameId, a, b, seatA, seatB } = await playing();
+    const cat = await join(gameId, 'tok-cat');
+    await until(() => expect(cat.snapshots).toHaveLength(1));
+    const [pa, pb, pc] = [peekOf(a.room), peekOf(b.room), peekOf(cat.room)];
+    const top = localRoom(gameId).snapshot().state.players[seatA].deck[0]!;
+    a.room.send(GAME_PILE_PEEK, { pile: 'deck', open: true, uid: top.uid });
+    for (const p of [pa, pb, pc]) await until(() => expect(p).toHaveLength(1));
+    expect(pb[0]!.seats[seatA]).toEqual({ deck: true, eggDeck: false });
+    expect(pb[0]!.seats[seatB]).toEqual(closed);
+    expect(JSON.stringify(pc[0])).not.toContain(top.uid);
+    expect(JSON.stringify(pc[0])).not.toContain(top.cardId);
+    // the same request again changes nothing: no broadcast
+    a.room.send(GAME_PILE_PEEK, { pile: 'deck', open: true, uid: top.uid });
+    a.room.send(GAME_PILE_PEEK, { pile: 'deck', open: false });
+    await until(() => expect(pb).toHaveLength(2));
+    expect(pb[1]!.seats[seatA]).toEqual(closed);
+    await settle();
+    expect(pb).toHaveLength(2);
+  });
+
+  it('authority: spectators, stale top cards, junk and looks before the game runs are dropped', async () => {
+    const { gameId, a, b, seatA } = await pair();
+    const pb = peekOf(b.room);
+    const top = () => localRoom(gameId).snapshot().state.players[seatA].deck[0]!;
+    // mulligan stage (boot stage 2): not running yet
+    a.room.send(GAME_PILE_PEEK, { pile: 'deck', open: true, uid: top().uid });
+    await settle();
+    expect(pb).toHaveLength(0);
+    a.room.send(GAME_MULLIGAN, { wanted: false });
+    b.room.send(GAME_MULLIGAN, { wanted: false });
+    await until(() => expect(b.actions.at(-1)).toMatchObject({ type: 'setBootStage', stage: 3 }));
+    const cat = await join(gameId, 'tok-cat');
+    await until(() => expect(cat.snapshots).toHaveLength(1));
+    cat.room.send(GAME_PILE_PEEK, { pile: 'deck', open: true, uid: top().uid });
+    a.room.send(GAME_PILE_PEEK, { pile: 'deck', open: true, uid: 'not-the-top' });
+    a.room.send(GAME_PILE_PEEK, { pile: 'deck', open: true });
+    a.room.send(GAME_PILE_PEEK, { pile: 'trash', open: true, uid: top().uid });
+    a.room.send(GAME_PILE_PEEK, 'junk');
+    // the opponent's top card is not the own pile's
+    const theirs = localRoom(gameId).snapshot().state.players[seatA === 0 ? 1 : 0].deck[0]!;
+    a.room.send(GAME_PILE_PEEK, { pile: 'deck', open: true, uid: theirs.uid });
+    await settle();
+    expect(pb).toHaveLength(0);
+    expect(localRoom(gameId).pilePeekStatus().seats).toEqual([closed, closed]);
+  });
+
+  it('ends when its top card leaves the pile (after the action) or the game has a result', async () => {
+    const { gameId, a, b, seatA } = await playing();
+    const pb = peekOf(b.room);
+    const order: string[] = [];
+    b.room.onMessage(GAME_ACTION, () => order.push('action'));
+    b.room.onMessage(GAME_PILE_PEEK, () => order.push('peek'));
+    const state = () => localRoom(gameId).snapshot().state.players[seatA];
+    a.room.send(GAME_PILE_PEEK, { pile: 'deck', open: true, uid: state().deck[0]!.uid });
+    a.room.send(GAME_PILE_PEEK, { pile: 'eggDeck', open: true, uid: state().eggDeck[0]!.uid });
+    await until(() => expect(pb.at(-1)?.seats[seatA]).toEqual({ deck: true, eggDeck: true }));
+    // a card put under the deck keeps it open
+    const hand = state().hand[0]!;
+    a.room.send(GAME_ACTION, {
+      type: 'moveCard',
+      seat: seatA,
+      uid: hand.uid,
+      to: { kind: 'pile', zone: 'deck', position: 'bottom' },
+    });
+    await until(() => expect(b.actions).toHaveLength(1));
+    // the peeked card dragged into the hand: the deck look ends, the egg look stays
+    order.length = 0;
+    a.room.send(GAME_ACTION, {
+      type: 'moveCard',
+      seat: seatA,
+      uid: state().deck[0]!.uid,
+      to: { kind: 'pile', zone: 'hand', position: 'top' },
+    });
+    await until(() => expect(pb.at(-1)?.seats[seatA]).toEqual({ deck: false, eggDeck: true }));
+    expect(order).toEqual(['action', 'peek']);
+    a.room.send(GAME_ACTION, { type: 'surrender', seat: seatA });
+    await until(() => expect(pb.at(-1)?.seats[seatA]).toEqual(closed));
+  });
+
+  it("sends the status on join and snapshot request; the seat's last connection leaving ends it", async () => {
+    const { gameId, a, b, seatA } = await playing();
+    const top = localRoom(gameId).snapshot().state.players[seatA].eggDeck[0]!;
+    a.room.send(GAME_PILE_PEEK, { pile: 'eggDeck', open: true, uid: top.uid });
+    await until(() => expect(localRoom(gameId).pilePeekStatus().seats[seatA].eggDeck).toBe(true));
+    const cat = await join(gameId, 'tok-cat');
+    const pc = peekOf(cat.room);
+    cat.room.send(GAME_SNAPSHOT);
+    await until(() => expect(pc.at(-1)?.seats[seatA]).toEqual({ deck: false, eggDeck: true }));
+    const pb = peekOf(b.room);
+    await a.room.leave();
+    await until(() => expect(pb.at(-1)?.seats[seatA]).toEqual(closed));
   });
 });

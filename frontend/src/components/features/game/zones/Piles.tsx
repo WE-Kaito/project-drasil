@@ -127,11 +127,9 @@ export function DeckPile() {
             <img src={sleeveUrl(sleeve)} alt="" draggable={false} className={pileImg} />
           ) : (
             <span
-              data-testid="egg-deck-empty"
-              className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-white/30"
-            >
-              <FontAwesomeIcon icon={faEgg} />
-            </span>
+              data-testid="deck-empty"
+              className="block h-(--card-h) w-(--card-w) rounded-[5px] border border-dashed border-white/20"
+            />
           )}
           {count > 1 && <UnderEdge />}
         </button>

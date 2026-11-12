@@ -50,7 +50,7 @@ import { useMe } from '../../../../data/useMe';
  * The half's sleeves (online: from the room's seat info; local: the defaults). Top: the other
  * seat's; bottom (spectators): the bottom seat's.
  */
-function useOpponentSleeves(): { main: string; egg: string } {
+export function useOpponentSleeves(): { main: string; egg: string } {
   const bottom = useHalfSide() === 'bottom';
   const main = useGameSession((s) => (bottom ? s.mainSleeveId : s.topMainSleeveId));
   const egg = useGameSession((s) => (bottom ? s.eggSleeveId : s.topEggSleeveId));

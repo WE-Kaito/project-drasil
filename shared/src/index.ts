@@ -356,3 +356,4 @@ export type {
   SpectateViewer,
 } from './lobby/index';
 export * from './spectate/index';
+export * from './pilePeek/index';
