@@ -23,7 +23,12 @@ test('header shows display name, default avatar, friends and logout', async ({ p
     '/avatars/pteromon.png',
   );
   await expect(header.getByRole('button', { name: 'Friends', exact: true })).toBeVisible();
-  await expect(header.getByRole('button', { name: 'Logout' })).toBeVisible();
+  const logout = header.getByRole('button', { name: 'Logout' });
+  await expect(logout).toBeVisible();
+  // the dialogs' red filled button (human 2026-11-12)
+  expect(
+    await logout.evaluate((el) => (globalThis as any).getComputedStyle(el).backgroundImage),
+  ).toContain('rgba(239, 68, 68, 0.55)');
 });
 
 test('header shows the selected avatar sprite', async ({ page }) => {

@@ -12,6 +12,7 @@ import { GlassButton } from '../../atoms/GlassButton';
 import { GlassNav } from '../../atoms/GlassNav';
 import { AdminButton } from '../admin/AdminButton';
 import { FriendsButton } from '../friends/FriendsButton';
+import { FILLED } from '../game/end/RematchButton';
 import { SoundControls } from '../sound/SoundControls';
 import { PresenceIndicator } from './PresenceIndicator';
 
@@ -84,14 +85,14 @@ export function AppShell({ variant = 'default' }: AppShellProps) {
             <AdminButton />
             {/* Friends (ADR-075) replaced the inert notifications bell. */}
             <FriendsButton />
-            {/* Icon only, red (human 2026-11-11). */}
+            {/* Icon only, the dialogs' red filled button (human 2026-11-12; before: red icon). */}
             <GlassButton
               blur={false}
               size="icon"
               aria-label="Logout"
               title="Logout"
               data-testid="logout-button"
-              className="text-rose-400"
+              className={FILLED.red}
               onClick={() => void logout()}
             >
               <FontAwesomeIcon icon={faRightFromBracket} />

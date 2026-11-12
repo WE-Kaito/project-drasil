@@ -41,7 +41,6 @@ export function DiscordBar() {
           rel="noopener noreferrer"
           className="flex shrink-0 items-center gap-1.5 rounded-md bg-[#5865F2] px-3 py-1.5 text-sm font-semibold text-white outline-none hover:bg-[#4752c4] focus-visible:ring-2 focus-visible:ring-sky-300 max-sm:min-h-11"
         >
-          <FontAwesomeIcon icon={faDiscord} />
           Join
         </a>
       </div>

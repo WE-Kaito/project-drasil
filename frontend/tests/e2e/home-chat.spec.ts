@@ -149,8 +149,8 @@ test.describe('desktop 1440x900', () => {
     const bar = (await page.getByTestId('discord-bar').boundingBox())!;
     const box = (await window.boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(nav.y + nav.height);
-    expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
-    expect(bar.x).toBeGreaterThan(nav.x + nav.width);
+    // the Discord bar is the page's footer, below the chat (human 2026-11-12)
+    expect(bar.y).toBeGreaterThanOrEqual(box.y + box.height);
 
     // Line breaks kept, long words wrap inside the row.
     const body = row(page, 'm29').getByTestId('chat-body');
@@ -466,18 +466,16 @@ test.describe('desktop 1440x900', () => {
 test.describe('mobile 390x844', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('stacked: menu, divider, Discord bar, chat; no horizontal overflow', async ({ page }) => {
+  test('stacked: menu, chat, Discord bar footer; no horizontal overflow', async ({ page }) => {
     await setup(page);
     await page.goto('/');
     const nav = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
-    const divider = (await page.getByTestId('home-divider').boundingBox())!;
     const bar = (await page.getByTestId('discord-bar').boundingBox())!;
     const window = page.getByTestId('chat-window');
     await expect(page.getByTestId('chat-message')).toHaveCount(30);
     const box = (await window.boundingBox())!;
-    expect(nav.y + nav.height).toBeLessThanOrEqual(divider.y);
-    expect(divider.y + divider.height).toBeLessThanOrEqual(bar.y);
-    expect(bar.y + bar.height).toBeLessThanOrEqual(box.y);
+    expect(nav.y + nav.height).toBeLessThanOrEqual(box.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
     expect(box.width).toBeLessThanOrEqual(390 - 32 + 1);
     const scrollWidth = await page.evaluate(
       () =>
