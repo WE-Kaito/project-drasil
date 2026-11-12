@@ -20,8 +20,12 @@ import { APPMON, CARDS, FIXTURE_DECK, SHOTS, loggedIn } from './gameFixtures';
 const GAME_ID = 'g-opp-badges';
 const ctx = { catalog: (id: string) => resolveCard(indexCards(CARDS), id) };
 
-/** Amy's main deck: Gallantmon (inherited ＜Security Attack +1＞) + the fixture deck. */
-const AMY_MAIN = ['ST7-09', ...FIXTURE_DECK.main];
+/**
+ * Amy's main deck: Gallantmon (inherited ＜Security Attack +1＞) + the fixture deck. Gallantmon sits
+ * sixth, so the start burst's security deal (the 5 top cards first, divergence #124) leaves it as
+ * the first starting hand card (hand cards are played face up).
+ */
+const AMY_MAIN = [...FIXTURE_DECK.main.slice(0, 5), 'ST7-09', ...FIXTURE_DECK.main.slice(5)];
 
 function runningGame(): GameState {
   let s = startedGame(
@@ -58,8 +62,6 @@ function runningGame(): GameState {
       modifiers: { plusDp, plusSecurityAttacks: 0, keywords, colors: card.modifiers.colors },
     });
   };
-  apply({ type: 'dealSecurity', seat: 0 });
-  apply({ type: 'dealSecurity', seat: 1 });
   apply({ type: 'setBootStage', seat: 0, stage: 3 });
 
   // A: Gallantmon (source) → Guilmon on top, +2000 DP, Piercing + SICK, a linked Dokamon

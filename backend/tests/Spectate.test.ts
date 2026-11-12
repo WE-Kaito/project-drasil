@@ -215,7 +215,7 @@ async function seated(gameId: string) {
 async function start(p: Awaited<ReturnType<typeof seated>>) {
   p.a.room.send(GAME_RPS, { round: 1, choice: 'stone' });
   p.b.room.send(GAME_RPS, { round: 1, choice: 'scissors' });
-  await until(() => expect(p.a.actions).toHaveLength(6));
+  await until(() => expect(p.a.actions).toHaveLength(8));
   p.a.room.send(GAME_MULLIGAN, { wanted: false });
   p.b.room.send(GAME_MULLIGAN, { wanted: false });
   await until(() => expect(p.a.actions.at(-1)).toMatchObject({ type: 'setBootStage', stage: 3 }));
@@ -484,8 +484,10 @@ describe('log timestamps and report transcripts (ADR-084)', () => {
       expect(p.a.actions.at(-1)!.at).toBe(Date.UTC(2026, 10, 11, 12, 5, 0));
       expect(cat.updates.at(-1)!.at).toBe(Date.UTC(2026, 10, 11, 12, 5, 0));
       const log = localRoom(gameId).snapshot().log;
-      // setup, hands, starting player, boot stages, security, both mulligans "no", memory
-      expect(log.map((l) => l.entry.kind)).toContain('deckReady');
+      // starting player, boot stages, both mulligans "no", memory (setup and the deals are
+      // silent, revision 2026-11-11)
+      expect(log.map((l) => l.entry.kind)).toContain('startingPlayer');
+      expect(log.map((l) => l.entry.kind)).not.toContain('deckReady');
       expect(log.every((l) => typeof l.at === 'number')).toBe(true);
       expect(log.at(-1)).toMatchObject({
         entry: { kind: 'memory' },

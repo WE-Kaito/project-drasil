@@ -139,12 +139,9 @@ export type LogEvent =
   | { kind: 'rematch' }
   /*
    * Full visible log (human 2026-11-11, ADR-084): every applied action that changes something
-   * visible gets a line. Game start: the seat's deck is set up, its starting hand and security are
-   * dealt, the boot stage moves on, the starting player is chosen.
+   * visible gets a line. Game start: the boot stage moves on, the starting player is chosen (the
+   * deck setup and the security / starting hand deals stay silent: human revision 2026-11-11).
    */
-  | { kind: 'deckReady'; main: number; egg: number }
-  | { kind: 'startingHand'; count: number }
-  | { kind: 'securitySet'; count: number }
   | { kind: 'bootStage'; stage: BootStage }
   /** The entry's `seat` is the starting player. */
   | { kind: 'startingPlayer' }
@@ -212,8 +209,9 @@ function targetPlace(to: MoveTarget, prev: GameState, seat: Seat): LogPlace {
 
 /**
  * The log entry of one applied action, or null for actions the log leaves out: since the full
- * visible log (human 2026-11-11, ADR-084) only no-ops (nothing visible changed) and the timed
- * expiry of an arrow / highlight pulse.
+ * visible log (human 2026-11-11, ADR-084) only no-ops (nothing visible changed), the timed
+ * expiry of an arrow / highlight pulse and the setup / deals of the game start (revision
+ * 2026-11-11).
  */
 export function describeAction(
   prev: GameState,
@@ -470,16 +468,6 @@ function describeEvent(
       return { kind: 'rematch' };
 
     // ---- full visible log (human 2026-11-11, ADR-084) ----
-    case 'setup':
-      return { kind: 'deckReady', main: action.deck.length, egg: action.egg.length };
-    case 'dealStartingHand': {
-      const count = next.players[seat].hand.length - me.hand.length;
-      return count > 0 ? { kind: 'startingHand', count } : null;
-    }
-    case 'dealSecurity': {
-      const count = next.players[seat].security.length - me.security.length;
-      return count > 0 ? { kind: 'securitySet', count } : null;
-    }
     case 'setBootStage':
       return prev.bootStage === action.stage ? null : { kind: 'bootStage', stage: action.stage };
     case 'setStartingPlayer':
@@ -538,6 +526,13 @@ function describeEvent(
     // `timedClearFor`); the line was written when it appeared.
     case 'clearIndicator':
     case 'clearHighlight':
+      return null;
+    // Left out on purpose (human revision 2026-11-11, #123): the deck setup and the security /
+    // starting hand deals of the game start; "Mulligan Phase", "Starting Player" and "Game Start"
+    // mark the start instead.
+    case 'setup':
+    case 'dealSecurity':
+    case 'dealStartingHand':
       return null;
     default:
       return null;

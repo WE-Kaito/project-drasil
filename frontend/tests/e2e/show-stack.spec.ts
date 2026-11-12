@@ -170,11 +170,7 @@ function runningGame(): GameState {
   const ctx = { catalog: (id: string) => resolveCard(indexCards(CARDS), id) };
   const main = [...FIXTURE_DECK.main];
   const egg = [...FIXTURE_DECK.egg];
-  const actions: Action[] = [
-    { type: 'dealSecurity', seat: 0 },
-    { type: 'dealSecurity', seat: 1 },
-    { type: 'setBootStage', seat: 0, stage: 3 },
-  ];
+  const actions: Action[] = [{ type: 'setBootStage', seat: 0, stage: 3 }];
   return actions.reduce((s, a) => applyAction(s, a, ctx).state, startedGame(main, egg, main, egg));
 }
 function scenario(me: 'seat' | 'spectator'): GameScenario {

@@ -79,8 +79,10 @@ test.describe('desktop 1920×1080: both columns open by default', () => {
     await expect(time).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
     await send(page, { type: 'toggleSuspend', seat: 0, stackId });
     await expect(line.last()).toContainText('➟ Unsuspend');
-    // every line of the game start is there too, each with its time
-    await expect(gameLog(page).locator('[data-kind="deckReady"]')).toHaveCount(2);
+    // the game start lines are there too, each with its time; setup and the security / starting
+    // hand deals stay silent (human revision 2026-11-11)
+    await expect(gameLog(page).locator('[data-kind="startingPlayer"]')).toHaveCount(1);
+    await expect(gameLog(page).locator('[data-kind="deckReady"]')).toHaveCount(0);
     const entries = gameLog(page).getByTestId('log-entry');
     await expect(entries.getByTestId('log-time')).toHaveCount(await entries.count());
     await page.getByTestId('comms-window').screenshot({ path: `${SHOTS}/c-full-log-suspend.png` });

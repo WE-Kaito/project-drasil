@@ -113,6 +113,8 @@ describe('rematch', () => {
       'resetGame',
       'setup',
       'setup',
+      'dealSecurity',
+      'dealSecurity',
       'setStartingPlayer',
       'dealStartingHand',
       'dealStartingHand',

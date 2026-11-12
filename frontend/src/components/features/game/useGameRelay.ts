@@ -256,9 +256,13 @@ const GAME_UI_RESET = {
   endClosed: false,
 } as const satisfies Partial<BoardUi>;
 
-/** The start burst a rematch replays (setup, start player, hands): silent, like the first one. */
+/**
+ * The start burst a rematch replays (setup, security, start player, hands): silent, like the
+ * first one.
+ */
 const START_BURST: ReadonlySet<string> = new Set([
   'setup',
+  'dealSecurity',
   'setStartingPlayer',
   'dealStartingHand',
 ]);

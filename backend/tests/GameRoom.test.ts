@@ -205,14 +205,14 @@ async function pairUndecided(format: QuickPlayFormat = 'standard') {
 
 /**
  * Both players in a running game: Amy wins rock-paper-scissors (stone vs scissors) and starts;
- * the start burst (seq 1–6) has arrived and is cleared from the collected messages.
+ * the start burst (seq 1–8) has arrived and is cleared from the collected messages.
  */
 async function pair(format: QuickPlayFormat = 'standard') {
   const p = await pairUndecided(format);
   p.a.room.send(GAME_RPS, { round: 1, choice: 'stone' });
   p.b.room.send(GAME_RPS, { round: 1, choice: 'scissors' });
-  await until(() => expect(p.a.actions).toHaveLength(6));
-  await until(() => expect(p.b.actions).toHaveLength(6));
+  await until(() => expect(p.a.actions).toHaveLength(8));
+  await until(() => expect(p.b.actions).toHaveLength(8));
   p.a.actions.length = 0;
   p.b.actions.length = 0;
   return p;
@@ -311,7 +311,7 @@ describe('GameRoom seats and spectators', () => {
     await settle();
     expect(a.actions).toHaveLength(0);
     expect(a.chat).toHaveLength(0);
-    expect(localRoom(gameId).snapshot().seq).toBe(6);
+    expect(localRoom(gameId).snapshot().seq).toBe(8);
   });
 
   it('a second tab of a seated user gets the same seat', async () => {
@@ -395,15 +395,28 @@ describe('GameRoom rock-paper-scissors (ADR-061)', () => {
     expect(localRoom(gameId).snapshot().seq).toBe(0);
     a.room.send(GAME_RPS, { round: 1, choice: 'paper' });
     b.room.send(GAME_RPS, { round: 1, choice: 'scissors' });
-    await until(() => expect(a.actions).toHaveLength(6));
+    await until(() => expect(a.actions).toHaveLength(8));
     expect(status(a)?.startingPlayer).toBe(seatB);
     const { state, seq } = localRoom(gameId).snapshot();
-    expect(seq).toBe(6);
+    expect(seq).toBe(8);
     expect(state.startingPlayer).toBe(seatB);
     expect(state.turn).toBe(seatB);
     expect(state.bootStage).toBe(2);
     expect(state.players[0].hand).toHaveLength(5);
     expect(state.players[1].hand).toHaveLength(5);
+    // security first, before the hands and the mulligan (divergence #124)
+    expect(state.players[0].security).toHaveLength(5);
+    expect(state.players[1].security).toHaveLength(5);
+    expect(a.actions.map((x) => x.type)).toEqual([
+      'setup',
+      'setup',
+      'dealSecurity',
+      'dealSecurity',
+      'setStartingPlayer',
+      'dealStartingHand',
+      'dealStartingHand',
+      'setBootStage',
+    ]);
     expect(state.players[0].eggDeck).toHaveLength(4);
     // the reveal arrives before the burst
     expect(a.rps.at(-1)?.last?.winner).toBe(seatB);
@@ -471,7 +484,7 @@ describe('GameRoom action relay', () => {
     await until(() => expect(watched).toHaveLength(1));
     expect(cat.actions).toHaveLength(0);
     expect(watched[0]).toMatchObject({
-      seq: 7,
+      seq: 9,
       action: { type: 'setMemory', seat: seatA, value: 2 },
       patch: { rest: { memory: seatA === 0 ? 2 : -2 } },
     });
@@ -480,7 +493,7 @@ describe('GameRoom action relay', () => {
       type: 'setMemory',
       seat: seatA,
       value: 2,
-      seq: 7,
+      seq: 9,
       at: expect.any(Number),
     });
     expect(a.actions).toEqual(b.actions);
@@ -497,11 +510,11 @@ describe('GameRoom action relay', () => {
     a.room.send(GAME_ACTION);
     await settle();
     expect(b.actions).toHaveLength(0);
-    expect(localRoom(gameId).snapshot().seq).toBe(6);
+    expect(localRoom(gameId).snapshot().seq).toBe(8);
     // the room still relays afterwards
     b.room.send(GAME_ACTION, { type: 'setMemory', seat: seatB, value: 1 });
     await until(() => expect(a.actions).toHaveLength(1));
-    expect(a.actions[0]!.seq).toBe(7);
+    expect(a.actions[0]!.seq).toBe(9);
   });
 
   it('a seat cannot move an opponent card (the reducer only finds own cards)', async () => {
@@ -540,27 +553,30 @@ describe('GameRoom action relay', () => {
       Extract<ServerAction, { type: 'createToken' }>,
     ];
     expect([...shuffle.order].sort((x, y) => x - y)).toEqual(
-      Array.from({ length: 45 }, (_, i) => i),
+      Array.from({ length: 40 }, (_, i) => i),
     );
     expect(token.uid).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('mulligan: each seat decides once; the second decision starts the game', async () => {
-    const { gameId, a, b } = await pair();
+    const { gameId, a, b, seatA } = await pair();
+    const dealt = localRoom(gameId).snapshot().state;
     a.room.send(GAME_MULLIGAN, { wanted: true });
-    await until(() => expect(b.actions.map((x) => x.type)).toEqual(['mulligan', 'dealSecurity']));
+    await until(() => expect(b.actions.map((x) => x.type)).toEqual(['mulligan']));
     a.room.send(GAME_MULLIGAN, { wanted: false }); // second decision of the same seat: ignored
     await settle();
-    expect(b.actions).toHaveLength(2);
+    expect(b.actions).toHaveLength(1);
     expect(localRoom(gameId).snapshot().state.bootStage).toBe(2);
     b.room.send(GAME_MULLIGAN, { wanted: false });
-    await until(() =>
-      expect(a.actions.map((x) => x.type).slice(2)).toEqual(['dealSecurity', 'setBootStage']),
-    );
+    await until(() => expect(a.actions.map((x) => x.type).slice(1)).toEqual(['setBootStage']));
     const { state } = localRoom(gameId).snapshot();
     expect(state.bootStage).toBe(3);
-    expect(state.players[0].security).toHaveLength(5);
-    expect(state.players[1].security).toHaveLength(5);
+    // the security stacks of the start burst, untouched by the mulligan (divergence #124)
+    for (const seat of [0, 1] as const)
+      expect(state.players[seat].security.map((c) => c.uid)).toEqual(
+        dealt.players[seat].security.map((c) => c.uid),
+      );
+    expect(state.players[seatA].hand).toHaveLength(5);
   });
 
   it('mulligan: the decided flag per seat is broadcast and restored for a later join', async () => {
@@ -572,8 +588,9 @@ describe('GameRoom action relay', () => {
     afterA[seatA] = true;
     await until(() => expect(flags(b.info.at(-1))).toEqual(afterA));
     await until(() => expect(flags(a.info.at(-1))).toEqual(afterA));
-    // announced before the seat's security deal
-    await until(() => expect(b.actions.map((x) => x.type)).toEqual(['dealSecurity']));
+    // a "no" sends no action (security was dealt in the start burst, divergence #124)
+    await settle();
+    expect(b.actions).toEqual([]);
     // a reload (fresh join of the same user) gets the flags with its info
     await a.room.leave();
     const again = await join(gameId, 'tok-amy');
@@ -588,7 +605,7 @@ describe('GameRoom action relay', () => {
     await until(() => expect(a.snapshots).toHaveLength(1));
     a.room.send(GAME_SNAPSHOT);
     await until(() => expect(a.snapshots).toHaveLength(2));
-    expect(a.snapshots[1]!.seq).toBe(6);
+    expect(a.snapshots[1]!.seq).toBe(8);
   });
 });
 
@@ -633,7 +650,7 @@ describe('GameRoom history (log + chat in every snapshot)', () => {
     const full = room.snapshot();
     // the start burst's lines and the memory change, in seq order, as `describeAction` made them
     expect(full.log.at(-1)).toEqual({
-      seq: 7,
+      seq: 9,
       entry: { kind: 'memory', from: 0, to: 3, seat: seatA },
       at: expect.any(Number),
     });
@@ -670,9 +687,8 @@ describe('GameRoom history (log + chat in every snapshot)', () => {
     const cat = await join(gameId, 'tok-cat');
     const logs = [a, b, cat].map((j) => collect<RoomLogItem>(j.room, GAME_LOG));
     a.room.send(GAME_MULLIGAN, { wanted: false });
-    await until(() => expect(b.actions.map((x) => x.type)).toEqual(['dealSecurity']));
     const no = {
-      seq: 6,
+      seq: 8,
       entry: { kind: 'mulligan', taken: false, seat: seatA },
       at: expect.any(Number),
     };
@@ -681,9 +697,8 @@ describe('GameRoom history (log + chat in every snapshot)', () => {
     const room = localRoom(gameId);
     const mulligans = () => room.snapshot().log.filter((l) => l.entry.kind === 'mulligan');
     expect(mulligans()).toEqual([no]);
-    // before the security deal it triggered (logged since ADR-084)
-    expect(room.snapshot().log.at(-2)).toEqual(no);
-    expect(room.snapshot().log.at(-1)!.entry).toMatchObject({ kind: 'securitySet', seat: seatA });
+    // the newest line: a "no" triggers no action (security came with the start burst, #124)
+    expect(room.snapshot().log.at(-1)).toEqual(no);
     // a rejoin (reload) and a late spectator get it once in the history
     await b.room.leave();
     const again = await join(gameId, 'tok-bob');
@@ -740,7 +755,7 @@ describe('GameRoom reconnection and disposal', () => {
     open.push(back);
     const snapshots = collect<GameSnapshot>(back, GAME_SNAPSHOT);
     back.send(GAME_SNAPSHOT);
-    await until(() => expect(snapshots.at(-1)?.seq).toBe(7));
+    await until(() => expect(snapshots.at(-1)?.seq).toBe(9));
     expect(localRoom(gameId).seatOf(back.sessionId)).toBe(seatA);
     await until(() => expect(b.info.at(-1)?.seats[seatA].connected).toBe(true));
   });
@@ -877,10 +892,12 @@ describe('GameRoom game end and rematch (ADR-063)', () => {
     a.room.send(GAME_REMATCH, { vote: true });
     b.room.send(GAME_REMATCH, { vote: true });
     await until(() => expect(a.actions.at(-1)).toMatchObject({ type: 'setBootStage', stage: 2 }));
-    expect(a.actions.slice(-7).map((x) => x.type)).toEqual([
+    expect(a.actions.slice(-9).map((x) => x.type)).toEqual([
       'resetGame',
       'setup',
       'setup',
+      'dealSecurity',
+      'dealSecurity',
       'setStartingPlayer',
       'dealStartingHand',
       'dealStartingHand',
@@ -1167,7 +1184,7 @@ describe('GameRoom deck-pick stage (Starter, ADR-066)', () => {
     // rock-paper-scissors runs; the start burst sets up the picked decks
     a.room.send(GAME_RPS, { round: 1, choice: 'stone' });
     b.room.send(GAME_RPS, { round: 1, choice: 'scissors' });
-    await until(() => expect(a.actions).toHaveLength(6));
+    await until(() => expect(a.actions).toHaveLength(8));
     const setups = a.actions.filter((x) => x.type === 'setup') as Extract<
       ServerAction,
       { type: 'setup' }

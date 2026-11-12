@@ -163,13 +163,10 @@ test('online 1440: the opponent reveal shows her sleeve mid-flip', async ({ page
   const main = [...FIXTURE_DECK.main];
   const egg = [...FIXTURE_DECK.egg];
   const ctx = { catalog: (id: string) => resolveCard(indexCards(CARDS), id) };
-  const state = (
-    [
-      { type: 'dealSecurity', seat: 0 },
-      { type: 'dealSecurity', seat: 1 },
-      { type: 'setBootStage', seat: 0, stage: 3 },
-    ] as Action[]
-  ).reduce<GameState>((st, a) => applyAction(st, a, ctx).state, startedGame(main, egg, main, egg));
+  const state = ([{ type: 'setBootStage', seat: 0, stage: 3 }] as Action[]).reduce<GameState>(
+    (st, a) => applyAction(st, a, ctx).state,
+    startedGame(main, egg, main, egg),
+  );
   const amy = seatInfo('u-amy', 'Amy', 'elizamon', "Amy's deck", {
     main: 'default-black',
     egg: 'koromon',

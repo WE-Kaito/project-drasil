@@ -36,11 +36,14 @@ const deckA = { main: Array.from({ length: 12 }, (_, i) => (i % 2 ? 'D1' : 'D2')
 const deckB = { main: Array.from({ length: 12 }, () => 'D3'), egg: ['EGG', 'EGG'] };
 
 describe('gameStartActions', () => {
-  it('sets up both seats, announces the starting player, deals both hands, enters MULLIGAN', () => {
+  it('sets up both seats, deals both security stacks, announces the starting player, deals both hands, enters MULLIGAN', () => {
     const actions = gameStartActions([deckA, deckB], 1, fakeRandom());
+    // Security first (human 2026-11-11, divergence #124).
     expect(actions.map((a) => a.type)).toEqual([
       'setup',
       'setup',
+      'dealSecurity',
+      'dealSecurity',
       'setStartingPlayer',
       'dealStartingHand',
       'dealStartingHand',
@@ -52,10 +55,17 @@ describe('gameStartActions', () => {
     expect(s.bootStage).toBe(2);
     expect(s.players[0].hand).toHaveLength(5);
     expect(s.players[1].hand).toHaveLength(5);
-    expect(s.players[0].deck).toHaveLength(7);
+    expect(s.players[0].security).toHaveLength(5);
+    expect(s.players[1].security).toHaveLength(5);
+    expect(s.players[0].deck).toHaveLength(2);
     expect(s.players[1].eggDeck).toHaveLength(2);
     expect(s.players[1].hand.every((c) => c.cardId === 'D3' && c.owner === 1)).toBe(true);
-    const all = [...s.players[0].deck, ...s.players[0].hand, ...s.players[1].deck];
+    const all = [
+      ...s.players[0].deck,
+      ...s.players[0].hand,
+      ...s.players[0].security,
+      ...s.players[1].deck,
+    ];
     expect(new Set(all.map((c) => c.uid)).size).toBe(all.length);
   });
 });
@@ -64,23 +74,31 @@ describe('mulliganActions', () => {
   const started = () =>
     run(createInitialState(), gameStartActions([deckA, deckB], 0, fakeRandom()));
 
-  it('keep: deals security only; the game waits for the other seat', () => {
+  it('keep: no action; the game waits for the other seat', () => {
     const s0 = started();
     const actions = mulliganActions(s0, 0, false, false, fakeRandom());
-    expect(actions.map((a) => a.type)).toEqual(['dealSecurity']);
-    const s = run(s0, actions);
-    expect(s.players[0].security).toHaveLength(5);
-    expect(s.players[0].hand).toEqual(s0.players[0].hand);
-    expect(s.bootStage).toBe(2);
+    expect(actions).toEqual([]);
+    expect(s0.players[0].security).toHaveLength(5);
+    expect(s0.bootStage).toBe(2);
   });
 
-  it('mulligan as the last decision: reshuffle, security, game in progress', () => {
+  it('keep as the last decision: only the game start', () => {
+    const s0 = started();
+    const actions = mulliganActions(s0, 0, false, true, fakeRandom());
+    expect(actions.map((a) => a.type)).toEqual(['setBootStage']);
+    const s = run(s0, actions);
+    expect(s.players[0].hand).toBe(s0.players[0].hand);
+    expect(s.players[0].security).toBe(s0.players[0].security);
+    expect(s.bootStage).toBe(3);
+  });
+
+  it('mulligan as the last decision: reshuffle hand + deck, security untouched, game in progress', () => {
     const s0 = started();
     const actions = mulliganActions(s0, 1, true, true, fakeRandom());
-    expect(actions.map((a) => a.type)).toEqual(['mulligan', 'dealSecurity', 'setBootStage']);
+    expect(actions.map((a) => a.type)).toEqual(['mulligan', 'setBootStage']);
     const s = run(s0, actions);
     expect(s.players[1].hand).toHaveLength(5);
-    expect(s.players[1].security).toHaveLength(5);
+    expect(s.players[1].security).toBe(s0.players[1].security);
     expect(s.bootStage).toBe(3);
   });
 });
@@ -114,7 +132,7 @@ describe('client actions', () => {
       type: 'shuffle',
       seat: 0,
       zone: 'deck',
-      order: [6, 5, 4, 3, 2, 1, 0],
+      order: [1, 0],
     });
     expect(resolveClientAction(s, { type: 'createToken', seat: 1, tokenId: 'T' }, random)).toEqual({
       type: 'createToken',

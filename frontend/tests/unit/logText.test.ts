@@ -67,15 +67,6 @@ describe('log wording: live ban (ADR-083)', () => {
 
 describe('log wording: full visible log (ADR-084)', () => {
   it('plain lines of the newly logged actions', () => {
-    expect(plainText({ kind: 'deckReady', main: 50, egg: 5, seat: 0 }, true)).toBe(
-      'Deck Ready (50 Cards, 5 Eggs)',
-    );
-    expect(plainText({ kind: 'startingHand', count: 5, seat: 0 }, true)).toBe(
-      'Starting Hand (5 Cards)',
-    );
-    expect(plainText({ kind: 'securitySet', count: 5, seat: 1 }, false)).toBe(
-      'Security Set (5 Cards)',
-    );
     expect(plainText({ kind: 'bootStage', stage: 2, seat: 0 }, true)).toBe('Mulligan Phase');
     expect(plainText({ kind: 'bootStage', stage: 3, seat: 0 }, true)).toBe('Game Start');
     expect(plainText({ kind: 'startingPlayer', seat: 1 }, false)).toBe('Starting Player');

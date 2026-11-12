@@ -42,7 +42,7 @@ function scenario(me: 'seat' | 'spectator', rps: RpsStatus = RPS_DECIDED): GameS
     gameId: GAME_ID,
     rps,
     snapshot: decided
-      ? { seq: 6, state: startedGame(main, egg, main, egg) }
+      ? { seq: 8, state: startedGame(main, egg, main, egg) }
       : { seq: 0, state: createInitialState() },
     info: {
       gameId: GAME_ID,
@@ -103,7 +103,7 @@ const roomStarted = (page: Page, startingPlayer: 0 | 1) =>
         }
       ).__drasilGameRoom.handlers.onSnapshot(snap);
     },
-    { seq: 6, state: startedGame(main, egg, main, egg, startingPlayer) },
+    { seq: 8, state: startedGame(main, egg, main, egg, startingPlayer) },
   );
 
 const sent = (page: Page) =>
@@ -210,15 +210,15 @@ test.describe('online board', () => {
     // waiting for the opponent at once (no second decision possible)
     await expect(dialog.getByTestId('mulligan-waiting')).toHaveText('Waiting for opponent…');
     await expect(dialog.getByRole('button', { name: 'Keep' })).toHaveCount(0);
-    // the room announces the own decision and deals the own security: still waiting
+    // the room announces the own decision: still waiting (security came with the start burst,
+    // divergence #124: it is already on the board while the dialog shows)
     await roomInfo(page, true, false);
-    await roomAction(page, { type: 'dealSecurity', seat: 1, seq: 7 });
+    await expect(page.getByTestId('security-count')).toHaveText('5');
     await page.waitForTimeout(200);
     await expect(dialog.getByTestId('mulligan-waiting')).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/online-mulligan-waiting-1440.png` });
     // the opponent decides: both flags set → the dialog closes, the game starts
     await roomInfo(page, true, true);
-    await roomAction(page, { type: 'dealSecurity', seat: 0, seq: 8 });
     await roomAction(page, { type: 'setBootStage', seat: 0, stage: 3, seq: 9 });
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId('hand').getByRole('img')).toHaveCount(5);
@@ -582,12 +582,8 @@ test.describe('reveal flights and sounds from the action stream', () => {
   const ctx = { catalog: (id: string) => resolveCard(indexCards(CARDS), id) };
   const run = (state: GameState, actions: Action[]) =>
     actions.reduce((st, a) => applyAction(st, a, ctx).state, state);
-  /** Both seats decided the mulligan, security dealt, boot over (seq 9). */
-  const BOOTED: Action[] = [
-    { type: 'dealSecurity', seat: 0 },
-    { type: 'dealSecurity', seat: 1 },
-    { type: 'setBootStage', seat: 0, stage: 3 },
-  ] as Action[];
+  /** Both seats decided the mulligan (security came with the start burst), boot over (seq 9). */
+  const BOOTED: Action[] = [{ type: 'setBootStage', seat: 0, stage: 3 }] as Action[];
   const booted = () => run(startedGame(main, egg, main, egg), BOOTED);
 
   function playing(me: 'seat' | 'spectator', state: GameState = booted(), seq = 9): GameScenario {
@@ -1024,8 +1020,6 @@ test.describe('log and chat history from the room snapshot', () => {
     actions.reduce((st, a) => applyAction(st, a, ctx).state, state);
   const booted = () =>
     run(startedGame(main, egg, main, egg), [
-      { type: 'dealSecurity', seat: 0 },
-      { type: 'dealSecurity', seat: 1 },
       { type: 'setBootStage', seat: 0, stage: 3 },
       { type: 'setMemory', seat: 0, value: 3 },
     ] as Action[]);
@@ -1095,7 +1089,7 @@ test.describe('log and chat history from the room snapshot', () => {
     page,
   }) => {
     const keep = (seat: 0 | 1) => ({
-      seq: 6,
+      seq: 8,
       entry: { kind: 'mulligan', taken: false, seat },
     });
     const mulliganLines = () => logEntries(page).and(page.locator('[data-kind="mulligan"]'));
@@ -1121,7 +1115,7 @@ test.describe('log and chat history from the room snapshot', () => {
     const s = scenario('spectator');
     s.snapshot = {
       ...s.snapshot,
-      log: [{ seq: 6, entry: { kind: 'mulligan', taken: false, seat: 1 } }],
+      log: [{ seq: 8, entry: { kind: 'mulligan', taken: false, seat: 1 } }],
       chat: [],
     } as GameScenario['snapshot'];
     const mulliganLines = () => logEntries(page).and(page.locator('[data-kind="mulligan"]'));
@@ -1130,7 +1124,7 @@ test.describe('log and chat history from the room snapshot', () => {
     await page.goto(`/game/${GAME_ID}`);
     await expect(page.getByTestId('spectator-badge')).toBeVisible();
     await expect(mulliganLines()).toHaveCount(1);
-    await handlers(page, 'onLog', { seq: 6, entry: { kind: 'mulligan', taken: false, seat: 0 } });
+    await handlers(page, 'onLog', { seq: 8, entry: { kind: 'mulligan', taken: false, seat: 0 } });
     await expect(mulliganLines()).toHaveCount(2);
     // reload: the room's history (here: the one line it held at join), once
     await page.reload();

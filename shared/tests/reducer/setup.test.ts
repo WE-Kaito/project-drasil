@@ -109,6 +109,37 @@ describe('mulligan', () => {
   it('rejects an order of the wrong length', () => {
     rejects(board({ hand, deck }), { type: 'mulligan', seat: 0, order: [0, 1] }, 'bad-order');
   });
+  it('leaves the security stack untouched (dealt before the mulligan, divergence #124)', () => {
+    const security = ['s1', 's2', 's3', 's4', 's5'].map((u) => card(u));
+    const before = board({ hand, deck, security });
+    const s = ok(before, { type: 'mulligan', seat: 0, order: [6, 5, 4, 3, 2, 1, 0] });
+    expect(p0(s).security).toBe(p0(before).security);
+    expect(uids(p0(s).security)).toEqual(['s1', 's2', 's3', 's4', 's5']);
+    expect(uids([...p0(s).hand, ...p0(s).deck]).sort()).toEqual(uids([...hand, ...deck]).sort());
+  });
+});
+
+describe('game start order (human 2026-11-11, divergence #124)', () => {
+  it('security first, then the starting hand from the next deck cards; a mulligan keeps security', () => {
+    const ten = Array.from({ length: 12 }, (_, i) => `c${i}`);
+    const s0 = ok(createInitialState(), {
+      type: 'setup',
+      seat: 0,
+      deck: ten.map(() => 'D1'),
+      egg: [],
+      uids: ten,
+      deckOrder: ten.map((_, i) => i),
+      eggOrder: [],
+    });
+    const s1 = ok(s0, { type: 'dealSecurity', seat: 0 });
+    const s2 = ok(s1, { type: 'dealStartingHand', seat: 0 });
+    expect(uids(p0(s2).security)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4']);
+    expect(uids(p0(s2).hand)).toEqual(['c5', 'c6', 'c7', 'c8', 'c9']);
+    expect(uids(p0(s2).deck)).toEqual(['c10', 'c11']);
+    const s3 = ok(s2, { type: 'mulligan', seat: 0, order: [6, 5, 4, 3, 2, 1, 0] });
+    expect(p0(s3).security).toBe(p0(s2).security);
+    expect(uids(p0(s3).hand)).toEqual(['c11', 'c10', 'c9', 'c8', 'c7']);
+  });
 });
 
 describe('dealSecurity', () => {

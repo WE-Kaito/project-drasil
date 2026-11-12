@@ -50,7 +50,6 @@ function spectatorState(): GameState {
         ctx,
       ).state;
   }
-  for (const seat of [0, 1] as const) s = applyAction(s, { type: 'dealSecurity', seat }, ctx).state;
   s = applyAction(s, { type: 'setBootStage', seat: 0, stage: 3 }, ctx).state;
   return redactForSpectator(s, ctx);
 }

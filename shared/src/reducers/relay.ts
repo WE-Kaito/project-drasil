@@ -72,10 +72,12 @@ const setupFor = (seat: Seat, deck: StartDeck, random: RelayRandom): Action => (
 });
 
 /**
- * The two-player start burst, in order (legacy GameRoom boot): both seats set up (own shuffle and
- * uids), the starting player announced (`setStartingPlayer`: turn + boot stage
- * SHOW_STARTING_PLAYER), both starting hands dealt, boot stage MULLIGAN. Each seat then decides
- * its mulligan (`mulliganActions`).
+ * The two-player start burst, in order: both seats set up (own shuffle and uids), both security
+ * stacks dealt (5 from the top of each deck), the starting player announced (`setStartingPlayer`:
+ * turn + boot stage SHOW_STARTING_PLAYER), both starting hands dealt, boot stage MULLIGAN. Each
+ * seat then decides its mulligan (`mulliganActions`). Security first (human 2026-11-11,
+ * divergence #124): legacy dealt it only after the mulligan decision; now it is set before the
+ * starting hand and a mulligan never touches it.
  */
 export function gameStartActions(
   decks: readonly [StartDeck, StartDeck],
@@ -85,6 +87,8 @@ export function gameStartActions(
   return [
     setupFor(0, decks[0], random),
     setupFor(1, decks[1], random),
+    { type: 'dealSecurity', seat: 0 },
+    { type: 'dealSecurity', seat: 1 },
     { type: 'setStartingPlayer', seat: startingPlayer, startingPlayer },
     { type: 'dealStartingHand', seat: 0 },
     { type: 'dealStartingHand', seat: 1 },
@@ -94,8 +98,8 @@ export function gameStartActions(
 
 /**
  * One seat's mulligan decision (legacy `/mulligan:<bool>`): YES reshuffles hand + deck and deals 5
- * again; either way 5 security cards are dealt. When `last` (the other seat already decided) the
- * game starts: boot stage GAME_IN_PROGRESS.
+ * again; the security stack (dealt in the start burst, divergence #124) stays as it is. When
+ * `last` (the other seat already decided) the game starts: boot stage GAME_IN_PROGRESS.
  */
 export function mulliganActions(
   state: GameState,
@@ -108,7 +112,6 @@ export function mulliganActions(
   const out: Action[] = [];
   if (wanted)
     out.push({ type: 'mulligan', seat, order: random.order(p.hand.length + p.deck.length) });
-  out.push({ type: 'dealSecurity', seat });
   if (last) out.push({ type: 'setBootStage', seat, stage: 3 });
   return out;
 }

@@ -92,6 +92,9 @@ export class LocalRelay implements GameRelay {
       eggOrder: shuffledOrder(egg.length),
     });
     this.commit(setup(seat));
+    // Security first (human 2026-11-11, divergence #124): set before the starting hand, untouched
+    // by the mulligan.
+    this.commit({ type: 'dealSecurity', seat });
     // The solo opponent: the same deck, its own shuffle and uids, the hand dealt at once (it never
     // mulligans), no security (human 2026-11-07, #60: the finishing blow is reachable), a blank
     // token on its battle area. Its cards stay seat-1 owned.
@@ -111,7 +114,6 @@ export class LocalRelay implements GameRelay {
       const p = this.state.players[seat];
       this.commit({ type: 'mulligan', seat, order: shuffledOrder(p.hand.length + p.deck.length) });
     }
-    this.commit({ type: 'dealSecurity', seat });
     this.commit({ type: 'setBootStage', seat, stage: 3 });
   }
 

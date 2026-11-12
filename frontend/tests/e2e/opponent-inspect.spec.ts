@@ -326,8 +326,6 @@ function runningGame(): GameState {
   const egg = [...FIXTURE_DECK.egg];
   let s = startedGame(main, egg, main, egg);
   const apply = (a: Action) => (s = applyAction(s, a, ctx).state);
-  apply({ type: 'dealSecurity', seat: 0 });
-  apply({ type: 'dealSecurity', seat: 1 });
   apply({ type: 'setBootStage', seat: 0, stage: 3 });
   for (const seat of [0, 1] as const) {
     const [a, b] = s.players[seat].hand;

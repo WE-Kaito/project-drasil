@@ -599,21 +599,13 @@ describe('describeAction: game end and rematch (human 2026-11-07, ADR-063)', () 
 });
 
 describe('describeAction: full visible log (human 2026-11-11, ADR-084)', () => {
-  it('game start: deck ready, starting hand, security, boot stage, starting player', () => {
+  it('game start: setup and the security / starting hand deals stay silent (revision 2026-11-11); boot stage and starting player are lines', () => {
     const s0 = createInitialState();
-    expect(on(s0, setup())).toEqual({ kind: 'deckReady', main: 20, egg: 2, seat: 0 });
+    expect(on(s0, setup())).toBeNull();
     const s1 = play([setup()]);
-    expect(on(s1, { type: 'dealStartingHand', seat: 0 })).toEqual({
-      kind: 'startingHand',
-      count: 5,
-      seat: 0,
-    });
-    const s2 = play([{ type: 'dealStartingHand', seat: 0 }], s1);
-    expect(on(s2, { type: 'dealSecurity', seat: 0 })).toEqual({
-      kind: 'securitySet',
-      count: 5,
-      seat: 0,
-    });
+    expect(on(s1, { type: 'dealSecurity', seat: 0 })).toBeNull();
+    const s2 = play([{ type: 'dealSecurity', seat: 0 }], s1);
+    expect(on(s2, { type: 'dealStartingHand', seat: 0 })).toBeNull();
     expect(on(s2, { type: 'setBootStage', seat: 0, stage: 2 })).toEqual({
       kind: 'bootStage',
       stage: 2,

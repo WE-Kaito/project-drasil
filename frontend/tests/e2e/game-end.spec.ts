@@ -224,11 +224,7 @@ const ctx = { catalog: (id: string) => resolveCard(index, id) };
 /** Seat 0 = Amy, seat 1 = the signed-in "Tamer"; the game runs (boot stage 3), Amy's turn. */
 function running(result: GameState['result'] = null): GameState {
   let s = startedGame(main, egg, main, egg, 0);
-  for (const a of [
-    { type: 'dealSecurity', seat: 0 },
-    { type: 'dealSecurity', seat: 1 },
-    { type: 'setBootStage', seat: 0, stage: 3 },
-  ] as const)
+  for (const a of [{ type: 'setBootStage', seat: 0, stage: 3 }] as const)
     s = applyAction(s, a, ctx).state;
   return { ...s, result };
 }

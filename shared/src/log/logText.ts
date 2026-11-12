@@ -106,12 +106,6 @@ export function plainText(entry: LogEntry, mine: boolean): string | null {
     case 'rematch':
       return 'Rematch';
     // Full visible log (human 2026-11-11, ADR-084).
-    case 'deckReady':
-      return `Deck Ready (${entry.main} Cards, ${entry.egg} Eggs)`;
-    case 'startingHand':
-      return `Starting Hand (${entry.count} Cards)`;
-    case 'securitySet':
-      return `Security Set (${entry.count} Cards)`;
     case 'bootStage':
       return BOOT_STAGE[entry.stage];
     case 'startingPlayer':

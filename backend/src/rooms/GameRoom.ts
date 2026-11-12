@@ -1361,7 +1361,7 @@ export class GameRoom extends Room {
     this.decided.add(seat);
     const last = this.decided.size === 2;
     // "mulligan: no" sends no action: the room makes the log line and broadcasts it to everyone
-    // (human 2026-11-05), before the security deal it triggers.
+    // (human 2026-11-05). The security stack was dealt in the start burst (divergence #124).
     if (wanted !== true) {
       const line: RoomLogItem = {
         seq: this.seq,
@@ -1372,7 +1372,7 @@ export class GameRoom extends Room {
       this.broadcast(GAME_LOG, line);
     }
     // The decided flags first: the deciding client switches its dialog to "waiting" before its
-    // security arrives; after the second decision both flags close the dialogs (ADR-060).
+    // mulligan arrives; after the second decision both flags close the dialogs (ADR-060).
     this.broadcastInfo();
     for (const action of mulliganActions(this.state0, seat, wanted === true, last, relayRandom)) {
       this.commit(action);
