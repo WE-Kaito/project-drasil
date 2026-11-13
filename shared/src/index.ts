@@ -109,6 +109,11 @@ export type {
   QuickPlayMatched,
   QuickPlayQueued,
 } from './types/quickPlay';
+export type {
+  DiscordFeedImage,
+  DiscordFeedMessage,
+  DiscordFeedUnavailable,
+} from './types/discordFeed';
 export { CHAT_MAX_LENGTH, CHAT_MESSAGE, normalizeChatText } from './types/chat';
 export type { ChatMessage, ChatRequest } from './types/chat';
 export type { PresenceMessage, PresenceUser } from './types/presence';

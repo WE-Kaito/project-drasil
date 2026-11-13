@@ -964,3 +964,10 @@
 - Created: shared `tests/reducer/passTurn.test.ts`.
 - Changed: shared `types/actions.ts` (`passTurn`), `reducers/applyAction.ts` (`passTurn`, `handOver` shared with the MAIN pass, `PASS_TURN_MEMORY`), `reducers/index.ts`, `automations/suggested.ts` (UNSUSPEND automation after `passTurn`), `log/describeAction.ts` + `log/logText.ts` (`phase` entry with optional `memory`), `tests/log.test.ts`; backend `tests/GameRoom.test.ts` (relay case; the room needed no change — no action whitelist); frontend `zones/Controls.tsx` (`useTurnSlot`, PASS TURN in `UnsuspendAllSlot` / `UnsuspendAllButton`), `styles/tokens.css` (`--pass-turn-*`), `colyseus/localRelay.ts` (solo turn after `passTurn`), `sound/soundForAction.ts`, unit tests `localRelay`, `soundForAction`, e2e `game-test.spec.ts` (slot locators, desktop + compact cases), `online-game.spec.ts` (visibility per phase / turn / spectator, box = placeholder, memory cases).
 - Assets copied: none. Divergences: #126. Backend redeploy needed (shared reducer).
+
+## 2026-11-13 — Home Discord news feed (human request)
+
+- Old code provided: none (new feature; Discord's REST API v10 `GET /channels/{id}` and `GET /channels/{id}/messages`).
+- Created: shared `types/discordFeed.ts` (`DiscordFeedMessage`, `DiscordFeedImage`, `DiscordFeedUnavailable`); backend `discord/feed.ts` (`createDiscordFeed`, `mapFeedMessages`), `http/discord.ts` (`GET /api/discord/feed`), `tests/discordFeed.test.ts`; frontend `data/useDiscordFeed.ts`, `components/features/home/DiscordFeed.tsx`, `components/features/home/discordText.tsx` (safe markdown subset), e2e `tests/e2e/home-discord-feed.spec.ts`.
+- Changed: shared `index.ts`; backend `env.ts` (optional `DISCORD_BOT_TOKEN`, `DISCORD_FEED_CHANNEL_ID`), `http/app.ts` (mount `/api/discord`); frontend `features/home/HomePage.tsx` (menu + feed row); `.env.example`; `CLAUDE.md` (env list).
+- Assets copied: none. Divergences: none (new feature). ADR-086. Backend redeploy needed; env vars set by the human locally and in Railway.

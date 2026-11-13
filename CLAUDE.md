@@ -86,6 +86,6 @@ Hover sweep over 50 cards: no Long Task > 50 ms, zero React commits in the `Card
 
 ## Env variables (names are fixed)
 
-Backend: `PORT` `NODE_ENV` `DATABASE_URL` `DATABASE_URL_UNPOOLED` `BACKEND_ORIGIN` `FRONTEND_ORIGIN` `COOKIE_DOMAIN` `DISCORD_CLIENT_ID` `DISCORD_CLIENT_SECRET` `ADMIN_DISCORD_IDS` `DISCORD_WEBHOOK_URL` (optional; report webhook, human 2026-11-11). Frontend: `VITE_API_URL` `VITE_WS_URL`. Keep `.env.example` at the root current whenever one is added.
+Backend: `PORT` `NODE_ENV` `DATABASE_URL` `DATABASE_URL_UNPOOLED` `BACKEND_ORIGIN` `FRONTEND_ORIGIN` `COOKIE_DOMAIN` `DISCORD_CLIENT_ID` `DISCORD_CLIENT_SECRET` `ADMIN_DISCORD_IDS` `DISCORD_WEBHOOK_URL` (optional; report webhook, human 2026-11-11) `DISCORD_BOT_TOKEN` `DISCORD_FEED_CHANNEL_ID` (optional; home Discord feed, human 2026-11-13). Frontend: `VITE_API_URL` `VITE_WS_URL`. Keep `.env.example` at the root current whenever one is added.
 
 Deployment: see `docs/deployment.md`; until the custom domain exists, Vercel proxies `/api/*` to Railway (interim, ADR-055: empty `VITE_API_URL`, `BACKEND_ORIGIN` = the Vercel URL).

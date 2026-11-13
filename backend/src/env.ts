@@ -28,4 +28,7 @@ export const env = {
   databaseUrl: read('DATABASE_URL'),
   /** Optional (ADR-083): Discord webhook for new reports; empty = no webhook post. */
   discordWebhookUrl: process.env.DISCORD_WEBHOOK_URL || undefined,
+  /** Optional (ADR-086): bot token + channel id of the home news feed; either empty = feed off. */
+  discordBotToken: process.env.DISCORD_BOT_TOKEN || undefined,
+  discordFeedChannelId: process.env.DISCORD_FEED_CHANNEL_ID || undefined,
 } as const;
