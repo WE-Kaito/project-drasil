@@ -31,7 +31,7 @@ export type BootStage = 0 | 1 | 2 | 3;
 export interface Modifiers {
   plusDp: number;
   plusSecurityAttacks: number;
-  /** Battle keywords incl. the special markers SICK / TAUNT / IMMUNE (legacy max 6). */
+  /** Battle keywords incl. the special markers SICK / TAUNT / IMMUNE (max 10 tags besides the markers; legacy 6). */
   keywords: string[];
   /** Effective colours (legacy max 3). */
   colors: string[];

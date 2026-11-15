@@ -6,11 +6,14 @@ import {
   isTamerWithDp,
 } from '../effects/fieldKeywords';
 
-/** Legacy modifier menu: at most 6 keyword tags, at most 3 colours. */
-export const MAX_KEYWORDS = 6;
+/**
+ * Modifier menu: at most 10 keyword tags (legacy 6, raised by the human 2026-11-15, divergence
+ * #134), at most 3 colours.
+ */
+export const MAX_KEYWORDS = 10;
 export const MAX_COLORS = 3;
 
-/** Marker keywords with their own toggles in the legacy menu; they do not count towards the 6. */
+/** Marker keywords with their own toggles in the legacy menu; they do not count towards the limit. */
 export const MARKER_KEYWORDS: readonly string[] = ['SICK', 'TAUNT', 'IMMUNE'];
 
 export const defaultModifiers = (printedColors: string[]): Modifiers => ({

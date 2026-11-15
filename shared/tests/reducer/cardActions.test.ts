@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TOKENS } from '../../src';
+import { MAX_KEYWORDS, TOKENS } from '../../src';
 import { TOKEN_ID, board, card, ok, p0, rejects, stack, uids, up, withSeat } from './helpers';
 
 const sick = (uid: string) =>
@@ -135,18 +135,21 @@ describe('setModifiers / clearModifiers', () => {
     });
     expect(p0(s).battleArea[0]!.cards[0]!.modifiers).toEqual(m(['Rush'], ['Red']));
   });
-  it('accepts 6 tags plus the SICK / TAUNT / IMMUNE markers', () => {
-    const tags = ['A', 'B', 'C', 'D', 'E', 'F', 'SICK', 'TAUNT', 'IMMUNE'];
+  // Limit 10 (legacy 6, human 2026-11-15, divergence #134); the markers never count.
+  const TEN = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+  it('accepts 10 tags plus the SICK / TAUNT / IMMUNE markers', () => {
+    expect(MAX_KEYWORDS).toBe(10);
+    const tags = [...TEN, 'SICK', 'TAUNT', 'IMMUNE'];
     ok(area(), { type: 'setModifiers', seat: 0, uid: 'x', modifiers: m(tags, ['Red']) });
   });
-  it('rejects a 7th keyword tag', () => {
+  it('rejects an 11th keyword tag', () => {
     rejects(
       area(),
       {
         type: 'setModifiers',
         seat: 0,
         uid: 'x',
-        modifiers: m(['A', 'B', 'C', 'D', 'E', 'F', 'G'], ['Red']),
+        modifiers: m([...TEN, 'K'], ['Red']),
       },
       'too-many-keywords',
     );
