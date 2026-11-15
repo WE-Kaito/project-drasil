@@ -106,6 +106,24 @@ export function Board() {
     <BoardDialogHost value={host}>
       {/* `game-sizes`: the card size tokens (game.css) for the board and its side columns. */}
       <div ref={rootRef} className="game-sizes flex w-full flex-1 md:min-h-0 compact:min-h-0">
+        {/* Shared paint for the IMMUNE light arc on every immune top card (`TopBadges`): one set
+          of gradients for the whole board instead of a copy per card. */}
+        <svg aria-hidden width="0" height="0" className="absolute">
+          <defs>
+            <linearGradient id="immune-arc-core" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stopColor="#bfe6ff" stopOpacity="0" />
+              <stop offset="0.3" stopColor="#bfe6ff" stopOpacity="0.75" />
+              <stop offset="0.5" stopColor="#eef9ff" stopOpacity="1" />
+              <stop offset="0.7" stopColor="#bfe6ff" stopOpacity="0.75" />
+              <stop offset="1" stopColor="#bfe6ff" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="immune-arc-glow" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stopColor="#89cff0" stopOpacity="0" />
+              <stop offset="0.5" stopColor="#89cff0" stopOpacity="0.55" />
+              <stop offset="1" stopColor="#89cff0" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+        </svg>
         <SidePanel
           side="details"
           forceOpen={compact}

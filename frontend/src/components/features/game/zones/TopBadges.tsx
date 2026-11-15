@@ -1,5 +1,3 @@
-import { faShieldHalved } from '@fortawesome/free-solid-svg-icons';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useSmallCards } from '../../../../state/compact';
 import type { TopCardInfo } from '../../../../state/topCardInfo';
 import { KeywordOverflow, KeywordTag } from './KeywordOverflow';
@@ -28,7 +26,7 @@ export const colorEmoji = (c: string) => COLOR_EMOJI[c] ?? '';
  * Badges over a stack's top card (legacy Card.tsx spans): DP top right (green above, pink below
  * the printed DP), security-attack modifier as a two-line "SA / +X" keyword-style tag left of the keyword column, "treated as" colours at the top
  * centre, keyword tags in one column down the right edge (all inside the card box, so fixed cells
- * never clip them; more than 4: the first 3 and a "+X" button opening all of them, divergence #134), level bottom left, ACE in the bottom-left corner. IMMUNE is a static overlay under every badge; SICK
+ * never clip them; more than 4: the first 3 and a "+X" button opening all of them, divergence #134), level bottom left, ACE in the bottom-left corner. IMMUNE is a static baby-blue arc of light above the top edge, under every badge; SICK
  * (the looping `sick.png` APNG, ADR-087, divergence #128) at the top-left and TAUNT (a pulsing 💢)
  * at the top-right corner paint above all of them (human 2026-11-15). Pure presentation of the
  * precomputed info. The layer takes no pointer events; only the "+X" button does. Every badge is
@@ -39,17 +37,24 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
   const mega = (info.level ?? 0) >= 6;
   return (
     <div className="pointer-events-none absolute inset-0 z-20 select-none">
-      {/* IMMUNE comes first: positioned siblings paint in DOM order, so every badge and keyword
-          chip below stays readable on top of it (human 2026-11-06). */}
+      {/* IMMUNE (human 2026-11-15; before: a shield in a glowing circle at the card's centre): an
+          arc of baby-blue light just above the top edge, thickest in the middle, tapering and
+          fading towards both ends. A static inline SVG, no filter: the glow is a wider, fainter
+          crescent under the core one. First in DOM order, under every badge. */}
       {info.immune && (
-        <span
+        <svg
           aria-hidden
           data-testid="overlay-immune"
-          title="Unaffected by effects"
-          className="absolute top-1/2 left-1/2 grid size-7 -translate-1/2 place-items-center rounded-full border border-[rgba(190,235,255,0.9)] bg-[rgba(8,31,48,0.88)] text-[#9fe4ff] shadow-[0_0_6px_2px_rgba(71,190,255,0.6)]"
+          viewBox="0 0 100 14"
+          preserveAspectRatio="none"
+          className="absolute bottom-[calc(100%+1px)] left-[-3%] h-[calc(var(--card-w)*0.17)] w-[106%] overflow-visible"
         >
-          <FontAwesomeIcon icon={faShieldHalved} className="text-[13px]" />
-        </span>
+          <path d="M0 13 Q50 -8 100 13 Q50 4 0 13 Z" className="fill-[url(#immune-arc-glow)]" />
+          <path
+            d="M3 12.5 Q50 -3 97 12.5 Q50 6 3 12.5 Z"
+            className="fill-[url(#immune-arc-core)]"
+          />
+        </svg>
       )}
       {info.dp !== null && (
         <span
