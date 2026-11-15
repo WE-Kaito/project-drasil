@@ -59,7 +59,7 @@ test.describe('sound effects', () => {
     await startGame(page, 'own');
     await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
     expect(await played(page)).toEqual([]);
-    await page.getByRole('button', { name: 'Rematch' }).click();
+    await page.getByRole('button', { name: 'Restart' }).click();
     await page
       .getByRole('dialog', { name: 'Keep this hand?' })
       .getByRole('button', { name: 'Keep' })

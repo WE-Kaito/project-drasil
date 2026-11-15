@@ -9,7 +9,6 @@ import { PageBar } from '../shell/PageBar';
 import { SoundControls } from '../sound/SoundControls';
 import { boardUi } from './boardUiStore';
 import { RematchButton } from './end/RematchButton';
-import { SurrenderButton } from './end/SurrenderButton';
 import { useGameRelay, type SessionDeck } from './useGameRelay';
 
 interface DeckOption {
@@ -37,11 +36,12 @@ function toOption(kind: 'mine' | 'starter', d: SessionDeck & { id: string }): De
 /**
  * `/test` page bar (human 2026-10-24, replaces the start screen): back + title at the left edge,
  * the deck dropdown in the centre (`GlassDropdown`: my decks first, then the starter decks;
- * default = the first playable own deck, else the first starter), "Rematch?" at the right edge
- * (human 2026-11-07, ADR-063: replaces "New game"; no vote in single player, one click restarts
- * the selected deck with the rematch sound) next to "Surrender" while a game runs.
+ * default = the first playable own deck, else the first starter), "Restart" (the rematch button,
+ * human 2026-11-15; before: "Rematch?", human 2026-11-07, ADR-063: replaces "New game"; no vote
+ * in single player, one click restarts the selected deck with the rematch sound) at the right
+ * edge. No "Surrender" here (human 2026-11-15).
  * Once both deck lists are known the default deck starts automatically; card data is loaded by a
- * deck choice (that automatic one, a pick, or "Rematch?"), never by the page before the lists.
+ * deck choice (that automatic one, a pick, or "Restart"), never by the page before the lists.
  * Picking another deck restarts the game with it at once (silently).
  */
 export function TestPageBar() {
@@ -135,9 +135,9 @@ export function TestPageBar() {
         </span>
       )}
       <SoundControls className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
-      <SurrenderButton />
       <RematchButton
         compactLabel
+        label="Restart"
         disabled={!value || loading}
         onClick={() => void start(value, true)}
       />

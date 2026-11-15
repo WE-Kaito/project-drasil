@@ -747,7 +747,7 @@ for (const [w, h] of [
       await expect(icon).toHaveAttribute('data-icon', 'chevron-right');
       await expect(tab).toHaveAttribute('aria-expanded', 'true');
       await expect.poll(async () => Math.round((await nav.boundingBox())!.x)).toBe(28);
-      await expect(page.getByRole('button', { name: 'Rematch' })).toBeInViewport();
+      await expect(page.getByRole('button', { name: 'Restart' })).toBeInViewport();
       // the log tab stays reachable below the shown bar
       const bar = (await nav.boundingBox())!;
       expect((await page.getByTestId('log-tab').boundingBox())!.y).toBeGreaterThanOrEqual(

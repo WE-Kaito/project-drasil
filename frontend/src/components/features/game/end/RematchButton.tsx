@@ -31,6 +31,7 @@ export function RematchButton({
   disabled = false,
   compactLabel = false,
   filled = false,
+  label,
   onClick,
   className,
 }: {
@@ -41,6 +42,8 @@ export function RematchButton({
   compactLabel?: boolean;
   /** End screen: the colour on the button, not on the icon / label. */
   filled?: boolean;
+  /** `/test`: "Restart" instead of "Rematch?" (human 2026-11-15). */
+  label?: string;
   onClick: () => void;
   className?: string;
 }) {
@@ -49,7 +52,7 @@ export function RematchButton({
       blur={false}
       size="sm"
       data-testid="rematch-button"
-      aria-label={votes === undefined ? 'Rematch' : `Rematch (${votes}/2)`}
+      aria-label={label ?? (votes === undefined ? 'Rematch' : `Rematch (${votes}/2)`)}
       aria-pressed={votes === undefined ? undefined : pressed}
       disabled={disabled}
       icon={<FontAwesomeIcon icon={faRepeat} className={filled ? undefined : 'text-(--rematch)'} />}
@@ -61,7 +64,8 @@ export function RematchButton({
       )}
     >
       <span className={cn(compactLabel && 'max-sm:hidden')}>
-        Rematch?{votes !== undefined && <span className="ml-1 tabular-nums">({votes}/2)</span>}
+        {label ?? 'Rematch?'}
+        {votes !== undefined && <span className="ml-1 tabular-nums">({votes}/2)</span>}
       </span>
     </GlassButton>
   );

@@ -111,11 +111,10 @@ test.describe('game end in /test', () => {
     await keep.getByRole('button', { name: 'Keep' }).click();
     await expect(page.getByTestId('opp-security-count')).toHaveText('0');
 
-    // Surrender → confirm → Game Over (no fireball wait needed for the headline at the end).
-    await page.getByRole('button', { name: 'Surrender' }).click();
-    const confirm = page.getByTestId('surrender-dialog');
-    await expect(confirm).toContainText('Do you want to give up this game?');
-    await confirm.getByRole('button', { name: 'Surrender' }).click();
+    // Surrender → Game Over (no fireball wait needed for the headline at the end). /test has no
+    // Surrender button (human 2026-11-15), so the action goes in directly.
+    await expect(page.getByRole('button', { name: 'Surrender' })).toHaveCount(0);
+    await send(page, { type: 'surrender', seat: 0 });
     await expect(end).toHaveAttribute('data-stage', 'done', { timeout: 5000 });
     await expect(page.getByTestId('game-end-headline')).toHaveText('Game Over');
     await expect(page.getByTestId('game-end-avatar-left')).toHaveAttribute('data-lost', 'true');
@@ -190,8 +189,7 @@ test.describe('game end in /test', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await loggedIn(page);
     await startGame(page, 'own');
-    await page.getByRole('button', { name: 'Surrender' }).click();
-    await page.getByTestId('surrender-dialog').getByRole('button', { name: 'Surrender' }).click();
+    await send(page, { type: 'surrender', seat: 0 }); // /test: no Surrender button
     const end = page.getByTestId('game-end');
     await expect(end).toHaveAttribute('data-stage', 'done');
     await expect(page.getByTestId('game-end-fireball')).toHaveCount(0);
@@ -401,8 +399,7 @@ test.describe('game end with the Discord avatar', () => {
       discordAvatarUrl: DISCORD_AVATAR_URL,
     });
     await startGame(page, 'own');
-    await page.getByRole('button', { name: 'Surrender' }).click();
-    await page.getByTestId('surrender-dialog').getByRole('button', { name: 'Surrender' }).click();
+    await send(page, { type: 'surrender', seat: 0 }); // /test: no Surrender button
     // the opponent (right) wins: the fireball flies to the own round avatar, which bursts
     await expect(page.getByTestId('game-end-fireball')).toBeAttached();
     await expect(page.getByTestId('game-end-avatar-left').locator('.pixel-burst')).toBeAttached();

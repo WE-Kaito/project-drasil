@@ -1090,3 +1090,18 @@
 - Implementer choices (approved by human: no): (a) "SA" in the keyword colours, "SA" 10 px, the "+X" 12 px bold in the old trend colours: aquamarine `#49fcbd` up, coral-pink `#ff2190` down (human 2026-11-15); (b) the tag never folds into the "+X" keyword overflow and does not count towards it.
 - Kind: visual change (human request) + implementer choices (a)–(b)
 - Approved by human: requirements yes (human 2026-11-15); (a)–(b) no
+
+### #142 IMMUNE as an arc of baby-blue light above the card — 2026-11-15
+
+- Old: an immune top card showed a shield icon in a glowing dark circle at the card's centre.
+- New (human request 2026-11-15): an arc of baby-blue light slightly above the card's top edge, thickest in the middle, narrower and fading towards both ends. Own and opponent stacks, every layout.
+- Implementer choices (approved by human: no): (a) a static inline SVG crescent (no animation, no CSS filter): a white-blue core (`#eef9ff` → `#bfe6ff`) over a wider, fainter `#89cff0` glow crescent, both fading to transparent at the ends; the gradients are defined once per board (`Board.tsx`); (b) 106 % of the card width (3 % beyond each side), 17 % of the card width high, its ends 1 px above the top edge (revised the same day from 88 % / 13 %: "a little wider and bigger"); (c) still under every badge (first in DOM order); the SICK swirl and the TAUNT emoji at the corners paint over its ends.
+- Kind: visual change (human request) + implementer choices (a)–(c)
+- Approved by human: requirements yes (human 2026-11-15); (a)–(c) no
+
+### #143 /test page bar: no Surrender, "Restart" instead of "Rematch?" — 2026-11-15
+
+- Old: the `/test` page bar had "Surrender" (with its confirm dialog) and "Rematch?" (ADR-063, one click restarts the selected deck) at its right edge while a game runs.
+- New (human request 2026-11-15): no Surrender button in `/test`; the rematch button reads "Restart" (accessible name too), same look, icon, sound and behaviour. Online games and the end screen are unchanged (the end screen's "Rematch" also in `/test`).
+- Kind: UI change (human request)
+- Approved by human: yes (human 2026-11-15)

@@ -978,7 +978,7 @@ test.describe('revision 2', () => {
     await expect(bar).toHaveAttribute('data-pinned', 'true');
     expect(await bar.boundingBox()).toEqual({ x: 0, y: 0, width: 1920, height: 56 });
     await expect(bar.getByRole('heading', { level: 1, name: 'Test' })).toBeVisible();
-    await expect(bar.getByRole('button', { name: 'Rematch' })).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'Restart' })).toBeVisible();
     await bar.getByRole('button', { name: 'Back' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible(); // default shell again
@@ -2364,7 +2364,7 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     const back = (await page.getByRole('button', { name: 'Back' }).boundingBox())!;
     const title = (await page.getByRole('heading', { level: 1, name: 'Test' }).boundingBox())!;
     const sel = (await trigger.boundingBox())!;
-    const newGame = (await page.getByRole('button', { name: 'Rematch' }).boundingBox())!;
+    const newGame = (await page.getByRole('button', { name: 'Restart' }).boundingBox())!;
     expect(back.x - bar.x).toBeLessThanOrEqual(20);
     expect(title.x).toBeGreaterThan(back.x + back.width);
     expect(title.x - (back.x + back.width)).toBeLessThanOrEqual(16);
@@ -2428,7 +2428,7 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     await expect(list).toBeHidden();
     await expect(trigger).toHaveText('Fixture Deck');
     // "Rematch?" (formerly "New game", ADR-063) restarts with the current selection
-    await page.getByRole('button', { name: 'Rematch' }).click();
+    await page.getByRole('button', { name: 'Restart' }).click();
     await expect(keep).toBeVisible();
   });
 
@@ -2463,7 +2463,7 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     await expect(page.getByTestId('game-board')).toHaveCount(0);
     await expect(trigger).toBeEnabled();
     const b = (await bar.boundingBox())!;
-    for (const el of [trigger, page.getByRole('button', { name: 'Rematch' })]) {
+    for (const el of [trigger, page.getByRole('button', { name: 'Restart' })]) {
       const r = (await el.boundingBox())!;
       expect(r.x).toBeGreaterThanOrEqual(b.x);
       expect(r.x + r.width).toBeLessThanOrEqual(b.x + b.width);
@@ -2568,7 +2568,7 @@ test.describe('mulligan dialog', () => {
     await expect(keepDialog(page).getByTestId('mulligan-hand')).toHaveCSS('padding', '8px');
     await page.screenshot({ path: `${SHOTS}/mulligan-scoped-1920.png` });
     // the pinned header stays clickable: "Rematch?" restarts (a new mulligan asks again)
-    await page.getByRole('button', { name: 'Rematch' }).click();
+    await page.getByRole('button', { name: 'Restart' }).click();
     await expect(keepDialog(page)).toBeVisible();
     await keepDialog(page).getByRole('button', { name: 'Keep' }).click();
     await expect(keepDialog(page)).toHaveCount(0);
@@ -3083,7 +3083,7 @@ test.describe('compact landscape 667×375', () => {
     await handle.click();
     await expect(handle).toHaveAttribute('aria-expanded', 'true');
     await expect.poll(async () => Math.round((await nav.boundingBox())!.x)).toBe(28);
-    await expect(page.getByRole('button', { name: 'Rematch' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Restart' })).toBeInViewport();
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${SHOTS}/compact-667x375-header.png` });
     const battle = (await page.locator('[data-cell="battle"]').boundingBox())!;
@@ -3447,7 +3447,7 @@ test.describe('page bar stays usable while dialogs are open', () => {
       await expect(keep).toBeVisible();
       // mulligan open: the handle reveals the bar; "Rematch?" and the deck dropdown work
       await reveal();
-      await page.getByRole('button', { name: 'Rematch' }).click();
+      await page.getByRole('button', { name: 'Restart' }).click();
       await expect(keep).toBeVisible();
       await reveal();
       await page.getByRole('combobox', { name: 'Deck' }).click();
@@ -3472,7 +3472,7 @@ test.describe('page bar stays usable while dialogs are open', () => {
         ),
       ).toBe(false);
       await reveal();
-      await page.getByRole('button', { name: 'Rematch' }).click();
+      await page.getByRole('button', { name: 'Restart' }).click();
       await expect(keep).toBeVisible();
     });
   }
