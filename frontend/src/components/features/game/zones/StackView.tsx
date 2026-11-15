@@ -5,7 +5,9 @@ import { useGameStore } from '../../../../state/gameStore';
 import { catalogCard } from '../cardFace';
 import { DropZone } from '../dnd/DropZone';
 import type { DragSource } from '../dnd/dropModel';
+import { AceLabel } from './AceLabel';
 import { BoardCard } from './BoardCard';
+import { StackCount } from './StackCount';
 import { TopBadges } from './TopBadges';
 
 type Zone = 'battleArea' | 'breedingArea';
@@ -116,7 +118,9 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
           tilted={stack.suspended && i === n - 1}
           under={i > 0}
         >
+          {card.faceUp && <AceLabel cardId={card.cardId} />}
           {i === n - 1 && info && <TopBadges info={info} />}
+          {i === n - 1 && <StackCount under={n - 1} />}
         </StackCard>
       ))}
       {stack.linked.length > 0 && (

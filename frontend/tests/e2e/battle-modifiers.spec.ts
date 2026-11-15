@@ -206,13 +206,12 @@ test.describe('modifier dialogs', () => {
     await dialog.getByRole('button', { name: 'DP plus' }).click();
     await dialog.getByRole('button', { name: 'Security Attack plus' }).click();
     const marker = (name: string) => dialog.getByRole('group', { name });
-    await expect(
-      marker('(Un)Mark as taunted 💢').getByRole('button', { name: 'Leave' }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    await marker('(Un)Mark as sick / stunned 💫')
-      .getByRole('button', { name: 'Mark', exact: true })
-      .click();
-    await marker('(Un)Mark as taunted 💢').getByRole('button', { name: 'Unmark' }).click();
+    await expect(marker('Taunted').getByRole('button', { name: 'Leave' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await marker('Sick').getByRole('button', { name: 'Mark', exact: true }).click();
+    await marker('Taunted').getByRole('button', { name: 'Unmark' }).click();
     await page.screenshot({ path: `${SHOTS}/battle-modifiers.png` });
     const logBefore = (await state(page)).log.length;
     await save.click();

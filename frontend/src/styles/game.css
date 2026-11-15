@@ -453,6 +453,26 @@ img[data-menu='opp'] {
   }
 }
 
+/* TAUNT (human 2026-11-15): the 💢 on a taunted top card zooms gently in and out. `scale` only, so
+   the badge's centring `translate` stays; compositor-only. */
+@keyframes taunt-pulse {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.18;
+  }
+}
+.taunt-pulse {
+  animation: taunt-pulse 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .taunt-pulse {
+    animation: none;
+  }
+}
+
 /*
  * Indicator target (human 2026-10-27): a short ring pulse in the indicator's colour on the aimed
  * card wrapper or zone element (`data-aimed`, set by `effectBeams.ts`), three pulses then a
@@ -832,6 +852,11 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
 }
 .tilt-pad {
   padding: var(--tilt-y) var(--tilt-x);
+  /* SICK (ADR-087): the swirl's artwork (a quarter card wide, centred 2 px inside the top-left corner) on
+     a 30°-tilted top card reaches about 0.28 w above the untilted box; 0.125 w + 4 px on top of
+     the tilt clearance leaves room for it (sized for the earlier 5 px outward offset, kept as
+     headroom); a tall fan scrolls without clipping it. */
+  padding-top: calc(var(--tilt-y) + var(--card-w) * 0.125 + 4px);
 }
 
 /* Opponent stacks: the same fan as the own (column-reverse, top card uppermost); like the own

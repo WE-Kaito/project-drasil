@@ -1,4 +1,4 @@
-import { faFaceDizzy, faShield, faShieldHalved } from '@fortawesome/free-solid-svg-icons';
+import { faShield, faShieldHalved } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { TopCardInfo } from '../../../../state/topCardInfo';
 
@@ -16,30 +16,18 @@ export const colorEmoji = (c: string) => COLOR_EMOJI[c] ?? '';
 /**
  * Badges over a stack's top card (legacy Card.tsx spans): DP top right (green above, pink below
  * the printed DP), security-attack modifier top left on a shield, "treated as" colours at the top
- * centre, keyword tags down the right edge (all inside the card box, so fixed cells never clip them), level bottom left, ACE bottom right. SICK / TAUNT /
- * IMMUNE are static overlays (no infinite animations) painted underneath every badge. Pure presentation of the precomputed info.
+ * centre, keyword tags down the right edge (all inside the card box, so fixed cells never clip
+ * them), level bottom left, ACE in the bottom-left corner. IMMUNE is a static overlay under every badge; SICK
+ * (the looping `sick.png` APNG, ADR-087, divergence #128) at the top-left and TAUNT (a pulsing 💢)
+ * at the top-right corner paint above all of them (human 2026-11-15). Pure presentation of the
+ * precomputed info.
  */
 export function TopBadges({ info }: { info: TopCardInfo }) {
   const mega = (info.level ?? 0) >= 6;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-20 select-none">
-      {/* The overlays come first: positioned siblings paint in DOM order, so every badge and
-          keyword chip below stays readable on top of SICK / TAUNT / IMMUNE (human 2026-11-06). */}
-      {info.sick && (
-        <span
-          data-testid="overlay-sick"
-          title="Sick / stunned"
-          className="absolute inset-x-1 top-1 bottom-1/4 grid place-items-center rounded bg-[rgba(1,78,114,0.35)] text-[22px] text-[goldenrod] drop-shadow-[0_0_4px_black]"
-        >
-          <FontAwesomeIcon icon={faFaceDizzy} />
-        </span>
-      )}
-      {info.taunt && (
-        <span
-          data-testid="overlay-taunt"
-          className="absolute inset-0 rounded-[5px] shadow-[0_0_10px_3px_rgba(255,0,0,0.7),inset_0_0_10px_3px_rgba(255,0,0,0.5)]"
-        />
-      )}
+      {/* IMMUNE comes first: positioned siblings paint in DOM order, so every badge and keyword
+          chip below stays readable on top of it (human 2026-11-06). */}
       {info.immune && (
         <span
           data-testid="overlay-immune"
@@ -98,18 +86,40 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
         <span
           data-testid="badge-level"
           data-mega={mega}
-          className="absolute bottom-[17%] left-1 font-awsum text-[13px] text-[ghostwhite] drop-shadow-[0_0_1px_black] data-[mega=true]:bottom-[7%] min-[768px]:text-[15px]"
+          data-ace={info.ace !== null}
+          // Flush with the card's left edge on black, square left / rounded right corners (human
+          // 2026-11-15); with an ACE label it keeps a gap above it.
+          className="absolute bottom-[calc(17%-3px)] left-0 rounded-r-[5px] bg-black p-[2px] font-awsum text-[13px] leading-none text-[ghostwhite] data-[mega=true]:bottom-[calc(7%-3px)] data-[ace=true]:bottom-[max(calc(17%-3px),21px)] data-[mega=true]:data-[ace=true]:bottom-[max(calc(7%-3px),21px)] min-[768px]:text-[15px]"
         >
           <span className="text-[0.55em]">Lv.</span>
           {info.level}
         </span>
       )}
-      {info.ace && (
+      {/* SICK and TAUNT paint above every badge, incl. the security-attack shield and the DP
+          (human 2026-11-15): positioned siblings paint in DOM order, so they come last. */}
+      {info.sick && (
+        // The APNG: 76² with 10 px glow padding around a 56² artwork, so a 34 % wide box shows the
+        // artwork at a quarter of the card width; its centre sits 2 px inside the top-left corner
+        // (human 2026-11-15; before: 5 px outside).
+        // Inside the top card's box, so it turns with a suspended card like the other badges.
+        <img
+          data-testid="overlay-sick"
+          src="/animations/sick.png"
+          alt=""
+          aria-hidden
+          draggable={false}
+          decoding="async"
+          className="pointer-events-none absolute top-[2px] left-[2px] aspect-square w-[34%] max-w-none -translate-1/2"
+        />
+      )}
+      {info.taunt && (
+        // The label's 💢, centred on the top-right corner, gently zooming in and out with a faint
+        // crimson glow (human 2026-11-15; before: a red glow around the whole card).
         <span
-          data-mega={mega}
-          className="absolute right-1 bottom-[17%] bg-[linear-gradient(320deg,#dedede,#8f8f8f)] bg-clip-text font-sakana text-[11px] leading-none text-transparent drop-shadow-[0_0_1px_black] data-[mega=true]:bottom-[7%]"
+          data-testid="overlay-taunt"
+          className="taunt-pulse absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 text-[calc(var(--card-w)*0.22)] leading-none drop-shadow-[0_0_3px_rgba(220,20,60,0.55)]"
         >
-          {info.ace}
+          💢
         </span>
       )}
     </div>

@@ -1,0 +1,159 @@
+import { applyAction, indexCards, resolveCard, type Action, type GameState } from '@drasil/shared';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  RPS_DECIDED,
+  installColyseusMock,
+  seatInfo,
+  startedGame,
+  type GameScenario,
+} from './colyseusMock';
+import { APPMON, CARDS, FIXTURE_DECK, SHOTS, loggedIn } from './gameFixtures';
+
+/*
+ * Stack count (human 2026-11-14, divergence #127): the top card of every battle-area / breeding
+ * stack shows "+X" (X = cards under it, linked cards not counted) on a silver-white tab in its
+ * bottom-right corner, hidden at X = 0; on the own half, the opponent's and the spectator's view.
+ * Online mock: the viewer is seat 1 ("Tamer"), Amy seat 0.
+ */
+
+const GAME_ID = 'g-stack-count';
+const ctx = { catalog: (id: string) => resolveCard(indexCards(CARDS), id) };
+
+function game(): GameState {
+  // one Gallantmon (ACE overflow) per deck for the ACE label under a top card
+  const main = [...FIXTURE_DECK.main.slice(0, -1), 'ST7-09'];
+  let s = startedGame([...main], [...FIXTURE_DECK.egg], [...main], [...FIXTURE_DECK.egg]);
+  const apply = (a: Action) => {
+    const r = applyAction(s, a, ctx);
+    if (r.rejected) throw new Error(`${a.type}: ${r.rejected}`);
+    s = r.state;
+  };
+  const find = (seat: 0 | 1, cardId: string) => {
+    const p = s.players[seat];
+    return [...p.hand, ...p.deck].find((c) => c.cardId === cardId)!;
+  };
+  const stackOf = (seat: 0 | 1, size: number) => {
+    apply({ type: 'moveCard', seat, uid: find(seat, 'BT1-009').uid, to: { kind: 'newStack' } });
+    const id = s.players[seat].battleArea.at(-1)!.id;
+    for (let i = 1; i < size; i++)
+      apply({
+        type: 'moveCard',
+        seat,
+        uid: find(seat, 'BT1-009').uid,
+        to: { kind: 'stack', stackId: id, position: 'top' },
+      });
+    return id;
+  };
+  apply({ type: 'setBootStage', seat: 0, stage: 3 });
+  for (const seat of [0, 1] as const) {
+    const three = stackOf(seat, 3);
+    // a linked card sits beside the stack, not under it: still "+2"
+    apply({ type: 'attachLinked', seat, uid: find(seat, APPMON).uid, stackId: three });
+    stackOf(seat, 1);
+    const two = stackOf(seat, 2);
+    apply({ type: 'toggleSuspend', seat, stackId: two });
+    apply({ type: 'hatch', seat });
+    apply({ type: 'moveCard', seat, uid: find(seat, 'BT1-009').uid, to: { kind: 'breeding' } });
+    // ACE under a top card: Gallantmon at the bottom, a Guilmon on it
+    apply({
+      type: 'moveCard',
+      seat,
+      uid: find(seat, 'ST7-09').uid,
+      to: { kind: 'newStack' },
+      faceUp: true,
+    });
+    apply({
+      type: 'moveCard',
+      seat,
+      uid: find(seat, 'BT1-009').uid,
+      to: { kind: 'stack', stackId: s.players[seat].battleArea.at(-1)!.id, position: 'top' },
+    });
+  }
+  return s;
+}
+
+const STATE = game();
+
+function scenario(me: 'seat' | 'spectator'): GameScenario {
+  const seat = (id: string, name: string) => ({
+    ...seatInfo(id, name, 'pteromon', 'Fixture Deck'),
+    mulliganDecided: true,
+  });
+  return {
+    gameId: GAME_ID,
+    rps: RPS_DECIDED,
+    snapshot: { seq: 20, state: STATE },
+    info: {
+      gameId: GAME_ID,
+      format: 'standard',
+      spectators: me === 'spectator' ? 1 : 0,
+      seats: [seat('u-amy', 'Amy'), me === 'seat' ? seat('u1', 'Tamer') : seat('u-bob', 'Bob')],
+    },
+  };
+}
+
+const stackEl = (page: Page, id: string) => page.locator(`[data-stack-id="${id}"]`);
+
+/** The pill sits inside the stack's top card, in its bottom-right quarter. */
+async function expectCorner(stack: Locator, text: string) {
+  const pill = stack.getByTestId('stack-count');
+  await expect(pill).toHaveText(text);
+  await expect(pill).toHaveCount(1);
+  await expect(pill).toHaveCSS('background-color', 'rgb(228, 230, 234)');
+  const top = stack.locator('.stack-card').last();
+  await expect(top.getByTestId('stack-count')).toHaveCount(1);
+  const card = (await top.locator('img[data-card-uid]').boundingBox())!;
+  const box = (await pill.boundingBox())!;
+  expect(box.x + box.width / 2).toBeGreaterThan(card.x + card.width / 2);
+  expect(box.y + box.height / 2).toBeGreaterThan(card.y + card.height / 2);
+}
+
+async function expectSeat(page: Page, seat: 0 | 1) {
+  const [three, one, two] = STATE.players[seat].battleArea.map((x) => x.id) as [
+    string,
+    string,
+    string,
+  ];
+  await expectCorner(stackEl(page, three), '+2');
+  await expect(stackEl(page, one).getByTestId('stack-count')).toHaveCount(0);
+  await expectCorner(stackEl(page, two), '+1');
+  await expectCorner(stackEl(page, STATE.players[seat].breedingArea!.id), '+1');
+  // ACE labels on every face-up stack card, not only the top (human 2026-11-15, #131)
+  const ace = stackEl(page, STATE.players[seat].battleArea.at(-1)!.id);
+  await expect(ace.getByTestId('badge-ace')).toHaveCount(1);
+  await expect(ace.locator('.stack-card').first().getByTestId('badge-ace')).toHaveText('ACE-4');
+  await expect(ace.locator('.stack-card').last().getByTestId('badge-ace')).toHaveCount(0);
+}
+
+for (const size of [
+  { tag: 'desktop', width: 1440, height: 900 },
+  { tag: 'mobile', width: 844, height: 390 },
+]) {
+  test.describe(`stack count, ${size.tag}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test('top cards show +X on both halves, hidden on single cards', async ({ page }) => {
+      await loggedIn(page);
+      await installColyseusMock(page, scenario('seat'));
+      await page.goto(`/game/${GAME_ID}`);
+      await expect(stackEl(page, STATE.players[0].battleArea[0]!.id)).toBeVisible();
+      await expectSeat(page, 1);
+      await expectSeat(page, 0);
+      await page.mouse.move(1, 1);
+      await page.screenshot({ path: `${SHOTS}/stack-count-${size.tag}.png` });
+    });
+  });
+}
+
+test.describe('stack count, spectator', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('a spectator sees the counts of both seats', async ({ page }) => {
+    await loggedIn(page);
+    await installColyseusMock(page, scenario('spectator'));
+    await page.goto(`/game/${GAME_ID}`);
+    await expect(page.getByTestId('spectator-badge')).toBeVisible();
+    await expectSeat(page, 0);
+    await expectSeat(page, 1);
+  });
+});

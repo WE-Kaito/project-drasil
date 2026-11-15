@@ -259,7 +259,7 @@ for (const size of [
   { tag: '1920', width: 1920, height: 1080 },
   { tag: '2560', width: 2560, height: 1440 },
 ]) {
-  test.describe(`markers under badges, ${size.tag}`, () => {
+  test.describe(`markers and badges, ${size.tag}`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
     test('keyword chips and badges stay on top of SICK / TAUNT / IMMUNE', async ({ page }) => {
@@ -286,12 +286,89 @@ for (const size of [
           'Jamming',
         ]);
         for (const chip of await stack.getByTestId('badge-keyword').all()) await expectOnTop(chip);
-        await expectOnTop(stack.getByTestId('badge-dp'));
         await expectOnTop(stack.getByTestId('badge-level'));
+        // SICK and TAUNT paint above the DP and the security-attack shield (human 2026-11-15)
+        await expect(stack.getByTestId('overlay-taunt')).toHaveText('💢');
+        const after = await stack.evaluate((el) => {
+          const q = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+          // 4 = Node.DOCUMENT_POSITION_FOLLOWING (no DOM globals in the e2e tsconfig)
+          const later = (a: ReturnType<typeof q>, b: ReturnType<typeof q>) =>
+            !!a && !!b && !!(b.compareDocumentPosition(a) & 4);
+          return (
+            later(q('overlay-taunt'), q('badge-dp')) && later(q('overlay-sick'), q('badge-dp'))
+          );
+        });
+        expect(after).toBe(true);
       }
-      await expectOnTop(opp.getByTestId('badge-secatk'));
       await page.mouse.move(1, 1);
       await page.screenshot({ path: `${SHOTS}/sick-chips-${size.tag}.png` });
+    });
+  });
+}
+
+/*
+ * SICK as the swirl APNG (human 2026-11-14, ADR-087, divergence #128): one decorative image per
+ * sick top card, own and opponent, centred 5 px outside the card's top-left corner, its artwork a
+ * quarter of the card width (the image box is 34 %: 10 px glow padding around 56 of 76 px). No
+ * darkening overlay any more.
+ */
+for (const size of [
+  { tag: 'compact-844', width: 844, height: 390 },
+  { tag: '1440', width: 1440, height: 900 },
+]) {
+  test.describe(`SICK swirl, ${size.tag}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test('the APNG sits centred 2 px inside the top-left corner', async ({ page }) => {
+      await loggedIn(page);
+      await installColyseusMock(page, {
+        ...scenario('seat'),
+        snapshot: { seq: 20, state: allMarkersGame() },
+      });
+      await page.goto(`/game/${GAME_ID}`);
+      const opp = oppStack(page, STACK_A.id);
+      const own = page.getByTestId('board-stack').first();
+      for (const stack of [opp, own]) {
+        const img = stack.getByTestId('overlay-sick');
+        await expect(img).toHaveCount(1);
+        await expect(img).toHaveAttribute('src', '/animations/sick.png');
+        await expect(img).toHaveAttribute('alt', '');
+        await expect(img).toHaveAttribute('aria-hidden', 'true');
+        await expect(img).toHaveJSProperty('complete', true);
+        // Card-local layout boxes (offset*: untransformed), so the compact table's perspective
+        // and a suspension tilt do not skew the check; with the -50 % translate the image's
+        // centre is its left / top offset.
+        const g = await img.evaluate((el) => {
+          // structural types: the e2e tsconfig has no DOM lib
+          type Box = {
+            offsetLeft: number;
+            offsetTop: number;
+            offsetWidth: number;
+            offsetHeight: number;
+          };
+          const box = el as unknown as Box & { naturalWidth: number };
+          const card = el.closest('.stack-card') as unknown as Box;
+          const style = el.ownerDocument.defaultView!.getComputedStyle(el);
+          // Tailwind's `-translate-1/2` is the CSS `translate` property ("x y", px or %).
+          const [tx = '0', ty = tx] = style.translate.split(' ');
+          const px = (v: string, size: number) =>
+            v.endsWith('%') ? (parseFloat(v) / 100) * size : parseFloat(v) || 0;
+          return {
+            cx: box.offsetLeft + px(tx, box.offsetWidth) + box.offsetWidth / 2,
+            cy: box.offsetTop + px(ty, box.offsetHeight) + box.offsetHeight / 2,
+            ratio: box.offsetWidth / card.offsetWidth,
+            loaded: box.naturalWidth,
+            pe: style.pointerEvents,
+          };
+        });
+        expect(g.loaded).toBe(76);
+        expect(g.pe).toBe('none');
+        expect(Math.abs(g.cx - 2)).toBeLessThan(1);
+        expect(Math.abs(g.cy - 2)).toBeLessThan(1);
+        expect(Math.abs(g.ratio - 0.34)).toBeLessThan(0.02);
+      }
+      await page.mouse.move(1, 1);
+      await page.screenshot({ path: `${SHOTS}/sick-apng-${size.tag}.png` });
     });
   });
 }

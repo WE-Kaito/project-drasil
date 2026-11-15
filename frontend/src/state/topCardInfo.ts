@@ -43,6 +43,13 @@ const sameColors = (a: readonly string[], b: readonly string[]) => {
 /** Legacy `getNumericModifier`: sign-prefixed number, empty for zero. */
 export const numericModifier = (n: number): string => (n === 0 ? '' : n > 0 ? `+${n}` : `${n}`);
 
+/** Legacy `ACE-<digit after the first "-">` of the card's ACE (Overflow) effect, or null. */
+export function aceLabel(card: Pick<Card, 'aceEffect'> | undefined): string | null {
+  const aceEffect = card?.aceEffect ?? null;
+  if (!aceEffect) return null;
+  return `ACE-${aceEffect[aceEffect.indexOf('-') + 1] ?? ''}`;
+}
+
 const caches = {
   battleArea: new WeakMap<BoardStack, TopCardInfo | null>(),
   breedingArea: new WeakMap<BoardStack, TopCardInfo | null>(),
@@ -90,8 +97,6 @@ function compute(
     modifiable && (printed !== null || tamerDp)
       ? Math.max(0, (printed ?? 0) + linkDp + m.plusDp)
       : null;
-  const aceEffect = card?.aceEffect ?? null;
-  const aceDigit = aceEffect ? aceEffect[aceEffect.indexOf('-') + 1] : null;
   const keywords = [...new Set([...detected, ...(modifiable ? m.keywords : [])])].filter(
     (k) => !MARKER_KEYWORDS.includes(k),
   );
@@ -101,7 +106,7 @@ function compute(
     dpTrend: dp === null ? 0 : printed !== null && dp < printed ? -1 : dp === printed ? 0 : 1,
     secAtk: modifiable ? numericModifier(m.plusSecurityAttacks + detectedSecAtk) : '',
     level: card?.level ?? null,
-    ace: aceEffect ? `ACE-${aceDigit ?? ''}` : null,
+    ace: aceLabel(card),
     keywords,
     colors: modifiable && card && !sameColors(m.colors, card.color) ? [...m.colors] : [],
     sick: markers.has('SICK'),

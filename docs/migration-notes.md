@@ -971,3 +971,17 @@
 - Created: shared `types/discordFeed.ts` (`DiscordFeedMessage`, `DiscordFeedImage`, `DiscordFeedUnavailable`); backend `discord/feed.ts` (`createDiscordFeed`, `mapFeedMessages`), `http/discord.ts` (`GET /api/discord/feed`), `tests/discordFeed.test.ts`; frontend `data/useDiscordFeed.ts`, `components/features/home/DiscordFeed.tsx`, `components/features/home/discordText.tsx` (safe markdown subset), e2e `tests/e2e/home-discord-feed.spec.ts`.
 - Changed: shared `index.ts`; backend `env.ts` (optional `DISCORD_BOT_TOKEN`, `DISCORD_FEED_CHANNEL_ID`), `http/app.ts` (mount `/api/discord`); frontend `features/home/HomePage.tsx` (menu + feed row); `.env.example`; `CLAUDE.md` (env list).
 - Assets copied: none. Divergences: none (new feature). ADR-086. Backend redeploy needed; env vars set by the human locally and in Railway.
+
+## 2026-11-14 — Stack count on battle-area / breeding top cards (human request)
+
+- Old code provided: none (new behaviour).
+- Created: frontend `components/features/game/zones/StackCount.tsx`, e2e `tests/e2e/stack-count.spec.ts`.
+- Changed: frontend `zones/StackView.tsx`, `zones/OpponentZones.tsx` (`ReadonlyStack`), `zones/TopBadges.tsx` (ACE clears the pill).
+- Assets copied: none. Divergences: #127. No backend change.
+
+## 2026-11-14 — SICK marker as the swirl APNG (human request)
+
+- Old code provided: none (the human's Lottie `frontend/public/animations/sick.json`).
+- Created: `frontend/public/animations/sick.png` (APNG converted once in the scratchpad, ADR-087; `sick.json` kept as the source).
+- Changed: frontend `zones/TopBadges.tsx` (SICK `<img>` instead of the darkening + `faFaceDizzy`), `styles/game.css` (`.tilt-pad` top clearance), e2e `tests/e2e/opponent-stack-displays.spec.ts` (SICK swirl geometry at compact-844 and 1440).
+- Assets copied: none (the APNG is derived from the human's JSON). Divergences: #128. No backend change.

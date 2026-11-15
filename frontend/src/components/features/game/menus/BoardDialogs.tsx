@@ -10,7 +10,7 @@ import {
 } from '@drasil/shared';
 import { faMinus, faPlus } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useGameStore } from '../../../../state/gameStore';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { GlassCheckbox } from '../../../atoms/GlassCheckbox';
@@ -261,12 +261,21 @@ function ModifierStepper({
   );
 }
 
-/** The three marker toggles, legacy labels and order. */
-const MARKERS: { key: MarkerKeyword; label: string }[] = [
-  { key: 'SICK', label: '(Un)Mark as sick / stunned 💫' },
-  { key: 'TAUNT', label: '(Un)Mark as taunted 💢' },
-  { key: 'IMMUNE', label: '(Un)Mark as immune' },
+/**
+ * The three marker toggles, legacy order; short labels with their emoji (human 2026-11-15; legacy:
+ * "(Un)Mark as sick / stunned 💫", "(Un)Mark as taunted 💢", "(Un)Mark as immune").
+ */
+const MARKERS: { key: MarkerKeyword; name: string; emoji: ReactNode }[] = [
+  { key: 'SICK', name: 'Sick', emoji: '💫' },
+  { key: 'TAUNT', name: 'Taunted', emoji: '💢' },
+  { key: 'IMMUNE', name: 'Immune', emoji: <span className="text-[cornflowerblue]">⛨</span> },
 ];
+
+const markerLabel = (name: string, emoji: ReactNode) => (
+  <>
+    {name} {emoji}
+  </>
+);
 
 function ModifierForm({
   uid,
@@ -353,14 +362,16 @@ function ModifierForm({
             </button>
           ))}
       </div>
-      {MARKERS.map(({ key, label }) => (
-        <GlassCheckbox
-          key={key}
-          label={label}
-          checked={m.keywords.includes(key)}
-          onChange={() => toggleMarker(key)}
-        />
-      ))}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        {MARKERS.map(({ key, name, emoji }) => (
+          <GlassCheckbox
+            key={key}
+            label={markerLabel(name, emoji)}
+            checked={m.keywords.includes(key)}
+            onChange={() => toggleMarker(key)}
+          />
+        ))}
+      </div>
       <fieldset className="rounded-lg border border-white/15 p-2">
         <legend className="px-1 text-xs text-white/70">Add Keyword Tag</legend>
         <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
@@ -484,14 +495,9 @@ function BattleModifierForm() {
         onMinus={() => setPlusSec(plusSec - 1)}
         onPlus={() => setPlusSec(plusSec + 1)}
       />
-      {MARKERS.map(({ key, label }) => (
-        <div
-          key={key}
-          role="group"
-          aria-label={label}
-          className="flex flex-wrap items-center gap-1"
-        >
-          <span className="w-52 text-sm">{label}</span>
+      {MARKERS.map(({ key, name, emoji }) => (
+        <div key={key} role="group" aria-label={name} className="flex flex-wrap items-center gap-1">
+          <span className="w-24 text-sm">{markerLabel(name, emoji)}</span>
           {MARKER_CHOICES.map((c) => (
             <button
               key={c.label}
