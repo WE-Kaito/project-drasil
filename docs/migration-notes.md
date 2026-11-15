@@ -985,3 +985,10 @@
 - Created: `frontend/public/animations/sick.png` (APNG converted once in the scratchpad, ADR-087; `sick.json` kept as the source).
 - Changed: frontend `zones/TopBadges.tsx` (SICK `<img>` instead of the darkening + `faFaceDizzy`), `styles/game.css` (`.tilt-pad` top clearance), e2e `tests/e2e/opponent-stack-displays.spec.ts` (SICK swirl geometry at compact-844 and 1440).
 - Assets copied: none (the APNG is derived from the human's JSON). Divergences: #128. No backend change.
+
+## 2026-11-15 — Keyword overflow button, 10 keyword tags (human request)
+
+- Old code provided: none (new behaviour; legacy limit 6 known from the ported modifier menu).
+- Created: frontend `components/features/game/zones/KeywordOverflow.tsx` (`KeywordTag`, `KeywordOverflow`), e2e `tests/e2e/keyword-overflow.spec.ts`.
+- Changed: shared `automations/modifiers.ts` (`MAX_KEYWORDS` 10), `types/state.ts` (comment only), `tests/reducer/cardActions.test.ts`; frontend `zones/TopBadges.tsx` (one column, overflow button, per-badge `aria-hidden`), `menus/BoardDialogs.tsx` (dialog limit from `MAX_KEYWORDS`, markers not counted), `index.css` (`--kw-scale` on `keyword-tag`).
+- Assets copied: none. Divergences: #134. Backend redeploy needed (shared validation).

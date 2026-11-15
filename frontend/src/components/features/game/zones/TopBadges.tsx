@@ -1,6 +1,17 @@
 import { faShield, faShieldHalved } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { useSmallCards } from '../../../../state/compact';
 import type { TopCardInfo } from '../../../../state/topCardInfo';
+import { KeywordOverflow, KeywordTag } from './KeywordOverflow';
+
+/**
+ * How many keyword tags a field card shows before the "+X" button (human 2026-11-15): all of up to
+ * 4, else the first 3; with small cards (61×85 and below) all of up to 2, else the first 1.
+ */
+export function keywordsShown(count: number, small: boolean): number {
+  if (small) return count >= 3 ? 1 : count;
+  return count > 4 ? 3 : count;
+}
 
 const COLOR_EMOJI: Record<string, string> = {
   Red: '🔴',
@@ -16,20 +27,23 @@ export const colorEmoji = (c: string) => COLOR_EMOJI[c] ?? '';
 /**
  * Badges over a stack's top card (legacy Card.tsx spans): DP top right (green above, pink below
  * the printed DP), security-attack modifier top left on a shield, "treated as" colours at the top
- * centre, keyword tags down the right edge (all inside the card box, so fixed cells never clip
- * them), level bottom left, ACE in the bottom-left corner. IMMUNE is a static overlay under every badge; SICK
+ * centre, keyword tags in one column down the right edge (all inside the card box, so fixed cells
+ * never clip them; more than 4: the first 3 and a "+X" button opening all of them, divergence #134), level bottom left, ACE in the bottom-left corner. IMMUNE is a static overlay under every badge; SICK
  * (the looping `sick.png` APNG, ADR-087, divergence #128) at the top-left and TAUNT (a pulsing 💢)
  * at the top-right corner paint above all of them (human 2026-11-15). Pure presentation of the
- * precomputed info.
+ * precomputed info. The layer takes no pointer events; only the "+X" button does. Every badge is
+ * aria-hidden, the button is not.
  */
 export function TopBadges({ info }: { info: TopCardInfo }) {
+  const shown = keywordsShown(info.keywords.length, useSmallCards());
   const mega = (info.level ?? 0) >= 6;
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-20 select-none">
+    <div className="pointer-events-none absolute inset-0 z-20 select-none">
       {/* IMMUNE comes first: positioned siblings paint in DOM order, so every badge and keyword
           chip below stays readable on top of it (human 2026-11-06). */}
       {info.immune && (
         <span
+          aria-hidden
           data-testid="overlay-immune"
           title="Unaffected by effects"
           className="absolute top-1/2 left-1/2 grid size-7 -translate-1/2 place-items-center rounded-full border border-[rgba(190,235,255,0.9)] bg-[rgba(8,31,48,0.88)] text-[#9fe4ff] shadow-[0_0_6px_2px_rgba(71,190,255,0.6)]"
@@ -39,6 +53,7 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
       )}
       {info.dp !== null && (
         <span
+          aria-hidden
           data-testid="badge-dp"
           data-trend={info.dpTrend}
           className="absolute -top-px right-0 rounded-[3px] border border-[#8b91fd] bg-[rgba(21,21,21,0.9)] px-0.5 pt-[3px] pb-px font-awsum text-[12px] leading-[0.9] text-[ghostwhite] shadow-[0_0_2px_black] data-[trend=-1]:text-[#ff2190] data-[trend=1]:text-[#49fcbd] min-[768px]:text-[14px]"
@@ -48,6 +63,7 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
       )}
       {info.secAtk && (
         <span
+          aria-hidden
           data-testid="badge-secatk"
           data-negative={info.secAtk.startsWith('-')}
           className="absolute top-0 left-0 grid size-6 place-items-center font-awsum text-[12px] text-[#49fcbd] data-[negative=true]:text-[#ff2190]"
@@ -61,6 +77,7 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
       )}
       {info.colors.length > 0 && (
         <span
+          aria-hidden
           data-testid="badge-colors"
           className="absolute top-0.5 left-1/2 flex -translate-x-1/2 gap-0.5 text-[10px]"
         >
@@ -69,21 +86,9 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
           ))}
         </span>
       )}
-      {info.keywords.length > 0 && (
-        <span className="absolute top-5 right-0 flex max-h-[70%] flex-col flex-wrap-reverse gap-0.5">
-          {info.keywords.map((k) => (
-            <span
-              key={k}
-              data-testid="badge-keyword"
-              className="h-4 rounded-full bg-[rgba(110,48,5,0.9)] px-1.5 text-[10px] leading-4 text-[ghostwhite]"
-            >
-              {k}
-            </span>
-          ))}
-        </span>
-      )}
       {info.level !== null && (
         <span
+          aria-hidden
           data-testid="badge-level"
           data-mega={mega}
           data-ace={info.ace !== null}
@@ -116,10 +121,23 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
         // The label's 💢, centred on the top-right corner, gently zooming in and out with a faint
         // crimson glow (human 2026-11-15; before: a red glow around the whole card).
         <span
+          aria-hidden
           data-testid="overlay-taunt"
           className="taunt-pulse absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 text-[calc(var(--card-w)*0.22)] leading-none drop-shadow-[0_0_3px_rgba(220,20,60,0.55)]"
         >
           💢
+        </span>
+      )}
+      {/* Keywords last: the topmost badges, over SICK / TAUNT and the stack count (human
+          2026-11-15). */}
+      {info.keywords.length > 0 && (
+        <span className="absolute top-5 right-0 flex flex-col items-end gap-0.5">
+          {info.keywords.slice(0, shown).map((k) => (
+            <KeywordTag key={k} keyword={k} testId="badge-keyword" aria-hidden />
+          ))}
+          {shown < info.keywords.length && (
+            <KeywordOverflow keywords={info.keywords.slice(shown)} />
+          )}
         </span>
       )}
     </div>

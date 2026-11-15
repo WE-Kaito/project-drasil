@@ -241,14 +241,22 @@ function allMarkersGame(): GameState {
   return s;
 }
 
-/** The badge's centre is its own topmost pixel (pointer events forced on, test-only). */
-async function expectOnTop(badge: Locator) {
+/**
+ * The badge's centre is its own topmost pixel (pointer events forced on, test-only); with
+ * `underKeywords`, a keyword tag on top counts too (the keyword column is the topmost layer,
+ * human 2026-11-15, and may reach the level on small cards).
+ */
+async function expectOnTop(badge: Locator, underKeywords = false) {
   await expect(badge).toBeVisible();
-  const onTop = await badge.evaluate((el) => {
+  const onTop = await badge.evaluate((el, kw) => {
     const r = el.getBoundingClientRect();
     const hit = el.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return hit === el || el.contains(hit);
-  });
+    return (
+      hit === el ||
+      el.contains(hit) ||
+      (kw && !!hit?.closest('[data-testid="badge-keyword"],[data-testid="keyword-overflow"]'))
+    );
+  }, underKeywords);
   expect(onTop, await badge.innerText()).toBe(true);
 }
 
@@ -280,13 +288,15 @@ for (const size of [
       for (const stack of [opp, own]) {
         await expect(stack.getByTestId('overlay-taunt')).toHaveCount(1);
         await expect(stack.getByTestId('overlay-immune')).toHaveCount(1);
-        await expect(stack.getByTestId('badge-keyword')).toHaveText([
-          'Piercing',
-          'Blocker',
-          'Jamming',
-        ]);
+        // small cards (61×85 and below: up to 752 px high) fold 3 keywords to 1 + "+2" (human
+        // 2026-11-15)
+        const small = size.height <= 752;
+        await expect(stack.getByTestId('badge-keyword')).toHaveText(
+          small ? ['Piercing'] : ['Piercing', 'Blocker', 'Jamming'],
+        );
+        if (small) await expect(stack.getByTestId('keyword-overflow')).toHaveText('+2');
         for (const chip of await stack.getByTestId('badge-keyword').all()) await expectOnTop(chip);
-        await expectOnTop(stack.getByTestId('badge-level'));
+        await expectOnTop(stack.getByTestId('badge-level'), true);
         // SICK and TAUNT paint above the DP and the security-attack shield (human 2026-11-15)
         await expect(stack.getByTestId('overlay-taunt')).toHaveText('💢');
         const after = await stack.evaluate((el) => {

@@ -468,9 +468,10 @@ function ReadonlyStack({
         >
           <Face card={c} field />
           {i > 0 && <UnderEdge />}
+          {/* the count first and a layer lower: everything on the card paints over it */}
+          {i === stack.cards.length - 1 && <StackCount under={i} />}
           {c.faceUp && <AceLabel cardId={c.cardId} />}
           {i === stack.cards.length - 1 && info && <TopBadges info={info} />}
-          {i === stack.cards.length - 1 && <StackCount under={i} />}
         </div>
       ))}
       {/* Linked cards like the own (mirrored vertically only: they peek out right as well). */}

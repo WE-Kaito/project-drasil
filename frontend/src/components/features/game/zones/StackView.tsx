@@ -118,9 +118,10 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
           tilted={stack.suspended && i === n - 1}
           under={i > 0}
         >
+          {/* the count first and a layer lower: everything on the card paints over it */}
+          {i === n - 1 && <StackCount under={n - 1} />}
           {card.faceUp && <AceLabel cardId={card.cardId} />}
           {i === n - 1 && info && <TopBadges info={info} />}
-          {i === n - 1 && <StackCount under={n - 1} />}
         </StackCard>
       ))}
       {stack.linked.length > 0 && (

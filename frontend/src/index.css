@@ -33,6 +33,27 @@
   }
 }
 
+/* Orange keyword tags (human 2026-11-15): pointed ends left and right, each tip a 120° corner at
+   mid-height running diagonally to the top and bottom edges: tip depth = half the height ×
+   tan(30°) ≈ 0.2887 × height. Sized in em, so it follows each chip's font size; an ancestor's
+   `--kw-scale` (default 1) makes it taller with the same tip angle (the "+X" overflow button). */
+@utility keyword-tag {
+  --kw-h: calc(1.6em * var(--kw-scale, 1));
+  --kw-tip: calc(var(--kw-h) * 0.2887);
+  display: inline-flex;
+  align-items: center;
+  height: var(--kw-h);
+  padding-inline: calc(var(--kw-tip) + 0.2em);
+  clip-path: polygon(
+    var(--kw-tip) 0,
+    calc(100% - var(--kw-tip)) 0,
+    100% 50%,
+    calc(100% - var(--kw-tip)) 100%,
+    var(--kw-tip) 100%,
+    0 50%
+  );
+}
+
 @layer base {
   body {
     @apply min-h-dvh bg-neutral-950 font-sans text-neutral-100 antialiased;

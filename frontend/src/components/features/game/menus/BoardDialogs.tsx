@@ -1,4 +1,6 @@
 import {
+  MARKER_KEYWORDS,
+  MAX_KEYWORDS,
   TOKENS,
   battleAreaModifierTargets,
   detectStackKeywords,
@@ -290,6 +292,7 @@ function ModifierForm({
   const seat = useGameStore((s) => s.seat);
   const { sendAction } = useGameRelay();
   const [m, setM] = useState<Modifiers>(initial);
+  const tagCount = m.keywords.filter((k) => !MARKER_KEYWORDS.includes(k)).length;
   const toggleMarker = (k: string) =>
     setM({
       ...m,
@@ -356,7 +359,7 @@ function ModifierForm({
               type="button"
               title="Remove"
               onClick={() => setM({ ...m, keywords: m.keywords.filter((x) => x !== k) })}
-              className="cursor-pointer rounded-full bg-[rgba(110,48,5,0.9)] px-2 py-0.5 text-xs"
+              className="keyword-tag cursor-pointer bg-[rgba(110,48,5,0.9)] text-xs"
             >
               {k} ✕
             </button>
@@ -379,8 +382,9 @@ function ModifierForm({
             <button
               key={k}
               type="button"
-              // Legacy: the 6-tag limit counted the SICK / TAUNT / IMMUNE markers too.
-              disabled={m.keywords.length >= 6}
+              // At most MAX_KEYWORDS (10) tags, the SICK / TAUNT / IMMUNE markers not counted
+              // (human 2026-11-15, divergence #134; legacy: 6, markers counted).
+              disabled={tagCount >= MAX_KEYWORDS}
               onClick={() => setM({ ...m, keywords: [...m.keywords, k] })}
               className="cursor-pointer rounded-full border border-white/15 px-2 py-0.5 text-xs hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
             >

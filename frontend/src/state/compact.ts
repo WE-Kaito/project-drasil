@@ -17,6 +17,16 @@ export function useCompact(): boolean {
  * viewports keep the compact board, which breaks otherwise. The game page shows
  * the rotate screen instead of the board; the session keeps running underneath.
  */
+/**
+ * Board cards at their two smallest sizes, 61×85 or 57×80 (`game.css` `.game-sizes`: the base
+ * below 391 px width, and every viewport up to 752 px high). Keep in sync with those media rules.
+ */
+export const SMALL_CARDS_QUERY = '(max-width: 390px), (max-height: 752px)';
+
+export function useSmallCards(): boolean {
+  return useMediaQuery(SMALL_CARDS_QUERY);
+}
+
 export const PORTRAIT_PHONE_QUERY = '(min-height: 600px) and (max-width: 599px)';
 
 export function usePortraitPhone(): boolean {
