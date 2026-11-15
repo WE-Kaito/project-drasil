@@ -18,8 +18,9 @@ const ICONS = { off: faVolumeXmark, low: faVolumeLow, high: faVolumeHigh } as co
  * slider is the user gesture that unlocks audio.
  */
 export function SfxVolumeButton({ className }: { className?: string }) {
-  const volume = useSyncExternalStore(sfxSettings.subscribe, sfxSettings.getVolume);
-  const level = volumeLevel(volume);
+  // Only the level (off / low / high): a slider tick re-renders the popover body, not this button
+  // in the header (human 2026-11-14).
+  const level = useSyncExternalStore(sfxSettings.subscribe, getLevel);
   const popover = useSoundPopover();
 
   return (
@@ -31,7 +32,7 @@ export function SfxVolumeButton({ className }: { className?: string }) {
           ref={popover.refs.setReference}
           blur={false}
           size="icon"
-          aria-label={`Sound effects volume, ${volume} %`}
+          aria-label={level === 'off' ? 'Sound effects volume, muted' : 'Sound effects volume'}
           title="Sound effects volume"
           data-testid="sfx-button"
           data-level={level}
@@ -43,22 +44,34 @@ export function SfxVolumeButton({ className }: { className?: string }) {
         </GlassButton>
       </span>
       <SoundPopover popover={popover} label="Sound effects" testId="sfx-popover" className="w-60">
-        <div className="mb-1.5 flex items-center justify-between text-sm">
-          <span className="font-semibold">Sound effects</span>
-          <span data-testid="sfx-volume-value" className="text-sky-100/80 tabular-nums">
-            {volume === 0 ? 'Muted' : `${volume} %`}
-          </span>
-        </div>
-        <GlassRangeSlider
-          label="Sound effects volume"
-          data-testid="sfx-volume"
-          value={volume}
-          onValueChange={(v) => {
-            sfxSettings.setVolume(v);
-            unlockSfx();
-          }}
-        />
+        <SfxVolumePanel />
       </SoundPopover>
+    </>
+  );
+}
+
+const getLevel = () => volumeLevel(sfxSettings.getVolume());
+
+/** The popover body: the only part that follows every volume change. */
+function SfxVolumePanel() {
+  const volume = useSyncExternalStore(sfxSettings.subscribe, sfxSettings.getVolume);
+  return (
+    <>
+      <div className="mb-1.5 flex items-center justify-between text-sm">
+        <span className="font-semibold">Sound effects</span>
+        <span data-testid="sfx-volume-value" className="text-sky-100/80 tabular-nums">
+          {volume === 0 ? 'Muted' : `${volume} %`}
+        </span>
+      </div>
+      <GlassRangeSlider
+        label="Sound effects volume"
+        data-testid="sfx-volume"
+        value={volume}
+        onValueChange={(v) => {
+          sfxSettings.setVolume(v);
+          unlockSfx();
+        }}
+      />
     </>
   );
 }

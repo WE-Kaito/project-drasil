@@ -102,6 +102,52 @@ test.describe('SFX volume', () => {
     await expect(page.getByTestId('sfx-popover')).toHaveCount(0);
   });
 
+  test('the popover clears the header glass and a slider drag leaves the header untouched', async ({
+    page,
+  }) => {
+    await page.goto('/decks');
+    for (const [buttonId, menuId] of [
+      ['sfx-button', 'sfx-popover'],
+      ['radio-button', 'radio-popover'],
+    ] as const) {
+      await page.getByRole('banner').getByTestId(buttonId).click();
+      const menu = page.getByTestId(menuId);
+      await expect(menu).toBeVisible();
+      const header = (await page.getByRole('banner').boundingBox())!;
+      // no glass-on-glass row: the popover starts below the header's bottom edge
+      expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height);
+      await page.keyboard.press('Escape');
+    }
+
+    await page.getByTestId('sfx-button').click();
+    // let the button's hover / press animation settle first
+    await page.mouse.move(0, 600);
+    await page.waitForTimeout(500);
+    // a string script: the e2e tsconfig has no DOM lib
+    await page.evaluate(`(() => {
+      window.__headerMutations = 0;
+      new MutationObserver((records) => {
+        // framer-motion's buttons rewrite their inline transform once on the global pointerup
+        window.__headerMutations += records.filter((r) => r.attributeName !== 'style').length;
+      }).observe(document.querySelector('header'), {
+        subtree: true,
+        attributes: true,
+        childList: true,
+        characterData: true,
+      });
+    })()`);
+    const track = page.getByTestId('sfx-volume').locator('.touch-none');
+    const box = (await track.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.9, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(box.x + box.width * (0.9 - i * 0.025), y);
+    await page.mouse.up();
+    await expect(page.getByTestId('sfx-volume-value')).not.toHaveText('80 %');
+    // 80 % → ~65 % stays "high": not one DOM change in the header
+    expect(await page.evaluate('window.__headerMutations')).toBe(0);
+  });
+
   test('the old "on" flag migrates to 80 %', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('drasil.sfxEnabled', 'true'));
     await page.goto('/decks');

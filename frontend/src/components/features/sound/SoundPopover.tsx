@@ -20,6 +20,25 @@ const outsidePress = (event: MouseEvent) =>
   !(event.target instanceof Element && event.target.closest('[role="listbox"]'));
 
 /**
+ * Gap below the button: at least 8 px, and always enough that the popover starts 4 px below the
+ * bottom edge of the glass bar the button sits in (app header / pinned page bar). The button sits
+ * ~10 px above that edge, so a flat 8 px gap let the popover's glass overlap the bar's bottom row:
+ * two backdrop-filter layers over the same pixels, and Chromium re-composited the bar's blur
+ * strip above the popover on every slider tick (a ~10 px band flickering across the header while
+ * dragging, human 2026-11-14).
+ */
+const clearBar: Parameters<typeof offset>[0] = ({ elements, placement }) => {
+  // Floating UI hands the position reference in as a virtual element; the DOM node is its
+  // `contextElement`.
+  const reference = elements.reference;
+  const node = reference instanceof Element ? reference : reference.contextElement;
+  const bar = node?.closest('header, nav');
+  if (!bar || !placement.startsWith('bottom')) return 8;
+  const gap = bar.getBoundingClientRect().bottom - reference.getBoundingClientRect().bottom;
+  return Math.max(8, Math.ceil(gap) + 4);
+};
+
+/**
  * Open state + Floating UI wiring for the header sound buttons (SFX volume, radio): a click
  * toggles, Escape / outside press closes, placed below-right of the button and shifted into the
  * viewport (8 px padding; compact phones included).
@@ -32,7 +51,7 @@ export function useSoundPopover() {
     placement: 'bottom-end',
     strategy: 'fixed',
     whileElementsMounted: autoUpdate,
-    middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 })],
+    middleware: [offset(clearBar), flip({ padding: 8 }), shift({ padding: 8 })],
   });
   const { getReferenceProps, getFloatingProps } = useInteractions([
     useClick(context),
