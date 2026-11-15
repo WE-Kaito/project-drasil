@@ -1,6 +1,10 @@
 import type { Card } from '../types/card';
 import type { CardInstance, Modifiers, PlayerState } from '../types/state';
-import { extractStandaloneEffectKeywords, hasModifierMenu } from '../effects/fieldKeywords';
+import {
+  extractStandaloneEffectKeywords,
+  hasModifierMenu,
+  isTamerWithDp,
+} from '../effects/fieldKeywords';
 
 /** Legacy modifier menu: at most 6 keyword tags, at most 3 colours. */
 export const MAX_KEYWORDS = 6;
@@ -106,12 +110,15 @@ export function addModifiers(
 
 /**
  * Auto-SICK on play (human 2026-11-11, divergence #119): a Digimon (`cardType` exactly "Digimon")
- * played from the hand as a new battle-area stack enters sick unless its main effect has ＜Rush＞
+ * or a tamer that attacks like a Digimon (`isTamerWithDp`, human 2026-11-15) played from the hand
+ * as a new battle-area stack enters sick unless its main effect has ＜Rush＞
  * as a standalone keyword (the same detection as the field keyword badges, so "gains ＜Rush＞"
  * prose does not count; inherited / link effects are not looked at).
  */
-export function entersSick(card: Pick<Card, 'cardType' | 'mainEffect'> | undefined): boolean {
-  if (!card || card.cardType !== 'Digimon') return false;
+export function entersSick(
+  card: Pick<Card, 'cardType' | 'cardNumber' | 'mainEffect'> | undefined,
+): boolean {
+  if (!card || (card.cardType !== 'Digimon' && !isTamerWithDp(card))) return false;
   return !extractStandaloneEffectKeywords(card.mainEffect).includes('Rush');
 }
 

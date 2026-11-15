@@ -1,6 +1,7 @@
 /**
  * Auto-SICK on play (human 2026-11-11, divergence #119): a Digimon played from the hand as a new
- * battle-area stack gets the SICK marker unless its main effect has a standalone ＜Rush＞.
+ * battle-area stack gets the SICK marker unless its main effect has a standalone ＜Rush＞; tamers
+ * with DP (they attack like Digimon) too (human 2026-11-15).
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -33,6 +34,9 @@ const SICK_CARDS: Record<string, Card> = {
   NOEFF: def('NOEFF', { mainEffect: null }),
   OPT: def('OPT', { cardType: 'Option', mainEffect: '[Main] Draw 1.' }),
   DOPT: def('DOPT', { cardType: 'Digimon/Option', mainEffect: null }),
+  // tamers with DP (legacy `isTamerWithDP` list)
+  'BT12-092': def('BT12-092', { cardType: 'Tamer', mainEffect: '[On Play] Draw 1.' }),
+  'BT17-087': def('BT17-087', { cardType: 'Tamer', mainEffect: '＜Rush＞' }),
 };
 const ctx: ReducerContext = { catalog: (id) => SICK_CARDS[id] };
 
@@ -66,7 +70,11 @@ describe('entersSick', () => {
     expect(entersSick(SICK_CARDS.GAINS)).toBe(true);
     expect(entersSick(SICK_CARDS.INH)).toBe(true);
   });
-  it('only cardType "Digimon"; unknown cards never', () => {
+  it('tamers with DP like Digimon (human 2026-11-15)', () => {
+    expect(entersSick(SICK_CARDS['BT12-092'])).toBe(true);
+    expect(entersSick(SICK_CARDS['BT17-087'])).toBe(false);
+  });
+  it('only cardType "Digimon" and tamers with DP; unknown cards never', () => {
     expect(entersSick(SICK_CARDS.TAMER)).toBe(false);
     expect(entersSick(SICK_CARDS.OPT)).toBe(false);
     expect(entersSick(SICK_CARDS.EGG)).toBe(false);
@@ -120,7 +128,12 @@ describe('moveCard hand → new battle stack', () => {
     expect(topKeywords(ok(board({ hand: [card('h', 'INH')] }), toNew('h')))).toEqual(['SICK']);
   });
 
-  it('Tamer / Option / Digimon-Option / Digi-Egg: no SICK', () => {
+  it('a tamer with DP enters SICK unless it has Rush', () => {
+    expect(topKeywords(ok(board({ hand: [card('h', 'BT12-092')] }), toNew('h')))).toEqual(['SICK']);
+    expect(topKeywords(ok(board({ hand: [card('h', 'BT17-087')] }), toNew('h')))).toEqual([]);
+  });
+
+  it('Tamer (without DP) / Option / Digimon-Option / Digi-Egg: no SICK', () => {
     for (const id of ['TAMER', 'OPT', 'DOPT', 'EGG'])
       expect(topKeywords(ok(board({ hand: [card('h', id)] }), toNew('h')))).toEqual([]);
   });
