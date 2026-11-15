@@ -211,14 +211,12 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
               <span />
             )}
             <div className="flex items-center gap-2 justify-self-end">
+              {/* Admins only (ADR-083); leftmost of the buttons (human 2026-11-14). */}
+              {pinned && <AdminButton className="size-9 shrink-0 max-sm:min-h-9 max-sm:min-w-9" />}
               {children}
               {/* Game shell (no app header): the header's friends button lives here (ADR-075). */}
               {pinned && (
-                <>
-                  {/* Admins only (ADR-083). */}
-                  <AdminButton className="size-9 shrink-0 max-sm:min-h-9 max-sm:min-w-9" />
-                  <FriendsButton className="size-9 shrink-0 max-sm:min-h-9 max-sm:min-w-9" />
-                </>
+                <FriendsButton className="size-9 shrink-0 max-sm:min-h-9 max-sm:min-w-9" />
               )}
             </div>
           </div>

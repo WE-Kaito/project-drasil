@@ -15,7 +15,6 @@ import {
 import { faGavel } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useState } from 'react';
-import { cn } from '@/lib/utils';
 import { useSetBanned } from '../../../data/admin';
 import { useMe } from '../../../data/useMe';
 import { GlassButton } from '../../atoms/GlassButton';
@@ -28,9 +27,10 @@ const outsidePress = (event: MouseEvent) =>
   !(event.target instanceof Element && event.target.closest('dialog'));
 
 /**
- * The admin button (ADR-083): a yellow gavel next to the friends button (app header and the game
- * shell's pinned page bar), only for admins (`isAdmin`, not banned). It opens the admin panel as a
- * glass popover below it (the only glass layer over the page there).
+ * The admin button (ADR-083): a goldenrod gavel, the first of the buttons (app header: right of
+ * the online indicator; game shell: the pinned page bar; human 2026-11-14), only for admins
+ * (`isAdmin`, not banned). It opens the admin panel as a glass popover below it (the only glass
+ * layer over the page there).
  */
 export function AdminButton({ className }: { className?: string }) {
   const { data: me } = useMe();
@@ -76,10 +76,11 @@ export function AdminButton({ className }: { className?: string }) {
           aria-label="Admin"
           data-testid="admin-button"
           data-open={open}
-          className={cn('text-amber-300', className)}
+          className={className}
           {...getReferenceProps()}
         >
-          <FontAwesomeIcon icon={faGavel} />
+          {/* On the icon: the glass button's content span sets its own text colour. */}
+          <FontAwesomeIcon icon={faGavel} className="text-[goldenrod]" />
         </GlassButton>
       </span>
       {open && (

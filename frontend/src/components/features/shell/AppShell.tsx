@@ -80,9 +80,10 @@ export function AppShell({ variant = 'default' }: AppShellProps) {
               </span>
             </Link>
             <PresenceIndicator />
-            <SoundControls />
-            {/* Admins only (ADR-083): bans and reports. */}
+            {/* Admins only (ADR-083): bans and reports; first button after the presence indicator
+                (human 2026-11-14). */}
             <AdminButton />
+            <SoundControls />
             {/* Friends (ADR-075) replaced the inert notifications bell. */}
             <FriendsButton />
             {/* Icon only, the dialogs' red filled button (human 2026-11-12; before: red icon). */}
