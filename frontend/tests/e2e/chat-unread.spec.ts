@@ -221,17 +221,15 @@ test('above Full HD (2560×1440): the chat is pinned open, never unread', async 
   await expect(tabIcon(page)).toHaveAttribute('data-unread', 'false');
 });
 
-test('compact 667×375: the chat drawer handle blinks; opening the drawer clears it', async ({
-  page,
-}) => {
+test('compact 667×375: the chat tab blinks; opening the drawer clears it', async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 375 });
   await open(page);
-  const handle = page.getByTestId('chat-handle');
+  const handle = page.getByTestId('chat-tab');
   const icon = handle.getByTestId('chat-unread-icon');
   await expect(icon).toHaveAttribute('data-unread', 'false');
   await roomChat(page, 0, 'psst');
   await expectBlinking(page, icon);
-  await page.getByTestId('chat-handle-tab').screenshot({ path: `${SHOTS}/chat-unread-handle.png` });
+  await handle.screenshot({ path: `${SHOTS}/chat-unread-handle.png` });
   await handle.focus();
   await page.keyboard.press('Enter');
   await expect(handle).toHaveAttribute('aria-expanded', 'true');

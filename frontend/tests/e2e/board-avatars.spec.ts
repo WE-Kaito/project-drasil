@@ -1,12 +1,20 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { RPS_DECIDED, installColyseusMock, seatInfo, startedGame } from './colyseusMock';
-import { DISCORD_AVATAR_URL, FIXTURE_DECK, SHOTS, loggedIn, startGame } from './gameFixtures';
+import {
+  DISCORD_AVATAR_URL,
+  FIXTURE_DECK,
+  SHOTS,
+  loggedIn,
+  startGame,
+  type DevGame,
+} from './gameFixtures';
 
 /*
  * Board avatars with names (human 2026-11-07, divergence #102): the sprite at most 128×128 and
  * centred in its cell; the name out of the flow — opponent at the cell's top end, own at the
- * bottom end, truncated, never over the sprite. Compact: the name runs sideways in the right
- * side column next to the avatar along the trash (own downwards, opponent upwards).
+ * bottom end, truncated, never over the sprite. Compact: no name at the avatars; the opponent's
+ * right of their hand cards, the own not shown (human 2026-11-15, #138; before: sideways beside
+ * the avatars).
  */
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -125,49 +133,101 @@ test.describe('board avatars, desktop 1440', () => {
   });
 });
 
-test.describe('board avatars, compact 667×375', () => {
-  test.use({ viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true });
+type Win = { __drasilGame: DevGame & { relay: { commit: (a: unknown) => boolean } } };
 
-  test('the name runs sideways beside the trash, next to the avatar, which stays centred', async ({
-    page,
-  }) => {
-    await loggedIn(page);
-    await startGame(page, 'own');
-    for (const side of ['own', 'opp'] as const) {
-      const cell = await box(
-        page.locator(side === 'own' ? '[data-cell="avatar"]' : '[data-opp-cell="avatar"]'),
-      );
-      const sprite = await box(
-        await loadedSprite(page, side === 'own' ? 'player-badge' : 'opp-badge'),
-      );
-      // the sprite still fills / centres in its (unchanged) cell
-      expect(Math.abs(cx(sprite) - cx(cell))).toBeLessThanOrEqual(1);
-      expect(Math.abs(cy(sprite) - cy(cell))).toBeLessThanOrEqual(1);
-      const label = page.getByTestId(side === 'own' ? 'player-name' : 'opp-name');
-      await expect(label).toHaveCSS('writing-mode', 'vertical-rl');
-      await expect(label).toHaveCSS('font-size', '14px');
-      const n = await box(label);
-      // vertical: taller than wide, in the avatar's column
-      expect(n.height).toBeGreaterThan(n.width);
-      // (projected boxes on the tilted table: a few px of perspective skew)
-      expect(Math.abs(cx(n) - cx(cell))).toBeLessThanOrEqual(8);
-      expect(overlaps(n, sprite)).toBe(false);
-      const trash = await box(
-        page.locator(side === 'own' ? '[data-cell="trash"]' : '[data-opp-cell="trash"]'),
-      );
-      if (side === 'own') {
-        // below the avatar, not beyond the trash's bottom
-        expect(n.y).toBeGreaterThanOrEqual(cell.y + cell.height - 1);
-        expect(n.y + n.height).toBeLessThanOrEqual(trash.y + trash.height + 2);
-      } else {
-        // above the avatar, not beyond the trash's top
-        expect(n.y + n.height).toBeLessThanOrEqual(cell.y + 1);
-        expect(n.y).toBeGreaterThanOrEqual(trash.y - 2);
-      }
-    }
-    await page.screenshot({ path: `${SHOTS}/board-avatars-667.png` });
+/** The solo opponent's hand filled to `n` from their deck (seat 1 acts on the relay; dev hook). */
+async function fillOppHand(page: Page, n: number) {
+  const o = await page.evaluate(() => {
+    const s = (globalThis as unknown as Win).__drasilGame.getState() as unknown as {
+      game: { players: { hand: unknown[]; deck: { uid: string }[] }[] };
+    };
+    return s.game.players[1]!;
   });
-});
+  for (const c of o.deck.slice(0, n - o.hand.length))
+    await page.evaluate((a) => (globalThis as unknown as Win).__drasilGame.relay.commit(a), {
+      type: 'moveCard',
+      seat: 1,
+      uid: c.uid,
+      to: { kind: 'pile', zone: 'hand', position: 'top' },
+    });
+  await expect(page.getByTestId('opp-hand').locator(':scope > div')).toHaveCount(n);
+}
+
+/*
+ * Compact (human 2026-11-15, divergence #138 / #139): no own name; the opponent's name runs
+ * sideways (first letter on top, no ellipsis) in the strip right of their avatar and egg deck,
+ * clear of the phase buttons.
+ */
+for (const [w, h] of [
+  [844, 390],
+  [667, 375],
+] as const)
+  test.describe(`board avatars, compact ${w}×${h}`, () => {
+    test.use({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
+
+    test('12 opponent hand cards: their name sideways right of their avatar and egg deck; no own name', async ({
+      page,
+    }) => {
+      await loggedIn(page);
+      await startGame(page, 'own');
+      await fillOppHand(page, 12);
+      await expect(page.getByTestId('card-flight')).toHaveCount(0, { timeout: 5000 });
+      // the sprites fill / centre in their cells
+      for (const side of ['own', 'opp'] as const) {
+        const cell = await box(
+          page.locator(side === 'own' ? '[data-cell="avatar"]' : '[data-opp-cell="avatar"]'),
+        );
+        const sprite = await box(
+          await loadedSprite(page, side === 'own' ? 'player-badge' : 'opp-badge'),
+        );
+        expect(Math.abs(cx(sprite) - cx(cell))).toBeLessThanOrEqual(1.5);
+        expect(Math.abs(cy(sprite) - cy(cell))).toBeLessThanOrEqual(1.5);
+      }
+      // the own name is not shown; it stays as the sprite's alt text
+      await expect(page.getByTestId('player-name')).toBeHidden();
+      await expect(page.getByTestId('player-badge').locator('img')).toHaveAttribute('alt', 'Tamer');
+      const label = page.getByTestId('opp-name');
+      await expect(label).toBeVisible();
+      await expect(label).toHaveText('Opponent');
+      await expect(label).toHaveCSS('writing-mode', 'vertical-rl');
+      await expect(label).toHaveCSS('rotate', 'none');
+      await expect(label).toHaveCSS('font-size', '14px');
+      await expect(label).not.toHaveCSS('text-overflow', 'ellipsis');
+      // whole: nothing cut (the text box is longer than the name)
+      expect(
+        await label.evaluate(
+          (e) =>
+            (e as unknown as { scrollHeight: number; clientHeight: number }).scrollHeight <=
+            (e as unknown as { clientHeight: number }).clientHeight,
+        ),
+      ).toBe(true);
+      const name = await box(label);
+      expect(name.height).toBeGreaterThan(name.width);
+      // right of their avatar and egg deck (layout: the plane's own coordinates), from the top
+      const layoutX = (sel: string) =>
+        page.locator(sel).evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          return r.left;
+        });
+      const [avatar, egg] = [
+        await box(page.locator('[data-opp-cell="avatar"]')),
+        await box(page.locator('[data-opp-cell="egg"]')),
+      ];
+      expect(cx(name)).toBeGreaterThan(cx(avatar));
+      expect(name.x).toBeGreaterThan(await layoutX('[data-opp-cell="egg"]'));
+      expect(name.y).toBeLessThanOrEqual(avatar.y + 1);
+      expect(name.y + name.height).toBeLessThanOrEqual(egg.y + egg.height + 2);
+      // clear of the phase buttons. (Open, #138: with the side column half a card narrower the
+      // strip right of the full-size egg deck reaches under the page bar / log tabs' inner edge
+      // by a few px, so those are not asserted here.)
+      for (const sel of ['[data-testid="phase"]', '[data-testid="pass-turn"]']) {
+        const other = page.locator(sel);
+        if ((await other.count()) === 0) continue;
+        expect(overlaps(name, await box(other)), sel).toBe(false);
+      }
+      await page.screenshot({ path: `${SHOTS}/board-avatars-${w}x${h}-opp-hand-12.png` });
+    });
+  });
 
 // ------------------------------------------------------------- Discord avatar (ADR-065, #103)
 

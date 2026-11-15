@@ -16,6 +16,36 @@ function digitClass(v: number): string {
   return '[transform:translate(5%,5%)_skewX(7.8deg)]';
 }
 
+/**
+ * Compact (human 2026-11-15, #140): the honeycomb zigzag's grid cell per value — 0 at the bottom
+ * of the left half-column, each own value k up-right of it (right half-column, half a cell
+ * higher per step), each opponent value k up-left of own k (left half-column). Literal class
+ * strings (Tailwind scans the source).
+ */
+const HONEYCOMB: Record<number, string> = {
+  10: 'compact:col-start-4 compact:row-start-2',
+  9: 'compact:col-start-4 compact:row-start-4',
+  8: 'compact:col-start-4 compact:row-start-6',
+  7: 'compact:col-start-4 compact:row-start-8',
+  6: 'compact:col-start-4 compact:row-start-10',
+  5: 'compact:col-start-4 compact:row-start-12',
+  4: 'compact:col-start-4 compact:row-start-14',
+  3: 'compact:col-start-4 compact:row-start-16',
+  2: 'compact:col-start-4 compact:row-start-18',
+  1: 'compact:col-start-4 compact:row-start-20',
+  0: 'compact:col-start-1 compact:row-start-21',
+  [-1]: 'compact:col-start-1 compact:row-start-19',
+  [-2]: 'compact:col-start-1 compact:row-start-17',
+  [-3]: 'compact:col-start-1 compact:row-start-15',
+  [-4]: 'compact:col-start-1 compact:row-start-13',
+  [-5]: 'compact:col-start-1 compact:row-start-11',
+  [-6]: 'compact:col-start-1 compact:row-start-9',
+  [-7]: 'compact:col-start-1 compact:row-start-7',
+  [-8]: 'compact:col-start-1 compact:row-start-5',
+  [-9]: 'compact:col-start-1 compact:row-start-3',
+  [-10]: 'compact:col-start-1 compact:row-start-1',
+};
+
 /** Hexagon with its points left and right, so the row reads as a chain (human 2026-10-24). */
 const HEX = '[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]';
 
@@ -37,10 +67,16 @@ const HEX = '[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]';
  * From 1600 px wide (outside compact) the bar keeps a right padding of card height − card width
  * (human 2026-10-26: 36 px at 90×126, 32 px at 81×113); narrower desktops get none.
  *
- * Compact landscape (ADR-041): a vertical column in the board's left side column, beside the
- * tilted table. Cell heights compress with the column height (a size container); the order is the
- * horizontal bar's turned so each side's half points to its own field — the own 10 … 1 at the
- * bottom, 0 in the middle, the opponent's 1 … 10 at the top (`flex-col-reverse`).
+ * Compact landscape (ADR-041): in the board's left side column, beside the tilted table. Since
+ * human 2026-11-15 (#140; before: one straight column, own 10 … 1 at the bottom, 0 in the middle,
+ * the opponent's 1 … 10 at the top) a honeycomb zigzag climbing upwards: 0 at the bottom, own 1
+ * up-right of it, opponent 1 up-left of own 1, own 2 up-right again … up to 10 — the own values in
+ * the right half-column, the opponent's in the left one, regular hexagons (points left and
+ * right) whose slanted edges interlock. A grid of 7 quarter-hex columns × 22 half-cell rows
+ * (`HONEYCOMB`); the cell (`--mem-cell`, game.css) is 1.5 × the old button. The side column keeps
+ * its 30 px: the honeycomb overhangs it to the right, as an overlay above the table (`z-30`),
+ * from the top (beside the narrowed far end of the table; its bottom reaches the own security's
+ * outer edge).
  */
 export function MemoryBar() {
   const memory = useGameStore((s) => memoryOf(s.game, s.seat));
@@ -49,11 +85,11 @@ export function MemoryBar() {
   const spectator = useGameSession((s) => s.spectator);
   const { sendAction } = useGameRelay();
   return (
-    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] order-1 flex-1 self-stretch [@media(min-width:1600px)_and_(min-height:600px)]:pl-[calc(var(--card-h)-var(--card-w))] compact:absolute compact:inset-y-0 compact:left-0 compact:h-auto compact:w-(--table-side) compact:flex-none compact:overflow-visible compact:[container-type:size]">
+    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] order-1 flex-1 self-stretch [@media(min-width:1600px)_and_(min-height:600px)]:pl-[calc(var(--card-h)-var(--card-w))] compact:absolute compact:inset-y-0 compact:left-0 compact:z-30 compact:items-start compact:pt-0.5 compact:h-auto compact:w-(--table-side) compact:flex-none compact:overflow-visible compact:[container-type:size]">
       <div
         role="group"
         aria-label="Memory"
-        className="mx-auto flex shrink-0 flex-nowrap items-center justify-center gap-px [--mem-h:38px] [--mem-w:max(14px,min(calc(var(--mem-h)*1.155),calc((100cqw-20px)/21)))] [--mem-f:calc(min(calc(var(--mem-h)*0.74),calc(var(--mem-w)*0.8))-2px)] compact:h-full compact:flex-col-reverse compact:[--mem-h:max(12px,min(24px,calc((100cqh-20px)/21)))] compact:[--mem-w:min(calc(100cqw-4px),calc(var(--mem-h)*1.45))]"
+        className="mx-auto flex shrink-0 flex-nowrap items-center justify-center gap-px [--mem-h:38px] [--mem-w:max(14px,min(calc(var(--mem-h)*1.155),calc((100cqw-20px)/21)))] [--mem-f:calc(min(calc(var(--mem-h)*0.74),calc(var(--mem-w)*0.8))-2px)] compact:grid compact:grid-cols-[repeat(7,calc(var(--mem-cell)*0.288675))] compact:grid-rows-[repeat(22,calc(var(--mem-cell)/2))] compact:place-items-center compact:gap-0 compact:[--mem-h:calc(var(--mem-cell)-1px)] compact:[--mem-w:calc(var(--mem-cell)*1.1547-1px)]"
       >
         {MEMORY_VALUES.map((v) => {
           const side = v > 0 ? 'mine' : v === 0 ? 'zero' : 'theirs';
@@ -64,7 +100,8 @@ export function MemoryBar() {
               data-side={side}
               data-lit={lit}
               className={[
-                'group/mem block shrink-0 transition-[filter] duration-200',
+                'group/mem block shrink-0 transition-[filter] duration-200 compact:col-span-4 compact:row-span-2',
+                HONEYCOMB[v],
                 '[--mem-bw:1px] data-[lit=true]:[--mem-bw:2px] data-[lit=true]:hover:[--mem-bw:1px]',
                 '[filter:drop-shadow(0_0_2px_var(--mem-ds))] hover:[filter:brightness(1.2)_contrast(1.2)_drop-shadow(0_0_2px_var(--mem-ds))]',
                 'has-focus-visible:[filter:drop-shadow(0_0_1px_white)_drop-shadow(0_0_3px_rgb(125,211,252))]',
@@ -306,10 +343,12 @@ export function UnsuspendAllSlot() {
 }
 
 /**
- * Compact landscape only: the legacy UnsuspendAllButton, vertical, anchored right above the phase
- * button on the table plane (absolute, so the phase button never moves). Unchanged by #96. In
- * every other phase on my turn PASS TURN takes the same place (#126): the phase button's compact
- * shape in goldenrod, its one line vertical.
+ * Compact landscape only: the legacy UnsuspendAllButton, vertical, anchored right of the phase
+ * button on the table plane (human 2026-11-15, #136; before: above it), both centred on the same
+ * line, 0.5 px apart since the side column lost half a card (#139; first 4 px; absolute, so the
+ * phase button never moves). Unchanged by #96. In every other
+ * phase on my turn PASS TURN takes the same place (#126): the phase button's compact shape in
+ * goldenrod, its one line vertical.
  */
 export function UnsuspendAllButton() {
   const { mode, unsuspendAll, passTurn, confirm } = useTurnSlot();
@@ -321,7 +360,7 @@ export function UnsuspendAllButton() {
           data-testid="pass-turn"
           aria-label="Pass turn"
           onClick={passTurn}
-          className="absolute bottom-full left-1/2 mb-1.5 flex min-h-32 w-[28px] -translate-x-1/2 cursor-pointer items-center justify-center rounded-md border-2 border-(--pass-turn-border) bg-black/60 bg-(image:--pass-turn-tint) px-0 py-2 font-awsum leading-none text-[ghostwhite] shadow-(--pass-turn-glow) transition-[filter] duration-150 [text-shadow:0_0_3px_black] hover:brightness-125"
+          className="absolute top-1/2 left-[28.5px] flex min-h-32 w-[28px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-2 border-(--pass-turn-border) bg-black/60 bg-(image:--pass-turn-tint) px-0 py-2 font-awsum leading-none text-[ghostwhite] shadow-(--pass-turn-glow) transition-[filter] duration-150 [text-shadow:0_0_3px_black] hover:brightness-125"
         >
           <PassTurnLabel className="text-[12px] [writing-mode:vertical-rl]" />
         </button>
@@ -334,7 +373,7 @@ export function UnsuspendAllButton() {
       data-testid="unsuspend-all"
       blur={false}
       size="sm"
-      className="font-sakana leading-tight compact:absolute compact:bottom-full compact:left-1/2 compact:mb-1.5 compact:h-auto compact:min-h-0 compact:w-[28px] compact:-translate-x-1/2 compact:px-0 compact:py-2 compact:text-[12px] compact:whitespace-nowrap compact:[writing-mode:vertical-rl]"
+      className="font-sakana leading-tight compact:absolute compact:top-1/2 compact:left-[28.5px] compact:h-auto compact:min-h-0 compact:w-[28px] compact:-translate-y-1/2 compact:px-0 compact:py-2 compact:text-[12px] compact:whitespace-nowrap compact:[writing-mode:vertical-rl]"
       onClick={unsuspendAll}
     >
       UNSUSPEND ALL

@@ -5,7 +5,7 @@ import { loggedIn, startGame, type DevGame } from './gameFixtures';
  * "Look at top card" on the own deck / egg deck (human 2026-11-11, divergence #120): local UI
  * only. Outside compact the top card slides up out of its pile (one card height + 5 px); it
  * toggles to "Stop looking", closes when the pile's top card changes, deck and egg deck
- * independently. Compact: both flat in the own battle area's bottom-left corner. No entry on the
+ * independently. Compact: both flat in the own battle area's bottom-right corner (#135). No entry on the
  * opponent's piles. Since human 2026-11-12 (divergence #125) the raised card is draggable like any
  * board card; moving it away ends the look. The opponent's view: `pile-peek-online.spec.ts`.
  */
@@ -189,7 +189,7 @@ test.describe('drag from the look (divergence #125)', () => {
   });
 });
 
-test('compact 667×375: both peeked cards flat in the battle area bottom-left corner', async ({
+test('compact 667×375: both peeked cards flat in the battle area bottom-right corner (#135)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 667, height: 375 });
@@ -204,13 +204,16 @@ test('compact 667×375: both peeked cards flat in the battle area bottom-left co
   const deck = await settledBox(page, 'deck-peek');
   // the battle area's projected box: its bottom edge lies on the pivot line, the widest edge
   const battle = (await page.locator('[data-cell="battle"]').boundingBox())!;
-  expect(egg.x - battle.x).toBeGreaterThanOrEqual(0);
-  expect(egg.x - battle.x).toBeLessThan(12);
+  // its bottom-right corner, next to the piles (the columns swapped, human 2026-11-15, #135)
+  const battleRight = battle.x + battle.width;
+  expect(battleRight - (egg.x + egg.width)).toBeGreaterThanOrEqual(0);
+  expect(battleRight - (egg.x + egg.width)).toBeLessThan(12);
   const bottom = battle.y + battle.height;
   expect(bottom - (egg.y + egg.height)).toBeGreaterThanOrEqual(0);
   expect(bottom - (egg.y + egg.height)).toBeLessThan(12);
-  // side by side: egg deck left, deck right, same baseline, flat (an upright 5:7 card)
-  expect(deck.x).toBeGreaterThan(egg.x + egg.width - 1);
+  // side by side: deck left, egg deck right like the piles (#135), same baseline, flat (an
+  // upright 5:7 card)
+  expect(egg.x).toBeGreaterThan(deck.x + deck.width - 1);
   expect(Math.abs(deck.y + deck.height - (egg.y + egg.height))).toBeLessThan(2);
   expect(Math.abs(egg.height / egg.width - 1.4)).toBeLessThan(0.05);
 });

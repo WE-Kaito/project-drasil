@@ -596,8 +596,9 @@ async function settled(page: Page, testId: string) {
 
 /*
  * Compact landscape (human 2026-10-30): the page bar is a side tab at the top right, the log tab
- * directly below it at the right edge, the chat a near-full-screen drawer from the left with its
- * handle in the bottom-left corner (below the egg deck, left of the hand).
+ * directly below it at the right edge, the chat a near-full-screen drawer from the bottom, opened
+ * by the chat tab right below the log tab (human 2026-11-15, #139; before: a drag-up handle in a
+ * bottom corner).
  */
 for (const [w, h] of [
   [844, 390],
@@ -611,13 +612,13 @@ for (const [w, h] of [
       await startGame(page, 'own');
     });
 
-    test('header tab top right, log tab below it, chat handle bottom left; nothing overlaps', async ({
+    test('header tab top right, log tab below it, chat tab below that; nothing overlaps', async ({
       page,
     }) => {
       await expect(page.getByTestId('comms-side')).toHaveCount(0);
       const header = (await page.getByTestId('page-bar-handle').boundingBox())!;
       const log = (await page.getByTestId('log-tab').boundingBox())!;
-      const chat = (await page.getByTestId('chat-handle').boundingBox())!;
+      const chat = (await page.getByTestId('chat-tab').boundingBox())!;
       // header tab: at the right edge, near the top
       expect(Math.round(header.x + header.width)).toBe(w);
       expect(header.y).toBeLessThan(10);
@@ -625,18 +626,37 @@ for (const [w, h] of [
       expect(Math.round(log.x + log.width)).toBe(w);
       expect(log.y).toBeGreaterThanOrEqual(header.y + header.height);
       expect(log.y - (header.y + header.height)).toBeLessThanOrEqual(12);
-      // chat handle: bottom-left, below the egg deck, right of the memory bar, left of the hand
-      const egg = (await page.locator('[data-cell="egg"]').boundingBox())!;
-      const memory = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
-      const hand = (await page.locator('[data-cell="hand"]').boundingBox())!;
-      // flush with the bottom edge (hit area and visible tab), square bottom corners
-      expect(Math.round(chat.y + chat.height)).toBe(h);
-      const chatTab = (await page.getByTestId('chat-handle-tab').boundingBox())!;
-      expect(Math.round(chatTab.y + chatTab.height)).toBe(h);
-      expect(await corners(page, 'chat-handle-tab')).toEqual(['0px', '0px']);
-      expect(chat.y).toBeGreaterThanOrEqual(egg.y + egg.height);
-      expect(chat.x).toBeGreaterThanOrEqual(memory.x + memory.width);
-      expect(chat.x + chat.width).toBeLessThanOrEqual(hand.x);
+      // chat tab (#139): same right edge and width, directly below the log tab, the log tab's
+      // style
+      expect(Math.round(chat.x + chat.width)).toBe(w);
+      expect(Math.abs(chat.width - log.width)).toBeLessThanOrEqual(0.5);
+      // both 50 px high (#139; the log tab was 40 px)
+      expect(Math.round(chat.height)).toBe(50);
+      expect(Math.round(log.height)).toBe(50);
+      expect(chat.y).toBeGreaterThanOrEqual(log.y + log.height);
+      expect(chat.y - (log.y + log.height)).toBeLessThanOrEqual(6);
+      for (const prop of ['backgroundImage', 'borderTopLeftRadius', 'borderTopWidth'] as const)
+        expect(
+          await page.getByTestId('chat-tab').evaluate(
+            (e, p) =>
+              (
+                globalThis as unknown as {
+                  getComputedStyle: (e: unknown) => Record<string, string>;
+                }
+              ).getComputedStyle(e)[p],
+            prop,
+          ),
+        ).toBe(
+          await page.getByTestId('log-tab').evaluate(
+            (e, p) =>
+              (
+                globalThis as unknown as {
+                  getComputedStyle: (e: unknown) => Record<string, string>;
+                }
+              ).getComputedStyle(e)[p],
+            prop,
+          ),
+        );
       for (const [name, area] of await tappableAreas(page))
         for (const [handle, b] of [
           ['header', header],
@@ -685,13 +705,20 @@ for (const [w, h] of [
       const handles = [
         (await page.getByTestId('page-bar-handle').boundingBox())!,
         (await page.getByTestId('log-tab').boundingBox())!,
-        (await page.getByTestId('chat-handle').boundingBox())!,
+        (await page.getByTestId('chat-tab').boundingBox())!,
       ];
       const areas = await tappableAreas(page);
-      const unsuspend = await page.getByTestId('unsuspend-all').boundingBox();
-      if (unsuspend) areas.push(['unsuspend-all', unsuspend]);
       for (const [name, area] of areas)
         for (const b of handles) expect(overlaps(area, b), name).toBe(false);
+      // UNSUSPEND ALL's outer edge may reach under the log / chat tabs' inner edge (#139): it
+      // paints over them, its centre stays the button
+      const u = (await page.getByTestId('unsuspend-all').boundingBox())!;
+      expect(
+        await page.evaluate<boolean>(
+          `!!document.elementFromPoint(${u.x + u.width / 2}, ${u.y + u.height / 2})?.closest('[data-testid="unsuspend-all"]')`,
+        ),
+      ).toBe(true);
+      expect(overlaps(u, handles[0]!)).toBe(false);
     });
 
     test('header tab: tap and swipe left reveal the bar, a swipe right hides it', async ({
@@ -773,29 +800,14 @@ for (const [w, h] of [
       await expect.poll(async () => (await sheet.boundingBox())!.y).toBeGreaterThanOrEqual(h);
     });
 
-    test('chat drawer: a tap does not open it; a slow drag up follows the finger and opens it near full screen', async ({
+    test('chat drawer: a tap on the chat tab opens it near full screen (#139)', async ({
       page,
     }) => {
-      const handle = page.getByTestId('chat-handle');
+      const handle = page.getByTestId('chat-tab');
       const drawer = page.getByTestId('chat-sheet');
       expect((await drawer.boundingBox())!.y).toBeGreaterThanOrEqual(h);
-      // a tap (touch and mouse) does nothing
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
       await handle.tap();
-      await handle.click();
-      await page.waitForTimeout(350);
-      await expect(handle).toHaveAttribute('aria-expanded', 'false');
-      expect((await drawer.boundingBox())!.y).toBeGreaterThanOrEqual(h);
-      // slow drag up: the panel's top edge stays under the finger
-      const b = (await handle.boundingBox())!;
-      const x = b.x + b.width / 2;
-      const y0 = b.y + b.height / 2;
-      const target = y0 - 200;
-      await dragSlowly(page, x, y0, target, false);
-      const mid = (await drawer.boundingBox())!;
-      expect(Math.abs(mid.y - target)).toBeLessThanOrEqual(2);
-      await expect(handle).toHaveAttribute('aria-expanded', 'false');
-      await page.screenshot({ path: `${SHOTS}/c-${w}x${h}-chat-mid-drag.png` });
-      await page.mouse.up();
       await expect(handle).toHaveAttribute('aria-expanded', 'true');
       const open = await settled(page, 'chat-sheet');
       // near full screen: small side / bottom margins, a board strip at the top (header tab free)
@@ -818,30 +830,10 @@ for (const [w, h] of [
       await page.screenshot({ path: `${SHOTS}/c-${w}x${h}-chat-open.png` });
     });
 
-    test('chat drawer: a short slow drag springs back; a quick fling opens it', async ({
-      page,
-    }) => {
-      const handle = page.getByTestId('chat-handle');
-      const b = (await handle.boundingBox())!;
-      const x = b.x + b.width / 2;
-      const y0 = b.y + b.height / 2;
-      await dragSlowly(page, x, y0, y0 - 60);
-      await expect(handle).toHaveAttribute('aria-expanded', 'false');
-      expect((await settled(page, 'chat-sheet')).y).toBeGreaterThanOrEqual(h);
-      // fling: 50 px in two quick moves
-      await page.mouse.move(x, y0);
-      await page.mouse.down();
-      await page.mouse.move(x, y0 - 20);
-      await page.mouse.move(x, y0 - 50);
-      await page.mouse.up();
-      await expect(handle).toHaveAttribute('aria-expanded', 'true');
-      expect((await settled(page, 'chat-sheet')).y).toBeLessThan(12);
-    });
-
     test('chat drawer: drag down on the grab bar closes (short drag springs back), backdrop and Escape close, Enter opens', async ({
       page,
     }) => {
-      const handle = page.getByTestId('chat-handle');
+      const handle = page.getByTestId('chat-tab');
       // keyboard fallback
       await handle.focus();
       await page.keyboard.press('Enter');
@@ -892,7 +884,7 @@ for (const [w, h] of [
           vv.dispatchEvent(new Event('resize')); vv.dispatchEvent(new Event('scroll'));
         };
       })()`);
-      const handle = page.getByTestId('chat-handle');
+      const handle = page.getByTestId('chat-tab');
       await handle.focus();
       await page.keyboard.press('Enter');
       const drawer = page.getByTestId('chat-sheet');
@@ -976,7 +968,7 @@ for (const [w, h] of [
     test('chat drawer: a shorter layout viewport (resizes-content keyboard) shrinks it, input visible', async ({
       page,
     }) => {
-      const handle = page.getByTestId('chat-handle');
+      const handle = page.getByTestId('chat-tab');
       await handle.focus();
       await page.keyboard.press('Enter');
       const input = page.getByTestId('chat-sheet').getByRole('textbox', { name: 'Chat message' });
@@ -1002,7 +994,7 @@ for (const [w, h] of [
     await loggedIn(page);
     await page.goto('/test');
     await expect(page.getByTestId('game-board')).toHaveCount(0);
-    for (const id of ['page-bar-handle', 'log-tab', 'chat-handle'])
+    for (const id of ['page-bar-handle', 'log-tab', 'chat-tab'])
       await expect(page.getByTestId(id)).toHaveCount(0);
     expect((await page.getByRole('navigation', { name: 'Page' }).boundingBox())!.y).toBe(0);
     expect(

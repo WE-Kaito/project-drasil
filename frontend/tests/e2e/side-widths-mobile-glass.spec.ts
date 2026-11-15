@@ -120,7 +120,7 @@ test.describe('mobile landscape 667×375 (touch): no blur', () => {
     await loggedIn(page);
     await startGame(page, 'own');
     expect(await css(page, ':root', '--glass-blur')).toBe('0px');
-    expect(await css(page, '[data-testid="chat-handle-tab"]', 'backdropFilter')).toMatch(
+    expect(await css(page, '[data-testid="chat-tab"]', 'backdropFilter')).toMatch(
       /^(none|blur\(0px\))$/,
     );
     await page.screenshot({ path: `${SHOTS}/widths-667x375.png` });

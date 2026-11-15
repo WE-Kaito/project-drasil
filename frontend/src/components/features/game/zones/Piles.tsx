@@ -34,31 +34,19 @@ const useStarted = () => useGameStore((s) => s.bootStage === 3);
 
 /**
  * Count of a pile as a small static badge over the card (revision 5: piles are one card high).
- * Compact landscape: smaller, for the small side-column piles; `above` (egg deck, deck; human
- * 2026-11-05): a plain centred number above the pile, no badge.
+ * Compact landscape: smaller. Every pile has it, also deck and egg deck since they are single
+ * piles again (human 2026-11-15, #139; before, #86: a plain number above the small pile).
  */
 export const COUNT_BADGE_COMPACT =
   'compact:-right-0.5 compact:-bottom-0.5 compact:min-w-4 compact:px-0.5 compact:text-[10px] compact:leading-4';
 
-/** Compact: the count as plain text in its own line above the pile (`--pile-count-h`). */
-export const COUNT_ABOVE_COMPACT =
-  'compact:static compact:h-(--pile-count-h) compact:min-w-0 compact:rounded-none compact:border-0 compact:bg-transparent compact:p-0 compact:text-[10px] compact:leading-(--pile-count-h)';
-
-function CountBadge({
-  testId,
-  count,
-  above = false,
-}: {
-  testId: string;
-  count: number;
-  above?: boolean;
-}) {
+function CountBadge({ testId, count }: { testId: string; count: number }) {
   return (
     <span
       data-testid={testId}
       className={cn(
         'pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-sky-300/50 bg-black/75 px-1 font-awsum text-xs leading-5 text-[ghostwhite]',
-        above ? COUNT_ABOVE_COMPACT : COUNT_BADGE_COMPACT,
+        COUNT_BADGE_COMPACT,
       )}
     >
       {count}
@@ -69,9 +57,8 @@ function CountBadge({
 /**
  * The "under" zone of a deck pile (legacy DeckBottomZone): the lowest 22 % of the pile, like the
  * under zone of a stack. It overlaps the pile's top zone; the smaller rect wins the collision.
- * Compact landscape (human 2026-11-05): it also takes the free space below the small pile
- * (`--pile-leeway`) at the sub-column's width, an easy target for "to the bottom of the deck";
- * still smaller than the pile's top zone, so it keeps winning the overlap.
+ * Compact too since deck and egg deck are single piles again (#139; before, #86: it also took
+ * the free space below the small pile).
  */
 function UnderZone({ zone }: { zone: 'deck' | 'eggDeck' }) {
   return (
@@ -80,21 +67,21 @@ function UnderZone({ zone }: { zone: 'deck' | 'eggDeck' }) {
       allows={allowsInto(zone)}
       data-testid={`${zone}-bottom`}
       aria-label={`${zone === 'deck' ? 'Deck' : 'Egg deck'} bottom`}
-      className="drop-hint pointer-events-none absolute inset-x-0 bottom-0 h-[calc(var(--card-h)*0.22)] rounded-b-[5px] compact:static compact:-mt-[calc(var(--card-h)*0.22)] compact:h-[calc(var(--card-h)*0.22+var(--pile-leeway))] compact:w-full compact:shrink-0"
+      className="drop-hint pointer-events-none absolute inset-x-0 bottom-0 h-[calc(var(--card-h)*0.22)] rounded-b-[5px]"
     />
   );
 }
 
-/** A deck / egg deck pile: compact, a column of count, pile and the bottom zone with its leeway. */
-const PILE_COLUMN = 'relative compact:flex compact:w-full compact:flex-col compact:items-center';
+/** A deck / egg deck pile: the card, its count badge and its bottom zone. */
+const PILE_COLUMN = 'relative';
 
 /**
  * Legacy PlayerDeck: click draws; deck top / bottom drops. Outside compact a small glass button in
  * the pile's bottom-left corner reveals the top card (legacy DeckUtilButtons' reveal; human
  * 2026-10-27: moved onto the deck, the tools column is gone, mill stays in the deck menu). Not a
  * drop zone and not inside the draw button, so drops (rect collisions), the draw click and the
- * deck menu are unaffected. Compact landscape: a small pile right of the egg deck below the
- * breeding area, its count above it (human 2026-11-05).
+ * deck menu are unaffected. Compact landscape (human 2026-11-15, #139): a full-size pile below the
+ * breeding area, reaching into the strip at the board edge like the trash, its count a badge.
  */
 export function DeckPile() {
   const count = useGameStore((s) => s.deck.length);
@@ -107,7 +94,7 @@ export function DeckPile() {
   const { sendAction } = useGameRelay();
   return (
     <div data-menu="deck" className={PILE_COLUMN}>
-      <CountBadge testId="deck-count" count={count} above />
+      <CountBadge testId="deck-count" count={count} />
       <DropZone
         target={{ kind: 'pile', zone: 'deck', position: 'top' }}
         allows={allowsInto('deck')}
@@ -156,8 +143,9 @@ export function DeckPile() {
 /**
  * Legacy PlayerEggDeck: click hatches into the breeding area — only while that area is empty
  * (human 2026-11-05, divergence #88; a UI guard, not a reducer rule: dragging an egg card there
- * stays unrestricted). Compact landscape: a small pile left of the deck below the breeding area,
- * its count above it (human 2026-11-05). Its menu (`eggDeck`): "Look at top card" only (#120).
+ * stays unrestricted). Compact landscape (human 2026-11-15, #139): a full-size pile in the right
+ * side column, centred on the seam between breeding area and deck, its count a badge. Its menu (`eggDeck`): "Look at top card" only
+ * (#120).
  */
 export function EggPile() {
   const count = useGameStore((s) => s.eggDeck.length);
@@ -168,7 +156,7 @@ export function EggPile() {
   const { sendAction } = useGameRelay();
   return (
     <div data-menu="eggDeck" className={PILE_COLUMN}>
-      <CountBadge testId="eggDeck-count" count={count} above />
+      <CountBadge testId="eggDeck-count" count={count} />
       <DropZone
         target={{ kind: 'pile', zone: 'eggDeck', position: 'top' }}
         allows={allowsInto('eggDeck')}

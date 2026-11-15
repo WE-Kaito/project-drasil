@@ -7,8 +7,8 @@ import { useBottomDiscordAvatar } from './useDiscordAvatars';
 
 /**
  * The seat's player: the avatar sprite (at most 128 px, centred in its cell) and the display name
- * below it at the cell's bottom end, in the flow (compact: out of the flow, sideways beside the trash;
- * `boardAvatar.ts`, human 2026-11-07, divergence #102). Outside compact the sprite is flipped
+ * below it at the cell's bottom end, in the flow (compact: not shown, human 2026-11-15, #138; the
+ * sprite's alt text keeps the name; `boardAvatar.ts`, human 2026-11-07, divergence #102). Outside compact the sprite is flipped
  * horizontally (human 2026-11-05). A spectator sees the bottom seat's player instead of
  * themselves (the room's seat info). With the Discord avatar option (ADR-065) that image shows
  * instead, round with a glass ring and not flipped.

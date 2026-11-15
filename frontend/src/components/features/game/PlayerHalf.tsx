@@ -57,42 +57,56 @@ const THEIRS: Zones = {
 const pileCell =
   'grid h-[calc(var(--card-h)+0.875rem)] min-h-0 shrink-0 place-items-center overflow-hidden p-0.5';
 
-/** Compact: the egg deck / deck cell fills its pile row; count, pile and leeway from the top. */
-const compactPileCell = 'compact:h-auto compact:self-stretch compact:place-items-[start_center]';
+/**
+ * Compact (human 2026-11-15, #139): the side piles out of the grid flow, above the opponent
+ * field's far-edge shade (`z-1`; it would otherwise veil the parts of their trash and deck that
+ * lie on the field).
+ */
+const sidePileBox = 'compact:absolute compact:z-[1] compact:[grid-area:auto]';
+
+/** Trash and deck: full size, each card as wide as the turned security cards (`trash-cards`). */
+const sidePile = `trash-cards compact:h-(--trash-cell-h) ${sidePileBox}`;
+
+/** Compact: the vertical margin of the security and the breeding column, 4 px off the trash / deck. */
+const sideColumnEnd = (mirrored: boolean) =>
+  mirrored
+    ? 'compact:mt-[calc(var(--trash-cell-h)-var(--opp-hand-reserve)+6px)]'
+    : 'compact:mb-[calc(var(--trash-cell-h)-var(--pivot-bottom)+6px)]';
 
 /** Compact landscape: both fields are parts of ONE tilted table plane (`--table-transform`, game.css). */
 const tablePlane =
-  'compact:absolute compact:inset-x-(--table-side) compact:[transform:var(--table-transform)] compact:[backface-visibility:hidden] compact:will-change-transform';
+  'compact:absolute compact:left-(--table-side) compact:right-(--table-side-r) compact:[transform:var(--table-transform)] compact:[backface-visibility:hidden] compact:will-change-transform';
 
 /**
  * A field: every zone of the half except the hand. `display: contents` normally, so
  * its cells sit in the half's grid. Compact landscape (ADR-041): its own grid at `--field-h`, one
  * part of the table plane tilted back about the own field's bottom edge (the pivot line
  * `--pivot-bottom` above the board bottom; the opponent field lies right above the own one and
- * turns about the same point). Own columns (human 2026-11-05, divergence #86): a left column
- * (`--col-w`): breeding over egg deck | deck side by side (two `--pile-col` sub-columns, each
- * count above its pile, free space below that belongs to the bottom drop zone) | battle | a right
- * column as wide: the security cards turned sideways and stacked downward, below them the trash
- * alone at the column's width, out of the grid flow and moved down to the board edge (into the
- * strip beyond the field, where the avatar was), so the security takes the freed height; the opponent's
- * mirrored vertically only (human 2026-10-25: same columns, rows flipped). The hand is not part of
- * the field: it stays flat (an arch over the battle area, `Hand`); the avatar lies in the plane
- * just outside the field's right edge (human 2026-11-05).
+ * turns about the same point). Own columns (human 2026-11-05, divergence #86; sides swapped by
+ * the human 2026-11-15, #135; right column reworked, #139): a left column (`--col-w`): the
+ * security cards turned sideways and stacked downward, below them the trash alone at the
+ * column's width, out of the grid flow and moved down to the board edge (into the strip beyond
+ * the field), so the security takes the freed height | battle | a right column as wide: the
+ * breeding area exactly as tall as the security, below it the deck like the trash (full size,
+ * down to the board edge). Outside the field's right edge, in the right side column: the egg deck
+ * centred on the seam between breeding area and deck, below it the avatar down to the board
+ * edge. The opponent's mirrored vertically only (human 2026-10-25: same columns, rows flipped).
+ * The hand is not part of the field: it stays flat (an arch over the battle area, `Hand`).
  */
 function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode }) {
   return (
     <div
       data-testid={mirrored ? 'opp-field' : 'own-field'}
       className={cn(
-        'contents compact:grid compact:h-(--field-h) compact:gap-1',
+        "contents compact:grid compact:h-(--field-h) compact:grid-cols-[var(--col-w)_minmax(0,1fr)_var(--col-w)] compact:grid-rows-[minmax(0,1fr)] compact:gap-1 compact:[grid-template-areas:'security_battle_left']",
         tablePlane,
         mirrored
           ? [
-              "compact:bottom-[calc(var(--pivot-bottom)+var(--field-h)+var(--plane-gap))] compact:grid-cols-[var(--pile-col)_var(--pile-col)_minmax(0,1fr)_var(--col-w)] compact:grid-rows-[var(--pile-row-h)_minmax(0,1fr)] compact:[grid-template-areas:'egg_deck_battle_security''left_left_battle_security'] compact:[transform-origin:50%_calc(100%+var(--field-h)+var(--plane-gap))]",
+              'compact:bottom-[calc(var(--pivot-bottom)+var(--field-h)+var(--plane-gap))] compact:[transform-origin:50%_calc(100%+var(--field-h)+var(--plane-gap))]',
               // a slight dark gradient on the far edge
               'compact:after:pointer-events-none compact:after:absolute compact:after:inset-0 compact:after:rounded-lg compact:after:bg-linear-to-b compact:after:from-black/30 compact:after:to-transparent compact:after:to-40%',
             ]
-          : "compact:bottom-(--pivot-bottom) compact:origin-bottom compact:grid-cols-[var(--pile-col)_var(--pile-col)_minmax(0,1fr)_var(--col-w)] compact:grid-rows-[minmax(0,1fr)_var(--pile-row-h)] compact:[grid-template-areas:'left_left_battle_security''egg_deck_battle_security']",
+          : 'compact:bottom-(--pivot-bottom) compact:origin-bottom',
       )}
     >
       {children}
@@ -112,7 +126,8 @@ function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode 
  * deck, mill is in the deck menu), so the hand takes the width. Cells are sized by
  * the grid only; from md the upper row is an fr row. Compact landscape (ADR-041): the half has no
  * box; its `Field` is a tilted grid and the hand a flat arch at the board edge (own: bottom,
- * rising; opponent: top, hanging down), the flat avatar beside it in the outer column's lane.
+ * rising; opponent: top, hanging down), the avatar in the right side column beside the breeding
+ * column (#135).
  */
 export function PlayerHalf({
   mirrored = false,
@@ -151,10 +166,14 @@ export function PlayerHalf({
         <Field mirrored={mirrored}>
           {/* Breeding never clips (revision 5): a tilted card may paint over the neighbours. As tall
             as the battle area (human 2026-10-25: the avatar moved to the right column); outside
-            compact `breedingEdge` sits on its middle-line side (own: top, opponent: bottom). */}
+            compact `breedingEdge` sits on its middle-line side (own: top, opponent: bottom).
+            Compact: exactly as tall as the security column (#139), the deck below it. */}
           <div
             {...cell('breeding')}
-            className="relative z-10 flex min-h-0 min-w-0 flex-col gap-1.5 overflow-visible [grid-area:left]"
+            className={cn(
+              'relative z-10 flex min-h-0 min-w-0 flex-col gap-1.5 overflow-visible [grid-area:left]',
+              sideColumnEnd(mirrored),
+            )}
           >
             {!mirrored && breedingEdge}
             <div className="min-h-0 flex-1">
@@ -169,17 +188,18 @@ export function PlayerHalf({
           >
             <z.Battle />
           </div>
-          {/* The bottom row's trash, right of the hand (human 2026-11-05); compact: the right
-            column's only pile below the security, as wide as it (`trash-cards`), absolutely
-            positioned in the field's plane down to the board edge (own: the bottom, opponent:
-            the top), reaching into the strip beyond the field the avatar left. */}
+          {/* The bottom row's trash, right of the hand (human 2026-11-05); compact: the left
+            column's only pile below the security (#135; before: the right column), as wide as
+            it (`trash-cards`), absolutely positioned in the field's plane down to the board edge
+            (own: the bottom, opponent: the top), reaching into the strip beyond the field. */}
           <GlassTile
             tone="neutral"
             {...cell('trash')}
             ref={marker('trash')}
             className={cn(
               pileCell,
-              'trash-pane trash-cards [grid-area:trash] compact:absolute compact:right-0 compact:h-(--trash-cell-h) compact:w-(--col-w) compact:[grid-area:auto]',
+              sidePile,
+              'trash-pane [grid-area:trash] compact:left-0 compact:w-(--col-w)',
               mirrored
                 ? 'self-start compact:top-[calc(2px-var(--opp-hand-reserve))]'
                 : 'self-end compact:bottom-[calc(2px-var(--pivot-bottom))]',
@@ -187,12 +207,21 @@ export function PlayerHalf({
           >
             <z.Trash />
           </GlassTile>
-          {/* Compact: egg deck | deck side by side below the breeding area, the count above each
-            pile, the free space below it part of the pile's bottom drop zone (`Piles`). */}
+          {/* Compact (human 2026-11-15, #139): the egg deck full size in the right side column,
+            1 px outside the field's right edge (wider than the column: its outer part may run
+            past the board edge), vertically centred on the seam between breeding area and deck
+            (half beside each); its count a badge. */}
           <GlassTile
             tone="neutral"
             {...cell('egg')}
-            className={cn(pileCell, compactPileCell, 'ice-pane pile-cards [grid-area:egg]')}
+            className={cn(
+              pileCell,
+              sidePile,
+              'ice-pane [grid-area:egg] compact:left-[calc(100%+1px)] compact:w-[calc(var(--trash-card-w)+6px)]',
+              mirrored
+                ? 'compact:top-[calc(var(--trash-cell-h)/2-var(--opp-hand-reserve)+4px)]'
+                : 'compact:bottom-[calc(var(--trash-cell-h)/2-var(--pivot-bottom)+4px)]',
+            )}
           >
             <z.Egg />
           </GlassTile>
@@ -204,21 +233,24 @@ export function PlayerHalf({
               'security-side min-h-0 min-w-0 overflow-hidden [grid-area:security]',
               mirrored ? 'security-pane-opp' : 'security-pane-own',
               // compact: down to 4 px above the trash, which reaches into the strip beyond the field
-              mirrored
-                ? 'compact:mt-[calc(var(--trash-cell-h)-var(--opp-hand-reserve)+6px)]'
-                : 'compact:mb-[calc(var(--trash-cell-h)-var(--pivot-bottom)+6px)]',
+              sideColumnEnd(mirrored),
             )}
           >
             <z.Security />
           </GlassTile>
+          {/* Compact (human 2026-11-15, #139): the deck like the trash, mirrored — full size below
+            the breeding area, absolutely positioned down to the board edge (own: the bottom,
+            opponent: the top), reaching into the strip beyond the field. */}
           <GlassTile
             tone="neutral"
             {...cell('deck')}
             className={cn(
               pileCell,
-              compactPileCell,
-              'ice-pane pile-cards [grid-area:deck]',
-              mirrored ? 'self-start' : 'self-end',
+              sidePile,
+              'ice-pane [grid-area:deck] compact:right-0 compact:w-(--col-w)',
+              mirrored
+                ? 'self-start compact:top-[calc(2px-var(--opp-hand-reserve))]'
+                : 'self-end compact:bottom-[calc(2px-var(--pivot-bottom))]',
             )}
           >
             <z.Deck />
@@ -226,21 +258,22 @@ export function PlayerHalf({
           {/*
           The avatar (no tile, human 2026-10-25): the outer end of the bottom row, below the
           security column and as wide as it, one card high; the sprite (≤ 128 px) is centred in the
-          cell, the name at its end (human 2026-11-07, #102; compact: sideways beside the trash,
-          so the cell does not clip there). Compact
+          cell, the name at its end (human 2026-11-07, #102; compact: no name in the cell, #138 —
+          the top seat's name stands at the right end of its hand cell, the own one is not shown). Compact
           landscape (human 2026-11-05): out of the grid flow, in the table plane just right of the
-          field's edge (the board's right side column, like the phase button), so the trash can
-          take the right column's lane down to the board edge. Own: its top edge on the trash's
-          top edge; opponent: mirrored through the middle line, its bottom edge on their trash's
-          bottom edge (the edge facing the middle). Click-through.
+          field's edge (the board's right side column). Since #139 (human 2026-11-15) in the
+          corner below the egg deck and right of the deck: own from 2 px below the egg deck down
+          to 2 px above the board edge, as wide as the egg deck; opponent mirrored. The sprite is the largest square in it; the opponent's name runs
+          sideways right of it (#138).
+          Click-through.
         */}
           <div
             {...cell('avatar')}
             className={cn(
-              'relative min-h-0 min-w-0 overflow-hidden [grid-area:avatar] compact:overflow-visible compact:pointer-events-none compact:absolute compact:left-[calc(100%+2px)] compact:z-30 compact:h-[calc(var(--pivot-bottom)-2px)] compact:w-[calc(var(--table-side)-4px)] compact:[grid-area:auto]',
+              'relative min-h-0 min-w-0 overflow-hidden [grid-area:avatar] compact:overflow-visible compact:pointer-events-none compact:absolute compact:left-[calc(100%+1px)] compact:z-30 compact:h-[calc(var(--trash-cell-h)/2)] compact:w-[calc(var(--trash-card-w)+6px)] compact:[grid-area:auto]',
               mirrored
-                ? 'compact:bottom-[calc(100%+var(--opp-hand-reserve)-2px-var(--trash-cell-h))]'
-                : 'compact:top-[calc(100%+var(--pivot-bottom)-2px-var(--trash-cell-h))]',
+                ? 'compact:top-[calc(2px-var(--opp-hand-reserve))]'
+                : 'compact:bottom-[calc(2px-var(--pivot-bottom))]',
             )}
           >
             <z.Avatar />
@@ -262,8 +295,8 @@ export function PlayerHalf({
           className={cn(
             'min-h-0 min-w-0 overflow-hidden [grid-area:hand] compact:pointer-events-none compact:absolute compact:z-30 compact:overflow-visible',
             mirrored
-              ? 'compact:top-0 compact:h-(--opp-hand-drop-h) compact:right-[calc(var(--table-side)+var(--far-battle-edge))] compact:left-[calc(var(--table-side)+var(--far-battle-edge))]'
-              : 'compact:bottom-0 compact:h-(--hand-drop-h) compact:left-[calc(var(--table-side)+var(--col-w)+4px)] compact:right-[calc(var(--table-side)+var(--col-w)+4px)]',
+              ? 'compact:top-0 compact:h-(--opp-hand-drop-h) compact:right-[calc(var(--table-side-r)+var(--far-battle-edge))] compact:left-[calc(var(--table-side)+var(--far-battle-edge))]'
+              : 'compact:bottom-0 compact:h-(--hand-drop-h) compact:left-[calc(var(--table-side)+var(--col-w)+4px)] compact:right-[calc(var(--table-side-r)+var(--col-w)+4px)]',
           )}
         >
           <z.Hand />

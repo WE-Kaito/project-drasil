@@ -185,7 +185,9 @@ test.describe('inactivity timer', () => {
 test.describe('inactivity timer, compact 667×375', () => {
   test.use({ viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true });
 
-  test('the stopwatch sits at the top left, right next to the memory column', async ({ page }) => {
+  test('the stopwatch sits at the left end of the opponent hand strip, right of their trash (#139)', async ({
+    page,
+  }) => {
     await openGame(page);
     await status(page, 0, { notice: true });
     const notice = page.getByTestId('inactivity-notice');
@@ -195,11 +197,13 @@ test.describe('inactivity timer, compact 667×375', () => {
     const watch = page.getByTestId('inactivity-stopwatch-board');
     await expect(watch).toBeVisible();
     const w = (await watch.boundingBox())!;
-    const mem = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
     const board = (await page.getByTestId('game-board').boundingBox())!;
-    // right of the memory column, close to it, at the board's top
-    expect(w.x).toBeGreaterThanOrEqual(mem.x + mem.width - 1);
-    expect(w.x - (mem.x + mem.width)).toBeLessThanOrEqual(24);
+    const oppTrash = (await page.locator('[data-opp-cell="trash"]').boundingBox())!;
+    const oppHand = (await page.locator('[data-opp-cell="hand"]').boundingBox())!;
+    // their trash and deck fill the strip's ends (#135 / #139): at the hand strip's left end,
+    // right of their trash, close to it
+    expect(w.x).toBeGreaterThan(oppTrash.x + oppTrash.width);
+    expect(Math.abs(w.x - oppHand.x)).toBeLessThanOrEqual(8);
     expect(w.y - board.y).toBeLessThanOrEqual(8);
     expect(w.y + w.height).toBeLessThanOrEqual(375);
     expect(seconds(await watch.locator('span').last().textContent())).toBeLessThanOrEqual(45);

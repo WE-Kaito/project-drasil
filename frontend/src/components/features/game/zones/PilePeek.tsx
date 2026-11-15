@@ -54,16 +54,17 @@ function PeekSlot({ pile }: { pile: PeekPile }) {
 /**
  * The own half's peeked deck / egg deck top cards. Outside compact `display: contents` (each card
  * lies in its pile's grid cell, `PeekSlot`). Compact landscape: flat (not in the tilted table
- * plane, so the cards stay readable) in the bottom-left corner of the own battle area — its left
- * edge is `--table-side` + the left column (`--col-w`) + the 4 px gap; the plane turns about the
- * own field's bottom edge (`--pivot-bottom`), so that corner keeps its place on screen — egg deck
- * left of deck, side by side, above the hand arch.
+ * plane, so the cards stay readable) in the bottom-right corner of the own battle area, next to
+ * the piles (human 2026-11-15, #135; before: bottom-left) — its right edge is `--table-side-r` +
+ * the breeding column (`--col-w`) + the 4 px gap; the plane turns about the own field's bottom
+ * edge (`--pivot-bottom`), so that corner keeps its place on screen — deck left of egg deck like
+ * the piles (#135, `compact:flex-row-reverse`), side by side, above the hand arch.
  */
 export function PilePeekLayer() {
   return (
     <div
       data-testid="pile-peek-layer"
-      className="contents compact:pointer-events-none compact:absolute compact:bottom-[calc(var(--pivot-bottom)+4px)] compact:left-[calc(var(--table-side)+var(--col-w)+8px)] compact:z-40 compact:flex compact:items-end compact:gap-1"
+      className="contents compact:pointer-events-none compact:absolute compact:bottom-[calc(var(--pivot-bottom)+4px)] compact:right-[calc(var(--table-side-r)+var(--col-w)+8px)] compact:z-40 compact:flex compact:flex-row-reverse compact:items-end compact:gap-1"
     >
       <PeekSlot pile="eggDeck" />
       <PeekSlot pile="deck" />
@@ -104,8 +105,9 @@ function HiddenPeekSlot({ seat, pile }: { seat: Seat; pile: PeekPile }) {
  * half's `Field`. Outside compact `display: contents` like the own layer: the sleeve sits one card
  * height + 5 px beyond its pile towards the middle line (own orientation: above; the opponent's
  * mirrored half: below). Compact: in the table plane (a face-down card needs no readability),
- * egg deck left of deck in the battle area's corner next to the piles (top half: top-left,
- * spectators' bottom half: bottom-left).
+ * deck left of egg deck like the piles (#135) in the battle area's corner next to them (top
+ * half: top-right, spectators' bottom half: bottom-right; before the column swap, #135: the left
+ * corners).
  */
 export function HiddenPeekLayer({ seat }: { seat: Seat }) {
   const top = useHalfSide() === 'top';
@@ -113,7 +115,7 @@ export function HiddenPeekLayer({ seat }: { seat: Seat }) {
     <div
       data-testid={`${top ? 'opp' : 'spec'}-pile-peek-layer`}
       className={cn(
-        'contents compact:pointer-events-none compact:relative compact:z-40 compact:flex compact:gap-1 compact:justify-self-start compact:[grid-area:battle]',
+        'contents compact:pointer-events-none compact:relative compact:z-40 compact:flex compact:flex-row-reverse compact:gap-1 compact:justify-self-end compact:[grid-area:battle]',
         top ? 'compact:items-start compact:self-start' : 'compact:items-end compact:self-end',
       )}
     >

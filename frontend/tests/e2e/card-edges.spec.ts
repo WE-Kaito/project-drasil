@@ -147,7 +147,8 @@ test.describe('field card edges 1920×1080', () => {
       await style(wrap(ids.top).locator('.under-edge'), ['top', 'left', 'borderTopLeftRadius']),
     ).toEqual({ top: '0px', left: '0px', borderTopLeftRadius: '5px' });
     const [card, edge] = await Promise.all([
-      wrap(ids.top).locator('img').boundingBox(),
+      // the card image itself, not the SICK overlay (#128: auto-SICK on play makes it sick)
+      wrap(ids.top).locator('img[data-card-uid]').boundingBox(),
       wrap(ids.top).locator('.under-edge').boundingBox(),
     ]);
     expect(edge).toEqual(card);
@@ -293,15 +294,15 @@ async function fillHands(page: Page, n: number) {
 
 /**
  * Hand cards (human 2026-11-05): every card but the first lies over its predecessor, so its under
- * edge is on that (overlap) side, flush with the card: desktop rows run left → right (the deck
- * right of the hand) — the LEFT side; the compact arch runs right → left (the deck left of it) —
- * the RIGHT side. Own and opponent hand.
+ * edge is on that (overlap) side, flush with the card: rows run left → right (the deck right of
+ * the hand) — the LEFT side; the compact arch too since the columns swapped (#135; before, it ran
+ * right → left with the edge on the RIGHT side). Own and opponent hand.
  */
 test.describe('hand card edges on the overlap side (human 2026-11-05)', () => {
   test.use({ deviceScaleFactor: 3 });
   for (const [w, h, side] of [
     [1920, 1080, 'left'],
-    [667, 375, 'right'],
+    [667, 375, 'left'],
   ] as const)
     test(`${w}×${h}: own and opponent hand, the edge on each upper card's ${side} side`, async ({
       page,

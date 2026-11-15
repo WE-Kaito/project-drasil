@@ -161,7 +161,7 @@ test.describe('online look', () => {
   });
 });
 
-test("compact 667×375: the opponent's looks lie in their battle area's top-left corner", async ({
+test("compact 667×375: the opponent's looks lie in their battle area's top-right corner (#135)", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 667, height: 375 });
@@ -170,10 +170,12 @@ test("compact 667×375: the opponent's looks lie in their battle area's top-left
   const egg = await settled(page, 'opp-eggDeck-peek');
   const deck = await settled(page, 'opp-deck-peek');
   const battle = (await page.locator('[data-opp-cell="battle"]').boundingBox())!;
-  // inside the (projected) battle area, near its top-left corner; egg deck left of deck
-  expect(egg.x).toBeGreaterThanOrEqual(battle.x - 2);
-  expect(egg.x - battle.x).toBeLessThan(20);
+  // inside the (projected) battle area, near its top-right corner, next to their piles (the
+  // columns swapped, human 2026-11-15, #135); deck left of egg deck like the piles
+  const battleRight = battle.x + battle.width;
+  expect(egg.x + egg.width).toBeLessThanOrEqual(battleRight + 2);
+  expect(battleRight - (egg.x + egg.width)).toBeLessThan(20);
   expect(egg.y - battle.y).toBeGreaterThanOrEqual(-2);
   expect(egg.y - battle.y).toBeLessThan(20);
-  expect(deck.x).toBeGreaterThan(egg.x + egg.width - 2);
+  expect(egg.x).toBeGreaterThan(deck.x + deck.width - 2);
 });

@@ -36,7 +36,7 @@ import { boardUi, useBoardUi } from '../boardUiStore';
 import { useCardFace } from '../cardFace';
 import { useGameSession } from '../useGameRelay';
 import { UnderEdge } from './BoardCard';
-import { COUNT_ABOVE_COMPACT, COUNT_BADGE_COMPACT } from './Piles';
+import { COUNT_BADGE_COMPACT } from './Piles';
 import { HAND_SLOT, HAND_STACK_SLOT } from './Hand';
 import { useSecuritySlide } from './securitySlide';
 import { AceLabel } from './AceLabel';
@@ -72,21 +72,13 @@ const empty =
  * Count badge; compact: smaller (small piles), `above` the egg deck / deck as a plain centred
  * number instead (human 2026-11-05, like the own).
  */
-function Badge({
-  testId,
-  count,
-  above = false,
-}: {
-  testId: string;
-  count: number;
-  above?: boolean;
-}) {
+function Badge({ testId, count }: { testId: string; count: number }) {
   return (
     <span
       data-testid={testId}
       className={cn(
         'pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-rose-300/40 bg-black/75 px-1 font-awsum text-xs leading-5 text-[ghostwhite]',
-        above ? COUNT_ABOVE_COMPACT : COUNT_BADGE_COMPACT,
+        COUNT_BADGE_COMPACT,
       )}
     >
       {count}
@@ -137,8 +129,9 @@ function Face({
 /**
  * The other seat's avatar: its sprite (test mode: `TEST_OPPONENT_AVATAR`, "elizamon") or a
  * placeholder icon while no game runs, at most 128 px and centred in its cell, with the player's
- * name above it at the cell's top end, in the flow (compact: out of the flow, sideways beside the trash;
- * `boardAvatar.ts`, human 2026-11-07, divergence #102). Online the name comes from the room's seat
+ * name above it at the cell's top end, in the flow (compact, #138: the top seat's name runs
+ * sideways right of their avatar and egg deck, the bottom seat's is not shown; `boardAvatar.ts`,
+ * human 2026-11-07, divergence #102). Online the name comes from the room's seat
  * info; the /test solo opponent is "Opponent". Like the own avatar the sprite is flipped
  * horizontally outside compact (human 2026-11-05). A seat with the Discord avatar option (ADR-065)
  * shows that image instead, round with a glass ring and not flipped.
@@ -191,9 +184,9 @@ export function OpponentAvatar() {
 }
 
 /**
- * Deck / egg deck / trash of the other seat: the pile (top card for trash) and its count.
- * Compact landscape (human 2026-11-05, like the own): the egg deck's and the deck's count above
- * the pile as a plain number; the trash keeps its badge.
+ * Deck / egg deck / trash of the other seat: the pile (top card for trash) and its count badge
+ * (compact too since deck and egg deck are full-size piles again, human 2026-11-15, #139; before,
+ * #86: their count a plain number above the small pile).
  */
 export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
   const side = useHalfSide();
@@ -210,17 +203,9 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
       : false,
   );
   const egg = zone === 'eggDeck';
-  const above = zone !== 'trash';
   const sleeves = useOpponentSleeves();
-  const badge = <Badge testId={`${prefix}-${zone}-count`} count={pile.length} above={above} />;
   return (
-    <div
-      className={cn(
-        'relative',
-        above && 'compact:flex compact:w-full compact:flex-col compact:items-center',
-      )}
-    >
-      {above && badge}
+    <div className="relative">
       <div
         className={cn('relative', trash && 'opp-trash-pile')}
         data-testid={`${prefix}-${zone}`}
@@ -263,7 +248,7 @@ export function OpponentPile({ zone }: { zone: 'deck' | 'eggDeck' | 'trash' }) {
         )}
         {pile.length > 1 && <UnderEdge />}
       </div>
-      {!above && badge}
+      <Badge testId={`${prefix}-${zone}-count`} count={pile.length} />
     </div>
   );
 }
@@ -286,10 +271,10 @@ export function OpponentHand() {
         data-testid={`${halfPrefix(side)}-hand`}
         data-side={side}
         // Bottom (spectators): the row stands on the board's bottom edge like the own hand.
-        className="opp-hand-small hand-row flex h-full flex-row compact:flex-row-reverse flex-nowrap items-start justify-center overflow-hidden rounded-lg p-1.5 compact:overflow-visible compact:p-0 compact:pt-0.5 data-[side=bottom]:items-end compact:data-[side=bottom]:pt-0 compact:data-[side=bottom]:pb-0.5"
+        className="opp-hand-small hand-row flex h-full flex-row flex-nowrap items-start justify-center overflow-hidden rounded-lg p-1.5 compact:overflow-visible compact:p-0 compact:pt-0.5 data-[side=bottom]:items-end compact:data-[side=bottom]:pt-0 compact:data-[side=bottom]:pb-0.5"
       >
         {/* Same order and overlap as the own hand (mirrored vertically only, human 2026-10-25):
-            the newest card on their deck's side (desktop right, compact left), on top and fully
+            the newest card on their deck's side (right; compact too since #135), on top and fully
             visible (human 2026-11-05); centred while they fit. */}
         {hand.map((c, i) => (
           <div

@@ -30,7 +30,7 @@ import { RevealOverlay } from './zones/RevealOverlay';
 import { CardPreview } from './log/CardPreview';
 import { ChatReadTracker, ChatUnreadIcon } from './chat/ChatUnread';
 import { CommsColumn } from './side/CommsColumn';
-import { CompactChatHandle, CompactCommsSheets, CompactLogTab } from './side/CompactComms';
+import { CompactChatTab, CompactCommsSheets, CompactLogTab } from './side/CompactComms';
 import { SidePanel } from './side/SidePanel';
 import { TargetingChip } from './targeting/TargetingChip';
 import { useMemoryRowAnchor } from './side/useMemoryRowAnchor';
@@ -127,14 +127,14 @@ export function Board() {
                 setHost(el);
               }}
               data-testid="game-board"
-              className="game-board relative flex min-w-0 flex-1 flex-col gap-1.5 md:min-h-0 compact:min-h-0 compact:justify-end compact:gap-0 compact:px-(--table-side)"
+              className="game-board relative flex min-w-0 flex-1 flex-col gap-1.5 md:min-h-0 compact:min-h-0 compact:justify-end compact:gap-0 compact:pl-(--table-side) compact:pr-(--table-side-r)"
             >
               <PlayerHalf mirrored breedingEdge={compact ? null : <PhaseIndicator />} />
               {/*
               Compact landscape (ADR-041): no row — the row is `display: contents` and its parts
               stand in the board's side columns beside the tilted table: the memory bar as a flat
-              vertical column on the left, the phase button (with UNSUSPEND ALL above it) on the
-              right, lying in the table's plane (unchanged by #96). Elsewhere the row holds only the memory
+              vertical column on the left, the phase button (with UNSUSPEND ALL / PASS TURN right of
+              it, human 2026-11-15, #136) on the right, lying in the table's plane (unchanged by #96). Elsewhere the row holds only the memory
               bar; the phase button and UNSUSPEND ALL sit in the breeding columns (`breedingEdge`).
             */}
               <div
@@ -145,14 +145,18 @@ export function Board() {
               >
                 <div
                   data-testid="phase-column"
-                  // Compact: a box as wide and high as the table plane, with the plane's transform
-                  // and pivot (the own field's bottom edge, centred), so the buttons at its right
+                  // Compact: a box as high as the table plane, with the plane's transform and
+                  // pivot (the own field's bottom edge, centred on the fields: it starts left of
+                  // the board by the difference of the side columns), so the buttons at its right
                   // end lie on the table along its slanted right edge (human 2026-10-25). Only the
-                  // buttons take pointers.
-                  className="contents compact:pointer-events-none compact:absolute compact:inset-x-0 compact:bottom-(--pivot-bottom) compact:flex compact:h-[calc(var(--field-h)*2+var(--plane-gap))] compact:origin-bottom compact:items-center compact:justify-end compact:[transform:var(--table-transform)] compact:[backface-visibility:hidden]"
+                  // buttons take pointers. Above the log / chat tabs (`z-50`, #139): where those
+                  // reach the PASS TURN button's outer edge, the button stays whole.
+                  className="contents compact:pointer-events-none compact:absolute compact:z-50 compact:right-0 compact:left-[calc(var(--table-side)-var(--table-side-r))] compact:bottom-(--pivot-bottom) compact:flex compact:h-[calc(var(--field-h)*2+var(--plane-gap))] compact:origin-bottom compact:items-center compact:justify-end compact:[transform:var(--table-transform)] compact:[backface-visibility:hidden]"
                 >
-                  {/* Anchors UNSUSPEND ALL above the phase button, which never moves. */}
-                  <div className="contents compact:pointer-events-auto compact:relative compact:flex compact:w-(--table-side) compact:justify-center">
+                  {/* The right side column: the phase button at its inner edge (it never moves),
+                      UNSUSPEND ALL / PASS TURN anchored right of it (#136), the pair centred on
+                      the middle line. */}
+                  <div className="contents compact:pointer-events-auto compact:relative compact:flex compact:w-(--table-side-r) compact:justify-start">
                     {compact && <UnsuspendAllButton />}
                     {compact && <PhaseIndicator />}
                   </div>
@@ -173,10 +177,10 @@ export function Board() {
                   next to the memory column (the page bar hides behind its tab there). */}
               <InactivityNotice />
               <InactivityStopwatch placement="board" />
-              {/* Compact: the chat drawer's handle in the bottom-left corner, the log tab at the
-                  right edge below the page bar's tab (human 2026-10-30). */}
-              {compact && <CompactChatHandle />}
+              {/* Compact: the log tab at the right edge below the page bar's tab (human
+                  2026-10-30), the chat tab below it (human 2026-11-15, #139). */}
               {compact && <CompactLogTab />}
+              {compact && <CompactChatTab />}
             </div>
           </BoardInteractions>
         </BoardDnd>

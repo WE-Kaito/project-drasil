@@ -7,11 +7,12 @@ import { GLASS_RING } from '../../../atoms/avatarRing';
  *   the cell's end (opponent: first, at the top; own: last, at the bottom), one truncated line;
  *   the avatar area takes the rest (`flex-1 min-h-0`, a size container) and the sprite is a square
  *   of at most 128 px centred in that area, between the name and the opposite edge.
- * - Compact (the avatar stands in the board's right side column, beside the trash: own
- *   top-aligned with it, opponent mirrored) the sprite fills its small cell as before and the name
- *   leaves the flow: sideways (vertical text) in that column next to the avatar along the trash,
- *   own downwards from the avatar's bottom edge, opponent upwards from its top edge (rotated 180°),
- *   at most as long as the trash minus the avatar, truncated.
+ * - Compact (human 2026-11-15, #139: the avatar stands in the right side column, in the corner
+ *   between the egg deck and the board edge, beside the deck; the opponent's mirrored) the sprite
+ *   fills its cell; the own name is not shown (#138, the sprite's alt text keeps it), the top
+ *   seat's name leaves the flow: sideways (vertical text, first letter on top) in the side
+ *   column's outer strip (`--name-col`) right of the avatar and the egg deck, from the board edge
+ *   down, never truncated (before: sideways beside the avatar, read upwards, truncated).
  * - The name's font is the page bar's matchup (`PLAYER_NAME_FONT`), so the two cannot drift apart.
  * - A seat with the Discord avatar option (ADR-065) shows that image instead of the sprite: the
  *   same box, perfectly round (compact: the largest circle in the cell) with a 5 px glass ring,
@@ -31,8 +32,17 @@ export const AVATAR_SPRITE =
 
 export const AVATAR_ROUND = `absolute inset-0 m-auto block size-[min(128px,100cqw,100cqh)] compact:size-[min(100cqw,100cqh)] ${GLASS_RING}`;
 
-const NAME = `${PLAYER_NAME_FONT} pointer-events-none block shrink-0 truncate text-center text-white/80 [text-shadow:0_1px_2px_rgb(0_0_0/0.8)] compact:absolute compact:left-1/2 compact:-translate-x-1/2 compact:h-[calc(var(--trash-cell-h)-100%-4px)] compact:[writing-mode:vertical-rl] compact:text-start`;
+const NAME_SHADOW = 'text-white/80 [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]';
 
-export const NAME_OWN = `${NAME} compact:top-[calc(100%+2px)]`;
+const NAME = `${PLAYER_NAME_FONT} pointer-events-none block shrink-0 truncate text-center ${NAME_SHADOW}`;
 
-export const NAME_OPP = `${NAME} compact:bottom-[calc(100%+2px)] compact:rotate-180`;
+/** The own / bottom seat's name: not shown in compact (#138). */
+export const NAME_OWN = `${NAME} compact:hidden`;
+
+/**
+ * The top seat's name. Compact (#138, #139): out of the flow, in the `--name-col` strip at the
+ * side column's outer edge, right of the avatar and the egg deck, from the avatar's top edge (the board edge) downwards; vertical, first letter on
+ * top, whole (no ellipsis): a name longer than avatar + egg deck runs on down the strip towards
+ * the PASS TURN / UNSUSPEND ALL button.
+ */
+export const NAME_OPP = `${NAME} compact:absolute compact:top-0 compact:left-[calc(100%+1px)] compact:h-[calc(var(--trash-cell-h)*1.5+2px)] compact:w-(--name-col) compact:overflow-visible compact:text-clip compact:leading-(--name-col) compact:whitespace-nowrap compact:[writing-mode:vertical-rl] compact:text-start`;

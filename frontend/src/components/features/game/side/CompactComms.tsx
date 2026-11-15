@@ -1,8 +1,8 @@
 import { faScroll } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useId, type KeyboardEvent } from 'react';
+import { useId } from 'react';
 import { COMPACT_QUERY } from '../../../../state/compact';
-import { GlassDrawer, useDrawerDrag } from '../../../atoms/GlassDrawer';
+import { GlassDrawer } from '../../../atoms/GlassDrawer';
 import { GlassSheet } from '../../../atoms/GlassSheet';
 import { PullTab } from '../../../atoms/PullTab';
 import { CardDetailsDialog } from '../../cards/CardDetailsDialog';
@@ -16,14 +16,10 @@ const close = () => boardUi.set({ sheet: null });
 const openChat = () => boardUi.set({ sheet: 'chat' });
 
 /**
- * The chat drawer's panel element, outside React state (like `cardRegistry`): the pull handle on
- * the board drags the drawer that is portalled to the body.
- */
-const chatPanel: { current: HTMLDivElement | null } = { current: null };
-
-/**
  * Compact landscape (human 2026-10-30): the log tab at the screen's right edge, directly below the
  * page bar's side tab (`PageBar`, top `0.25rem`, 3 rem high); it opens the log bottom sheet.
+ * 50 px high like the chat tab below it (human 2026-11-15, #139; before 40 px). Where the two
+ * reach the PASS TURN / UNSUSPEND ALL button's outer edge, that button paints over them.
  */
 export function CompactLogTab() {
   const open = useBoardUi((s) => s.sheet === 'log');
@@ -35,7 +31,7 @@ export function CompactLogTab() {
       aria-expanded={open}
       data-testid="log-tab"
       onClick={() => boardUi.set({ sheet: 'log' })}
-      className="fixed top-[calc(env(safe-area-inset-top)+3.75rem)] right-0 z-40 h-10 text-xs"
+      className="fixed top-[calc(env(safe-area-inset-top)+3.75rem)] right-0 z-40 h-[50px] text-xs"
     >
       <FontAwesomeIcon icon={faScroll} />
     </PullTab>
@@ -43,48 +39,25 @@ export function CompactLogTab() {
 }
 
 /**
- * Compact landscape (human 2026-10-30, 2): the chat drawer's handle, in the board's bottom-left
- * corner — the strip below the own field, right of the memory bar, left of the hand cell (the
- * mirror of the own avatar's slot). The button fills that free slot (the touch target) except its
- * right 12 px, where the turned end card of a full hand arch reaches in; the visible tab sits at
- * its bottom, flush with the screen's bottom edge (human 2026-10-30, 3): `-bottom-1` undoes the
- * main's compact `p-1`, the bottom safe-area inset is added to its height, square bottom corners. Only a drag upwards opens the drawer (it follows the finger from
- * the bottom; snaps open past the threshold or on a fling); a tap does nothing. Keyboard fallback:
- * Enter / Space on the focused handle.
+ * Compact landscape (human 2026-11-15, #139): the chat button, a pull tab like the log tab right
+ * below it at the screen's right edge (same style and size, 50 px high, 4 px apart); a tap (or Enter / Space) opens the chat drawer, which comes in from the
+ * bottom as before. Its icon blinks while there are unread messages (`ChatUnreadIcon`). Before
+ * (human 2026-10-30): a drag-up handle in the board's bottom-left / bottom-right corner.
  */
-export function CompactChatHandle() {
+export function CompactChatTab() {
   const open = useBoardUi((s) => s.sheet === 'chat');
-  const drag = useDrawerDrag(chatPanel, 'open', openChat);
-  const hintId = useId();
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    openChat();
-  };
   return (
-    <button
-      type="button"
+    <PullTab
+      edge="right"
       aria-label="Chat"
-      aria-describedby={hintId}
       aria-haspopup="dialog"
       aria-expanded={open}
-      data-testid="chat-handle"
-      {...drag}
-      onKeyDown={onKeyDown}
-      className="group/chat absolute -bottom-1 left-(--table-side) z-40 flex h-[calc(var(--pivot-bottom)+2px+env(safe-area-inset-bottom))] w-[calc(var(--col-w)-12px)] cursor-grab touch-none items-end justify-center outline-none active:cursor-grabbing"
+      data-testid="chat-tab"
+      onClick={openChat}
+      className="fixed top-[calc(env(safe-area-inset-top)+3.75rem+54px)] right-0 z-40 h-[50px] text-xs"
     >
-      <span id={hintId} className="sr-only">
-        Drag up to open the chat, or press Enter.
-      </span>
-      <span
-        aria-hidden
-        data-testid="chat-handle-tab"
-        className="flex h-[calc(var(--pivot-bottom)-4px+env(safe-area-inset-bottom))] w-[min(calc(var(--col-w)-12px),3.5rem)] flex-col items-center justify-center gap-0.5 pb-[env(safe-area-inset-bottom)] rounded-t-lg rounded-b-none border border-b-0 border-[color:var(--glass-border)] bg-[color:var(--glass-tint)] bg-[image:var(--glass-gradient-window)] text-xs text-sky-100 shadow-[0_-6px_18px_-8px_rgba(0,0,0,0.6)] backdrop-blur-[var(--glass-blur)] saturate-[var(--glass-saturate)] group-hover/chat:text-white group-focus-visible/chat:ring-2 group-focus-visible/chat:ring-sky-300"
-      >
-        <span className="h-0.5 w-5 rounded-full bg-white/50" />
-        <ChatUnreadIcon />
-      </span>
-    </button>
+      <ChatUnreadIcon />
+    </PullTab>
   );
 }
 
@@ -117,7 +90,6 @@ export function CompactCommsSheets({ cardsEnabled }: { cardsEnabled: boolean }) 
         open={sheet === 'chat'}
         onClose={close}
         labelledBy={chatId}
-        panelRef={chatPanel}
         data-testid="chat-sheet"
         footer={
           // flush-bottom drawer: the row carries the bottom safe-area inset; left edge in line

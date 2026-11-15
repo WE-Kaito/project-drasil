@@ -257,19 +257,12 @@ html[data-dragging='true'] {
 }
 
 /* Hand cards (human 2026-11-05): every card but the first lies over its predecessor, so the
-   edge sits on that side: desktop (rows left → right, the card at its slot's left edge) the
-   card's left side; compact (rows right → left, the card at its slot's right edge,
-   `HAND_STACK_SLOT`) its right side, card-local on the arch. Own and opponent hand. */
+   edge sits on that side: rows left → right, the card at its slot's left edge, so the card's
+   left side (compact too since the columns swapped, #135; before, its rows ran right → left with
+   the edge on the right side, card-local on the arch). Own and opponent hand. */
 .hand-row > [data-has-under] > .under-edge {
   background: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent) left / 1px
     100% no-repeat;
-}
-@media (max-height: 599px) {
-  .hand-row > [data-has-under] > .under-edge {
-    left: auto;
-    right: 0;
-    background-position: right;
-  }
 }
 
 .stack-tilted > .under-edge {
@@ -897,8 +890,10 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
  * same point — the own field's bottom edge, `--pivot-bottom` above the board bottom — so together
  * they are ONE continuous tilted plane narrowing upward. `useTableTilt` (tableTilt.ts) solves
  * `--table-tilt` so the plane fills the height between the pivot and `--opp-hand-reserve` below
- * the board top; 30deg is only the first-frame value. The memory bar (left) and the phase button
- * (right) stand flat in the `--table-side` columns; the hands are flat arches at the board edges.
+ * the board top; 30deg is only the first-frame value. The memory honeycomb stands flat in the
+ * left `--table-side` column, overhanging it (#140); the phase button with PASS TURN / UNSUSPEND ALL beside it lies in the right
+ * one (`--table-side-r`, two buttons wide, human 2026-11-15, divergence #136); the hands are flat
+ * arches at the board edges.
  */
 @media (max-height: 599px) {
   .game-board {
@@ -906,11 +901,25 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
     --table-tilt: 30deg;
     --table-transform: perspective(var(--table-perspective)) rotateX(var(--table-tilt));
     --table-side: 30px;
+    /*
+     * The memory honeycomb's cell (human 2026-11-15, #140): 1.5 × the old straight column's
+     * button (21 of them in the board's height — 100dvh less the main's 2 × 4 px padding — less
+     * 20 px) + 1 px gap, at most 36 px. Its two half-columns (1.75 × 1.1547 cells) overhang the
+     * 30 px side column; no layout box changes.
+     */
+    --mem-cell: min(36px, (100dvh - 28px) / 21 * 1.5 + 1px);
+    /* the right side column (human 2026-11-15, #136 / #138 / #139): a full-size egg deck's cell
+       + 2 px and the opponent name's strip, less half a card; at least the phase button and the
+       button beside it (2 × 28 px). The full-size egg deck and the avatar there are wider than
+       the column and run on past the board edge. */
+    --name-col: 18px;
+    --table-side-r: max(56px, var(--trash-card-w) + 8px + var(--name-col) - var(--card-w) * 0.5);
     --plane-gap: 4px;
     --field-h: calc(var(--card-h) * 1.6 + 3.625rem);
     /*
      * The strips below the own field and above the opponent's (human 2026-10-25: the arches hang
-     * far off the edges). Each strip holds its seat's avatar cell in the right column's lane.
+     * far off the edges). Each strip holds its seat's trash (left column, divergence #135), its
+     * deck (right column, #139) and, in the right side column, the lower part of its avatar.
      */
     --pivot-bottom: 36px;
     --opp-hand-reserve: 28px;
@@ -918,49 +927,48 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
        below the battle area's rendered rect, `BoardDnd`) */
     --hand-drop-h: calc(var(--pivot-bottom) + 4px);
     --opp-hand-drop-h: calc(var(--opp-hand-reserve) + 4px);
-    /* the breeding column (over egg deck | deck); the right column (security over the trash) is
-       exactly as wide */
+    /* the breeding column (over the deck, right since divergence #135); the left column
+       (security over the trash) is exactly as wide */
     --col-w: calc(var(--card-w) + 0.75rem);
-    /* the left column's two pile sub-columns (2 × + the 4 px gap = `--col-w`) and their cards */
-    --pile-col: calc(var(--card-w) * 0.5 + 4px);
-    --pile-card-w: calc(var(--card-w) * 0.5 - 2px);
-    --pile-card-h: calc(var(--pile-card-w) * 1.4);
     /* security cards turned sideways: the turned card is as wide as the column's inside */
     --sec-card-h: calc(var(--col-w) - 10px);
     --sec-card-w: calc(var(--sec-card-h) / 1.4);
     /*
-     * Human 2026-11-05 (divergence #86): the trash is the right column's only pile, its card as
-     * wide as the turned security cards (7:10 kept); its cell (card + 2 px padding + 1 px edge)
-     * lies out of the grid flow down to the board edge (`PlayerHalf`). Egg deck | deck sit side
-     * by side in the left column (`--pile-col` each), their counts above them, below them
-     * `--pile-leeway` of free space that belongs to their bottom drop zones.
+     * Human 2026-11-05 (divergence #86): the trash is the security column's only pile (left since
+     * #135), its card as wide as the turned security cards (7:10 kept); its cell (card + 2 px
+     * padding + 1 px edge) lies out of the grid flow down to the board edge (`PlayerHalf`). The
+     * deck mirrors it below the breeding area, the egg deck stands in the right side column; both
+     * at the trash's size with count badges (human
+     * 2026-11-15, #139; before, #86: two small piles side by side, counts above them,
+     * `--pile-leeway` of drop zone below).
      */
     --trash-card-w: var(--sec-card-h);
     --trash-card-h: calc(var(--trash-card-w) * 1.4);
     --trash-cell-h: calc(var(--trash-card-h) + 6px);
-    --pile-count-h: 12px;
-    --pile-leeway: 20px;
-    --pile-row-h: calc(var(--pile-count-h) + var(--pile-card-h) + var(--pile-leeway) + 6px);
     /*
      * The plane's far (top) edge is narrowed by the perspective (`--far-scale`, `useTableTilt`):
      * `--far-side-edge` is the inset of the projected opponent field's outer edge from the plane's
      * side, `--far-battle-edge` that of their battle area (outer column `--col-w` + gap, scaled).
      * Token lists: the `50%` resolves where they are used (left / right of an absolute child of
-     * the board).
+     * the board); the plane's half width is that minus the mean of the two side columns.
      */
     --far-scale: 1;
-    --far-side-edge: calc((50% - var(--table-side)) * (1 - var(--far-scale)));
+    --far-side-edge: calc(
+      (50% - (var(--table-side) + var(--table-side-r)) / 2) * (1 - var(--far-scale))
+    );
     --far-battle-edge: calc(var(--far-side-edge) + (var(--col-w) + 4px) * var(--far-scale));
     /*
      * Hand arch: the centre card sinks `--hand-sink` below the board bottom (human 2026-10-25:
      * 30 % of the card, 2026-10-29: 15 px higher than the earlier + 15 px; about half of it
      * stays visible, plus `--hand-lift` clear of the iOS home indicator), a card at the arch's
-     * end sinks `--hand-sag` more and turns `--hand-turn`.
+     * end sinks `--hand-sag` more and turns `--hand-turn`. The whole arch sits `--hand-raise`
+     * higher (human 2026-11-15, divergence #137).
      */
     --hand-lift: max(0px, env(safe-area-inset-bottom));
     --hand-sink: calc(var(--card-h) * 0.3);
     --hand-sag: calc(var(--card-h) * 0.3);
     --hand-turn: 9deg;
+    --hand-raise: 5px;
     /* the opponent's hand: a tiny straight row inside its strip at the top edge */
     --opp-hand-card-h: calc(var(--opp-hand-drop-h) - 4px);
     --opp-hand-card-w: calc(var(--opp-hand-card-h) / 1.4);
@@ -973,10 +981,6 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
   .opp-hand-small {
     --card-w: var(--opp-hand-card-w);
     --card-h: var(--opp-hand-card-h);
-  }
-  .pile-cards {
-    --card-w: var(--pile-card-w);
-    --card-h: var(--pile-card-h);
   }
   .trash-cards {
     --card-w: var(--trash-card-w);
@@ -993,7 +997,10 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
   .hand-arc > [data-arc] {
     transform-origin: 50% 100%;
     transform: translateY(
-        calc(var(--hand-sink) + var(--u) * var(--u) * var(--hand-sag) - var(--hand-lift))
+        calc(
+          var(--hand-sink) + var(--u) * var(--u) * var(--hand-sag) - var(--hand-lift) -
+            var(--hand-raise)
+        )
       )
       rotate(calc(var(--u) * var(--hand-turn)));
   }

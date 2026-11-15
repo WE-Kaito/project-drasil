@@ -13,14 +13,12 @@ export const HAND_SLOT = 'w-[calc(var(--card-w)+6px)] min-w-0 shrink';
 
 /**
  * Hand slot: card + 6 px spacing; every card but the newest (the hand's last, painted last, on
- * top) may shrink. Desktop: the row runs left → right (the deck right of the hand), the card sits
- * at the slot's left edge and slides under its RIGHT neighbour. Compact (human 2026-11-05, the
- * deck left of the arch): the row runs right → left (`compact:flex-row-reverse`), the card sits
- * at the slot's right edge and slides under its LEFT neighbour — the newest card always on the
- * deck's side.
+ * top) may shrink. The row runs left → right (the deck right of the hand), the card sits at the
+ * slot's left edge and slides under its RIGHT neighbour — the newest card always on the deck's
+ * side. Compact too since the columns swapped (human 2026-11-15, #135: the deck right of the
+ * arch; before, with the deck left of it, the compact row ran right → left, human 2026-11-05).
  */
-export const HAND_STACK_SLOT =
-  'w-[calc(var(--card-w)+6px)] min-w-0 shrink compact:flex compact:justify-end';
+export const HAND_STACK_SLOT = 'w-[calc(var(--card-w)+6px)] min-w-0 shrink';
 
 /**
  * A hand card's place on the compact arch (`data-arc`, game.css): −10 … 10 tenths from the
@@ -34,8 +32,8 @@ export function arcStep(i: number, n: number): number {
 
 /**
  * Own hand: one row that never scrolls; the newest card (appended to the hand) sits on the
- * deck's side (human 2026-11-05, divergence #86): desktop left → right (the deck right of the
- * hand), compact right → left (the deck left of the arch, `compact:flex-row-reverse`). The hand
+ * deck's side (human 2026-11-05, divergence #86): left → right, the deck right of the hand (compact
+ * too since #135; before, right → left with the deck left of the arch). The hand
  * array, its indices and the reducer are unchanged; only the row direction differs. Like the
  * security row the cards sit side by side while they fit; once the cell is full every slot but
  * the newest shrinks equally (flex shrink) and its card slides under its neighbour toward the
@@ -47,9 +45,9 @@ export function arcStep(i: number, n: number): number {
  *
  * Compact landscape (ADR-041): no tile; the row is a flat arch over the battle area rising from
  * the board's bottom edge (`hand-arc`: centre card highest with about half of it visible, the rest
- * below the edge; the outer cards sink and turn along the arc; the own avatar right of the hand
- * cell, below deck | trash). Only the cards take pointer events, so taps beside them reach the
- * battle area underneath; as a drop target the hand is the whole strip below the battle area,
+ * below the edge; the outer cards sink and turn along the arc, the whole arch 5 px higher since
+ * #137; the own avatar right of the hand cell, beside deck | egg deck). Only the cards take
+ * pointer events, so taps beside them reach the battle area underneath; as a drop target the hand is the whole strip below the battle area,
  * wherever its cards are, and never above it (`BoardDnd`, human 2026-10-26).
  */
 export function Hand() {
@@ -69,7 +67,7 @@ export function Hand() {
         aria-label="Hand"
         data-testid="hand"
         data-mulligan={mulligan}
-        className="drop-hint hand-arc hand-row flex h-full flex-row compact:flex-row-reverse min-h-0 flex-nowrap items-end justify-center overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible compact:overflow-visible compact:p-0"
+        className="drop-hint hand-arc hand-row flex h-full flex-row min-h-0 flex-nowrap items-end justify-center overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible compact:overflow-visible compact:p-0"
       >
         {hand.map((card, i) => (
           <BoardCard
@@ -78,10 +76,10 @@ export function Hand() {
             source={{ kind: 'card', uid: card.uid, zone: 'hand' }}
             menu="hand"
             faceUp={spectator ? card.faceUp : true}
-            // the arch (compact only) by screen position: there the hand runs right → left
-            arc={arcStep(hand.length - 1 - i, hand.length)}
-            // every card but the first lies over its predecessor: the edge on that side (desktop
-            // left, compact right; `hand-row`, game.css)
+            // the arch (compact only) by screen position, left → right like the hand (#135)
+            arc={arcStep(i, hand.length)}
+            // every card but the first lies over its predecessor: the edge on that side (its
+            // left; `hand-row`, game.css)
             under={i > 0}
             className={cn(
               i < hand.length - 1 && HAND_STACK_SLOT,

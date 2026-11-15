@@ -13,8 +13,10 @@ export function formatCountdown(ms: number): string {
 /**
  * The running inactivity countdown (human 2026-11-07, ADR-067): a red, pulsating stopwatch with
  * the remaining time, for both players and spectators. `bar`: in the page bar; `board`: compact
- * landscape only (the page bar hides behind its tab there), at the board's top left next to the
- * memory column. Display only — the room is authoritative and ends the game at the deadline.
+ * landscape only (the page bar hides behind its tab there), at the left end of the opponent's
+ * hand strip, right of their trash (`--far-battle-edge`): their trash and deck fill the strip's
+ * ends since #135 / #139, their name the hand cell's right end (#138; before: top left next to
+ * the memory column). With a full opponent hand it may lie over their leftmost hand cards. Display only — the room is authoritative and ends the game at the deadline.
  * Outside the Card tree; its one 1 s timer re-renders only this component.
  */
 export function InactivityStopwatch({ placement }: { placement: 'bar' | 'board' }) {
@@ -61,7 +63,7 @@ function Countdown({
       className={cn(
         'flex items-center gap-1.5 font-mono text-sm font-semibold text-red-400 tabular-nums',
         placement === 'board' &&
-          'pointer-events-none absolute top-1 left-[calc(var(--table-side)+0.25rem)] z-50 hidden rounded-md bg-black/70 px-1.5 py-0.5 compact:flex',
+          'pointer-events-none absolute top-1 left-[calc(var(--table-side)+var(--far-battle-edge)+0.25rem)] z-50 hidden rounded-md bg-black/70 px-1.5 py-0.5 compact:flex',
       )}
     >
       <FontAwesomeIcon
