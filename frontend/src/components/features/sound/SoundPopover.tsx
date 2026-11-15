@@ -92,7 +92,10 @@ export function SoundPopover({
           className={cn('z-[60] flex max-w-[calc(100vw-1rem)] outline-none', className)}
           {...popover.getFloatingProps()}
         >
-          <GlassPanel glare={false} className="w-full rounded-xl px-3 py-2.5 text-[ghostwhite]">
+          <GlassPanel
+            glare={false}
+            className="w-full rounded-xl bg-[color:var(--glass-tint-popover)] px-3 py-2.5 text-[ghostwhite]"
+          >
             {children}
           </GlassPanel>
         </div>

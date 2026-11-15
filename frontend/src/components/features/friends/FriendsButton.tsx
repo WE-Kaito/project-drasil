@@ -118,7 +118,7 @@ export function FriendsButton({ className }: { className?: string }) {
             >
               <GlassPanel
                 glare={false}
-                className="min-h-0 w-full overflow-y-auto overscroll-contain rounded-xl p-1.5 text-[ghostwhite]"
+                className="min-h-0 w-full overflow-y-auto overscroll-contain rounded-xl bg-[color:var(--glass-tint-popover)] p-1.5 text-[ghostwhite]"
               >
                 <FriendsPanel onConfirm={setConfirm} onClose={() => setOpen(false)} />
               </GlassPanel>

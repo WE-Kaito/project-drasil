@@ -99,7 +99,7 @@ export function SpectatorCount() {
             >
               <GlassPanel
                 glare={false}
-                className="max-h-80 w-full overflow-y-auto overscroll-contain rounded-xl p-1.5 text-[ghostwhite]"
+                className="max-h-80 w-full overflow-y-auto overscroll-contain rounded-xl bg-[color:var(--glass-tint-popover)] p-1.5 text-[ghostwhite]"
               >
                 <h3 className="px-1.5 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide text-sky-200/80 uppercase select-none">
                   Spectators

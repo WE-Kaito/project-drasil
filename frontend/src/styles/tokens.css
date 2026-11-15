@@ -3,6 +3,9 @@
   /* base colour under the glass gradient; none on desktop */
   --glass-tint: transparent;
   --glass-tint-neutral: transparent;
+  /* header menu popovers (sound, admin, friends, spectators): on mobile, where the blur is off,
+     a nearly opaque base so the page does not show through the menu (human 2026-11-15) */
+  --glass-tint-popover: transparent;
   --glass-border: rgba(255, 255, 255, 0.25);
   /* backdrop saturation of every glass atom; replaces Lightswind's saturate-[220%] (all breakpoints) */
   --glass-saturate: 100%;
@@ -136,6 +139,7 @@
     --glass-tint-dark: rgb(10 12 16 / 0.85);
     --glass-blur-strong: 0px;
     --glass-tint-clear: rgb(30 80 140 / 0.4);
+    --glass-tint-popover: rgb(14 34 62 / 0.94);
   }
 }
 
