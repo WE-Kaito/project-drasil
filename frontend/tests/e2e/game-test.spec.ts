@@ -580,7 +580,7 @@ test.describe('desktop', () => {
     await expect(stacks(page)).toHaveCount(1);
     await expect(stacks(page).first()).toHaveAttribute('data-count', '2');
     await expect(stacks(page).first().getByTestId('badge-dp')).toHaveText('13000');
-    await expect(stacks(page).first().getByTestId('badge-secatk')).toHaveText('+1');
+    await expect(stacks(page).first().getByTestId('badge-secatk')).toHaveText('SA+1');
     await expect(stacks(page).first().getByTestId('badge-keyword')).toHaveText('Blocker');
 
     // appmon to the right edge → linked, rendered rotated

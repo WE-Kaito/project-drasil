@@ -1,4 +1,4 @@
-import { faShield, faShieldHalved } from '@fortawesome/free-solid-svg-icons';
+import { faShieldHalved } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useSmallCards } from '../../../../state/compact';
 import type { TopCardInfo } from '../../../../state/topCardInfo';
@@ -26,7 +26,7 @@ export const colorEmoji = (c: string) => COLOR_EMOJI[c] ?? '';
 
 /**
  * Badges over a stack's top card (legacy Card.tsx spans): DP top right (green above, pink below
- * the printed DP), security-attack modifier top left on a shield, "treated as" colours at the top
+ * the printed DP), security-attack modifier as a two-line "SA / +X" keyword-style tag left of the keyword column, "treated as" colours at the top
  * centre, keyword tags in one column down the right edge (all inside the card box, so fixed cells
  * never clip them; more than 4: the first 3 and a "+X" button opening all of them, divergence #134), level bottom left, ACE in the bottom-left corner. IMMUNE is a static overlay under every badge; SICK
  * (the looping `sick.png` APNG, ADR-087, divergence #128) at the top-left and TAUNT (a pulsing 💢)
@@ -61,20 +61,6 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
           {info.dp}
         </span>
       )}
-      {info.secAtk && (
-        <span
-          aria-hidden
-          data-testid="badge-secatk"
-          data-negative={info.secAtk.startsWith('-')}
-          className="absolute top-0 left-0 grid size-6 place-items-center font-awsum text-[12px] text-[#49fcbd] data-[negative=true]:text-[#ff2190]"
-        >
-          <FontAwesomeIcon
-            icon={faShield}
-            className="absolute inset-0 m-auto text-[22px] text-[rgba(21,21,21,0.85)] drop-shadow-[0_0_2px_#5e65ee]"
-          />
-          <span className="relative">{info.secAtk}</span>
-        </span>
-      )}
       {info.colors.length > 0 && (
         <span
           aria-hidden
@@ -100,7 +86,7 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
           {info.level}
         </span>
       )}
-      {/* SICK and TAUNT paint above every badge, incl. the security-attack shield and the DP
+      {/* SICK and TAUNT paint above every badge, incl. the DP
           (human 2026-11-15): positioned siblings paint in DOM order, so they come last. */}
       {info.sick && (
         // The APNG: 76² with 10 px glow padding around a 56² artwork, so a 34 % wide box shows the
@@ -129,14 +115,37 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
         </span>
       )}
       {/* Keywords last: the topmost badges, over SICK / TAUNT and the stack count (human
-          2026-11-15). */}
-      {info.keywords.length > 0 && (
-        <span className="absolute top-5 right-0 flex flex-col items-end gap-0.5">
-          {info.keywords.slice(0, shown).map((k) => (
-            <KeywordTag key={k} keyword={k} testId="badge-keyword" aria-hidden />
-          ))}
-          {shown < info.keywords.length && (
-            <KeywordOverflow keywords={info.keywords.slice(shown)} />
+          2026-11-15). The security-attack modifier is a keyword-style tag "SA" over "+X" in its
+          own column, joined to the first keyword's left (human 2026-11-15; before: a number
+          on a shield at the top-left corner). */}
+      {(info.secAtk || info.keywords.length > 0) && (
+        <span className="absolute top-5 right-0 flex items-start">
+          {info.secAtk && (
+            // Two lines "SA" (10 px) / "+X" (12 px), human 2026-11-15: the tag 1.45× a keyword
+            // row high (23.2 px), centred on the first keyword's row so the tips meet (no gap), then
+            // nudged 5 px right and 5 px down (human 2026-11-15).
+            <span
+              aria-hidden
+              data-testid="badge-secatk"
+              data-negative={info.secAtk.startsWith('-')}
+              className="keyword-tag mt-[1.4px] translate-x-[5px] flex-col justify-center bg-[rgba(110,48,5,0.9)] text-[10px] text-[ghostwhite] [--kw-scale:1.45]"
+            >
+              <span className="text-[10px] leading-[0.95]">SA</span>
+              {/* the old trend colours: aquamarine up, coral-pink down (human 2026-11-15) */}
+              <span className="text-[12px] leading-[0.95] font-bold text-[#49fcbd] in-data-[negative=true]:text-[#ff2190]">
+                {info.secAtk}
+              </span>
+            </span>
+          )}
+          {info.keywords.length > 0 && (
+            <span className="flex flex-col items-end gap-0.5">
+              {info.keywords.slice(0, shown).map((k) => (
+                <KeywordTag key={k} keyword={k} testId="badge-keyword" aria-hidden />
+              ))}
+              {shown < info.keywords.length && (
+                <KeywordOverflow keywords={info.keywords.slice(shown)} />
+              )}
+            </span>
           )}
         </span>
       )}

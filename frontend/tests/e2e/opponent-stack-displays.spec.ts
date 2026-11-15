@@ -153,7 +153,7 @@ for (const size of [
       await expect(a.getByTestId('badge-dp')).toHaveText('6000');
       await expect(a.getByTestId('badge-dp')).toHaveAttribute('data-trend', '1');
       // security attack detected from the source's inherited effect
-      await expect(a.getByTestId('badge-secatk')).toHaveText('+1');
+      await expect(a.getByTestId('badge-secatk')).toHaveText('SA+1');
       // keyword chips (modifier-added); the markers are overlays, not chips
       const chips = a.getByTestId('badge-keyword');
       await expect(chips).toHaveText(['Piercing']);
