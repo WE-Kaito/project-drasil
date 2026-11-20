@@ -346,10 +346,10 @@ test.describe('online board', () => {
     await expect(page).toHaveURL(/\/game$/);
   });
 
-  test('/test keeps running on the local relay', async ({ page }) => {
+  test('/playground keeps running on the local relay', async ({ page }) => {
     await loggedIn(page);
     await installColyseusMock(page, scenario('seat'));
-    await page.goto('/test');
+    await page.goto('/playground');
     await expect(page.getByRole('dialog', { name: 'Keep this hand?' })).toBeVisible();
     await page
       .getByRole('dialog', { name: 'Keep this hand?' })

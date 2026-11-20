@@ -74,7 +74,9 @@ async function expectDesktop(page: Page, where: 'own' | 'opp' | 'spec', name: st
 test.describe('board avatars, desktop 1440', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('/test: own name below, "Opponent" above, sprites ≤ 128 and centred', async ({ page }) => {
+  test('/playground: own name below, "Opponent" above, sprites ≤ 128 and centred', async ({
+    page,
+  }) => {
     await loggedIn(page);
     await startGame(page, 'own');
     await expectDesktop(page, 'own', 'Tamer');
@@ -269,7 +271,7 @@ async function expectRound(page: Page, testId: string, url: string) {
 test.describe('board avatars with the Discord avatar, desktop 1440', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('/test: the own seat shows the round Discord avatar when the option is on; the solo opponent keeps its sprite', async ({
+  test('/playground: the own seat shows the round Discord avatar when the option is on; the solo opponent keeps its sprite', async ({
     page,
   }) => {
     await loggedIn(page, {

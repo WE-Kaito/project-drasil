@@ -1,10 +1,11 @@
-import { deckReadiness } from '@drasil/shared';
+import { deckHasCustomCards, deckReadiness } from '@drasil/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { CardsUnavailable, loadCardIndex } from '../../../data/useCards';
 import { useMyDecks } from '../../../data/useMyDecks';
 import { useStarterDecks } from '../../../data/useStarterDecks';
 import { GlassDropdown, type GlassDropdownOption } from '../../molecules/GlassDropdown';
+import { customCardMark } from '../gameLobby/customCardMark';
 import { PageBar } from '../shell/PageBar';
 import { SoundControls } from '../sound/SoundControls';
 import { boardUi } from './boardUiStore';
@@ -34,7 +35,7 @@ function toOption(kind: 'mine' | 'starter', d: SessionDeck & { id: string }): De
 }
 
 /**
- * `/test` page bar (human 2026-10-24, replaces the start screen): back + title at the left edge,
+ * `/playground` page bar (human 2026-10-24, replaces the start screen): back + title at the left edge,
  * the deck dropdown in the centre (`GlassDropdown`: my decks first, then the starter decks;
  * default = the first playable own deck, else the first starter), "Restart" (the rematch button,
  * human 2026-11-15; before: "Rematch?", human 2026-11-07, ADR-063: replaces "New game"; no vote
@@ -106,11 +107,13 @@ export function TestPageBar() {
     value: o.value,
     label: o.playable ? o.deck.name : `${o.deck.name} (incomplete)`,
     disabled: !o.playable,
+    // Custom cards are allowed here (ADR-091); the © marks the deck like everywhere else.
+    ...(deckHasCustomCards(o.deck) && { icon: customCardMark() }),
   });
 
   return (
     <PageBar
-      title="Test"
+      title="Playground"
       pinned
       center={
         <GlassDropdown

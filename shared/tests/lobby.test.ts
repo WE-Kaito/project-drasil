@@ -27,6 +27,7 @@ const entry = (gameId: string, patch: Partial<LobbyListEntry> = {}): LobbyListEn
     spectators: 0,
     hasPassword: false,
     spectatorsAllowed: true,
+    customCardsAllowed: false,
   },
   visibility: 'public',
   started: false,

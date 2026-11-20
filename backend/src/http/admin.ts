@@ -1,6 +1,10 @@
 import {
   ADMIN_PAGE_SIZE,
+  isAdminCustomCardFilter,
   nextAdminCursor,
+  parseCustomCardNumber,
+  type AdminCustomCardDto,
+  type AdminCustomCardPage,
   parseAdminCursor,
   type AdminError,
   type AdminErrorCode,
@@ -22,6 +26,14 @@ import {
   setBanned,
 } from '../reports/reportStore';
 import { kickBannedUser } from '../rooms/banKick';
+import { reloadApprovedCustomCards } from '../customCards/approvedCards';
+import { toAdminCustomCardDto } from '../customCards/customCardDto';
+import {
+  deleteCustomCard,
+  listAdminCustomCards,
+  setCustomCardApproved,
+} from '../customCards/customCardStore';
+import { refreshDeckFormats } from '../db/deckFormats';
 
 /*
  * REST `/api/admin/*` (ADR-083): admins only (`requireAdmin`, `ADMIN_DISCORD_IDS`). Every list
@@ -110,4 +122,61 @@ adminRoutes.get('/reports/:userId/details', async (c) => {
   const userId = c.req.param('userId');
   if (!(await findUser(userId))) return fail(c, 'not_found');
   return c.json<ReportDetails>(await reportDetails(userId, adminClock.now()));
+});
+
+/**
+ * Custom cards (ADR-091), the Uploads tab: pending first (oldest first), then approved (newest
+ * approval first); `status` = all | pending | approved.
+ */
+adminRoutes.get('/custom-cards', async (c) => {
+  const offset = parseAdminCursor(c.req.query('cursor'));
+  if (offset === null) return fail(c, 'invalid_cursor');
+  const status = c.req.query('status') ?? 'all';
+  if (!isAdminCustomCardFilter(status)) return c.json({ error: 'invalid_request' }, 400);
+  const { items, nextCursor } = await page(offset, (o, l) => listAdminCustomCards(status, o, l));
+  return c.json<AdminCustomCardPage>({ cards: items.map(toAdminCustomCardDto), nextCursor });
+});
+
+/**
+ * An approval change reloads the approved set (the card index of the API and the game rooms) and
+ * refreshes the decks' stored formats / traits in the background (a deck may hold the card).
+ */
+async function approvedSetChanged() {
+  await reloadApprovedCustomCards();
+  void refreshDeckFormats().catch((error: unknown) =>
+    console.error('custom cards: refreshing deck formats failed', error),
+  );
+}
+
+/** `{ approved: boolean }`: approve (by the session admin) or revoke. */
+adminRoutes.put('/custom-cards/:number/approval', async (c) => {
+  const id = parseCustomCardNumber(c.req.param('number'));
+  if (id === null) return fail(c, 'not_found');
+  const body: unknown = await c.req.json().catch(() => null);
+  const approved =
+    typeof body === 'object' && body !== null ? (body as { approved?: unknown }).approved : null;
+  if (typeof approved !== 'boolean') return c.json({ error: 'invalid_request' }, 400);
+  const row = await setCustomCardApproved(
+    id,
+    approved,
+    c.get('user').id,
+    new Date(adminClock.now()),
+  );
+  if (!row) return fail(c, 'not_found');
+  await approvedSetChanged();
+  const dto: Pick<AdminCustomCardDto, 'number' | 'approved' | 'approvedAt'> = {
+    number: c.req.param('number'),
+    approved: row.approved,
+    approvedAt: row.approvedAt?.toISOString() ?? null,
+  };
+  return c.json(dto);
+});
+
+/** Deletes any custom card; decks keep the number (it resolves to the fallback card). */
+adminRoutes.delete('/custom-cards/:number', async (c) => {
+  const id = parseCustomCardNumber(c.req.param('number'));
+  if (id === null) return fail(c, 'not_found');
+  if (!(await deleteCustomCard(id))) return fail(c, 'not_found');
+  await approvedSetChanged();
+  return c.body(null, 204);
 });

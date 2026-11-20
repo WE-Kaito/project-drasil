@@ -50,6 +50,7 @@ export function CreateRoomSection({ userId, disabled }: { userId: string; disabl
   const [format, setFormat] = useState<LobbyFormat>(() => readQuickPlayPrefs(userId).format);
   const [visibility, setVisibility] = useState<LobbyVisibility>('public');
   const [spectatorsAllowed, setSpectatorsAllowed] = useState(true);
+  const [customCardsAllowed, setCustomCardsAllowed] = useState(false);
   const [title, setTitle] = useState(() =>
     me && !me.banned ? defaultLobbyTitle(me.displayName) : '',
   );
@@ -108,8 +109,10 @@ export function CreateRoomSection({ userId, disabled }: { userId: string; disabl
         </div>
         <RoomSettingSwitches
           spectatorsAllowed={spectatorsAllowed}
+          customCardsAllowed={customCardsAllowed}
           visibility={visibility}
           onSpectatorsChange={setSpectatorsAllowed}
+          onCustomCardsChange={setCustomCardsAllowed}
           onVisibilityChange={setVisibility}
         />
         {/* The last group: Create and its error line. */}
@@ -129,6 +132,7 @@ export function CreateRoomSection({ userId, disabled }: { userId: string; disabl
                   format,
                   visibility,
                   spectatorsAllowed,
+                  customCardsAllowed,
                   ...(title.trim() !== '' && { title }),
                   ...(password !== '' && { password }),
                 },

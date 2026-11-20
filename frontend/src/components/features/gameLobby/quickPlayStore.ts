@@ -70,8 +70,11 @@ interface QuickPlayState {
  */
 export function searchBlocker(
   format: QuickPlayFormat,
-  deck: Pick<QuickPlayDeck, 'allowedFormats'> | undefined,
+  deck:
+    | (Pick<QuickPlayDeck, 'allowedFormats'> & Partial<Pick<QuickPlayDeck, 'main' | 'egg'>>)
+    | undefined,
 ): string | null {
+  // Custom cards never play in Quick Play (ADR-091): the shared rule reads the lists.
   // The queue room checks the server-loaded deck with the same shared rule.
   return quickPlayBlocker(format, deck);
 }

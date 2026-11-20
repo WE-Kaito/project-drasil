@@ -43,7 +43,7 @@ export interface LobbyClosedState {
 }
 
 /**
- * `/game/:gameId`: an online game (ADR-060). The board is the `/test` board, driven by the game
+ * `/game/:gameId`: an online game (ADR-060). The board is the `/playground` board, driven by the game
  * room through `useGameRelay().joinOnlineGame` (adapter → shared reducer → per-zone store),
  * after the rock-paper-scissors stage that decides the starting player (`RpsStage`, ADR-061);
  * Starter games pick their decks before that (`DeckPickStage`, ADR-066). The

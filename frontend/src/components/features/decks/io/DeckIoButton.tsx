@@ -1,7 +1,9 @@
 import {
   DECK_FORMAT_PLACEHOLDER,
   DECK_FILE_FORMATS,
+  deckHasCustomCards,
   exportDeck,
+  exportOmitsCustomCards,
   parseDeck,
   type CardIndex,
   type DeckFileFormat,
@@ -93,6 +95,8 @@ export function DeckIoButton(props: DeckIoButtonProps) {
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<DeckFileFormat>('pd');
   const [text, setText] = useState('');
+  /** The last export left custom cards out (ADR-091: TTS / Text). */
+  const [omitted, setOmitted] = useState(false);
   const [copied, setCopied] = useFlash<'copied'>();
   const [imported, setImported] = useFlash<'imported' | 'invalid'>();
   const create = useCreateDeck();
@@ -105,6 +109,7 @@ export function DeckIoButton(props: DeckIoButtonProps) {
     const deck = mode === 'edit' ? useDeckEditor.getState() : props.deck;
     const serialized = exportDeck(deck, index, format);
     setText(serialized);
+    setOmitted(exportOmitsCustomCards(format) && deckHasCustomCards(deck));
     // Like the old panel, "Copied" only shows once the clipboard accepted the text.
     navigator.clipboard
       ?.writeText(serialized)
@@ -208,6 +213,11 @@ export function DeckIoButton(props: DeckIoButtonProps) {
               </GlassButton>
             )}
           </div>
+          {omitted && (
+            <p data-testid="export-custom-omitted" className="text-[13px] text-amber-200">
+              Custom cards are left out of this format; PD keeps them.
+            </p>
+          )}
           {mode === 'view' && full && (
             <p className="text-right text-[13px] text-neutral-300">
               {`Your collection is full (${quota.data!.count} / ${quota.data!.max} decks).`}

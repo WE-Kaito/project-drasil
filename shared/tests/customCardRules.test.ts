@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CUSTOM_CARDS_NOT_ALLOWED,
+  CUSTOM_CARD_NAME_MAX,
+  CUSTOM_CARD_TEXT_MAX,
+  EMPTY_FILTER,
+  FALLBACK_CARD,
+  MAX_COPIES,
+  MAX_CUSTOM_CARDS,
+  buildSearchIndex,
+  canAddCard,
+  exportDeck,
+  exportOmitsCustomCards,
+  customCardImagePath,
+  customCardImageSizeOk,
+  customCardLimitReached,
+  customCardNumber,
+  deckHasCustomCards,
+  filterCards,
+  indexCards,
+  isCustomCardId,
+  isFilterEmpty,
+  lobbyDeckEligible,
+  lobbyStartBlocker,
+  parseCustomCard,
+  parseCustomCardArt,
+  parseCustomCardNumber,
+  quickPlayBlocker,
+  type Card,
+} from '../src/index';
+
+/* Custom cards saved, approved and played (ADR-091). */
+
+const draft = (over: Partial<Card> = {}): Card => ({
+  ...FALLBACK_CARD,
+  uniqueCardNumber: 'CUSTOM-XXX',
+  cardNumber: 'CUSTOM-XXX',
+  name: 'Greymon',
+  imgUrl: 'https://evil.example/art.png',
+  cardType: 'Digimon',
+  color: ['Red'],
+  attribute: 'Vaccine',
+  digivolveConditions: [{ color: 'Red', cost: 2, level: 3 }],
+  stage: 'Champion',
+  digiType: ['Dinosaur'],
+  dp: 4000,
+  playCost: 5,
+  level: 4,
+  mainEffect: '[When Digivolving] Delete 1 Digimon.',
+  restrictions: null,
+  illustrator: 'Artist',
+  rarity: 'R',
+  ...over,
+});
+
+describe('custom card numbers', () => {
+  it('pads to three digits and grows beyond 999', () => {
+    expect(customCardNumber(1)).toBe('CUSTOM-001');
+    expect(customCardNumber(42)).toBe('CUSTOM-042');
+    expect(customCardNumber(999)).toBe('CUSTOM-999');
+    expect(customCardNumber(1000)).toBe('CUSTOM-1000');
+    expect(() => customCardNumber(0)).toThrow();
+    expect(() => customCardNumber(1.5)).toThrow();
+  });
+
+  it('parses only canonical numbers', () => {
+    expect(parseCustomCardNumber('CUSTOM-001')).toBe(1);
+    expect(parseCustomCardNumber('CUSTOM-1000')).toBe(1000);
+    for (const id of [
+      'CUSTOM-01',
+      'CUSTOM-0001',
+      'CUSTOM-000',
+      'CUSTOM-XXX',
+      'custom-001',
+      'BT1-001',
+    ])
+      expect(parseCustomCardNumber(id), id).toBeNull();
+    expect(isCustomCardId('CUSTOM-007')).toBe(true);
+    expect(isCustomCardId('BT1-009_P1')).toBe(false);
+  });
+
+  it('finds custom cards in either list of a deck', () => {
+    expect(deckHasCustomCards({ main: ['BT1-001'], egg: [] })).toBe(false);
+    expect(deckHasCustomCards({ main: ['BT1-001', 'CUSTOM-002'], egg: [] })).toBe(true);
+    expect(deckHasCustomCards({ main: [], egg: ['CUSTOM-010'] })).toBe(true);
+  });
+
+  it('image path, versioned or not', () => {
+    expect(customCardImagePath('CUSTOM-001')).toBe('/api/custom-cards/image/CUSTOM-001');
+    expect(customCardImagePath('CUSTOM-001', 123)).toBe('/api/custom-cards/image/CUSTOM-001?v=123');
+  });
+});
+
+describe('quota', () => {
+  it('ten cards per user', () => {
+    expect(MAX_CUSTOM_CARDS).toBe(10);
+    expect(customCardLimitReached(9)).toBe(false);
+    expect(customCardLimitReached(10)).toBe(true);
+  });
+});
+
+describe('parseCustomCard', () => {
+  it('keeps the card, forces number, image and restrictions', () => {
+    const card = parseCustomCard(
+      { ...draft(), restrictions: { english: 'x' }, extra: 1 },
+      'CUSTOM-005',
+    );
+    expect(card).not.toBeNull();
+    expect(card!.uniqueCardNumber).toBe('CUSTOM-005');
+    expect(card!.cardNumber).toBe('CUSTOM-005');
+    expect(card!.imgUrl).toBe('');
+    expect(card!.restrictions).toBeNull();
+    expect(card!.illustrator).toBe('Artist');
+    expect(card).not.toHaveProperty('extra');
+    expect(card!.digivolveConditions).toEqual([{ color: 'Red', cost: 2, level: 3 }]);
+  });
+
+  it('rejects wrong shapes and over-long values', () => {
+    const bad: unknown[] = [
+      null,
+      'card',
+      draft({ name: '' }),
+      draft({ name: '   ' }),
+      draft({ name: 'x'.repeat(CUSTOM_CARD_NAME_MAX + 1) }),
+      draft({ mainEffect: 'x'.repeat(CUSTOM_CARD_TEXT_MAX + 1) }),
+      draft({ cardType: 'Boss' }),
+      draft({ color: [] }),
+      draft({ color: ['Pink'] }),
+      draft({ color: ['Red', 'Blue', 'Green', 'Black', 'White'] }),
+      draft({ dp: 1.5 }),
+      draft({ dp: -1 }),
+      draft({ level: '4' as unknown as number }),
+      draft({ rarity: 'UR' as Card['rarity'] }),
+      draft({ digiType: Array.from({ length: 7 }, () => 'T') }),
+      draft({ digivolveConditions: [{ color: 'Pink', cost: 1, level: 2 }] }),
+      { ...draft(), mainEffect: 42 },
+    ];
+    for (const raw of bad)
+      expect(parseCustomCard(raw), JSON.stringify(raw)?.slice(0, 80)).toBeNull();
+  });
+
+  it('accepts a length-limit name and a null level condition', () => {
+    const card = parseCustomCard(
+      draft({
+        name: 'x'.repeat(CUSTOM_CARD_NAME_MAX),
+        digivolveConditions: [{ color: 'All', cost: 0, level: null }],
+      }),
+    );
+    expect(card?.name).toHaveLength(CUSTOM_CARD_NAME_MAX);
+  });
+
+  it('art view within the editor ranges', () => {
+    expect(parseCustomCardArt({ x: 0, y: -50, scale: 300 })).toEqual({ x: 0, y: -50, scale: 300 });
+    expect(parseCustomCardArt({ x: 51, y: 0, scale: 100 })).toBeNull();
+    expect(parseCustomCardArt({ x: 0, y: 0, scale: 49 })).toBeNull();
+    expect(parseCustomCardArt({ x: Number.NaN, y: 0, scale: 100 })).toBeNull();
+    expect(parseCustomCardArt(null)).toBeNull();
+  });
+
+  it('image size check', () => {
+    expect(customCardImageSizeOk(630, 880)).toBe(true);
+    expect(customCardImageSizeOk(1260, 1760)).toBe(true);
+    expect(customCardImageSizeOk(630, 630)).toBe(false);
+    expect(customCardImageSizeOk(100, 140)).toBe(false);
+    expect(customCardImageSizeOk(5000, 6984)).toBe(false);
+  });
+});
+
+describe('deck rules count custom cards by their number', () => {
+  const custom = draft({ uniqueCardNumber: 'CUSTOM-001', cardNumber: 'CUSTOM-001' });
+  const index = indexCards([custom]);
+
+  it('copy limit', () => {
+    const four = Array.from({ length: MAX_COPIES }, () => 'CUSTOM-001');
+    expect(canAddCard({ main: four.slice(1), egg: [] }, custom, index).ok).toBe(true);
+    expect(canAddCard({ main: four, egg: [] }, custom, index)).toEqual({
+      ok: false,
+      reason: 'copy_limit',
+    });
+  });
+
+  it('search hides custom cards unless the Custom filter is on (default off)', () => {
+    const real = draft({ uniqueCardNumber: 'BT1-010', cardNumber: 'BT1-010' });
+    const search = buildSearchIndex([real, custom]);
+    expect(EMPTY_FILTER.custom).toBe(false);
+    expect(isFilterEmpty({ ...EMPTY_FILTER, custom: true })).toBe(false);
+    const ids = (custom: boolean) =>
+      filterCards(search, { ...EMPTY_FILTER, name: 'grey', custom }).map((c) => c.uniqueCardNumber);
+    expect(ids(false)).toEqual(['BT1-010']);
+    expect(ids(true)).toEqual(['BT1-010', 'CUSTOM-001']);
+  });
+});
+
+describe('rooms (ADR-091)', () => {
+  const plain = { allowedFormats: ['standard' as const], hasCustomCards: false };
+  const customDeck = { allowedFormats: ['standard' as const], hasCustomCards: true };
+
+  it('a custom deck is eligible only where custom cards are allowed', () => {
+    expect(lobbyDeckEligible('standard', customDeck, false)).toBe(false);
+    expect(lobbyDeckEligible('standard', customDeck, true)).toBe(true);
+    expect(lobbyDeckEligible('standard', plain, false)).toBe(true);
+    expect(lobbyDeckEligible('starter', customDeck, false)).toBe(true);
+    // Playground and other callers without a room rule: allowed.
+    expect(lobbyDeckEligible('standard', customDeck)).toBe(true);
+  });
+
+  it('start blocked while a player has a custom deck in a room without custom cards', () => {
+    const lobby = (customCardsAllowed: boolean) => ({
+      format: 'standard' as const,
+      customCardsAllowed,
+      participants: [
+        { role: 'player' as const, deck: plain },
+        { role: 'player' as const, deck: customDeck },
+      ],
+    });
+    expect(lobbyStartBlocker(lobby(false))).toBe(CUSTOM_CARDS_NOT_ALLOWED);
+    expect(lobbyStartBlocker(lobby(true))).toBeNull();
+  });
+
+  it('Quick Play never takes custom cards', () => {
+    expect(quickPlayBlocker('standard', customDeck)).toMatch(/Custom cards/);
+    expect(
+      quickPlayBlocker('standard', { allowedFormats: ['standard'], main: ['CUSTOM-001'], egg: [] }),
+    ).toMatch(/Custom cards/);
+    expect(quickPlayBlocker('standard', plain)).toBeNull();
+    expect(quickPlayBlocker('starter', customDeck)).toBeNull();
+  });
+});
+
+describe('exports (ADR-091)', () => {
+  const custom = draft({ uniqueCardNumber: 'CUSTOM-001', cardNumber: 'CUSTOM-001', name: 'Mine' });
+  const real = draft({ uniqueCardNumber: 'BT1-010', cardNumber: 'BT1-010', name: 'Agumon' });
+  const index = indexCards([real, custom]);
+  const deck = { name: 'D', main: ['BT1-010', 'CUSTOM-001'], egg: [] };
+
+  it('PD keeps custom cards, TTS and Text leave them out', () => {
+    expect(exportOmitsCustomCards('pd')).toBe(false);
+    expect(JSON.parse(exportDeck(deck, index, 'pd'))).toEqual(['BT1-010', 'CUSTOM-001']);
+    expect(JSON.parse(exportDeck(deck, index, 'tts'))).toEqual(['BT1-010']);
+    expect(exportDeck(deck, index, 'text')).toBe('// D\n\n1 Agumon BT1-010');
+  });
+});

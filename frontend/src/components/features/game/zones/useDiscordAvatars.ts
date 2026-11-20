@@ -3,7 +3,7 @@ import { useGameSession } from '../useGameRelay';
 
 /**
  * Discord avatar URLs of the two board seats (ADR-065; null: the sprite shows). Online both come
- * from the room's seat info (as stored when the seat was created); `/test` takes the own seat from
+ * from the room's seat info (as stored when the seat was created); `/playground` takes the own seat from
  * `MeUser` and the solo opponent never has one.
  */
 export function useBottomDiscordAvatar(): string | null {

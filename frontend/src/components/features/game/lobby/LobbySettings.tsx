@@ -35,9 +35,13 @@ export function LobbySettings({ lobby }: { lobby: LobbyStatus }) {
     >
       <RoomSettingSwitches
         spectatorsAllowed={lobby.spectatorsAllowed}
+        customCardsAllowed={lobby.customCardsAllowed}
         visibility={lobby.visibility}
         onSpectatorsChange={(spectatorsAllowed) =>
           lobbyRequest({ kind: 'spectators', spectatorsAllowed })
+        }
+        onCustomCardsChange={(customCardsAllowed) =>
+          lobbyRequest({ kind: 'customCards', customCardsAllowed })
         }
         onVisibilityChange={(visibility) => lobbyRequest({ kind: 'visibility', visibility })}
       />

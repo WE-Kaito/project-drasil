@@ -1,7 +1,7 @@
 /**
  * The board's business boundary to the game connection. Components call this hook (or the
  * functions it returns); only this module touches a relay. Two connections share the same board
- * path: the local single-player `LocalRelay` (`/test`) and an online game room through
+ * path: the local single-player `LocalRelay` (`/playground`) and an online game room through
  * `colyseus/adapter.ts` (`/game/:gameId`, ADR-060). Both deliver sequenced `ServerAction`s that
  * run through the shared reducer into the per-zone game store (no optimistic prediction).
  */
@@ -112,7 +112,7 @@ interface SessionState {
   bottomAvatarId: string | null;
   /**
    * Online: the seats' Discord avatar URLs from the room's seat info (ADR-065; null: the sprite),
-   * bottom seat first. `/test` leaves them null; the own seat reads `MeUser` there.
+   * bottom seat first. `/playground` leaves them null; the own seat reads `MeUser` there.
    */
   bottomDiscordAvatarUrl: string | null;
   topDiscordAvatarUrl: string | null;
@@ -288,7 +288,7 @@ function gameEndUi(prev: GameState, action: ServerAction, next: GameState, viewe
   const session = useGameSession.getState();
   switch (action.type) {
     case 'finishingBlow':
-      // Local (/test) the solo opponent admits at once: no dialog.
+      // Local (/playground) the solo opponent admits at once: no dialog.
       if (session.mode === 'online' && !session.spectator && action.seat !== viewer)
         boardUi.set({ finishingBlowPrompt: true });
       return;
@@ -372,11 +372,11 @@ function revealFlightFor(
 
 const addChat = (message: ChatMessage) => useChatStore.getState().add(message);
 
-/** The deck and card data of the running local game (the /test end screen's Rematch). */
+/** The deck and card data of the running local game (the /playground end screen's Rematch). */
 let lastLocal: { deck: SessionDeck; index: CardIndex } | null = null;
 
 /**
- * Starts a local (/test) game. `rematch` (ADR-063): the restart of the Rematch buttons, with the
+ * Starts a local (/playground) game. `rematch` (ADR-063): the restart of the Rematch buttons, with the
  * rematch sound; the solo game always starts with seat 0 (divergence #101).
  */
 function startGame(deck: SessionDeck, index: CardIndex, options: { rematch?: boolean } = {}) {
@@ -783,7 +783,7 @@ function finishRps() {
 
 /**
  * Rematch (ADR-063): online the own vote toggles (both votes restart the game in the room);
- * local (/test) the game restarts at once with the last deck.
+ * local (/playground) the game restarts at once with the last deck.
  */
 function rematch() {
   active?.rematch();

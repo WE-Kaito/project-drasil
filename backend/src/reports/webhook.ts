@@ -1,4 +1,4 @@
-import type { ReportReason } from '@drasil/shared';
+import { SYSTEM_REPORTER_NAME, type ReportReason } from '@drasil/shared';
 import type {
   ReportAttachment,
   ReportMessage,
@@ -13,7 +13,8 @@ import type {
  */
 
 export interface ReportWebhookInput {
-  reporter: { displayName: string; discordId: string };
+  /** Null: a SYSTEM report (ADR-090). */
+  reporter: { displayName: string; discordId: string } | null;
   reported: { displayName: string; discordId: string };
   reason: ReportReason;
   /** What it is about, resolved on the server (`resolveReportSubject`); no raw ids shown. */
@@ -69,6 +70,18 @@ const gameWhere = (
 /** Embed fields describing the subject (chat message / game / spectator chat). */
 export function subjectFields(subject: ReportSubject): Field[] {
   if (subject === null) return [{ name: 'Where', value: 'Not given', inline: false }];
+  if (subject.kind === 'customCardArt') {
+    return [
+      { name: 'Where', value: 'Custom card creator: art check before saving', inline: false },
+      // Escaped like any text: Discord shows it, but does not turn it into a link or preview.
+      { name: 'Image URL', value: plain(subject.url, 1000), inline: false },
+      {
+        name: 'NSFW score',
+        value: `${Math.round(subject.score * 100)} % Porn + Hentai`,
+        inline: false,
+      },
+    ];
+  }
   if (subject.kind === 'chat') {
     const m = subject.message;
     if (!m) {
@@ -98,7 +111,7 @@ export function buildReportWebhookBody(input: ReportWebhookInput) {
     allowed_mentions: { parse: [] as string[] },
     embeds: [
       {
-        title: 'New user report',
+        title: input.reporter ? 'New user report' : 'New system report',
         color: 0xf59e0b,
         fields: [
           {
@@ -108,7 +121,9 @@ export function buildReportWebhookBody(input: ReportWebhookInput) {
           },
           {
             name: 'Reporter',
-            value: `${plain(input.reporter.displayName)} (${input.reporter.discordId})`,
+            value: input.reporter
+              ? `${plain(input.reporter.displayName)} (${input.reporter.discordId})`
+              : SYSTEM_REPORTER_NAME,
             inline: true,
           },
           { name: 'Reason', value: input.reason, inline: false },

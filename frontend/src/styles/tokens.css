@@ -79,6 +79,8 @@
     inset 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 0 6px 0 rgba(148, 224, 255, 0.18);
   /* Quick Play headline (human 2026-11-08): pastel dodger blue with a soft dodger-blue glow */
   --headline-dodger: #8ecbff;
+  /* the © mark of decks with custom cards and rooms that allow them (ADR-091): dark yellow */
+  --custom-card-mark: #c9a227;
   --headline-dodger-glow: 0 0 6px rgb(30 144 255 / 0.85), 0 0 16px rgb(30 144 255 / 0.5);
   /* glow accent (hover / focus): the luminous blue of the deck panel edge */
   --glass-glow: rgba(148, 224, 255, 0.55);
@@ -242,6 +244,15 @@
   --rematch: aquamarine;
 }
 
+/* Login headline "Project Drasil" (legacy Header.tsx, ADR-089): Pixel Digivolve, navy stroke */
+:root {
+  --headline-project: #ff880d;
+  --headline-drasil: #1d7dfc;
+  --headline-stroke: navy;
+  --headline-shadow-project: #03060a;
+  --headline-shadow-drasil: #060e18;
+}
+
 /* MagicLoader (atoms/MagicLoader.tsx): comet head, trail and glow */
 :root {
   --loader-head: #f8f8ff;
@@ -290,4 +301,16 @@
   --vs-text: rgb(255 214 140);
   --vs-glow: rgb(255 168 40 / 0.85);
   --vs-glow-far: rgb(255 128 0 / 0.45);
+}
+
+/* Custom card creator (/custom-card, ADR-088): the frame colours of the rendered card (colour
+   band, cost and digivolve circles, art placeholder). Printed-card hues, not the UI chip colours. */
+:root {
+  --dcg-red: #d42a2f;
+  --dcg-yellow: #f2cd17;
+  --dcg-green: #0f9a5a;
+  --dcg-blue: #1b86cf;
+  --dcg-purple: #6c3fa3;
+  --dcg-black: #2c2c30;
+  --dcg-white: #e9e9ec;
 }

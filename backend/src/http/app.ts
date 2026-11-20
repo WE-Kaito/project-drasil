@@ -5,6 +5,7 @@ import { adminRoutes } from './admin';
 import { authRoutes } from './auth';
 import { cardRoutes } from './cards';
 import { chatRoutes } from './chat';
+import { customCardRoutes } from './customCards';
 import { deckRoutes } from './decks';
 import { discordRoutes } from './discord';
 import { friendRoutes } from './friends';
@@ -42,5 +43,7 @@ app.route('/api/lobbies', lobbyRoutes);
 app.route('/api/reports', reportRoutes);
 
 app.route('/api/admin', adminRoutes);
+
+app.route('/api/custom-cards', customCardRoutes);
 
 app.route('/api/discord', discordRoutes);

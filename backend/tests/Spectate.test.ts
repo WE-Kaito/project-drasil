@@ -84,6 +84,7 @@ vi.mock('../src/rooms/quickPlayDecks', () => ({
     mainSleeveId: 'default',
     eggSleeveId: 'default',
     allowedFormats: ['standard', 'unlimited'],
+    hasCustomCards: false,
   })),
 }));
 
@@ -157,6 +158,7 @@ const player = (userId: string, displayName: string): GameSetupPlayer => ({
     mainSleeveId: 'default',
     eggSleeveId: 'default',
     allowedFormats: ['standard', 'unlimited'],
+    hasCustomCards: false,
   },
 });
 

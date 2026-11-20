@@ -10,7 +10,7 @@ export const DECK_NAME_MAX = 35;
 /** Default name of a new deck. */
 export const NEW_DECK_NAME = 'New Deck';
 /** Decks per account (old app: 16, client-side only; divergence #17). */
-export const MAX_DECKS = 32;
+export const MAX_DECKS = 40; // raised from 32 (human 2026-11-17)
 
 /** Base numbers whose "Rule" effect lifts the copy limit in the main deck (old `cardsWithoutLimit`). */
 export const CARDS_WITHOUT_LIMIT: ReadonlySet<string> = new Set([

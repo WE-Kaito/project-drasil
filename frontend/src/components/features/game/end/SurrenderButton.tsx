@@ -7,7 +7,7 @@ import { useGameRelay } from '../useGameRelay';
 import { useSurrenderOffered } from './useEndControls';
 
 /**
- * Page-bar "Surrender" (human 2026-11-07, ADR-063), online and /test: only for a seated player
+ * Page-bar "Surrender" (human 2026-11-07, ADR-063), online and /playground: only for a seated player
  * while the game runs (boot stage 3, no result). A confirmation first; then `surrender` — the
  * other seat wins and the end screen plays at once.
  */

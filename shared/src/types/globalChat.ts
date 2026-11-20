@@ -28,10 +28,11 @@ export const GLOBAL_CHAT_PAGE_SIZE = 50;
 export const GLOBAL_CHAT_RATE_LIMIT_MS = 2000;
 /** At most one accepted delete per user in this window, ms. */
 export const GLOBAL_CHAT_DELETE_RATE_LIMIT_MS = 1000;
-/** Retention: at most this many rows (replies included) … */
+/**
+ * Retention: the newest this many rows (replies included) are kept permanently, with no age limit
+ * (human 2026-11-15; before: also nothing older than 7 days).
+ */
 export const GLOBAL_CHAT_MAX_MESSAGES = 10_000;
-/** … and nothing older than this, ms (7 days). */
-export const GLOBAL_CHAT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Who wrote a message, as the avatar logic elsewhere needs it (ADR-065). */
 export interface GlobalChatAuthor {

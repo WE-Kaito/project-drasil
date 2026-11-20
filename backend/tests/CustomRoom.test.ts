@@ -85,11 +85,17 @@ vi.mock('../src/rooms/quickPlayDecks', () => {
     mainSleeveId: 'default-black',
     eggSleeveId: 'koromon',
     allowedFormats,
+    hasCustomCards: main.some((id) => id.startsWith('CUSTOM-')),
   });
   const decks: Record<string, ReturnType<typeof own>> = {
     'mine:ready': own(Array<string>(50).fill('ST7-02'), ['standard', 'unlimited']),
     'mine:incomplete': own(Array<string>(12).fill('ST7-02'), []),
     'mine:pauper': own(Array<string>(50).fill('ST7-03'), ['standard', 'unlimited', 'pauper']),
+    // ADR-091: a complete standard deck with one custom card.
+    'mine:custom': own(
+      [...Array<string>(49).fill('ST7-02'), 'CUSTOM-001'],
+      ['standard', 'unlimited'],
+    ),
   };
   return { loadQuickPlayDeck: vi.fn(async (_userId: string, key: string) => decks[key] ?? null) };
 });
@@ -398,6 +404,61 @@ describe('lobby stage', () => {
     expect(cat.leftCode()).toBeNull();
   });
 
+  it('custom cards (ADR-091): off by default; a custom deck is refused, allowed once the leader switches it on', async () => {
+    const gameId = await newLobby('amy');
+    const amy = await enter('tok-amy', gameId);
+    const bob = await enter('tok-bob', gameId);
+    await until(() => expect(last(amy.lobby).customCardsAllowed).toBe(false));
+    amy.send({ kind: 'deck', deckKey: 'mine:ready' });
+    bob.send({ kind: 'deck', deckKey: 'mine:custom' }); // refused by the server
+    await until(() => expect(last(amy.lobby).participants[0]!.deck?.hasCustomCards).toBe(false));
+    await settle();
+    expect(last(bob.lobby).participants[1]!.deck).toBeNull();
+    bob.send({ kind: 'customCards', customCardsAllowed: true }); // not the leader: dropped
+    await settle();
+    expect(last(bob.lobby).customCardsAllowed).toBe(false);
+    amy.send({ kind: 'customCards', customCardsAllowed: true });
+    await until(() => expect(last(bob.lobby).customCardsAllowed).toBe(true));
+    bob.send({ kind: 'deck', deckKey: 'mine:custom' });
+    await until(() =>
+      expect(last(bob.lobby).participants[1]!.deck).toMatchObject({
+        hasCustomCards: true,
+        eligible: true,
+      }),
+    );
+    // Switched off again: the deck stays chosen but is not eligible; the start is refused.
+    amy.send({ kind: 'customCards', customCardsAllowed: false });
+    await until(() => expect(last(bob.lobby).participants[1]!.deck?.eligible).toBe(false));
+    amy.send({ kind: 'start' });
+    await settle();
+    expect(last(amy.lobby).started).toBe(false);
+    amy.send({ kind: 'customCards', customCardsAllowed: true });
+    await until(() => expect(last(bob.lobby).participants[1]!.deck?.eligible).toBe(true));
+    amy.send({ kind: 'start' });
+    await until(() => expect(last(bob.lobby).started).toBe(true));
+  });
+
+  it('custom cards: POST /api/lobbies takes customCardsAllowed (boolean only)', async () => {
+    expect(
+      (
+        await createLobby('dan', {
+          format: 'standard',
+          visibility: 'public',
+          customCardsAllowed: 'yes',
+        })
+      ).status,
+    ).toBe(400);
+    const res = await createLobby('dan', {
+      format: 'standard',
+      visibility: 'private',
+      customCardsAllowed: true,
+    });
+    expect(res.status).toBe(201);
+    const { gameId } = (await res.json()) as { gameId: string };
+    const dan = await enter('tok-dan', gameId);
+    await until(() => expect(last(dan.lobby).customCardsAllowed).toBe(true));
+  });
+
   it('deck formats (ADR-080): a room in every format; the start needs both decks allowed in it', async () => {
     for (const format of ['unlimited', 'highlander', 'pauper']) {
       const id = await newLobby('dan', format, 'private');
@@ -477,6 +538,7 @@ describe('private rooms, blocks and the room list', () => {
           spectators: 0,
           hasPassword: false,
           spectatorsAllowed: true,
+          customCardsAllowed: false,
         },
       ]),
     );

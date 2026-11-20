@@ -992,3 +992,24 @@
 - Created: frontend `components/features/game/zones/KeywordOverflow.tsx` (`KeywordTag`, `KeywordOverflow`), e2e `tests/e2e/keyword-overflow.spec.ts`.
 - Changed: shared `automations/modifiers.ts` (`MAX_KEYWORDS` 10), `types/state.ts` (comment only), `tests/reducer/cardActions.test.ts`; frontend `zones/TopBadges.tsx` (one column, overflow button, per-badge `aria-hidden`), `menus/BoardDialogs.tsx` (dialog limit from `MAX_KEYWORDS`, markers not counted), `index.css` (`--kw-scale` on `keyword-tag`).
 - Assets copied: none. Divergences: #134. Backend redeploy needed (shared validation).
+
+## 2026-11-16 — Login particle egg + headline (human request)
+
+- Old code provided: `legacy/frontend/src/assets/particles.ts` (three tsParticles presets: `blueTriangles`, `snow`, `digimoji`; only `blueTriangles` is blue and was ported, see divergence #146), `legacy/frontend/src/pages/LoginPage.tsx` (no headline of its own: `<Header/>` inside `MenuBackgroundWrapper`; form 70 px below), `legacy/frontend/src/components/Header.tsx` (allowed later by the human: the two-colour Pixel Digivolve headline, ported 1:1). `MenuBackgroundWrapper` was not read, so which preset the login used is unconfirmed.
+- Created: frontend `components/organisms/ParticleEggBackground.tsx`, e2e `tests/e2e/login-particles.spec.ts`.
+- Changed: frontend `main.tsx` (`AppBackground`: egg on `/login`, ASCII wave elsewhere), `components/features/auth/LoginPage.tsx` (legacy headline above the panel), `styles/tokens.css` (`--headline-*` colours).
+- Assets copied: none. Divergences: #146. ADR-089. No backend change.
+
+## 2026-11-16 — Custom card: CUSTOM-XXX, URL-only art, creator credit, Save → NSFW check (human request)
+
+- Old code provided: none (new feature).
+- Created: shared `customCards/index.ts` (`nsfwRejected`, `parseArtUrl`, verify types, rate limit) + `tests/customCards.test.ts`; backend `customCards/{imageFetch,imageCheck,modelInput,nsfwModel,nsfwWorker}.ts`, `http/customCards.ts`, migration `drizzle/0016_report_system_nsfw.sql`, tests `customCards.test.ts`, `imageFetch.test.ts`, `nsfwSmoke.test.ts`; frontend `data/customCards.ts`, `customCard/CustomCardSave.tsx`, `customCard/UserCredit.tsx`.
+- Changed: shared `types/reports.ts` ("NSFW content", `SYSTEM_REPORTER_NAME`, system report types, nullable reporter in `reportStats`); backend `db/schema.ts`, `reports/{reportStore,reportSubject,webhook}.ts`, `http/app.ts`, `package.json` (`nsfwjs`, `@tensorflow/tfjs`, `sharp`); frontend customCard model / store / editor / art panel / preview / page, `cards/CardDetails.tsx` (`illustratorSuffix`), `admin/AdminPanel.tsx` (SYSTEM reports), `reports/ReportUserDialog.tsx` (comment); e2e `custom-card.spec.ts`, `admin-reports.spec.ts`; unit `customCardModel.test.ts`.
+- Assets copied: none. Divergences: #147. ADR-090. Migration 0016 (human step); backend redeploy needed.
+
+## 2026-11-16 — Custom cards: save, approval, card index, deckbuilder, rooms (human request)
+
+- Old code provided: none (new feature).
+- Created: shared `customCards/{ids,cards}.ts`, `tests/customCardRules.test.ts`; backend `customCards/{customCardStore,customCardDto,approvedCards}.ts`, migration `drizzle/0017_custom_cards.sql` (+ meta snapshot / journal), `tests/customCardSave.test.ts`; frontend `customCard/{cardImageRender,MyCustomCards}.tsx`, `admin/AdminUploadsTab.tsx`, `atoms/CustomCardMark.tsx`, `molecules/EyeSwitch.tsx`, `gameLobby/customCardMark.tsx`, e2e `custom-cards-flow.spec.ts`.
+- Changed: shared `customCards/index.ts` (`artDataUrl`), `decks/filter.ts` (`custom`), `decks/importExport.ts` (TTS / Text omit custom cards), `types/lobby.ts`, `lobby/index.ts`, `types/quickPlay.ts`, `index.ts`; backend `db/schema.ts`, `cards/cardIndex.ts`, `customCards/imageCheck.ts`, `http/{customCards,admin,lobbies}.ts`, `rooms/{GameRoom,gameSetups,quickPlayDecks}.ts`, `server.ts`, room tests' deck fixtures; frontend `data/{useCards,customCards,admin}.ts`, customCard store / save / page, `admin/AdminPanel.tsx`, `decks/{DeckPanel,editor/CardSearchForm,editor/DeckAssetsRow,io/DeckIoButton}.tsx`, `molecules/GlassDropdown.tsx` (option icon), `gameLobby/{deckChoices,quickPlayStore,PlayView,CreateRoomSection,RoomSettingControls,RoomList}`, `game/lobby/{LobbyStage,LobbySettings}.tsx`, `game/TestPageBar.tsx`, `styles/tokens.css` (`--custom-card-mark`), `package.json` (`modern-screenshot`); e2e `custom-card`, `deck-editor`, `custom-rooms`, `lobbyMock`.
+- Assets copied: none. Divergences: #148. ADR-091. Migration 0017 (human step); backend redeploy needed.

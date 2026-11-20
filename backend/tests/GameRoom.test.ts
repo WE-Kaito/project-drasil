@@ -117,6 +117,7 @@ const deck = (name: string, mainSleeveId: string, eggSleeveId: string) => ({
   mainSleeveId,
   eggSleeveId,
   allowedFormats: ['standard' as const, 'unlimited' as const],
+  hasCustomCards: false,
 });
 
 const amy: GameSetupPlayer = {

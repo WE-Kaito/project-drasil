@@ -57,9 +57,10 @@ test('back button: absent on home, in the page bar on /game, goes to /', async (
 });
 
 for (const [label, path] of [
-  ['Decks', '/decks'],
-  ['Test', '/test'],
   ['Game', '/game'],
+  ['Decks', '/decks'],
+  ['Playground', '/playground'],
+  ['Custom Cards', '/custom-card'],
 ] as const) {
   test(`home tile ${label} navigates to ${path}`, async ({ page }) => {
     await loggedIn(page);
@@ -69,19 +70,28 @@ for (const [label, path] of [
   });
 }
 
-test('home tile Test shows the vial icon', async ({ page }) => {
+test('home tile Playground shows the vial icon', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/');
-  const tile = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Test' });
+  const tile = page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Playground' });
   await expect(tile.locator('svg[data-icon="vial"]')).toHaveCount(1);
 });
 
 // /decks is covered by decks.spec.ts.
-test('/training redirects to the test board', async ({ page }) => {
+test('/training redirects to the playground', async ({ page }) => {
   await loggedIn(page);
   await page.goto('/training');
-  await expect(page).toHaveURL(/\/test$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Test' })).toBeVisible();
+  await expect(page).toHaveURL(/\/playground$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Playground' })).toBeVisible();
+});
+
+test('/test (the former name) redirects to /playground', async ({ page }) => {
+  await loggedIn(page);
+  await page.goto('/test');
+  await expect(page).toHaveURL(/\/playground$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Playground' })).toBeVisible();
 });
 
 test('/lobby redirects to /game', async ({ page }) => {
@@ -233,7 +243,7 @@ test.describe('mobile 360 (touch): no backdrop blur', () => {
   test('tiles have no effective backdrop blur', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/');
-    await expect(tilePanes(page)).toHaveCount(3);
+    await expect(tilePanes(page)).toHaveCount(4);
     for (const pane of await tilePanes(page).all()) {
       const computed = await pane.evaluate(style);
       expect(computed.backdropFilter).toMatch(/^(none|blur\(0px\))$/);

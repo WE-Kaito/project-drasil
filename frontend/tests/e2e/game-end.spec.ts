@@ -42,7 +42,7 @@ async function expectAvatarGap(page: Page) {
 
 const oppSecurityCell = (page: Page) => page.locator('[data-opp-cell="security"]');
 
-test.describe('game end in /test', () => {
+test.describe('game end in /playground', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test('finishing blow → GAME marker → win screen → Rematch; Surrender → Game Over; Close keeps the board playable', async ({
@@ -111,7 +111,7 @@ test.describe('game end in /test', () => {
     await keep.getByRole('button', { name: 'Keep' }).click();
     await expect(page.getByTestId('opp-security-count')).toHaveText('0');
 
-    // Surrender → Game Over (no fireball wait needed for the headline at the end). /test has no
+    // Surrender → Game Over (no fireball wait needed for the headline at the end). /playground has no
     // Surrender button (human 2026-11-15), so the action goes in directly.
     await expect(page.getByRole('button', { name: 'Surrender' })).toHaveCount(0);
     await send(page, { type: 'surrender', seat: 0 });
@@ -189,14 +189,14 @@ test.describe('game end in /test', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await loggedIn(page);
     await startGame(page, 'own');
-    await send(page, { type: 'surrender', seat: 0 }); // /test: no Surrender button
+    await send(page, { type: 'surrender', seat: 0 }); // /playground: no Surrender button
     const end = page.getByTestId('game-end');
     await expect(end).toHaveAttribute('data-stage', 'done');
     await expect(page.getByTestId('game-end-fireball')).toHaveCount(0);
   });
 });
 
-test.describe('game end in /test, compact 667×375', () => {
+test.describe('game end in /playground, compact 667×375', () => {
   test.use({ viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true });
 
   test('the avatars stand 280 px apart', async ({ page }) => {
@@ -390,7 +390,7 @@ async function expectRoundEnd(page: Page, side: 'left' | 'right', url: string, n
 test.describe('game end with the Discord avatar', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('/test: the own Discord avatar on the end screen; fireball and pixel explosion still play', async ({
+  test('/playground: the own Discord avatar on the end screen; fireball and pixel explosion still play', async ({
     page,
   }) => {
     await loggedIn(page, {
@@ -399,7 +399,7 @@ test.describe('game end with the Discord avatar', () => {
       discordAvatarUrl: DISCORD_AVATAR_URL,
     });
     await startGame(page, 'own');
-    await send(page, { type: 'surrender', seat: 0 }); // /test: no Surrender button
+    await send(page, { type: 'surrender', seat: 0 }); // /playground: no Surrender button
     // the opponent (right) wins: the fireball flies to the own round avatar, which bursts
     await expect(page.getByTestId('game-end-fireball')).toBeAttached();
     await expect(page.getByTestId('game-end-avatar-left').locator('.pixel-burst')).toBeAttached();

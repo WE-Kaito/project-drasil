@@ -7,7 +7,7 @@ import { TestPageBar } from './TestPageBar';
 import { useGameRelay } from './useGameRelay';
 
 /**
- * `/test`: the single-player training board (local relay, seat 0 only). No start screen (human
+ * `/playground`: the single-player training board (local relay, seat 0 only). No start screen (human
  * 2026-10-24): the page bar's deck select starts the default deck right away and switches decks.
  */
 export function TestPage() {

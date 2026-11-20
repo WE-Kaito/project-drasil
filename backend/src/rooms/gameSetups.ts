@@ -33,6 +33,8 @@ export interface LobbySetup {
     /** Normalized title; null: `defaultLobbyTitle`. */
     title: string | null;
     spectatorsAllowed: boolean;
+    /** Decks with custom cards may be played (ADR-091). */
+    customCardsAllowed: boolean;
     /** Null: no password. Kept in the room only, never sent to a client. */
     password: string | null;
   };

@@ -42,7 +42,7 @@ async function pileMenu(page: Page) {
 const toolbar = (page: Page) =>
   page.getByRole('toolbar', { name: 'Actions for the selected cards' });
 
-test.describe('/test', () => {
+test.describe('/playground', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
   test.beforeEach(async ({ page }) => {
     await loggedIn(page);

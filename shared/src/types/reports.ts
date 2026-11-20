@@ -15,12 +15,17 @@ export const REPORT_REASONS = [
   'Inappropriate Name',
   'Slow Play',
   'Cheating',
+  // Also the reason of the automatic SYSTEM report on a rejected custom card image (ADR-090).
+  'NSFW content',
 ] as const;
 
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
 export const isReportReason = (value: unknown): value is ReportReason =>
   typeof value === 'string' && (REPORT_REASONS as readonly string[]).includes(value);
+
+/** How the admin area and the webhook name the reporter of a system report (`reporter_id` null). */
+export const SYSTEM_REPORTER_NAME = 'SYSTEM';
 
 /**
  * Where the reporter met the user: a global chat message, an online game (a seat reports the
@@ -31,6 +36,15 @@ export type ReportContext = 'chat' | 'game' | 'spectatorChat';
 
 export const isReportContext = (value: unknown): value is ReportContext =>
   value === 'chat' || value === 'game' || value === 'spectatorChat';
+
+/**
+ * Where a system report comes from (ADR-090): `customCardArt` = the custom card creator's art
+ * check; its `ref` is the image URL (up to `CUSTOM_CARD_ART_URL_MAX`). Never accepted from clients.
+ */
+export type SystemReportContext = 'customCardArt';
+
+/** Any stored context. */
+export type AnyReportContext = ReportContext | SystemReportContext;
 
 /** `ref` of a `spectatorChat` report: the game id and the message id. */
 export const spectatorChatReportRef = (gameId: string, messageId: string) =>
@@ -172,7 +186,8 @@ export interface ReportStats {
 
 /** The active-report statistics of one user's reports at `now` (expired ones count nothing). */
 export function reportStats(
-  reports: readonly { reporterId: string; createdAt: number }[],
+  /** `reporterId` null = SYSTEM (ADR-090); it counts as one distinct reporter. */
+  reports: readonly { reporterId: string | null; createdAt: number }[],
   now: number,
 ): ReportStats {
   const active = reports.filter((r) => isReportActive(r.createdAt, now));
@@ -251,12 +266,30 @@ export interface ReportedUserPage {
   nextCursor: string | null;
 }
 
+/** One active system report (`reporter_id` null) as the admin details show it (ADR-090). */
+export interface SystemReportEntry {
+  reason: ReportReason;
+  context: SystemReportContext | null;
+  /** `customCardArt`: the rejected image URL. */
+  ref: string | null;
+  /** Epoch ms. */
+  createdAt: number;
+}
+
+/** Most system reports the details list (newest first). */
+export const SYSTEM_REPORT_DETAILS_MAX = 20;
+
 /** `GET /api/admin/reports/:userId/details` 200 body (active reports only). */
 export interface ReportDetails {
   /** Reasons with at least one active report, most frequent first (then the dialog's order). */
   reasons: { reason: ReportReason; count: number }[];
-  /** The distinct reporters, by display name. */
-  reporters: { id: string; displayName: string }[];
+  /**
+   * The distinct reporters, by display name; system reports appear once as
+   * `{ id: null, displayName: SYSTEM_REPORTER_NAME }` (first).
+   */
+  reporters: { id: string | null; displayName: string }[];
+  /** The newest active system reports (at most `SYSTEM_REPORT_DETAILS_MAX`), newest first. */
+  systemReports: SystemReportEntry[];
 }
 
 /** Reason counts as `ReportDetails.reasons`: zero counts dropped, most frequent first, then the dialog's order. */

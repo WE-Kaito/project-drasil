@@ -275,7 +275,7 @@ test.describe('mobile 390', () => {
 test.describe('game shell', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('on /test the friends button sits in the pinned page bar; no opponent menu', async ({
+  test('on /playground the friends button sits in the pinned page bar; no opponent menu', async ({
     page,
   }) => {
     await setup(page);

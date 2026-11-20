@@ -50,6 +50,7 @@ vi.mock('../src/rooms/quickPlayDecks', async (importOriginal) => {
     eggSleeveId: 'koromon',
     // As the deck routes store them (ADR-080).
     allowedFormats: allowedFormats({ main, egg: ['ST7-01'] }, indexCards([])),
+    hasCustomCards: false,
   });
   const decks: Record<string, ReturnType<typeof own>> = {
     'mine:ready': own(Array<string>(50).fill('ST7-02')),
@@ -322,6 +323,7 @@ describe('QuickPlayRoom matching', () => {
           mainSleeveId: 'default-black',
           eggSleeveId: 'koromon',
           allowedFormats: [format],
+          hasCustomCards: false,
         };
         vi.mocked(loadQuickPlayDeck).mockResolvedValueOnce(legal).mockResolvedValueOnce(legal);
       }

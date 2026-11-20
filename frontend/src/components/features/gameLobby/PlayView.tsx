@@ -40,7 +40,8 @@ export function PlayView({ userId }: { userId: string }) {
   const [prefs, setPrefs] = useState<QuickPlayPrefs>(() => readQuickPlayPrefs(userId));
   // Decks not allowed in the selected mode are marked "(not <Format>)" and disabled, like the
   // custom room's deck select (human 2026-11-09).
-  const choices = useDeckChoices(prefs.format);
+  // Custom cards never play in Quick Play (ADR-091).
+  const choices = useDeckChoices(prefs.format, false);
   const status = useQuickPlayStore((s) => s.status);
   const error = useQuickPlayStore((s) => s.error);
   // Inputs lock from the join request on; "searching" (stop icon, spinner) only once the server

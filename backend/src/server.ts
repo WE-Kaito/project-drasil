@@ -12,6 +12,7 @@ import {
 import { env } from './env';
 import { cardDb } from './cards/cardDb';
 import { startCardSync } from './cards/cardSync';
+import { reloadApprovedCustomCards } from './customCards/approvedCards';
 import { refreshDeckFormats } from './db/deckFormats';
 import { app } from './http/app';
 import { installProcessGuards } from './process';
@@ -71,6 +72,9 @@ for (const listener of httpServer.listeners('request') as RequestListener[]) {
 }
 
 console.log(`listening on ${port}`);
+
+// ADR-091: the approved custom cards for the card index (never throws; retried on first read).
+void reloadApprovedCustomCards();
 
 // Non-blocking: the server answers (503 on /api/cards) until the stored cards are loaded.
 startCardSync({

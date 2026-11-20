@@ -1,7 +1,7 @@
 import {
   TOKEN_IMAGE_PATH,
-  cardImageUrl,
   colorStripeFromCounts,
+  deckHasCustomCards,
   colorStripeGradient,
   levelBarHeights,
   statisticsColors,
@@ -17,6 +17,8 @@ import { cn } from '@/lib/utils';
 import { GlassButton } from '../../atoms/GlassButton';
 import { LevelChart } from '../../molecules/LevelChart';
 import { eggSleeveUrl, showCardBackOnError, sleeveUrl } from '../../../data/sleeves';
+import { coverImageUrl } from '../../../data/useCards';
+import { CustomCardMark } from '../../atoms/CustomCardMark';
 import { DeckFormatIcons } from './DeckFormatIcons';
 
 export interface DeckPanelProps {
@@ -199,7 +201,12 @@ export function DeckPanel({
   corner,
   owner,
 }: DeckPanelProps) {
-  const cover = coverCardNumber ? cardImageUrl(coverCardNumber) : TOKEN_IMAGE_PATH;
+  const cover = coverCardNumber ? coverImageUrl(coverCardNumber) : TOKEN_IMAGE_PATH;
+  // ADR-091: a dark-yellow © before the title of a deck with custom cards (from the lists alone,
+  // so `/decks` still needs no card data).
+  const mark = deckHasCustomCards({ main, egg }) ? (
+    <CustomCardMark className="mr-[5px] text-[0.85em]" />
+  ) : null;
 
   return (
     <article aria-label={name} className={framed ? `${PANEL_BOX} ${DECK_PANEL_FRAME}` : PANEL_BOX}>
@@ -207,7 +214,10 @@ export function DeckPanel({
         <div className={`${TITLE} z-[2] flex`}>{title}</div>
       ) : owner !== undefined ? (
         <h2 className={cn(TITLE, 'flex items-baseline gap-[6px]', corner && 'max-w-[200px]')}>
-          <span className="min-w-0 truncate">{name}</span>
+          <span className="min-w-0 truncate">
+            {mark}
+            {name}
+          </span>
           <span
             data-testid="deck-owner"
             className="max-w-[45%] shrink-0 truncate text-[11px] text-sky-200/75 [text-shadow:none]"
@@ -217,7 +227,10 @@ export function DeckPanel({
           </span>
         </h2>
       ) : (
-        <h2 className={cn(TITLE, 'overflow-x-clip', corner && TITLE_BESIDE_CORNER)}>{name}</h2>
+        <h2 className={cn(TITLE, 'overflow-x-clip', corner && TITLE_BESIDE_CORNER)}>
+          {mark}
+          {name}
+        </h2>
       )}
       {corner && (
         <div

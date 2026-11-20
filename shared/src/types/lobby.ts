@@ -72,8 +72,13 @@ export interface LobbyDeckInfo {
   name: string;
   /** The deck's server-computed formats (ADR-080). */
   allowedFormats: DeckFormat[];
-  /** `allowedFormats` holds the room's current format (always true in Starter Matchups). */
+  /**
+   * `allowedFormats` holds the room's current format (always true in Starter Matchups) and, when
+   * the deck has custom cards, the room allows them (ADR-091).
+   */
   eligible: boolean;
+  /** The deck holds a custom card (`CUSTOM-…`, ADR-091). */
+  hasCustomCards: boolean;
 }
 
 export interface LobbyParticipant {
@@ -100,6 +105,11 @@ export interface LobbyStatus {
    * (human 2026-11-11); current spectators stay.
    */
   spectatorsAllowed: boolean;
+  /**
+   * Decks with custom cards may be played (ADR-091, default off). The leader may change it until
+   * the start; a chosen custom deck then stays chosen but blocks the start.
+   */
+  customCardsAllowed: boolean;
   /** Joining needs the room password (unless invited or already admitted). Never the password. */
   hasPassword: boolean;
   /** In join order. */
@@ -120,6 +130,8 @@ export type LobbyRequest =
   | { kind: 'visibility'; visibility: LobbyVisibility }
   /** Leader only. Off: current spectators stay (they may still take a free seat). */
   | { kind: 'spectators'; spectatorsAllowed: boolean }
+  /** Leader only (ADR-091). */
+  | { kind: 'customCards'; customCardsAllowed: boolean }
   /**
    * Leader only: set / change (1–`LOBBY_PASSWORD_MAX` characters, kept as typed) or remove
    * (`null` or `''`). Same rule as `CreateLobbyRequest.password` (`normalizeLobbyPassword`).
@@ -143,6 +155,8 @@ export interface CreateLobbyRequest {
   title?: string;
   /** Default true. */
   spectatorsAllowed?: boolean;
+  /** Decks with custom cards may be played (ADR-091). Default false. */
+  customCardsAllowed?: boolean;
   /** Omitted or empty: no password. At most `LOBBY_PASSWORD_MAX` characters. */
   password?: string;
 }
@@ -181,6 +195,8 @@ export interface RoomListing {
   /** A password is needed to join (the list shows a lock; the password itself never leaves). */
   hasPassword: boolean;
   spectatorsAllowed: boolean;
+  /** Decks with custom cards may be played (ADR-091). */
+  customCardsAllowed: boolean;
 }
 
 /** One player of a running game in the Spectate list. */

@@ -32,7 +32,7 @@ export const SOUNDS = {
   // Human 2026-10-29: plus at half, minus 25 % quieter than that 0.35.
   'memory-plus': { volume: 0.175 },
   'memory-minus': { volume: 0.2625 },
-  // Rematch restart (human 2026-11-07, ADR-063): the applied `resetGame` online, the /test Rematch.
+  // Rematch restart (human 2026-11-07, ADR-063): the applied `resetGame` online, the /playground Rematch.
   rematch: { volume: 0.6 },
   // Lobby sounds: copied, not wired yet.
   'player-joined': { volume: 0.6 },

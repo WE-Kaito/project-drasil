@@ -5,7 +5,7 @@ import { useGameSession } from './useGameRelay';
  * State of the mulligan prompt during boot stage MULLIGAN (shared by the dialog and the hand,
  * which stays hidden while the dialog shows it).
  *
- * - Local (`/test`): open for the whole boot stage MULLIGAN (the solo relay starts the game right
+ * - Local (`/playground`): open for the whole boot stage MULLIGAN (the solo relay starts the game right
  *   after the own decision). The security stack is already dealt then (divergence #124), so it
  *   no longer marks the decision.
  * - Online (human 2026-11-04): open until both seats decided (`mulliganDecided` of the room's

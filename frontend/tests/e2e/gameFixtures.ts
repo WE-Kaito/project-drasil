@@ -176,7 +176,7 @@ export interface DevGame {
 }
 
 /**
- * The /test solo opponent starts without security (human 2026-11-07, #60). Specs that need its
+ * The /playground solo opponent starts without security (human 2026-11-07, #60). Specs that need its
  * face-down security cards deal them through the DEV hook (the local relay plays seat 1).
  */
 export async function dealSoloSecurity(page: Page) {
@@ -191,11 +191,11 @@ export async function dealSoloSecurity(page: Page) {
 }
 
 /**
- * /test → the default deck (first own deck: "Fixture Deck") starts by itself; the "Gallantmon"
+ * /playground → the default deck (first own deck: "Fixture Deck") starts by itself; the "Gallantmon"
  * starter (`starter-gallantmon`) is picked in the page bar (restarts at once) → mulligan NO.
  */
 export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter') {
-  await page.goto('/test');
+  await page.goto('/playground');
   const session = () =>
     page.evaluate(() =>
       (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame.getSession(),

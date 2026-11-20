@@ -25,7 +25,7 @@ import { PresenceIndicator } from './PresenceIndicator';
 export interface AppShellProps {
   /**
    * `game`: no app header (avatar / name / friends / logout); the page's pinned `PageBar` takes its
-   * place (`/test`, later the game page).
+   * place (`/playground`, later the game page).
    */
   variant?: 'default' | 'game';
 }

@@ -124,6 +124,7 @@
 - New: `MAX_DECKS = 32` in shared; `POST /api/decks` answers 409 `deck_limit` at 32. `GET /api/decks/quota` drives the disabled new-deck tile and Save button (tooltip "32 / 32 decks").
 - Kind: intentional redesign
 - Approved by human: yes
+- Update 2026-11-17 (human): raised to `MAX_DECKS = 40` (409 at 40, tooltip "40 / 40 decks").
 
 ### #18 Card search: 0 values filter — 2026-10-20
 
@@ -1105,3 +1106,39 @@
 - New (human request 2026-11-15): no Surrender button in `/test`; the rematch button reads "Restart" (accessible name too), same look, icon, sound and behaviour. Online games and the end screen are unchanged (the end screen's "Rematch" also in `/test`).
 - Kind: UI change (human request)
 - Approved by human: yes (human 2026-11-15)
+
+### #144 No admin gavel in the game shell page bar — 2026-11-15
+
+- Old (ADR-083, human 2026-11-14): admins saw the gavel (admin panel: bans, reports) also in the pinned page bar of `/test` and `/game`, leftmost of its buttons.
+- New (human request 2026-11-15): the pinned page bar of `/test` and `/game` shows no gavel; admins reach the panel from the app header on every other page.
+- Kind: UI change (human request)
+- Approved by human: yes (human 2026-11-15)
+
+### #145 "Test" renamed to "Playground", route /test → /playground — 2026-11-15
+
+- Old: the main-menu tile, the board page's page-bar title and the route of the single-player board were "Test" / `/test`.
+- New (human request 2026-11-15): the home tile and the page-bar title read "Playground"; the route is `/playground`. Icon unchanged (vial). `/training` now redirects to `/playground`.
+- Implementer choices (approved by human: no): (a) `/test` stays as a redirect (`Navigate replace`) to `/playground`, so old links, bookmarks and history keep working; (b) internal names stay (`TestPage`, `TestPageBar`, file names, local-relay "test" wording in code); only comments naming the route were updated.
+- Kind: UI change (human request) + implementer choices (a)–(b)
+- Approved by human: requirement yes (human 2026-11-15); (a)–(b) no
+
+### #146 Login background: legacy particles as a wireframe egg — 2026-11-16
+
+- Old: the login page (legacy `MenuBackgroundWrapper`, not seen) used tsParticles; the preset `blueTriangles` in `assets/particles.ts`: 150 particles per 1920×1080 (density), #386ff0, shape `"diamonds"`, size 1–3 and opacity 0.3–0.8 animated, twinkle (frequency 1, opacity 1), speed 2 in random directions, out-of-bounds wrap, links distance 100 / width 1 / colour "random" (= mix of both particle colours without blink / consent), hover grab 150 px, pause on blur, reduced motion: a quarter of the particles.
+- New (human request 2026-11-16): all particles of the preset are blue, so all of them form a rotating wireframe egg in the middle of the screen (ADR-089); the ASCII wave is not shown on `/login`. Implementer choices (approved by human: no): (a) egg geometry, size, tilt, rotation speed, depth shading of edges and nodes; (b) edges are a fixed ring / meridian mesh, not the preset's distance-based links (opacity by depth instead of 1 − d / 100); (c) nodes drawn as diamonds at full opacity (twinkle with frequency 1 overrides the opacity animation). `"diamonds"` is not a built-in tsParticles shape — if the legacy app registered no such shape, its particles were invisible and only the lines showed; unverified (the registering file was not read); (d) reduced motion draws one static egg (ADR-010 convention) instead of a quarter of the particles moving; (e) headline as legacy `Header.tsx` renders it on `/login` ("Project" / line break / "Drasil"; Pixel Digivolve, synthetic bold italic, 60 px, letter-spacing 2 px, "Project" #ff880d with shadow 2px 4px 1px #03060a, "Drasil" #1d7dfc with shadow 1.5px 3px 1px #060e18, both 2 px navy stroke; phones 45 px + 12 px left margin on both, "Drasil" stays 60 px because the legacy inline style beats its media query), 70 px above the panel (legacy form margin-top), centred as a block inside the egg; open: the legacy line-height (global CSS not read; ours inherits the body's 1.5) and the phone breakpoint (legacy ≤ 766 px, ours < 768 px); (f) canvas at ≤ 1× DPR.
+- Kind: UI change (human request) + implementer choices (a)–(f)
+- Approved by human: requirement yes (human 2026-11-16); (a)–(f) no
+
+### #147 Report reason "NSFW content" and SYSTEM reports — 2026-11-16
+
+- Old: the report dialog offered five reasons (ADR-083); every report had a human reporter.
+- New (human request 2026-11-16, ADR-090): a sixth, user-selectable reason "NSFW content"; the server additionally files SYSTEM reports (no reporter) with that reason when a custom card's art URL fails the NSFW check. The admin details show SYSTEM as a reporter and list system reports with the image URL.
+- Kind: feature change (human request) + implementer choices (threshold, SYSTEM counted as one distinct reporter, one SYSTEM report per user + URL per 10 min)
+- Approved by human: requirement yes (human 2026-11-16); implementer choices no
+
+### #148 Deckbuilder "Alt. Arts" checkbox → "Alt. Art" eye switch, new "Custom" switch — 2026-11-16
+
+- Old: an "Alt. Arts" checkbox after the colour selects (default on; CLEAR keeps it); desktop: rarity + effect text on their own row, then colours · ACE · Alt. Arts · CLEAR.
+- New (human request 2026-11-16, ADR-091): "Alt. Art" and the new "Custom" (approved custom cards; default off = hidden) are small show / hide switches with an eye / struck-out eye; ACE stays a checkbox. Same semantics and default for alt arts; CLEAR keeps both switch settings. Desktop: the two switches moved up beside the effect text (they did not fit the colour row), the colour row keeps colours · ACE · CLEAR. Phones: unchanged order, ACE · Alt. Art · Custom · CLEAR wrap below the colours.
+- Kind: UI change (human request) + implementer choice (desktop placement, CLEAR keeps Custom)
+- Approved by human: requirement yes (human 2026-11-16); placement no

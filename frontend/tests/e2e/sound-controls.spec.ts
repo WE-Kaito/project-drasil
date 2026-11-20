@@ -327,7 +327,9 @@ test.describe('radio', () => {
     expect(await plays(page)).toHaveLength(1);
   });
 
-  test('game shell: both buttons sit in the /test page bar and work there', async ({ page }) => {
+  test('game shell: both buttons sit in the /playground page bar and work there', async ({
+    page,
+  }) => {
     await startGame(page, 'own');
     const sfx = page.getByTestId('sfx-button');
     const radioButton = page.getByTestId('radio-button');

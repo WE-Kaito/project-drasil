@@ -834,7 +834,7 @@ test.describe('narrow touch 600×960', () => {
     // leaving the board unlocks the document (dnd-kit swallows clicks for 50 ms after a drop)
     await page.waitForTimeout(150);
     await page.getByRole('button', { name: 'Back' }).click();
-    await expect(page).not.toHaveURL(/\/test/);
+    await expect(page).not.toHaveURL(/\/playground/);
     await expect(page.locator('html')).not.toHaveAttribute('data-game-lock');
   });
 
@@ -977,7 +977,7 @@ test.describe('revision 2', () => {
     await expect(bar).toHaveAttribute('data-scrolled', 'true');
     await expect(bar).toHaveAttribute('data-pinned', 'true');
     expect(await bar.boundingBox()).toEqual({ x: 0, y: 0, width: 1920, height: 56 });
-    await expect(bar.getByRole('heading', { level: 1, name: 'Test' })).toBeVisible();
+    await expect(bar.getByRole('heading', { level: 1, name: 'Playground' })).toBeVisible();
     await expect(bar.getByRole('button', { name: 'Restart' })).toBeVisible();
     await bar.getByRole('button', { name: 'Back' }).click();
     await expect(page).toHaveURL(/\/$/);
@@ -2327,7 +2327,7 @@ const session = (page: Page) =>
     (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame.getSession(),
   );
 
-test.describe('/test entry: deck dropdown in the page bar', () => {
+test.describe('/playground entry: deck dropdown in the page bar', () => {
   test('the default own deck starts by itself, cards only after the deck lists; switching restarts', async ({
     page,
   }) => {
@@ -2339,7 +2339,7 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
       if (r.url().endsWith('/api/decks')) events.push('decks');
       if (r.url().endsWith('/api/decks/starters')) events.push('starters');
     });
-    await page.goto('/test');
+    await page.goto('/playground');
     const trigger = page.getByRole('combobox', { name: 'Deck' });
     // the default (first own deck) is shown and running; closed: chevron down
     await expect(trigger).toHaveText('Fixture Deck');
@@ -2362,7 +2362,9 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     const nav = page.getByRole('navigation', { name: 'Page' });
     const bar = (await nav.boundingBox())!;
     const back = (await page.getByRole('button', { name: 'Back' }).boundingBox())!;
-    const title = (await page.getByRole('heading', { level: 1, name: 'Test' }).boundingBox())!;
+    const title = (await page
+      .getByRole('heading', { level: 1, name: 'Playground' })
+      .boundingBox())!;
     const sel = (await trigger.boundingBox())!;
     const newGame = (await page.getByRole('button', { name: 'Restart' }).boundingBox())!;
     expect(back.x - bar.x).toBeLessThanOrEqual(20);
@@ -2437,7 +2439,7 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
     await page.route('**/api/decks', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
     );
-    await page.goto('/test');
+    await page.goto('/playground');
     const trigger = page.getByRole('combobox', { name: 'Deck' });
     await expect(trigger).toHaveText(GALLANTMON_DECK);
     await expect.poll(async () => (await session(page)).deckName).toBe(GALLANTMON_DECK);
@@ -2454,7 +2456,7 @@ test.describe('/test entry: deck dropdown in the page bar', () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await loggedIn(page);
-    await page.goto('/test');
+    await page.goto('/playground');
     const bar = page.getByRole('navigation', { name: 'Page' });
     const trigger = page.getByRole('combobox', { name: 'Deck' });
     await expect.poll(async () => (await session(page)).status).toBe('playing');
@@ -2495,7 +2497,7 @@ test.describe('mulligan dialog', () => {
   async function openGame(page: Page, viewport: { width: number; height: number }) {
     await page.setViewportSize(viewport);
     await loggedIn(page);
-    await page.goto('/test');
+    await page.goto('/playground');
     await expect(keepDialog(page)).toBeVisible();
     const imgs = keepDialog(page).getByTestId('mulligan-hand').locator('img');
     await expect(imgs).toHaveCount(5);
@@ -3435,7 +3437,7 @@ test.describe('page bar stays usable while dialogs are open', () => {
     }) => {
       await page.setViewportSize({ width: w, height: h });
       await loggedIn(page);
-      await page.goto('/test');
+      await page.goto('/playground');
       const compact = h < 600;
       const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
       const handle = page.getByTestId('page-bar-handle');
@@ -3858,14 +3860,14 @@ test.describe('board text selection', () => {
   });
 });
 
-test('insecure context (no crypto.randomUUID, as on http://<LAN-IP>): /test still starts', async ({
+test('insecure context (no crypto.randomUUID, as on http://<LAN-IP>): /playground still starts', async ({
   page,
 }) => {
   await page.addInitScript(
     'delete Crypto.prototype.randomUUID; delete globalThis.crypto.randomUUID;',
   );
   await loggedIn(page);
-  await page.goto('/test');
+  await page.goto('/playground');
   expect(await page.evaluate<string>('typeof crypto.randomUUID')).toBe('undefined');
   const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
   await expect(keep).toBeVisible();
@@ -4031,7 +4033,7 @@ test.describe('rotate screen on portrait phones (human 2026-10-25)', () => {
     }) => {
       await page.setViewportSize({ width: w, height: h });
       await loggedIn(page);
-      await page.goto('/test');
+      await page.goto('/playground');
       // the game still starts underneath (deck select), only the board view is missing
       await expect
         .poll(() =>
@@ -4065,13 +4067,13 @@ test.describe('rotate screen on portrait phones (human 2026-10-25)', () => {
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${SHOTS}/u-rotate-${w}x${h}.png` });
       await page.getByRole('button', { name: 'Back' }).click();
-      await expect(page).not.toHaveURL(/\/test/);
+      await expect(page).not.toHaveURL(/\/playground/);
     });
 
   test('the cut is at 600 px width from 600 px height (human 2026-11-05)', async ({ page }) => {
     await page.setViewportSize({ width: 599, height: 844 });
     await loggedIn(page);
-    await page.goto('/test');
+    await page.goto('/playground');
     await expect(rotate(page)).toBeVisible();
     await page.setViewportSize({ width: 600, height: 844 });
     await expect(board(page)).toBeVisible();

@@ -1,4 +1,5 @@
 import {
+  deckHasCustomCards,
   deckReadiness,
   lobbyDeckEligible,
   lobbyFormatLabel,
@@ -10,6 +11,7 @@ import { useMyDecks } from '../../../data/useMyDecks';
 import { useStarterDecks } from '../../../data/useStarterDecks';
 import type { GlassDropdownOption, GlassDropdownProps } from '../../molecules/GlassDropdown';
 import { searchBlocker, type QuickPlayDeck } from './quickPlayStore';
+import { customCardMark } from './customCardMark';
 
 /** One entry of the lobby deck select (Quick Play and custom rooms). */
 export interface DeckOption extends QuickPlayDeck {
@@ -19,13 +21,21 @@ export interface DeckOption extends QuickPlayDeck {
    * cannot. A custom room (ADR-080): only decks whose `allowedFormats` hold the room's format.
    */
   playable: boolean;
+  /** Holds a custom card (ADR-091). */
+  hasCustomCards: boolean;
+  /** Not playable only because the room / Quick Play does not allow custom cards. */
+  customBlocked: boolean;
 }
 
 function toOption(
   kind: 'mine' | 'starter',
   dto: DeckDto | StarterDeckDto,
   format: LobbyFormat | undefined,
+  customCardsAllowed: boolean,
 ): DeckOption {
+  const hasCustomCards = deckHasCustomCards(dto);
+  const formatOk = format === undefined || lobbyDeckEligible(format, dto);
+  const customBlocked = hasCustomCards && !customCardsAllowed && format !== 'starter';
   return {
     key: `${kind}:${dto.id}`,
     kind,
@@ -36,10 +46,11 @@ function toOption(
     eggSleeveId: dto.eggSleeveId,
     allowedFormats: dto.allowedFormats,
     dto,
+    hasCustomCards,
+    customBlocked: formatOk && customBlocked,
     playable:
-      format === undefined
-        ? deckReadiness(dto.main, dto.egg) !== 'incomplete'
-        : lobbyDeckEligible(format, dto),
+      !customBlocked &&
+      (format === undefined ? deckReadiness(dto.main, dto.egg) !== 'incomplete' : formatOk),
   };
 }
 
@@ -49,21 +60,29 @@ const toItem =
     value: o.key,
     label: o.playable
       ? o.name
-      : format === undefined
-        ? `${o.name} (incomplete)`
-        : `${o.name} (not ${lobbyFormatLabel(format)})`,
+      : o.customBlocked
+        ? `${o.name} (custom cards)`
+        : format === undefined
+          ? `${o.name} (incomplete)`
+          : `${o.name} (not ${lobbyFormatLabel(format)})`,
     disabled: !o.playable,
+    // ADR-091: the custom-card © before the name of a deck with custom cards.
+    ...(o.hasCustomCards && { icon: customCardMark() }),
   });
 
 /**
  * The user's own decks and the starters as select options, plus the load state. `format`: a
  * custom room's format — decks not allowed in it are marked and disabled (ADR-080).
+ * `customCardsAllowed` (ADR-091): false (Quick Play, a room without custom cards) marks decks with
+ * custom cards "(custom cards)" and disables them.
  */
-export function useDeckChoices(format?: LobbyFormat) {
+export function useDeckChoices(format?: LobbyFormat, customCardsAllowed = true) {
   const myDecks = useMyDecks();
   const starters = useStarterDecks();
-  const mine = (myDecks.data ?? []).map((d) => toOption('mine', d, format));
-  const starter = (starters.data ?? []).map((d) => toOption('starter', d, format));
+  const mine = (myDecks.data ?? []).map((d) => toOption('mine', d, format, customCardsAllowed));
+  const starter = (starters.data ?? []).map((d) =>
+    toOption('starter', d, format, customCardsAllowed),
+  );
   const all = [...mine, ...starter];
   const pending = myDecks.isPending || starters.isPending;
   const failed = myDecks.isError && starters.isError;

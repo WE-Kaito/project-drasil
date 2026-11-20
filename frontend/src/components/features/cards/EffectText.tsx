@@ -40,7 +40,7 @@ function KeywordChip({ token }: { token: Extract<EffectToken, { type: 'keyword' 
       {/* `--kw-h`: the old pill's height (23 px at 16 px: content + 4 / 2 px padding). */}
       <span
         data-keyword
-        className="keyword-tag mr-[2px] cursor-help bg-[linear-gradient(to_top,#883b09,#ce570d)] pt-[4px] pb-[2px] text-[ghostwhite] [--kw-h:1.4375em]"
+        className="keyword-tag mr-[2px] cursor-help bg-[linear-gradient(to_top,#883b09,#ce570d)] pt-[3px] pb-[3px] text-[ghostwhite] [--kw-h:1.4375em]"
       >
         {token.label}
       </span>

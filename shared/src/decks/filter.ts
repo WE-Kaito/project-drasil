@@ -1,3 +1,4 @@
+import { isCustomCardId } from '../customCards/ids';
 import type { Card, CardRarity } from '../types/card';
 
 /**
@@ -38,6 +39,11 @@ export interface CardFilter {
   ace: boolean;
   /** `false` drops alt arts (unique number containing "_P" or "-E"). Default `true`. */
   altArts: boolean;
+  /**
+   * `true` also lists approved custom cards (`CUSTOM-…`, ADR-091). Default `false`: custom cards
+   * are hidden in the search (human 2026-11-16).
+   */
+  custom: boolean;
 }
 
 export const EMPTY_FILTER: CardFilter = {
@@ -57,6 +63,7 @@ export const EMPTY_FILTER: CardFilter = {
   colors: ['', '', ''],
   ace: false,
   altArts: true,
+  custom: false,
 };
 
 /** At this many results the old app showed the empty state instead of the list. */
@@ -147,6 +154,8 @@ export interface SearchEntry {
   traits: ReadonlySet<string>;
   digivolveCosts: ReadonlySet<number>;
   alt: boolean;
+  /** A custom card (`CUSTOM-…`, ADR-091). */
+  custom: boolean;
 }
 
 export type SearchIndex = readonly SearchEntry[];
@@ -166,10 +175,11 @@ export function buildSearchIndex(cards: readonly Card[]): SearchIndex {
     traits: new Set(card.digiType.map((trait) => trait.trim().toUpperCase())),
     digivolveCosts: new Set(card.digivolveConditions.map((condition) => condition.cost)),
     alt: card.uniqueCardNumber.includes('_P') || card.uniqueCardNumber.includes('-E'),
+    custom: isCustomCardId(card.uniqueCardNumber),
   }));
 }
 
-/** True when nothing narrows the list (alt arts on, everything else unset). */
+/** True when nothing narrows the list (alt arts on, custom cards off, everything else unset). */
 export function isFilterEmpty(filter: CardFilter): boolean {
   return (
     filter.cardNumber === '' &&
@@ -187,7 +197,8 @@ export function isFilterEmpty(filter: CardFilter): boolean {
     filter.effect === '' &&
     filter.colors.every((color) => color === '') &&
     !filter.ace &&
-    filter.altArts
+    filter.altArts &&
+    !filter.custom
   );
 }
 
@@ -223,6 +234,7 @@ export function filterCards(index: SearchIndex, filter: CardFilter): Card[] {
     if (effect && !entry.effect.includes(effect)) continue;
     if (filter.ace && !card.aceEffect) continue;
     if (!filter.altArts && entry.alt) continue;
+    if (!filter.custom && entry.custom) continue;
     if (card.uniqueCardNumber === previous) continue;
     previous = card.uniqueCardNumber;
     out.push(card);
@@ -243,6 +255,7 @@ const IMMEDIATE_FIELDS = [
   'rarity',
   'ace',
   'altArts',
+  'custom',
 ] as const satisfies readonly (keyof CardFilter)[];
 
 export const SEARCH_DEBOUNCE_MS = 1400;
@@ -268,7 +281,7 @@ export function filterChange(
 export interface SearchScheduler {
   /** A form change: applies at once (selects etc.) and/or after the debounce (text fields). */
   change(next: CardFilter): void;
-  /** CLEAR: everything unset except the current alt-arts setting, applied at once. */
+  /** CLEAR: everything unset except the current alt-arts and custom settings, applied at once. */
   clear(): CardFilter;
   /** Cancels a pending debounced run (unmount). */
   dispose(): void;
@@ -277,7 +290,7 @@ export interface SearchScheduler {
 /**
  * Applies form changes like the old form (`filterChange`), with divergence #23 fixed: a debounced
  * run always applies the latest filter (a select change made meanwhile is never overwritten), and
- * CLEAR keeps the current alt-arts setting. Timers are injected so the logic stays pure.
+ * CLEAR keeps the current alt-arts (and custom-card, ADR-091) setting. Timers are injected so the logic stays pure.
  */
 export function createSearchScheduler(
   apply: (filter: CardFilter) => void,
@@ -308,7 +321,7 @@ export function createSearchScheduler(
   return {
     change,
     clear: () => {
-      const next = { ...EMPTY_FILTER, altArts: current.altArts };
+      const next = { ...EMPTY_FILTER, altArts: current.altArts, custom: current.custom };
       cancel();
       current = next;
       apply(next);

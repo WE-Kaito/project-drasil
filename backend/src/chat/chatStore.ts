@@ -1,5 +1,4 @@
 import {
-  GLOBAL_CHAT_MAX_AGE_MS,
   GLOBAL_CHAT_MAX_MESSAGES,
   type GlobalChatAuthor,
   type GlobalChatMessage,
@@ -173,17 +172,14 @@ export async function deleteMessage(id: string, userId: string): Promise<boolean
 }
 
 /**
- * Retention (ADR-071): deletes everything older than `GLOBAL_CHAT_MAX_AGE_MS`, then every row past
- * the newest `GLOBAL_CHAT_MAX_MESSAGES` (replies count as rows). Deleting a top-level message
- * cascades to its replies. Resolves with the number of rows deleted directly.
+ * Retention (ADR-071, revised human 2026-11-15): keeps the newest `GLOBAL_CHAT_MAX_MESSAGES` rows
+ * permanently (replies count as rows) and deletes every row past them; no age limit any more.
+ * Deleting a top-level message cascades to its replies. Resolves with the number of rows deleted
+ * directly. `_now` stays for the room's call signature (the room clock drives it).
  */
-export async function pruneChat(now: number): Promise<number> {
-  const cutoff = new Date(now - GLOBAL_CHAT_MAX_AGE_MS).toISOString();
-  const old = await db.execute(
-    sql`delete from ${chatMessages} where ${chatMessages.createdAt} < ${cutoff}::timestamptz`,
-  );
+export async function pruneChat(_now: number): Promise<number> {
   const excess = await db.execute(
     sql`delete from ${chatMessages} where ${chatMessages.id} in (select id from ${chatMessages} order by created_at desc, id desc offset ${GLOBAL_CHAT_MAX_MESSAGES})`,
   );
-  return (old.rowCount ?? 0) + (excess.rowCount ?? 0);
+  return excess.rowCount ?? 0;
 }

@@ -188,7 +188,7 @@ describe('validateDeck', () => {
       'egg_size',
     ]);
   });
-  it('32 decks per account', () => expect(MAX_DECKS).toBe(32));
+  it('40 decks per account', () => expect(MAX_DECKS).toBe(40));
 });
 
 describe('sortDeckIds / defaultCover / coverCode', () => {

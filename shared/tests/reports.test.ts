@@ -25,13 +25,14 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 11, 12, 0, 0);
 
 describe('report reasons (ADR-083)', () => {
-  it('are the five fixed reasons in the dialog order', () => {
+  it('are the six fixed reasons in the dialog order', () => {
     expect(REPORT_REASONS).toEqual([
       'Verbal Abuse',
       'Spam',
       'Inappropriate Name',
       'Slow Play',
       'Cheating',
+      'NSFW content',
     ]);
   });
 

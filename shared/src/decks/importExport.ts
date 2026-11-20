@@ -1,3 +1,4 @@
+import { isCustomCardId } from '../customCards/ids';
 import type { Card } from '../types/card';
 import type { CardIndex } from './resolveCard';
 import {
@@ -27,15 +28,24 @@ export const DECK_FORMAT_PLACEHOLDER: Record<DeckFileFormat, string> = {
 };
 
 /**
+ * Whether `format` leaves custom cards out (ADR-091): Tabletop Simulator and digimoncard.dev know
+ * no `CUSTOM-…` numbers; the own `pd` format keeps them (re-importable here while approved).
+ */
+export const exportOmitsCustomCards = (format: DeckFileFormat) => format !== 'pd';
+
+/**
  * Old `exportDeck`: every entry resolved like the deckbuilder (exact id, else the fallback card,
- * whose number "1110101" is exported as is), main deck first.
+ * whose number "1110101" is exported as is), main deck first. Custom cards are left out of the
+ * `tts` and `text` formats (`exportOmitsCustomCards`, ADR-091).
  */
 export function exportDeck(
   deck: DeckLists & { name: string },
   index: CardIndex,
   format: DeckFileFormat,
 ): string {
-  const cards = [...deck.main, ...deck.egg].map((id) => deckCard(index, id));
+  const ids = [...deck.main, ...deck.egg];
+  const kept = exportOmitsCustomCards(format) ? ids.filter((id) => !isCustomCardId(id)) : ids;
+  const cards = kept.map((id) => deckCard(index, id));
   if (format !== 'text') {
     return JSON.stringify(
       cards.map((card) => (format === 'tts' ? card.cardNumber : card.uniqueCardNumber)),

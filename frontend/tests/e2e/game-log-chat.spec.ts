@@ -992,7 +992,7 @@ for (const [w, h] of [
   }) => {
     await page.setViewportSize({ width: w, height: h });
     await loggedIn(page);
-    await page.goto('/test');
+    await page.goto('/playground');
     await expect(page.getByTestId('game-board')).toHaveCount(0);
     for (const id of ['page-bar-handle', 'log-tab', 'chat-tab'])
       await expect(page.getByTestId(id)).toHaveCount(0);

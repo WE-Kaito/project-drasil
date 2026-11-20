@@ -58,7 +58,13 @@ interface Reported extends FakeAdminUser {
 /** Installs the admin REST fake; returns its state and the recorded writes. */
 async function installAdminApi(
   page: Page,
-  options: { users: FakeAdminUser[]; reported?: Reported[]; delayPage2Ms?: number },
+  options: {
+    users: FakeAdminUser[];
+    reported?: Reported[];
+    delayPage2Ms?: number;
+    /** `GET /reports/:id/details` body (default: two user reasons, two reporters). */
+    details?: unknown;
+  },
 ) {
   const state = { users: options.users, reported: options.reported ?? [] };
   const writes: { method: string; path: string }[] = [];
@@ -93,16 +99,19 @@ async function installAdminApi(
     let m = /^\/reports\/([^/]+)\/details$/.exec(path);
     if (request.method() === 'GET' && m) {
       return route.fulfill(
-        json({
-          reasons: [
-            { reason: 'Cheating', count: 3 },
-            { reason: 'Spam', count: 1 },
-          ],
-          reporters: [
-            { id: 'r1', displayName: 'Ayla' },
-            { id: 'r2', displayName: 'Brock' },
-          ],
-        }),
+        json(
+          options.details ?? {
+            reasons: [
+              { reason: 'Cheating', count: 3 },
+              { reason: 'Spam', count: 1 },
+            ],
+            reporters: [
+              { id: 'r1', displayName: 'Ayla' },
+              { id: 'r2', displayName: 'Brock' },
+            ],
+            systemReports: [],
+          },
+        ),
       );
     }
     m = /^\/users\/([^/]+)\/ban$/.exec(path);
@@ -130,24 +139,24 @@ async function openAdmin(page: Page) {
 test.describe('admin area', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('the gavel shows only for admins (header and the game shell page bar)', async ({ page }) => {
+  test('the gavel shows only for admins (app header)', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/');
     await expect(page.getByTestId('friends-button')).toBeVisible();
     await expect(page.getByTestId('admin-button')).toHaveCount(0);
   });
 
-  test('admin: gavel in the header and the pinned page bar', async ({ page }) => {
+  test('admin: gavel in the header, not in the pinned page bar (/playground)', async ({ page }) => {
     await loggedIn(page, ADMIN_ME);
     await installAdminApi(page, { users: [] });
     await page.goto('/');
     const gavel = page.getByRole('banner').getByTestId('admin-button');
     await expect(gavel).toBeVisible();
     await expect(gavel).toHaveAccessibleName('Admin');
-    await page.goto('/test');
-    await expect(
-      page.getByRole('navigation', { name: 'Page' }).getByTestId('admin-button'),
-    ).toBeVisible();
+    // the game shell (/playground, /game) shows no gavel (human 2026-11-15)
+    await page.goto('/playground');
+    await expect(page.getByRole('navigation', { name: 'Page' })).toBeVisible();
+    await expect(page.getByTestId('admin-button')).toHaveCount(0);
   });
 
   test('Bans: banned list, debounced search, ban / unban with a confirmation, no admin ban', async ({
@@ -246,6 +255,57 @@ test.describe('admin area', () => {
   });
 });
 
+test.describe('admin area: SYSTEM reports (ADR-090)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('a SYSTEM "NSFW content" report shows SYSTEM, the reason and the image URL', async ({
+    page,
+  }) => {
+    await loggedIn(page, ADMIN_ME);
+    const target: Reported = {
+      ...user('r-nsfw', 'Uploader', '7100'),
+      distinctReporters: 2,
+      activeReports: 2,
+      latestReportAt: T0,
+    };
+    const url = 'https://images.example.com/bad.png';
+    await installAdminApi(page, {
+      users: [target],
+      reported: [target],
+      details: {
+        reasons: [{ reason: 'NSFW content', count: 2 }],
+        reporters: [
+          { id: null, displayName: 'SYSTEM' },
+          { id: 'r1', displayName: 'Ayla' },
+        ],
+        systemReports: [
+          { reason: 'NSFW content', context: 'customCardArt', ref: url, createdAt: T0 },
+        ],
+      },
+    });
+    await page.goto('/');
+    await openAdmin(page);
+    await panel(page).getByRole('tab', { name: 'Reports' }).click();
+    const row = page.getByTestId('reported-row').first();
+    await row.getByTestId('report-total').click();
+    await expect(row.getByTestId('report-reasons')).toContainText('NSFW content');
+    const system = row.getByTestId('system-report');
+    await expect(system).toHaveCount(1);
+    await expect(system).toContainText('NSFW content');
+    const link = system.getByTestId('system-report-url');
+    await expect(link).toHaveText(url);
+    await expect(link).toHaveAttribute('href', url);
+    await expect(link).toHaveAttribute('rel', /noreferrer/);
+    await expect(row.locator('img')).toHaveCount(1); // the avatar only, never the reported image
+
+    await row.getByTestId('report-distinct').click();
+    const reporters = row.getByTestId('report-reporters');
+    await expect(reporters.locator('li').first()).toHaveText('SYSTEM');
+    await expect(reporters).toContainText('Ayla');
+    await page.screenshot({ path: `${SHOTS}/admin-system-report.png` });
+  });
+});
+
 test.describe('report dialog', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -302,7 +362,9 @@ test.describe('report dialog', () => {
     await menu.getByRole('menuitem', { name: 'Report' }).click();
     const dialog = page.getByTestId('report-dialog');
     await expect(page.getByRole('heading', { name: 'Report Neo' })).toBeVisible();
-    await expect(dialog.getByRole('radio')).toHaveCount(5);
+    // Six reasons, "NSFW content" too (ADR-090).
+    await expect(dialog.getByRole('radio')).toHaveCount(6);
+    await expect(dialog.getByRole('radio', { name: 'NSFW content' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Send' })).toBeDisabled();
     await dialog.getByText('Verbal Abuse', { exact: true }).click();
     await expect(dialog.getByRole('radio', { name: 'Verbal Abuse' })).toBeChecked();

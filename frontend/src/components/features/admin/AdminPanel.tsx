@@ -1,4 +1,9 @@
-import type { AdminUser, ReportedUser } from '@drasil/shared';
+import {
+  SYSTEM_REPORTER_NAME,
+  type AdminUser,
+  type ReportedUser,
+  type SystemReportEntry,
+} from '@drasil/shared';
 import {
   faFileCircleExclamation,
   faGavel,
@@ -16,12 +21,15 @@ import { IconButton } from '../../atoms/IconButton';
 import { SectionTitle, UserRow } from '../../molecules/UserRow';
 import type { ConfirmUserAction } from '../friends/ConfirmUserDialog';
 import { FriendAvatar } from '../friends/FriendAvatar';
+import { AdminUploadsTab } from './AdminUploadsTab';
 import { AdminUserList } from './AdminUserList';
 
 /** Search debounce (ms). */
 const SEARCH_DELAY_MS = 300;
 
-type Tab = 'bans' | 'reports';
+type Tab = 'bans' | 'reports' | 'uploads';
+
+const TAB_LABEL: Record<Tab, string> = { bans: 'Bans', reports: 'Reports', uploads: 'Uploads' };
 
 /**
  * The gavel of a row: Ban (red) / Unban (green) after a confirmation; admins cannot be banned
@@ -128,6 +136,46 @@ function BansTab({ onConfirm }: { onConfirm: (action: ConfirmUserAction) => void
 
 type Breakdown = 'reasons' | 'reporters' | null;
 
+/**
+ * The SYSTEM reports among the active ones (ADR-090): reason, time and the rejected image URL as
+ * text (a link, never an embedded image), below either breakdown.
+ */
+function SystemReports({ reports }: { reports: readonly SystemReportEntry[] }) {
+  if (reports.length === 0) return null;
+  return (
+    <div data-testid="system-reports" className="mt-1.5 border-t border-white/10 pt-1.5">
+      <p className="mb-0.5 font-semibold tracking-[1px] text-sky-200">
+        {SYSTEM_REPORTER_NAME} reports
+      </p>
+      <ul className="flex flex-col gap-1">
+        {reports.map((r, i) => (
+          <li key={`${r.createdAt}:${i}`} data-testid="system-report" className="flex flex-col">
+            <span className="flex justify-between gap-3">
+              <span>{r.reason}</span>
+              <span className="text-white/50 tabular-nums">
+                {new Date(r.createdAt).toLocaleString()}
+              </span>
+            </span>
+            {/* The server only stores checked https URLs; anything else stays plain text. */}
+            {r.ref && !r.ref.startsWith('https://') && <span className="break-all">{r.ref}</span>}
+            {r.ref?.startsWith('https://') && (
+              <a
+                href={r.ref}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                data-testid="system-report-url"
+                className="break-all text-sky-300 underline-offset-2 hover:underline"
+              >
+                {r.ref}
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** One reported user: gavel, the two stats; a stat opens its breakdown inside the tile. */
 function ReportedRow({
   user,
@@ -154,22 +202,32 @@ function ReportedRow({
       ) : details.isError ? (
         <span className="text-rose-300">Could not be loaded.</span>
       ) : open === 'reasons' ? (
-        <ul className="flex flex-col gap-0.5">
-          {details.data.reasons.map((r) => (
-            <li key={r.reason} className="flex justify-between gap-3">
-              <span>{r.reason}</span>
-              <span className="tabular-nums text-amber-200">{r.count}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="flex flex-col gap-0.5">
+            {details.data.reasons.map((r) => (
+              <li key={r.reason} className="flex justify-between gap-3">
+                <span>{r.reason}</span>
+                <span className="tabular-nums text-amber-200">{r.count}</span>
+              </li>
+            ))}
+          </ul>
+          <SystemReports reports={details.data.systemReports ?? []} />
+        </>
       ) : (
-        <ul className="flex flex-col gap-0.5">
-          {details.data.reporters.map((r) => (
-            <li key={r.id} className="truncate">
-              {r.displayName}
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="flex flex-col gap-0.5">
+            {details.data.reporters.map((r) => (
+              <li
+                key={r.id ?? SYSTEM_REPORTER_NAME}
+                data-system={r.id === null || undefined}
+                className="truncate data-system:font-semibold data-system:tracking-[1px] data-system:text-sky-200"
+              >
+                {r.id === null ? SYSTEM_REPORTER_NAME : r.displayName}
+              </li>
+            ))}
+          </ul>
+          <SystemReports reports={details.data.systemReports ?? []} />
+        </>
       )}
     </div>
   );
@@ -227,8 +285,9 @@ function ReportsTab({ onConfirm }: { onConfirm: (action: ConfirmUserAction) => v
 }
 
 /**
- * The admin panel (ADR-083) inside the gavel popover's glass: tabs "Bans" and "Reports". Ban /
- * unban ask first (`onConfirm`, owned by the button so the dialog outlives the panel).
+ * The admin panel (ADR-083) inside the gavel popover's glass: tabs "Bans", "Reports" and
+ * "Uploads" (custom cards, ADR-091). Ban / unban ask first (`onConfirm`, owned by the button so
+ * the dialog outlives the panel).
  */
 export function AdminPanel({
   onConfirm,
@@ -238,13 +297,14 @@ export function AdminPanel({
   status: string | null;
 }) {
   const [tab, setTab] = useState<Tab>('bans');
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const tabsId = useId();
   const tabClass =
     'flex-1 cursor-pointer rounded-md px-2 py-1.5 text-sm font-semibold text-white/60 outline-none hover:text-white focus-visible:ring-1 focus-visible:ring-sky-300 aria-selected:bg-white/10 aria-selected:text-amber-200';
   return (
     <div data-testid="admin-panel" className="flex min-h-0 flex-col gap-1">
       <div role="tablist" aria-label="Admin" className="flex gap-1 p-1">
-        {(['bans', 'reports'] as const).map((value) => (
+        {(['bans', 'reports', 'uploads'] as const).map((value) => (
           <button
             key={value}
             type="button"
@@ -255,7 +315,7 @@ export function AdminPanel({
             onClick={() => setTab(value)}
             className={tabClass}
           >
-            {value === 'bans' ? 'Bans' : 'Reports'}
+            {TAB_LABEL[value]}
           </button>
         ))}
       </div>
@@ -265,14 +325,20 @@ export function AdminPanel({
         aria-labelledby={`${tabsId}-${tab}`}
         className="flex min-h-0 flex-col"
       >
-        {tab === 'bans' ? <BansTab onConfirm={onConfirm} /> : <ReportsTab onConfirm={onConfirm} />}
+        {tab === 'bans' ? (
+          <BansTab onConfirm={onConfirm} />
+        ) : tab === 'reports' ? (
+          <ReportsTab onConfirm={onConfirm} />
+        ) : (
+          <AdminUploadsTab onStatus={setUploadStatus} />
+        )}
       </div>
       <p
         role="status"
         data-testid="admin-status"
         className="px-2 pb-1 text-xs text-rose-300 empty:hidden"
       >
-        {status}
+        {status ?? (tab === 'uploads' ? uploadStatus : null)}
       </p>
     </div>
   );

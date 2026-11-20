@@ -469,7 +469,7 @@ test.describe('desktop', () => {
 });
 
 test.describe('page bar title', () => {
-  // /test (pinned game shell) keeps its title at the left edge: covered in game-test.spec.ts.
+  // /playground (pinned game shell) keeps its title at the left edge: covered in game-test.spec.ts.
   for (const path of ['/profile', '/game', '/decks', '/decks/starter-gallantmon']) {
     test(`centred on ${path}`, async ({ page }) => {
       await loggedIn(page);

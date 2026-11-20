@@ -497,13 +497,19 @@ test('search form: debounce, filters, CLEAR, badges, right click pins details', 
   await expect(page.getByRole('combobox', { name: 'Level' })).toHaveValue('-1');
   // Alt arts off is a filter of its own (old semantics): every base art of the small fixture
   // (the real list stays above 2000 results, i.e. the empty state). CLEAR keeps it off.
-  // The native box is visually hidden; the visible label toggles it.
-  await page.getByText('Alt. Arts', { exact: true }).click();
-  await expect(page.getByRole('checkbox', { name: 'Alt. Arts' })).not.toBeChecked();
+  // An eye switch since ADR-091; its label toggles it too.
+  await page.getByText('Alt. Art', { exact: true }).click();
+  await expect(page.getByRole('switch', { name: 'Alt. Art' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
   await expect(results(page).locator('[data-card]')).toHaveCount(8);
   // CLEAR keeps alt arts off and applies it (divergence #23): alt arts stay hidden.
   await page.getByRole('button', { name: 'CLEAR' }).click();
-  await expect(page.getByRole('checkbox', { name: 'Alt. Arts' })).not.toBeChecked();
+  await expect(page.getByRole('switch', { name: 'Alt. Art' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
   await expect(results(page).locator('[data-card]')).toHaveCount(8);
   await expect(results(page).getByAltText('Agumon BT1-009_P1')).toHaveCount(0);
   // A select change during a pending text debounce is not overwritten when the timer fires.

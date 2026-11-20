@@ -17,7 +17,7 @@ export interface ReportTarget {
 }
 
 /**
- * "Report player" (ADR-083): one of the five fixed reasons (required, single choice), Send /
+ * "Report player" (ADR-083): one of the six fixed reasons ("NSFW content" since ADR-090) (required, single choice), Send /
  * Cancel. Sent: a thank-you line and Close; rejected: the reason under the choices (429: too many
  * reports). Escape / the close button = Cancel.
  */

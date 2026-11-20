@@ -8,10 +8,13 @@ import {
   type CardIndex,
   type StarterDeckDto,
 } from '@drasil/shared';
+import { approvedCustomCardsVersion, getApprovedCustomCards } from '../customCards/approvedCards';
 import { getCards, getEtag } from './cardStore';
 
 interface Derived {
   etag: string;
+  /** `approvedCustomCardsVersion` the index was built with (ADR-091). */
+  customVersion: number;
   index: CardIndex;
   starters: StarterDeckDto[] | null;
   traits: string[] | null;
@@ -19,17 +22,38 @@ interface Derived {
 
 let derived: Derived | null = null;
 
-/** Lookup tables over the current card set, rebuilt only when the card store's ETag changes. */
+/**
+ * Lookup tables over the current card set plus the approved custom cards (ADR-091), rebuilt only
+ * when the card store's ETag or the custom card set changes. Starters and traits stay upstream-only
+ * (they hold no custom card).
+ */
 function current(): Derived | null {
   const etag = getEtag();
   const cards = getCards();
   if (etag === null || cards === null) return null;
-  if (derived?.etag !== etag)
-    derived = { etag, index: indexCards(cards), starters: null, traits: null };
+  const customVersion = approvedCustomCardsVersion();
+  if (derived?.etag !== etag) {
+    derived = {
+      etag,
+      customVersion,
+      index: indexCards([...cards, ...getApprovedCustomCards()]),
+      starters: null,
+      traits: null,
+    };
+  } else if (derived.customVersion !== customVersion) {
+    derived = {
+      ...derived,
+      customVersion,
+      index: indexCards([...cards, ...getApprovedCustomCards()]),
+    };
+  }
   return derived;
 }
 
-/** Card index for deck statistics and default covers, or null before the first card load. */
+/**
+ * Card index (upstream + approved custom cards) for deck statistics, formats, default covers and
+ * the game rooms' card lookup, or null before the first card load.
+ */
 export const getCardIndex = (): CardIndex | null => current()?.index ?? null;
 
 /** The starter decks with statistics and formats (ADR-080), cached per card set; null before the first load. */

@@ -8,7 +8,7 @@ import { create } from 'zustand';
  * which of those messages are new.
  *
  * Storage: one `localStorage` key `drasil.chatSeen`, a JSON object `{ [gameId]: at }`, capped at
- * the `MAX_GAMES` most recently read games (no growing pile of keys). The local `/test` game has
+ * the `MAX_GAMES` most recently read games (no growing pile of keys). The local `/playground` game has
  * no game id: its mark lives in memory only (it has no opponent who could write anyway).
  */
 const STORAGE_KEY = 'drasil.chatSeen';

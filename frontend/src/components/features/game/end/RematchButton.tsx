@@ -42,7 +42,7 @@ export function RematchButton({
   compactLabel?: boolean;
   /** End screen: the colour on the button, not on the icon / label. */
   filled?: boolean;
-  /** `/test`: "Restart" instead of "Rematch?" (human 2026-11-15). */
+  /** `/playground`: "Restart" instead of "Rematch?" (human 2026-11-15). */
   label?: string;
   onClick: () => void;
   className?: string;

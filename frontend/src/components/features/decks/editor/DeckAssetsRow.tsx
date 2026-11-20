@@ -1,11 +1,4 @@
-import {
-  EGG_SLEEVES,
-  SLEEVES,
-  cardImageUrl,
-  coverCode,
-  defaultCover,
-  type CardIndex,
-} from '@drasil/shared';
+import { EGG_SLEEVES, SLEEVES, coverCode, defaultCover, type CardIndex } from '@drasil/shared';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -14,6 +7,7 @@ import {
   showCardBackOnError,
   sleeveUrl,
 } from '../../../../data/sleeves';
+import { coverImageUrl } from '../../../../data/useCards';
 import { useDeckEditor } from '../../../../state/deckEditorStore';
 import { CoverPickerDialog, type CoverOption } from './CoverPickerDialog';
 import { SleevePickerDialog } from './SleevePickerDialog';
@@ -90,7 +84,7 @@ export function DeckAssetsRow({ index }: { index: CardIndex }) {
       <AssetButton
         label="Cover"
         aspect="aspect-[7/10]"
-        src={shownCover ? cardImageUrl(shownCover) : CARD_BACK_URL}
+        src={shownCover ? coverImageUrl(shownCover) : CARD_BACK_URL}
         onClick={() => setOpen('cover')}
       />
       <AssetButton

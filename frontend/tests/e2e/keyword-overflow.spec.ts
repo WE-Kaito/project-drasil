@@ -6,7 +6,7 @@ import { SHOTS, loggedIn, startGame, type DevGame } from './gameFixtures';
  * all shown; more than 4: the first 3 and a "+X" button (the tag shape, 1.5× as tall, X = total −
  * 3) opening a portalled popover above it with every keyword. Escape / outside press close it; a
  * press on the button never starts a drag, opens the card menu or selects the card. Own and
- * opponent side (the /test solo opponent acts through the relay). Fixture Guilmon shows no
+ * opponent side (the /playground solo opponent acts through the relay). Fixture Guilmon shows no
  * keywords by itself, so the badges are exactly the modifier tags.
  */
 

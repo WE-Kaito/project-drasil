@@ -58,6 +58,13 @@ export type ReportSubject =
       message: ReportMessage | null;
       transcript: TranscriptStatus;
     }
+  | {
+      /** A SYSTEM report of the custom card art check (ADR-090). */
+      kind: 'customCardArt';
+      url: string;
+      /** Porn + Hentai probability. */
+      score: number;
+    }
   | null;
 
 /** A text file for the webhook post. */

@@ -7,7 +7,7 @@ import { CARDS, FIXTURE_DECK, SHOTS, loggedIn, startGame } from './gameFixtures'
  * Leave confirmation on /game/:gameId (human 2026-11-08, #105 / #106, ADR-070): a data router's
  * `useBlocker` holds in-app navigation away from a game without a result (page-bar back, browser
  * back) behind "Do you want to leave this game?" — No stays, Yes leaves. With a result, and on the
- * solo /test board, navigation is free.
+ * solo /playground board, navigation is free.
  */
 
 const GAME_ID = 'g-leave-1';
@@ -150,7 +150,7 @@ test.describe('leave confirmation', () => {
     await expect(page.getByTestId('leave-game-dialog')).toBeHidden();
   });
 
-  test('/test (solo board): leaving is free', async ({ page }) => {
+  test('/playground (solo board): leaving is free', async ({ page }) => {
     await loggedIn(page);
     await startGame(page, 'own');
     await back(page).click();

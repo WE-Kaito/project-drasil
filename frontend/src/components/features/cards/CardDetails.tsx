@@ -258,6 +258,7 @@ export function CardDetails({
   nameId,
   inherited = [],
   linked = null,
+  illustratorSuffix,
 }: {
   card: Card;
   nameId?: string;
@@ -265,6 +266,8 @@ export function CardDetails({
   inherited?: readonly InheritedSource[];
   /** In a game: the linked cards of the inspected battle-area top (legacy `linkCardInfo`). */
   linked?: LinkedCardsInfo | null;
+  /** Shown after the illustrator (the custom card creator's account, human 2026-11-16). */
+  illustratorSuffix?: ReactNode;
 }) {
   const { name, cardType, cardNumber, attribute, aceEffect } = card;
   const level = card.level ?? 0;
@@ -512,6 +515,12 @@ export function CardDetails({
           <div className={`${detailText} w-fit text-nowrap`}>
             {'✒️ '}
             {illustrator}
+            {illustratorSuffix && (
+              <>
+                {illustrator ? ' ' : ''}
+                {illustratorSuffix}
+              </>
+            )}
           </div>
           {cardNumber && (
             <div className={detailText}>

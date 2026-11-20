@@ -1,4 +1,5 @@
 import {
+  CUSTOM_CARDS_NOT_ALLOWED,
   LOBBY_FORMATS,
   LOBBY_MAX_PLAYERS,
   lobbyFormatDescription,
@@ -22,6 +23,7 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useId, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { CustomCardMark } from '../../../atoms/CustomCardMark';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { GlassTile } from '../../../atoms/GlassTile';
 import { IconButton } from '../../../atoms/IconButton';
@@ -48,6 +50,7 @@ function ParticipantRow({
   canKick,
   showDeck,
   formatLabel,
+  customCardsAllowed,
   onKick,
 }: {
   participant: LobbyParticipant;
@@ -56,6 +59,8 @@ function ParticipantRow({
   canKick: boolean;
   showDeck: boolean;
   formatLabel: string;
+  /** The room allows custom cards (ADR-091): names why a custom deck is not eligible. */
+  customCardsAllowed: boolean;
   onKick: () => void;
 }) {
   return (
@@ -104,9 +109,16 @@ function ParticipantRow({
                 aria-hidden
                 className="text-[10px]"
               />
+              {p.deck?.hasCustomCards && <CustomCardMark className="text-[10px]" />}
               <span className="truncate">
                 {p.deck
-                  ? `${p.deck.name}${p.deck.eligible ? '' : ` (not ${formatLabel})`}`
+                  ? `${p.deck.name}${
+                      p.deck.eligible
+                        ? ''
+                        : p.deck.hasCustomCards && !customCardsAllowed
+                          ? ' (custom cards)'
+                          : ` (not ${formatLabel})`
+                    }`
                   : 'No deck yet'}
               </span>
             </span>
@@ -139,7 +151,7 @@ function ParticipantRow({
 export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }) {
   const { lobbyRequest } = useGameRelay();
   // Decks not allowed in the room's format are marked and disabled (ADR-080).
-  const choices = useDeckChoices(lobby.format);
+  const choices = useDeckChoices(lobby.format, lobby.customCardsAllowed);
   const [viewing, setViewing] = useState(false);
   const [aboutStarter, setAboutStarter] = useState(false);
   const hintId = useId();
@@ -201,6 +213,16 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
                 />
                 {lobby.visibility === 'public' ? 'Public' : 'Private'}
               </span>
+              <span
+                data-testid="lobby-custom-cards"
+                data-allowed={lobby.customCardsAllowed}
+                className="flex items-center gap-1.5 text-xs font-semibold data-[allowed=false]:text-white/55 data-[allowed=true]:text-[color:var(--custom-card-mark)]"
+              >
+                {lobby.customCardsAllowed ? (
+                  <CustomCardMark label="Custom cards allowed" testId="lobby-custom-cards-mark" />
+                ) : null}
+                {lobby.customCardsAllowed ? 'Custom cards' : 'No custom cards'}
+              </span>
             </span>
           </div>
           <ul aria-label="Participants" className="flex flex-col">
@@ -213,6 +235,7 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
                 canKick={isLeader && p.userId !== meId}
                 showDeck={ownDecks}
                 formatLabel={lobbyFormatLabel(lobby.format)}
+                customCardsAllowed={lobby.customCardsAllowed}
                 onKick={() => lobbyRequest({ kind: 'kick', userId: p.userId })}
               />
             ))}
@@ -319,6 +342,15 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
             {choices.failed && (
               <p role="alert" className="text-sm text-red-200">
                 Decks are unavailable right now.
+              </p>
+            )}
+            {/* ADR-091: why decks with custom cards are greyed out in the select. */}
+            {!lobby.customCardsAllowed && choices.mine.some((o) => o.customBlocked) && (
+              <p
+                data-testid="lobby-custom-cards-hint"
+                className="max-w-[286px] text-center text-xs text-amber-200/90"
+              >
+                {CUSTOM_CARDS_NOT_ALLOWED} Decks with custom cards cannot be picked.
               </p>
             )}
           </>

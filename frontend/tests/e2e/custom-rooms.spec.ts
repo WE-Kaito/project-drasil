@@ -41,6 +41,7 @@ const ROOMS = [
     spectators: 2,
     hasPassword: false,
     spectatorsAllowed: true,
+    customCardsAllowed: false,
   },
   {
     gameId: 'g-starter',
@@ -51,6 +52,7 @@ const ROOMS = [
     spectators: 0,
     hasPassword: true,
     spectatorsAllowed: false,
+    customCardsAllowed: true,
   },
 ];
 
@@ -188,7 +190,13 @@ test.describe('/game: create section and room list', () => {
     await createSection(page).getByRole('button', { name: 'Create room' }).click();
     await expect(page).toHaveURL(/\/game\/g-new$/);
     expect(lobby.created).toEqual([
-      { format: 'pauper', visibility: 'public', spectatorsAllowed: true, title: "Tamer's room" },
+      {
+        format: 'pauper',
+        visibility: 'public',
+        spectatorsAllowed: true,
+        customCardsAllowed: false,
+        title: "Tamer's room",
+      },
     ]);
   });
 
@@ -232,6 +240,7 @@ test.describe('/game: create section and room list', () => {
         format: 'starter',
         visibility: 'private',
         spectatorsAllowed: false,
+        customCardsAllowed: false,
         title: 'Friday night',
         password: 's3cret',
       },

@@ -5,6 +5,7 @@
  * with `quickPlayBlocker`, the same rule the lobby UI uses. Two queued users are paired into a new
  * game room; both receive `QUICK_PLAY_MATCHED` and are dropped from the queue.
  */
+import { deckHasCustomCards } from '../customCards/ids';
 import { DECK_FORMAT_LABEL, type DeckFormat } from '../decks/formats';
 import { isLobbyFormat, type LobbyFormat } from './lobby';
 
@@ -61,12 +62,26 @@ export interface QuickPlayMatched {
  * complete and keeping the ban / restriction list, the old `deckReadiness` = `ready`). Starter
  * Matchups needs no deck at all (ADR-066): both players pick from a matchup in the game room.
  * Standard keeps its original text; the other formats say "This deck is not <Format>-legal".
+ * Custom cards are never allowed in Quick Play (ADR-091): `hasCustomCards`, else the lists decide.
  */
 export function quickPlayBlocker(
   format: QuickPlayFormat,
-  deck: { allowedFormats: readonly DeckFormat[] } | null | undefined,
+  deck:
+    | {
+        allowedFormats: readonly DeckFormat[];
+        hasCustomCards?: boolean;
+        main?: readonly string[];
+        egg?: readonly string[];
+      }
+    | null
+    | undefined,
 ): string | null {
   if (format === 'starter') return null;
+  if (
+    deck &&
+    (deck.hasCustomCards ?? deckHasCustomCards({ main: deck.main ?? [], egg: deck.egg ?? [] }))
+  )
+    return 'Custom cards are not allowed in Quick Play';
   if (deck?.allowedFormats.includes(format)) return null;
   if (format === 'standard') return 'Pick a complete, ban-list-legal deck';
   return deck ? `This deck is not ${DECK_FORMAT_LABEL[format]}-legal` : 'Pick a deck';

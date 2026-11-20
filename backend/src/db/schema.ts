@@ -1,13 +1,21 @@
-import type { Card, DeckFormat, DeckStatistics, ReportContext } from '@drasil/shared';
+import type {
+  AnyReportContext,
+  Card,
+  CustomCardArt,
+  DeckFormat,
+  DeckStatistics,
+} from '@drasil/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  customType,
   index,
   integer,
   jsonb,
   pgTable,
   primaryKey,
+  serial,
   text,
   timestamp,
   uniqueIndex,
@@ -171,7 +179,7 @@ export const deckVotes = pgTable(
  * Global chat (ADR-071). `parent_id` null = top-level message, else the top-level message it replies
  * to (one level; the room checks it). Deleting a top-level message deletes its replies (cascade),
  * deleting a user deletes their messages. Retention (ADR-071): at most `GLOBAL_CHAT_MAX_MESSAGES`
- * rows and nothing older than `GLOBAL_CHAT_MAX_AGE_MS`, pruned by `GlobalChatRoom`.
+ * rows, kept permanently (no age limit since 2026-11-15), pruned by `GlobalChatRoom`.
  */
 export const chatMessages = pgTable(
   'chat_messages',
@@ -280,21 +288,21 @@ export const directMessagesPending = pgTable(
  * `POST /api/reports` keeps it in bounds). A report counts for 90 days (`REPORT_EXPIRY_MS`); older
  * rows stay and count for nothing. `reason` is one of the shared `REPORT_REASONS`; `context` /
  * `ref` say where it happened (a chat message id, a game id, or game id / message id of a
- * spectator-chat message).
+ * spectator-chat message). System reports (ADR-090, migration 0016): `reporter_id` null = SYSTEM
+ * (the custom card art check files "NSFW content" with context `customCardArt`, ref = the image URL;
+ * the not-self check passes for null as SQL CHECKs do).
  */
 export const reports = pgTable(
   'reports',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    reporterId: text('reporter_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    reporterId: text('reporter_id').references(() => users.id, { onDelete: 'cascade' }),
     reportedId: text('reported_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     reason: text('reason').notNull(),
-    context: text('context').$type<ReportContext>(),
+    context: text('context').$type<AnyReportContext>(),
     ref: text('ref'),
   },
   (t) => [
@@ -304,13 +312,49 @@ export const reports = pgTable(
     check('reports_not_self_check', sql`${t.reporterId} <> ${t.reportedId}`),
     check(
       'reports_reason_check',
-      sql`${t.reason} in ('Verbal Abuse', 'Spam', 'Inappropriate Name', 'Slow Play', 'Cheating')`,
+      sql`${t.reason} in ('Verbal Abuse', 'Spam', 'Inappropriate Name', 'Slow Play', 'Cheating', 'NSFW content')`,
     ),
-    // 'spectatorChat' since ADR-084 (migration 0015).
+    // 'spectatorChat' since ADR-084 (migration 0015), 'customCardArt' since ADR-090 (0016).
     check(
       'reports_context_check',
-      sql`${t.context} is null or ${t.context} in ('chat', 'game', 'spectatorChat')`,
+      sql`${t.context} is null or ${t.context} in ('chat', 'game', 'spectatorChat', 'customCardArt')`,
     ),
+  ],
+);
+
+/** Postgres `bytea` as a Node `Buffer` (the pg driver's mapping). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/**
+ * Saved custom cards (ADR-091, migration 0017). `id` is the serial behind the card number
+ * (`CUSTOM-` + `id`, zero-padded to 3 digits). `card` is the server-checked `Card`
+ * (`parseCustomCard`; its number / image fields are filled from `id` / `updated_at` on read),
+ * `art` the creator's art position, `art_url` the checked art URL. `image` is the rendered card,
+ * re-encoded by the server (WebP). Only `approved` cards are usable by anyone (deckbuilder,
+ * games); every owner edit resets the approval. Deleting the owner deletes their cards.
+ */
+export const customCards = pgTable(
+  'custom_cards',
+  {
+    id: serial('id').primaryKey(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    card: jsonb('card').$type<Card>().notNull(),
+    art: jsonb('art').$type<CustomCardArt>().notNull(),
+    artUrl: text('art_url'),
+    image: bytea('image').notNull(),
+    imageMime: text('image_mime').notNull(),
+    approved: boolean('approved').notNull().default(false),
+    approvedBy: text('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('custom_cards_owner_id_idx').on(t.ownerId),
+    // The approved list (card index) and the admin list (pending first).
+    index('custom_cards_approved_idx').on(t.approved, t.createdAt),
   ],
 );
 
@@ -319,3 +363,4 @@ export type Deck = typeof decks.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type ChatMessageRow = typeof chatMessages.$inferSelect;
 export type ReportRow = typeof reports.$inferSelect;
+export type CustomCardRow = typeof customCards.$inferSelect;

@@ -9,5 +9,6 @@ playwright-report/
 test-results/
 .idea/
 legacy/
+card-creator/
 *.tsbuildinfo
 .vercel/

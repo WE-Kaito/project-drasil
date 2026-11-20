@@ -16,7 +16,7 @@ import {
 } from '@floating-ui/react';
 import { faCheck, faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { GlassPanel } from '../atoms/GlassPanel';
 
@@ -26,6 +26,8 @@ export interface GlassDropdownOption {
   /** A short second line under the label in the list (the trigger shows the label only). */
   description?: string;
   disabled?: boolean;
+  /** A small mark before the label, in the list and in the trigger (e.g. the custom-card ©). */
+  icon?: ReactNode;
 }
 
 export interface GlassDropdownGroup {
@@ -97,6 +99,7 @@ export function GlassDropdown({
   const labelsRef = useRef<(string | null)[]>([]);
   const selectedIndex = flat.findIndex((o) => o.value === value);
   const current = selectedIndex >= 0 ? flat[selectedIndex]!.label : placeholder;
+  const currentIcon = selectedIndex >= 0 ? flat[selectedIndex]!.icon : undefined;
 
   const { refs, floatingStyles, context } = useFloating({
     open,
@@ -200,7 +203,14 @@ export function GlassDropdown({
             className="pointer-events-none absolute top-px right-1.5 left-1.5 h-1/2 rounded-[100px_100px_45%_45%] bg-[linear-gradient(180deg,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0.15)_40%,rgba(255,255,255,0)_100%)]"
           />
         )}
-        <span className="relative min-w-0 truncate">{current}</span>
+        {currentIcon ? (
+          <span className="relative flex min-w-0 items-center gap-1.5">
+            <span className="flex shrink-0 items-center">{currentIcon}</span>
+            <span className="min-w-0 truncate">{current}</span>
+          </span>
+        ) : (
+          <span className="relative min-w-0 truncate">{current}</span>
+        )}
         {sheen ? (
           <span
             aria-hidden
@@ -285,16 +295,21 @@ export function GlassDropdown({
                               },
                             })}
                           >
-                            {option.description ? (
-                              <span className="flex min-w-0 flex-col">
-                                <span className="truncate">{option.label}</span>
-                                <span className="truncate text-xs font-normal text-sky-100/60">
-                                  {option.description}
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              {option.icon && (
+                                <span className="flex shrink-0 items-center">{option.icon}</span>
+                              )}
+                              {option.description ? (
+                                <span className="flex min-w-0 flex-col">
+                                  <span className="truncate">{option.label}</span>
+                                  <span className="truncate text-xs font-normal text-sky-100/60">
+                                    {option.description}
+                                  </span>
                                 </span>
-                              </span>
-                            ) : (
-                              <span className="min-w-0 truncate">{option.label}</span>
-                            )}
+                              ) : (
+                                <span className="min-w-0 truncate">{option.label}</span>
+                              )}
+                            </span>
                             {selected && (
                               <FontAwesomeIcon
                                 icon={faCheck}

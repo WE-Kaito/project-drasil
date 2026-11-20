@@ -1,5 +1,12 @@
-import type { AdminUserPage, ReportDetails, ReportedUserPage } from '@drasil/shared';
+import type {
+  AdminCustomCardFilter,
+  AdminCustomCardPage,
+  AdminUserPage,
+  ReportDetails,
+  ReportedUserPage,
+} from '@drasil/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { cardsQueryKey } from './useCards';
 
 /*
  * The admin area over REST `/api/admin/*` (ADR-083): three infinite lists (search, banned users,
@@ -77,5 +84,41 @@ export function useSetBanned() {
       if (!res.ok) throw new Error(`ban change failed with ${res.status}`);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: adminQueryKey }),
+  });
+}
+
+/** Custom cards (ADR-091), the Uploads tab: pending first, then approved. */
+export const useAdminCustomCards = (filter: AdminCustomCardFilter) =>
+  useInfiniteQuery(
+    infinite<AdminCustomCardPage>(
+      [...adminQueryKey, 'custom-cards', filter],
+      `/custom-cards?status=${filter}`,
+    ),
+  );
+
+/**
+ * Approves / revokes (`approved`) or deletes (`approved: null`) a custom card; refetches the admin
+ * lists and the own card index (the change shows in the admin's deckbuilder too).
+ */
+export function useModerateCustomCard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ number, approved }: { number: string; approved: boolean | null }) => {
+      const path = `/custom-cards/${encodeURIComponent(number)}`;
+      const res =
+        approved === null
+          ? await fetch(api(path), { method: 'DELETE', credentials: 'include' })
+          : await fetch(api(`${path}/approval`), {
+              method: 'PUT',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ approved }),
+            });
+      if (!res.ok) throw new Error(`custom card change failed with ${res.status}`);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: [...adminQueryKey, 'custom-cards'] });
+      void queryClient.invalidateQueries({ queryKey: cardsQueryKey });
+    },
   });
 }

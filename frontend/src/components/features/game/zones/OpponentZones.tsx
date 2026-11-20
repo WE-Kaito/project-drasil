@@ -132,7 +132,7 @@ function Face({
  * name above it at the cell's top end, in the flow (compact, #138: the top seat's name runs
  * sideways right of their avatar and egg deck, the bottom seat's is not shown; `boardAvatar.ts`,
  * human 2026-11-07, divergence #102). Online the name comes from the room's seat
- * info; the /test solo opponent is "Opponent". Like the own avatar the sprite is flipped
+ * info; the /playground solo opponent is "Opponent". Like the own avatar the sprite is flipped
  * horizontally outside compact (human 2026-11-05). A seat with the Discord avatar option (ADR-065)
  * shows that image instead, round with a glass ring and not flipped.
  */
@@ -146,7 +146,7 @@ export function OpponentAvatar() {
   const name = useGameSession((s) =>
     s.status === 'playing' ? ((bottom ? s.bottomName : s.topName) ?? 'Opponent') : null,
   );
-  // Online with a real opponent only (not /test, never the own seat): the friend / block menu.
+  // Online with a real opponent only (not /playground, never the own seat): the friend / block menu.
   const { data: me } = useMe();
   const meId = me && !me.banned ? me.id : null;
   const menuUserId = useGameSession((s) => {

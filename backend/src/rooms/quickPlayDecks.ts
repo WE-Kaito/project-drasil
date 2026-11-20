@@ -1,4 +1,4 @@
-import { STARTER_DECKS, expandDeck, type DeckFormat } from '@drasil/shared';
+import { STARTER_DECKS, deckHasCustomCards, expandDeck, type DeckFormat } from '@drasil/shared';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../db/client';
 import { computeFormats, rowFormats } from '../db/deckFormats';
@@ -14,6 +14,8 @@ export interface QuickPlayDeck {
   eggSleeveId: string;
   /** Server-computed formats (ADR-080): stored on own decks, computed for starters. */
   allowedFormats: DeckFormat[];
+  /** The deck holds a custom card (ADR-091): never in Quick Play, only in rooms that allow them. */
+  hasCustomCards: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export async function loadQuickPlayDeck(
       mainSleeveId: starter.mainSleeveId,
       eggSleeveId: starter.eggSleeveId,
       allowedFormats: computeFormats(main, egg) ?? [],
+      hasCustomCards: false,
     };
   }
   if (kind !== 'mine' || id.length === 0 || id.length > 64) return null;
@@ -59,5 +62,6 @@ export async function loadQuickPlayDeck(
     mainSleeveId: row.mainSleeveId,
     eggSleeveId: row.eggSleeveId,
     allowedFormats: rowFormats(row),
+    hasCustomCards: deckHasCustomCards(row),
   };
 }

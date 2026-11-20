@@ -49,7 +49,7 @@ const menuItems = (page: Page, name: string) =>
   page.getByRole('menu', { name }).locator('[data-menu-panel] [role="menuitem"]');
 const nameOf = (cardId: string) => CARDS.find((c) => c.uniqueCardNumber === cardId)?.name;
 
-test.describe('/test (solo opponent)', () => {
+test.describe('/playground (solo opponent)', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
 
   /**

@@ -21,26 +21,28 @@ type CardTokens = Partial<Record<EffectField, EffectToken[]>>;
 
 /**
  * Tokens per card and field, computed on first use and kept for the session (outside React), so
- * hovering back and forth never re-tokenizes. Keyed by unique card number; card data is immutable
- * per session (`staleTime: Infinity`).
+ * hovering back and forth never re-tokenizes. Keyed by unique card number; each entry remembers the
+ * card object it was computed for: cards from the card index are stable objects (`staleTime:
+ * Infinity`), so the entry is reused, while an edited card (the custom card draft gets a new object
+ * per edit, same number) recomputes instead of showing stale text.
  */
-const cache = new Map<string, CardTokens>();
+const cache = new Map<string, { card: Card; tokens: CardTokens }>();
 
 /** Effect tokens of `card[field]`; `optionColor` is the old "Option Color: <requirement>" line. */
 export function effectTokens(card: Card, field: EffectField): EffectToken[] {
   let entry = cache.get(card.uniqueCardNumber);
-  if (!entry) {
-    entry = {};
+  if (!entry || entry.card !== card) {
+    entry = { card, tokens: {} };
     cache.set(card.uniqueCardNumber, entry);
   }
-  let tokens = entry[field];
+  let tokens = entry.tokens[field];
   if (!tokens) {
     const text =
       field === 'optionColor'
         ? `Option Color: ${card.optionCardColorRequirement ?? ''}`
         : (card[field] ?? '');
     tokens = tokenizeEffect(text);
-    entry[field] = tokens;
+    entry.tokens[field] = tokens;
   }
   return tokens;
 }

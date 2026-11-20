@@ -23,6 +23,7 @@ import { GlassCheckbox } from '../../../atoms/GlassCheckbox';
 import { GlassInput } from '../../../atoms/GlassInput';
 import { GlassSelect } from '../../../atoms/GlassSelect';
 import { GlassButton } from '../../../atoms/GlassButton';
+import { EyeSwitch } from '../../../molecules/EyeSwitch';
 
 // Old option backgrounds of the appmon / special groups.
 const GROUP_CLASS: Record<OptionGroup, string | undefined> = {
@@ -52,7 +53,7 @@ const narrow = 'max-w-[10.8125ch] flex-1';
  * Deckbuilder search form (old SearchForm): five rows of fields. Text fields and DP apply 1400ms
  * after the last change, selects, checkboxes and the trait at once (`createSearchScheduler`); a
  * pending text run always applies the latest filter (divergence #23). CLEAR resets everything but
- * "Alt. Arts" and keeps its current setting.
+ * the "Alt. Art" and "Custom" switches (ADR-091) and keeps their current settings.
  */
 export function CardSearchForm({ onApply }: { onApply: (filter: CardFilter) => void }) {
   const [filter, setFilter] = useState<CardFilter>(EMPTY_FILTER);
@@ -225,13 +226,15 @@ export function CardSearchForm({ onApply }: { onApply: (filter: CardFilter) => v
         />
       </div>
 
-      {/* md+: rarity + effect text on their own row, then colours · ACE · Alt. Arts · CLEAR.
-          Below md rarity + effect text take half the row and the colours the rest; the others
-          wrap below. The rarity select has the colour selects' size (human 2026-11-09). */}
+      {/* md+: rarity + effect text + the Alt. Art / Custom switches on one row (ADR-091: the
+          switches moved up, so the row below keeps its old content), then colours · ACE · CLEAR.
+          Below md rarity + effect text take half the row and the colours the rest; ACE, the
+          switches and CLEAR wrap below. The rarity select has the colour selects' size (human
+          2026-11-09). */}
       <div className="flex flex-wrap items-center justify-evenly gap-x-2 gap-y-[9px] max-md:gap-x-1 max-md:gap-y-[6px]">
         <div
           data-testid="rarity-effect"
-          className="flex basis-full items-center gap-1 max-md:basis-[calc(50%-2px)]"
+          className="flex basis-full items-center gap-1 max-md:basis-[calc(50%-2px)] md:order-1 md:min-w-0 md:basis-0 md:grow"
         >
           <GlassSelect
             aria-label="Rarity"
@@ -260,7 +263,7 @@ export function CardSearchForm({ onApply }: { onApply: (filter: CardFilter) => v
         </div>
         <div
           data-testid="colour-selects"
-          className="grid grid-cols-3 gap-3 max-md:min-w-0 max-md:flex-1 max-md:gap-1"
+          className="grid grid-cols-3 gap-3 max-md:min-w-0 max-md:flex-1 max-md:gap-1 md:order-4"
         >
           {([0, 1, 2] as const).map((slot) => (
             <GlassSelect
@@ -280,24 +283,37 @@ export function CardSearchForm({ onApply }: { onApply: (filter: CardFilter) => v
           ))}
         </div>
         <span aria-hidden className="hidden basis-full md:hidden max-md:block" />
+        {/* md+: ends the first row after the switches. */}
+        <span aria-hidden className="hidden basis-full md:order-3 md:block" />
         <GlassCheckbox
           label="ACE"
           checked={filter.ace}
           onChange={(e) => set('ace', e.target.checked)}
           labelClassName="font-sakana text-[14px] text-[silver]"
+          className="md:order-4"
         />
-        <GlassCheckbox
-          label="Alt. Arts"
+        {/* Show / hide switches (ADR-091): alt arts (default shown) and custom cards (default
+            hidden); ACE stays a checkbox (it narrows, it does not show / hide a group). */}
+        <EyeSwitch
+          label="Alt. Art"
+          data-testid="filter-alt-art"
           checked={filter.altArts}
-          onChange={(e) => set('altArts', e.target.checked)}
-          labelClassName="text-[14px] font-bold text-[lightgrey]"
+          onCheckedChange={(on) => set('altArts', on)}
+          className="md:order-2"
+        />
+        <EyeSwitch
+          label="Custom"
+          data-testid="filter-custom"
+          checked={filter.custom}
+          onCheckedChange={(on) => set('custom', on)}
+          className="md:order-2"
         />
         <GlassButton
           type="button"
           size="sm"
           blur={false}
           onClick={clear}
-          className="h-[25px] min-h-0 rounded-[4px] px-2 text-[13px] tracking-[2px] max-sm:min-h-0"
+          className="h-[25px] min-h-0 rounded-[4px] px-2 text-[13px] tracking-[2px] max-sm:min-h-0 md:order-4"
         >
           CLEAR
         </GlassButton>

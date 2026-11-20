@@ -1,14 +1,16 @@
 import {
   REPORT_REASONS,
+  SYSTEM_REPORTER_NAME,
+  SYSTEM_REPORT_DETAILS_MAX,
   reportActiveSince,
   sortReasonCounts,
   type AdminUser,
-  type ReportContext,
+  type AnyReportContext,
   type ReportDetails,
   type ReportReason,
   type ReportedUser,
 } from '@drasil/shared';
-import { and, asc, count, desc, eq, gt, ilike, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, ilike, isNull, or, sql } from 'drizzle-orm';
 import { isAdminDiscordId } from '../auth/admin';
 import { seatDiscordAvatarUrl } from '../auth/discordAvatar';
 import { db } from '../db/client';
@@ -17,8 +19,12 @@ import { reports, users } from '../db/schema';
 /*
  * Database side of reports and the admin area (ADR-083). The routes go through these functions
  * only, so their tests mock this module (no DB in tests). "Active" = younger than 90 days
- * (`reportActiveSince`); expired rows are never deleted, they just count for nothing.
+ * (`reportActiveSince`); expired rows are never deleted, they just count for nothing. A null
+ * `reporter_id` is a SYSTEM report (ADR-090): it counts as one distinct reporter.
  */
+
+/** Distinct reporters with SYSTEM (null) counted once (user ids are never empty). */
+const distinctReporters = sql<number>`count(distinct coalesce(${reports.reporterId}, ''))::int`;
 
 const userColumns = {
   id: users.id,
@@ -77,10 +83,11 @@ export async function findUser(id: string): Promise<StoreUser | null> {
 }
 
 export async function insertReport(report: {
-  reporterId: string;
+  /** Null = SYSTEM (ADR-090). */
+  reporterId: string | null;
   reportedId: string;
   reason: ReportReason;
-  context: ReportContext | null;
+  context: AnyReportContext | null;
   ref: string | null;
   createdAt: Date;
 }): Promise<void> {
@@ -104,7 +111,7 @@ export async function activeReportStats(
   const [row] = await db
     .select({
       total: count(),
-      distinctReporters: sql<number>`count(distinct ${reports.reporterId})::int`,
+      distinctReporters,
     })
     .from(reports)
     .where(activeOf(userId, now));
@@ -162,7 +169,7 @@ export async function listReported(
 ): Promise<ReportedUser[]> {
   const since = new Date(reportActiveSince(now));
   const total = count();
-  const distinct = sql<number>`count(distinct ${reports.reporterId})::int`;
+  const distinct = distinctReporters;
   const latest = sql<Date>`max(${reports.createdAt})`;
   const rows = await db
     .select({
@@ -187,10 +194,13 @@ export async function listReported(
   }));
 }
 
-/** The active reports of `userId`: count per reason and the distinct reporters by name. */
+/**
+ * The active reports of `userId`: count per reason, the distinct reporters by name (SYSTEM first
+ * when there is a system report) and the newest system reports with their refs (ADR-090).
+ */
 export async function reportDetails(userId: string, now: number): Promise<ReportDetails> {
   const where = activeOf(userId, now);
-  const [reasonRows, reporterRows] = await Promise.all([
+  const [reasonRows, reporterRows, systemRows] = await Promise.all([
     db
       .select({ reason: reports.reason, count: count() })
       .from(reports)
@@ -201,17 +211,45 @@ export async function reportDetails(userId: string, now: number): Promise<Report
       .from(reports)
       .innerJoin(users, eq(users.id, reports.reporterId))
       .where(where),
+    db
+      .select({
+        reason: reports.reason,
+        context: reports.context,
+        ref: reports.ref,
+        createdAt: reports.createdAt,
+      })
+      .from(reports)
+      .where(and(where, isNull(reports.reporterId)))
+      .orderBy(desc(reports.createdAt))
+      .limit(SYSTEM_REPORT_DETAILS_MAX),
   ]);
+  const isReason = (reason: string): reason is ReportReason =>
+    (REPORT_REASONS as readonly string[]).includes(reason);
+  const systemReports = systemRows.flatMap((r) =>
+    isReason(r.reason)
+      ? [
+          {
+            reason: r.reason,
+            context: r.context === 'customCardArt' ? r.context : null,
+            ref: r.ref,
+            createdAt: r.createdAt.getTime(),
+          },
+        ]
+      : [],
+  );
+  const named = reporterRows.sort(
+    (a, b) =>
+      a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }) ||
+      a.id.localeCompare(b.id),
+  );
   return {
     reasons: sortReasonCounts(
-      reasonRows.filter((r): r is { reason: ReportReason; count: number } =>
-        (REPORT_REASONS as readonly string[]).includes(r.reason),
-      ),
+      reasonRows.filter((r): r is { reason: ReportReason; count: number } => isReason(r.reason)),
     ),
-    reporters: reporterRows.sort(
-      (a, b) =>
-        a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }) ||
-        a.id.localeCompare(b.id),
-    ),
+    reporters:
+      systemReports.length > 0
+        ? [{ id: null, displayName: SYSTEM_REPORTER_NAME }, ...named]
+        : named,
+    systemReports,
   };
 }

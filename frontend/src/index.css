@@ -44,6 +44,8 @@
   align-items: center;
   height: var(--kw-h);
   padding-inline: calc(var(--kw-tip) + 0.2em);
+  /* 2 px less room below: the text sits 1 px higher, optically centred (human 2026-11-15) */
+  padding-block: 0 2px;
   clip-path: polygon(
     var(--kw-tip) 0,
     calc(100% - var(--kw-tip)) 0,

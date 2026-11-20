@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode } from 'react';
+import { StrictMode, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Navigate,
@@ -9,8 +9,10 @@ import {
   createRoutesFromElements,
 } from 'react-router';
 import { AsciiWaveBackground } from './components/organisms/AsciiWaveBackground';
+import { ParticleEggBackground } from './components/organisms/ParticleEggBackground';
 import { LoginPage } from './components/features/auth/LoginPage';
 import { RequireAuth } from './components/features/auth/RequireAuth';
+import { CustomCardPage } from './components/features/customCard/CustomCardPage';
 import { DecksPage } from './components/features/decks/DecksPage';
 import { DeckDetailPage } from './components/features/decks/view/DeckDetailPage';
 import { GameLobbyPage } from './components/features/gameLobby/GameLobbyPage';
@@ -42,12 +44,16 @@ const router = createBrowserRouter(
             {/* The former lobby route (renamed 2026-11-04). */}
             <Route path="/lobby" element={<Navigate to="/game" replace />} />
             <Route path="/profile" element={<ProfilePage />} />
+            {/* Test route (no menu entry): the custom card creator. */}
+            <Route path="/custom-card" element={<CustomCardPage />} />
             {/* The old placeholder route; the test board replaced it. */}
-            <Route path="/training" element={<Navigate to="/test" replace />} />
+            <Route path="/training" element={<Navigate to="/playground" replace />} />
+            {/* The former name of the playground (renamed 2026-11-15). */}
+            <Route path="/test" element={<Navigate to="/playground" replace />} />
           </Route>
           {/* Board pages: no app header, the pinned page bar takes its place. */}
           <Route element={<AppShell variant="game" />}>
-            <Route path="/test" element={<TestPage />} />
+            <Route path="/playground" element={<TestPage />} />
             <Route path="/game/:gameId" element={<GamePage />} />
           </Route>
         </Route>
@@ -57,12 +63,25 @@ const router = createBrowserRouter(
   ),
 );
 
+/**
+ * The app-wide animated background layer: the login page shows the legacy particle preset as a
+ * wireframe egg instead of the ASCII wave (human 2026-11-16). Outside the router, so it reads the
+ * data router's location directly.
+ */
+function AppBackground() {
+  const onLogin = useSyncExternalStore(
+    router.subscribe,
+    () => router.state.location.pathname === '/login',
+  );
+  return onLogin ? <ParticleEggBackground /> : <AsciiWaveBackground />;
+}
+
 // Button clicks outside the board (sound rule 6, ADR-051) are paused (human 2026-11-03): call
 // `installUiClickSfx()` from './sound/uiClicks' here to bring them back.
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <AsciiWaveBackground />
+    <AppBackground />
     <UpdatePrompt />
     <QueryClientProvider client={queryClient}>
       <div className="relative z-10">

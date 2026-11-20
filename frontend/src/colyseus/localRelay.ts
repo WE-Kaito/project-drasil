@@ -1,5 +1,5 @@
 /**
- * Single-player relay for the `/test` board: plays the room's part in the browser. It imports no
+ * Single-player relay for the `/playground` board: plays the room's part in the browser. It imports no
  * Colyseus. Like `GameRoom` it checks authority (only the local seat acts), resolves randomness into
  * the action (uids via `randomId` — `crypto.randomUUID` with a fallback for insecure contexts —, Fisher–Yates orders via `crypto.getRandomValues`),
  * applies the shared reducer, drops rejected actions, assigns `seq` and broadcasts. It also owns

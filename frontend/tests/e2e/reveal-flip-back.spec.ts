@@ -134,7 +134,7 @@ for (const [w, h] of [
   [1440, 900],
   [667, 375],
 ] as const)
-  test(`/test ${w}×${h}: own deck and security reveal show the sleeve mid-flip`, async ({
+  test(`/playground ${w}×${h}: own deck and security reveal show the sleeve mid-flip`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: w, height: h });
