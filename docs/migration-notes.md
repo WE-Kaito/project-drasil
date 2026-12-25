@@ -1071,4 +1071,5 @@
 - ACE chip (#131 revised): `game/zones/AceLabel.tsx` ("-n" on `ace-metal`, top-left corner, static glow), `state/topCardInfo.ts` (`aceOverflow`), `TopBadges.tsx` (level badge without the ACE offset); e2e `stack-count.spec.ts` (its fixture stacks lie face up now).
 - Field name banner (#154): new `game/zones/NameBanner.tsx` (shared with `HandName.tsx`) and `StackName.tsx`, rendered in `StackView.tsx` and `OpponentZones.tsx`; e2e `stack-count.spec.ts`.
 - Digivolve balls (#149): `HandCost.tsx`; e2e `hand-evo-cost.spec.ts` (new).
-- Assets copied: none. Divergences: #153, #154; #75, #131, #132, #134, #149, #150 revised. The only shared change is the tamer sickness above; no backend change, no migration.
+- Dual cards (#155): new `cards/dualCard.ts` (`isDualCard`, `dualNames`, `optionSideColors`; `HandCost.tsx` uses it), `cards/CardDetails.tsx` (`ColorHeader`, Option header, "Can't play"), `NameBanner.tsx` (two bands), `game.css` (level badge above two bands, the upper hand band beside the digivolve ball); e2e `dual-card.spec.ts` (new).
+- Assets copied: none. Divergences: #153, #154, #155; #75, #131, #132, #134, #149, #150 revised. The only shared change is the tamer sickness above; no backend change, no migration.

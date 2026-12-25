@@ -2,7 +2,8 @@ import { resolveGameCard, type Card } from '@drasil/shared';
 import { useGameStore } from '../../../../state/gameStore';
 import { cn } from '@/lib/utils';
 import { CardColorFill } from '../../cards/CardColorFill';
-import { CARD_COLORS, colorKey, textOnColors } from '../../cards/cardColors';
+import { colorKey, textOnColors } from '../../cards/cardColors';
+import { optionSideColors } from '../../cards/dualCard';
 
 const DARK_DISC =
   'bg-[linear-gradient(160deg,#46546b_0%,#2a3445_55%,#1b2330_100%)] text-[ghostwhite]';
@@ -24,12 +25,7 @@ function ColorDisc({ colors }: { colors: string }) {
  */
 function costDiscColors(card: Card | undefined): string {
   if (!card?.cardType.includes('Option')) return '';
-  if (card.cardType === 'Option') return colorKey(card.color);
-  const named = (card.optionCardColorRequirement ?? '')
-    .split(/[^A-Za-z]+/)
-    .map((w) => Object.keys(CARD_COLORS).find((c) => c.toLowerCase() === w.toLowerCase()))
-    .filter((c): c is string => !!c);
-  return colorKey(named.length > 0 ? [...new Set(named)] : card.color);
+  return colorKey(card.cardType === 'Option' ? card.color : optionSideColors(card));
 }
 
 /**

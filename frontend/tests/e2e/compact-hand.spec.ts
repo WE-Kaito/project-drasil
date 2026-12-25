@@ -467,7 +467,8 @@ for (const [w, h] of [
           return { left, right, top, bottom, height };
         };
         const banner = el.querySelector('[data-testid="hand-name"]');
-        const text = banner?.lastElementChild;
+        // the name's own element inside the banner's (one) band
+        const text = banner?.querySelector('[data-band] > span:last-child');
         return {
           id: el.dataset.cardId,
           card: box(el.querySelector('img')),

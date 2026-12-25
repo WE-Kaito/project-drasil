@@ -871,6 +871,23 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
 .card-flight-back {
   transform: rotateY(180deg);
 }
+/*
+ * Compact, a dual card's name banner with two bands. Hand: the upper band reaches under the
+ * digivolve ball of the cost column, so its name starts right of the ball instead of being
+ * centred under it. Field: the level badge stays above both bands.
+ */
+@media (max-height: 599px) {
+  .hand-name[data-bands='2'] > [data-band]:first-child {
+    padding-left: 25px;
+  }
+  .hand-name[data-bands='2'] > [data-band]:first-child > span:last-child {
+    text-align: left;
+  }
+  .stack-card:has([data-testid='stack-name'][data-bands='2']) [data-testid='badge-level'] {
+    bottom: max(calc(17% - 3px), 27px);
+  }
+}
+
 [data-flight-hidden],
 [data-flight-hidden] + .under-edge,
 [data-flight-hidden] ~ .hand-name {

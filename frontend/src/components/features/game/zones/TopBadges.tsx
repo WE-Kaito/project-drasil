@@ -90,7 +90,8 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
           data-mega={mega}
           // Flush with the card's left edge on black, square left / rounded right corners (human
           // 2026-11-15). An ACE card no longer moves it (human 2026-12-25: the ACE chip sits in the
-          // top-left corner); compact: at least 14 px up, above the name banner (`StackName`).
+          // top-left corner); compact: at least 14 px up, above the name banner (`StackName`;
+          // 27 px over a dual card's two bands, `game.css`).
           className="absolute bottom-[calc(17%-3px)] left-0 rounded-r-[5px] bg-black p-[2px] font-awsum text-[13px] leading-none text-[ghostwhite] data-[mega=true]:bottom-[calc(7%-3px)] min-[768px]:text-[15px] compact:bottom-[max(calc(17%-3px),14px)] compact:data-[mega=true]:bottom-[max(calc(7%-3px),14px)]"
         >
           <span className="text-[0.55em]">Lv.</span>

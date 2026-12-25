@@ -32,7 +32,8 @@ export const SOUNDS = {
   // Human 2026-10-29: plus at half, minus 25 % quieter than that 0.35. Every memory change plays
   // memory-minus since 2026-12-25 (human); memory-plus is not wired any more, the file is kept.
   'memory-plus': { volume: 0.175 },
-  'memory-minus': { volume: 0.2625 },
+  // half of the former 0.2625 (human 2026-12-25)
+  'memory-minus': { volume: 0.13125 },
   // Rematch restart (human 2026-11-07, ADR-063): the applied `resetGame` online, the /playground Rematch.
   rematch: { volume: 0.6 },
   // Lobby sounds: copied, not wired yet.

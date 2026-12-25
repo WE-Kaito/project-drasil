@@ -18,7 +18,8 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { ReactNode } from 'react';
 import { Tooltip } from '../../molecules/Tooltip';
-import { CARD_COLORS } from './cardColors';
+import { CARD_COLORS, colorKey, textOnColors } from './cardColors';
+import { dualNames, isDualCard, optionSideColors } from './dualCard';
 import { EffectText } from './EffectText';
 import { effectTokens, type EffectField } from './effectTokens';
 
@@ -217,6 +218,56 @@ function LinkedCards({ info }: { info: LinkedCardsInfo }) {
   );
 }
 
+/**
+ * The header's coloured middle (human 2026-12-25; before: each colour's area carried the colour's
+ * word, the name stood as a heading above the header): the name stands on the card's colours, and
+ * every colour's word moves, tiny, into the bottom-right corner of its area. `headingId` makes the
+ * name the details' heading (a dual card's sides are plain text under one hidden heading). Long
+ * names are set smaller and wrap; the header grows with them.
+ */
+function ColorHeader({
+  colors,
+  title,
+  headingId,
+  heading = false,
+}: {
+  colors: readonly string[];
+  title: string;
+  headingId?: string;
+  heading?: boolean;
+}) {
+  const Name = heading ? 'h2' : 'span';
+  return (
+    <div
+      data-side-header
+      className="relative flex min-h-[30px] w-full min-w-0 items-center justify-center px-[6px] py-[2px]"
+    >
+      <div className="absolute inset-0 flex">
+        {colors.map((color, i) => {
+          const [bg, text] = CARD_COLORS[color] ?? ['bg-transparent', 'text-[whitesmoke]'];
+          return (
+            <div key={color + i} data-color={color} className={`relative h-full w-full ${bg}`}>
+              <span
+                data-testid="side-color"
+                className={`absolute right-[3px] bottom-px font-sans text-[9px] leading-none font-normal ${text} ${text === 'text-black' ? '' : '[text-shadow:0_0_2px_#000000]'}`}
+              >
+                {color}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <Name
+        id={headingId}
+        data-testid="side-name"
+        className={`relative translate-y-[0.125rem] text-center font-sans leading-none font-normal text-balance ${title.length >= 24 ? 'text-[1.05rem]' : 'text-[1.4rem]'} ${textOnColors(colorKey(colors))}`}
+      >
+        {title}
+      </Name>
+    </div>
+  );
+}
+
 function TypeIcons({ cardType }: { cardType: string }) {
   const parts = cardType.split('/');
   return (
@@ -237,7 +288,8 @@ function TypeIcons({ cardType }: { cardType: string }) {
 }
 
 /**
- * Card details content (old CardDetails.tsx): name, traits, type/colour/attribute header, stats,
+ * Card details content (old CardDetails.tsx): type / name-on-colours / attribute header (human
+ * 2026-12-25; before: name, traits, then the header with the colours' words), traits, stats,
  * effect boxes in the old order (in a game with the "LINKED CARDS" and "DIGIVOLUTION CARDS" boxes
  * of the inspected stack before the card's own inherited effect), footer with illustrator and Rulings link. Missing
  * numbers default as in the old app (level, play cost, DP and link DP 0; stage and illustrator "").
@@ -260,6 +312,9 @@ export function CardDetails({
   illustratorSuffix?: ReactNode;
 }) {
   const { name, cardType, cardNumber, attribute, aceEffect } = card;
+  // A dual card (human 2026-12-25): the Digimon's and the Option's name each on its own header.
+  const dual = isDualCard(card);
+  const [digimonName = name, optionName = digimonName] = dual ? dualNames(name) : [name];
   const level = card.level ?? 0;
   const playCost = card.playCost ?? 0;
   const dp = card.dp ?? 0;
@@ -274,55 +329,50 @@ export function CardDetails({
       ? 'security'
       : 'inherited';
 
+  // Traits: under the header that carries the name (human 2026-12-25; before: between the name
+  // heading and the header).
+  const traits = (
+    <span data-testid="details-traits" className="text-center">
+      {card.digiType.map((type, i) => (
+        <span
+          key={type}
+          className="inline-block font-sans text-[1.25rem] leading-none font-light text-[whitesmoke]"
+        >
+          {i !== 0 && <span className="whitespace-pre"> | </span>}
+          {type}
+        </span>
+      ))}
+    </span>
+  );
+
   return (
     <div className="flex h-fit w-full flex-col gap-[8px] rounded-[5px] p-[5px]">
-      {!!name && (
-        <h2
-          id={nameId}
-          className={`block text-center font-sans leading-[0.7] font-normal text-[ghostwhite] ${name.length >= 30 ? 'text-[1.25rem]' : 'text-[1.8rem]'}`}
-        >
+      {dual && (
+        // the two names stand on the headers; one hidden heading carries the whole name
+        <h2 id={nameId} className="sr-only">
           {name}
         </h2>
       )}
-
-      <span className="text-center">
-        {card.digiType.map((type, i) => (
-          <span
-            key={type}
-            className="inline-block font-sans text-[1.25rem] leading-none font-light text-[whitesmoke]"
-          >
-            {i !== 0 && <span className="whitespace-pre"> | </span>}
-            {type}
-          </span>
-        ))}
-      </span>
 
       <div
         className={`relative z-[1] flex h-full w-[calc(100%-4px)] flex-row justify-between gap-[2px] ${boxSurface} ${boxBg} ${boxBorder}`}
       >
         {!!cardType && (
-          <Tooltip content={cardType} className={headerTip} arrowColor={HEADER_TIP_BG}>
-            <TypeIcons cardType={cardType} />
+          <Tooltip
+            content={dual ? 'Digimon' : cardType}
+            className={headerTip}
+            arrowColor={HEADER_TIP_BG}
+          >
+            <TypeIcons cardType={dual ? 'Digimon' : cardType} />
           </Tooltip>
         )}
 
-        <div className="flex w-full">
-          {card.color.map((color, i) => {
-            const [bg, text] = CARD_COLORS[color] ?? ['bg-transparent', 'text-[whitesmoke]'];
-            return (
-              <div
-                key={color + i}
-                className={`flex h-full w-full items-center justify-center ${bg} ${text === 'text-black' ? '' : '[text-shadow:0_0_3px_#000000]'}`}
-              >
-                <span
-                  className={`inline-block translate-y-[0.175rem] font-sans text-[1.5rem] leading-none font-normal ${text}`}
-                >
-                  {color}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+        <ColorHeader
+          colors={card.color}
+          title={dual ? digimonName : name}
+          heading={!dual}
+          headingId={dual ? undefined : nameId}
+        />
 
         {!!attribute && (
           <Tooltip content={attribute} className={headerTip} arrowColor={HEADER_TIP_BG}>
@@ -339,6 +389,8 @@ export function CardDetails({
           </Tooltip>
         )}
       </div>
+
+      {traits}
 
       <div
         data-ace={aceOverflow ? true : undefined}
@@ -378,8 +430,18 @@ export function CardDetails({
         <div className="flex w-[calc(100%-4px)] items-center justify-between pr-[4px]">
           {cardType !== 'Digi-Egg' && (
             <div className={detailText}>
-              {['Option', 'Digimon/Option'].includes(cardType) ? 'Use: ' : 'Play: '}
-              <span className={metric}>{playCost}</span>
+              {dual ? (
+                // the Digimon side has no play cost; the use cost stands on the Option header
+                <>
+                  {"Can't "}
+                  <span className="font-bold">play</span>
+                </>
+              ) : (
+                <>
+                  {cardType === 'Option' ? 'Use: ' : 'Play: '}
+                  <span className={metric}>{playCost}</span>
+                </>
+              )}
             </div>
           )}
           {conditions[0] && (
@@ -441,7 +503,7 @@ export function CardDetails({
             <Effect card={card} field="mainEffect" />
           </EffectBox>
         )}
-        {(card.optionCardEffect || card.optionCardColorRequirement) && (
+        {!dual && (card.optionCardEffect || card.optionCardColorRequirement) && (
           <EffectBox variant="special">
             <div className="flex w-full flex-col">
               {card.optionCardColorRequirement && (
@@ -493,6 +555,30 @@ export function CardDetails({
           <EffectBox variant={inheritedVariant}>
             <Effect card={card} field="inheritedEffect" />
           </EffectBox>
+        )}
+        {dual && (
+          // The Option side under the Digimon's effects: its own header (name on the Option
+          // side's colours, use cost on the right), then its effect as a main effect box.
+          <>
+            <div
+              data-testid="option-header"
+              className={`relative z-[1] flex w-[calc(100%-4px)] flex-row justify-between gap-[2px] ${boxSurface} ${boxBg} ${boxBorder}`}
+            >
+              <Tooltip content="Option" className={headerTip} arrowColor={HEADER_TIP_BG}>
+                <TypeIcons cardType="Option" />
+              </Tooltip>
+              <ColorHeader colors={optionSideColors(card)} title={optionName} />
+              <div className={`${detailText} shrink-0 pr-[6px] whitespace-nowrap`}>
+                {'Use: '}
+                <span className={metric}>{playCost}</span>
+              </div>
+            </div>
+            {card.optionCardEffect && (
+              <EffectBox variant="main">
+                <Effect card={card} field="optionCardEffect" />
+              </EffectBox>
+            )}
+          </>
         )}
         {card.securityEffect && (
           <EffectBox variant="security">
