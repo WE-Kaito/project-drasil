@@ -54,10 +54,10 @@ const card = (
 export const APPMON = 'BT16-030';
 
 export const CARDS: Card[] = [
-  card('ST1-16', 'Option', null),
+  card('ST1-16', 'Option', null, { playCost: 2 }),
   card('ST7-11', 'Option', null),
   card('ST7-12', 'Tamer', null, { name: 'Takato Matsuki' }),
-  card('BT1-009', 'Digimon', 3, { name: 'Guilmon', dp: 3000, stage: 'Rookie' }),
+  card('BT1-009', 'Digimon', 3, { name: 'Guilmon', dp: 3000, stage: 'Rookie', playCost: 3 }),
   card('ST7-02', 'Digimon', 3, { dp: 2000 }),
   card('ST7-03', 'Digimon', 3, { dp: 3000 }),
   card('ST7-04', 'Digimon', 4, { dp: 5000 }),
@@ -80,8 +80,8 @@ export const CARDS: Card[] = [
     inheritedEffect: '[Your Turn] This Digimon gets +1000 DP.\n＜Security Attack +1＞',
     securityEffect: '[Security] Play this card without paying the cost.',
   }),
-  card('ST7-10', 'Digimon', 6, { dp: 12000 }),
-  card('ST7-01', 'Digi-Egg', 2, { name: 'Gigimon' }),
+  card('ST7-10', 'Digimon', 6, { dp: 12000, playCost: 12 }),
+  card('ST7-01', 'Digi-Egg', 2, { name: 'Gigimon', playCost: null }),
   card(APPMON, 'Digimon', 3, {
     name: 'Dokamon',
     stage: 'Stnd./Appmon',

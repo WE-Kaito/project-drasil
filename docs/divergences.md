@@ -137,6 +137,7 @@
 
 - Old: the deckbuilder's main/egg lists (whole card objects) and name lived in `localStorage` for every deckbuilder visit, also while editing a saved deck.
 - New: only `/decks/new` keeps a draft, in `localStorage["drasil.deckDraft"]` as `{ name, main, egg, coverCardNumber, mainSleeveId, eggSleeveId }` with unique card numbers; it is cleared after a successful create. Editing a saved deck keeps no draft.
+- Note (human request 2026-12-25): the plus tile ("New deck") on `/decks` drops the stored draft before opening `/decks/new`, so it always starts an empty deck; a reload or a direct visit of `/decks/new` still restores the draft.
 - Kind: intentional redesign
 - Approved by human: yes
 
@@ -1142,3 +1143,11 @@
 - New (human request 2026-11-16, ADR-091): "Alt. Art" and the new "Custom" (approved custom cards; default off = hidden) are small show / hide switches with an eye / struck-out eye; ACE stays a checkbox. Same semantics and default for alt arts; CLEAR keeps both switch settings. Desktop: the two switches moved up beside the effect text (they did not fit the colour row), the colour row keeps colours · ACE · CLEAR. Phones: unchanged order, ACE · Alt. Art · Custom · CLEAR wrap below the colours.
 - Kind: UI change (human request) + implementer choice (desktop placement, CLEAR keeps Custom)
 - Approved by human: requirement yes (human 2026-11-16); placement no
+
+### #149 Own hand cards show their play / use cost — 2026-12-25
+
+- Old: hand cards showed only the card image (and the eye on cards shown to the opponent).
+- New (human request 2026-12-25): every own hand card carries a 24 px circle in its top-left corner (2 px inside) with the card's play / use cost (`playCost`) at 16 px, ghost-white on a dark blue-grey disc with a light gradient (`HandCost`). Online and on `/playground`.
+- Implementer choices (approved by human: no): (a) cards without a cost (Digi-Eggs, unknown ids) get no circle; (b) a spectator sees none (the request names own hand cards); (c) circle size 24 px, thin white border and a small drop shadow; (d) not shown in the mulligan dialog or on the opponent's hand.
+- Kind: UI addition (human request) + implementer choices (a)–(d)
+- Approved by human: requirement yes (human 2026-12-25); (a)–(d) no

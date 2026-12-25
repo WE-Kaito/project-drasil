@@ -7,6 +7,7 @@ import { DropZone } from '../dnd/DropZone';
 import { useMulliganPrompt } from '../mulliganPrompt';
 import { useGameSession } from '../useGameRelay';
 import { BoardCard } from './BoardCard';
+import { HandCost } from './HandCost';
 
 /** Overlap slot widths (reveal rows): card + 6 px spacing; every card but the last may shrink. */
 export const HAND_SLOT = 'w-[calc(var(--card-w)+6px)] min-w-0 shrink';
@@ -40,8 +41,9 @@ export function arcStep(i: number, n: number): number {
  * deck, so the overlap grows with the count and the newest card stays fully visible; while they
  * fit, the row is centred in the cell (human 2026-10-25). Hover lifts a card
  * (z-index only, no layout change). Cards face up for the owner; the eye
- * marks cards shown to the opponent (legacy `isFaceUp` in hand). Drop target for cards; the
- * insert position follows the pointer.
+ * marks cards shown to the opponent (legacy `isFaceUp` in hand); the owner also sees every card's
+ * play / use cost in a circle in its top-left corner (`HandCost`, human 2026-12-25). Drop target
+ * for cards; the insert position follows the pointer.
  *
  * Compact landscape (ADR-041): no tile; the row is a flat arch over the battle area rising from
  * the board's bottom edge (`hand-arc`: centre card highest with about half of it visible, the rest
@@ -86,6 +88,8 @@ export function Hand() {
               'hover:z-20 compact:pointer-events-auto',
             )}
           >
+            {/* own cards only: a spectator sees the hand like the opponent would */}
+            {!spectator && <HandCost cardId={card.cardId} />}
             {card.faceUp && (
               <FontAwesomeIcon
                 icon={faEye}

@@ -465,6 +465,30 @@ test('the draft survives a reload on /decks/new', async ({ page }) => {
   });
 });
 
+test('the plus tile on /decks drops the stored draft: the editor starts empty', async ({
+  page,
+}) => {
+  await backend(page);
+  await page.goto('/decks/new');
+  await searchName(page, 'gallantmon');
+  await results(page).getByAltText('Gallantmon ST7-09').click();
+  await page.getByRole('textbox', { name: 'Deck name' }).fill('Draft Deck');
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('drasil.deckDraft')))
+    .toContain('Draft Deck');
+  await page.goto('/decks');
+  await page
+    .getByRole('region', { name: 'My decks' })
+    .getByRole('button', { name: 'New deck' })
+    .click();
+  await expect(page).toHaveURL(/\/decks\/new$/);
+  await expect(page.getByRole('textbox', { name: 'Deck name' })).toHaveValue('New Deck');
+  await expect(page.getByTestId('deck-stack')).toHaveCount(0);
+  // only the tile clears it: a reload or a direct visit still restores a draft (test above)
+  const stored = await page.evaluate(() => localStorage.getItem('drasil.deckDraft'));
+  expect(stored ?? '').not.toContain('Draft Deck');
+});
+
 test('search form: debounce, filters, CLEAR, badges, right click pins details', async ({
   page,
 }) => {

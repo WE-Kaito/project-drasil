@@ -1,5 +1,6 @@
 import { faGlobe, faPen, faScroll } from '@fortawesome/free-solid-svg-icons';
 import { useNavigate, useSearchParams } from 'react-router';
+import { clearDraft } from '../../../data/deckDraft';
 import { useDeckQuota } from '../../../data/useDeckQuota';
 import { useMyDecks } from '../../../data/useMyDecks';
 import { useStarterDecks } from '../../../data/useStarterDecks';
@@ -56,7 +57,14 @@ function MyDecksSection() {
           void navigate(`/decks/${deck.id}`);
         }}
       />
-      <NewDeckTile quota={quota.data} onClick={() => void navigate('/decks/new')} />
+      <NewDeckTile
+        quota={quota.data}
+        onClick={() => {
+          // The plus tile starts an empty deck (human 2026-12-25): the stored draft is dropped.
+          clearDraft();
+          void navigate('/decks/new');
+        }}
+      />
     </div>
   );
 }

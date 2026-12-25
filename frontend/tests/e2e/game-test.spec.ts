@@ -1,5 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { APPMON, GALLANTMON_DECK, SHOTS, loggedIn, startGame, type DevGame } from './gameFixtures';
+import {
+  APPMON,
+  CARDS,
+  GALLANTMON_DECK,
+  SHOTS,
+  loggedIn,
+  startGame,
+  type DevGame,
+} from './gameFixtures';
 
 const handCards = (page: Page) => page.getByTestId('hand').locator(':scope > [data-uid]');
 const stacks = (page: Page) => page.getByTestId('battle-row').locator(':scope > [data-stack-id]');
@@ -531,6 +539,64 @@ test.describe('desktop', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 1000 });
     await loggedIn(page);
+  });
+
+  test('own hand cards show their play / use cost in a circle top left (human 2026-12-25)', async ({
+    page,
+  }) => {
+    await startGame(page);
+    // a full hand overlaps: every card slides under its right neighbour, the left corner stays free
+    await fillHand(page, 14);
+    interface Seen {
+      uid: string;
+      id: string;
+      text: string | null;
+      fontSize: string | null;
+      radius: string | null;
+      background: string | null;
+      size: [number, number] | null;
+      offset: [number, number] | null;
+      onTop: string | null;
+    }
+    // a string script: the spec has no DOM lib
+    const seen = await page.evaluate<Seen[]>(`
+      [...document.querySelectorAll('[data-testid="hand"] > [data-uid]')].map((el) => {
+        const cost = el.querySelector('[data-testid="hand-cost"]');
+        const card = el.querySelector('img').getBoundingClientRect();
+        const box = cost?.getBoundingClientRect();
+        const style = cost ? getComputedStyle(cost) : null;
+        return {
+          uid: el.getAttribute('data-uid'),
+          id: el.getAttribute('data-card-id'),
+          text: cost?.textContent ?? null,
+          fontSize: style?.fontSize ?? null,
+          radius: style?.borderTopLeftRadius ?? null,
+          background: style?.backgroundImage ?? null,
+          size: box ? [box.width, box.height] : null,
+          offset: box ? [box.left - card.left, box.top - card.top] : null,
+          // the card on top at the circle's centre is this very card
+          onTop: box
+            ? (document
+                .elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+                ?.closest('[data-uid]')
+                ?.getAttribute('data-uid') ?? null)
+            : null,
+        };
+      })
+    `);
+    expect(seen).toHaveLength(14);
+    for (const card of seen) {
+      const cost = CARDS.find((c) => c.uniqueCardNumber === card.id)!.playCost;
+      expect(cost, card.id).not.toBeNull();
+      expect(card.text, card.id).toBe(String(cost));
+      expect(card.fontSize).toBe('16px');
+      expect(card.size).toEqual([24, 24]);
+      expect(Number.parseFloat(card.radius!)).toBeGreaterThanOrEqual(12);
+      expect(card.background).toContain('linear-gradient');
+      expect(card.offset).toEqual([2, 2]);
+      expect(card.onTop, card.id).toBe(card.uid);
+    }
+    await page.screenshot({ path: `${SHOTS}/game-hand-cost.png` });
   });
 
   test('start, draw, hatch, play cards, stack, suspend, phases, memory', async ({ page }) => {

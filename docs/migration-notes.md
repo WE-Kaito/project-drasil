@@ -1037,3 +1037,9 @@
 - Changed: backend `cards/mapUpstreamCard.ts` (`UPSTREAM_EXTRA_CARDS_URLS`), `cards/cardSync.ts` (extra lists best effort, `sourceHashOf(...bodies)`, ADR-093); tests `backend/tests/cardSync.test.ts`, `shared/tests/starterDecks.test.ts`, `shared/tests/reducer/deckPick.test.ts`, e2e `game-lobby.spec.ts` (matchup list).
 - Rubeusdramon: the human's first list held 46 main-deck cards; the completed list (2026-12-25) has SD01-04 ×4 and ED01-01 ×4 (50 + 4). Entries are kept in level order (the completed list names two SD01-04 and the four ED01-01 first).
 - Assets copied: none. Divergences: none new (starter decks are new content). No migration; the backend redeploy makes the Alysion cards known (ADR-093).
+
+## 2026-12-25 — New-deck tile clears the draft; cost circle on own hand cards (human requests)
+
+- Old code provided: none.
+- Changed: frontend `decks/DecksPage.tsx` (the plus tile calls `clearDraft()` before `/decks/new`), `game/zones/Hand.tsx` + new `game/zones/HandCost.tsx` (cost circle, top left, own cards only); e2e `deck-editor.spec.ts`, `game-test.spec.ts`; fixtures `gameFixtures.ts` (three cards with a play cost, the Digi-Egg without one).
+- Assets copied: none. Divergences: #19 note, #149. No backend change, no migration.
