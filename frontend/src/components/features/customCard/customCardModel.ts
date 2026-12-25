@@ -1,4 +1,4 @@
-import { CARD_TYPES, type Card, type DigivolveCondition } from '@drasil/shared';
+import { CARD_TYPES, type Card, type DigivolveCondition, type EffectToken } from '@drasil/shared';
 
 /**
  * Pure helpers of the custom card creator (/custom-card): the editor state *is* a `Card`; these
@@ -397,29 +397,118 @@ export function nameSize(name: string): 'normal' | 'long' | 'xlong' {
   return name.length > 26 ? 'xlong' : name.length > 16 ? 'long' : 'normal';
 }
 
-/** Text density of the effect area from the total text length: more text → smaller type. */
-export function textDensity(card: Card): 'normal' | 'dense' | 'tight' {
-  const fields: (keyof Card)[] = [
-    'mainEffect',
-    'specialDigivolve',
-    'dnaDigivolve',
-    'digiXros',
-    'burstDigivolve',
-    'assembly',
-    'rule',
-    'linkRequirement',
-    'linkEffect',
-    'dualEffect',
-    'optionCardEffect',
-  ];
-  const length = fields.reduce((sum, field) => {
-    const value = card[field];
-    return sum + (typeof value === 'string' ? value.length : 0);
-  }, 0);
-  return length > 520 ? 'tight' : length > 300 ? 'dense' : 'normal';
+/**
+ * Effect text fitting (ADR-092): the size steps every fitted effect text goes through, largest
+ * first. The renderer picks the first step at which the text fits (`firstFit`); `data-density`
+ * selects the step's size.
+ */
+export const FIT_STEPS = ['normal', 'dense', 'tight'] as const;
+export type FitStep = (typeof FIT_STEPS)[number];
+
+/** Most rendered (wrapped) lines of the main effect block on the card. */
+export const MAIN_EFFECT_MAX_LINES = 7;
+
+/** The first step for which `fits` holds; the last step and `ok: false` when none does. */
+export function firstFit<T>(
+  steps: readonly T[],
+  fits: (step: T) => boolean,
+): { step: T; ok: boolean } {
+  for (const step of steps) if (fits(step)) return { step, ok: true };
+  return { step: steps[steps.length - 1]!, ok: false };
 }
 
-/** Same for the bottom (inherited / security) box. */
-export function bottomDensity(text: string): 'normal' | 'dense' | 'tight' {
-  return text.length > 200 ? 'tight' : text.length > 110 ? 'dense' : 'normal';
+/**
+ * Rendered lines from the vertical centres of a text's line fragments: a fragment more than half a
+ * line height below the first fragment of the current line starts a new line (chips on a line sit
+ * a little higher or lower than its text, never half a line).
+ */
+export function countLines(centres: readonly number[], lineHeight: number): number {
+  let lines = 0;
+  let current = Number.NEGATIVE_INFINITY;
+  for (const centre of [...centres].sort((a, b) => a - b)) {
+    if (centre - current > lineHeight / 2) {
+      lines += 1;
+      current = centre;
+    }
+  }
+  return lines;
+}
+
+/** The hint at a field whose text does not fit on the card (Save is blocked while one shows). */
+export function overflowMessage(field: TextField): string {
+  switch (field) {
+    case 'mainEffect':
+      return `Main effect is too long: at most ${MAIN_EFFECT_MAX_LINES} lines on the card.`;
+    case 'inheritedEffect':
+      return 'Inherited effect is too long: it does not fit its box on the card.';
+    case 'securityEffect':
+      return 'Security effect is too long: it does not fit its box on the card.';
+    case 'linkRequirement':
+      return 'Link requirement is too long: it does not fit its panel on the card.';
+    case 'linkEffect':
+      return 'Link effect is too long: it does not fit its box on the card.';
+    case 'optionCardEffect':
+      return 'Option side effect is too long: it does not fit its box on the card.';
+    default:
+      return 'This text is too long for the card.';
+  }
+}
+
+/** A stretch of effect tokens set upright or in italics on the card. */
+export interface EffectRun {
+  italic: boolean;
+  tokens: EffectToken[];
+}
+
+/**
+ * Splits effect tokens into upright and italic runs for the card: text inside ordinary parentheses
+ * (reminder text) is italic, the parentheses included, chips inside it too. A "(" counts only with
+ * its ")" on the same line; nested pairs belong to the outer one. Unmatched parentheses stay
+ * upright.
+ */
+export function parenRuns(tokens: readonly EffectToken[]): EffectRun[] {
+  const runs: EffectRun[] = [];
+  const push = (italic: boolean, token: EffectToken) => {
+    const last = runs.at(-1);
+    if (!last || last.italic !== italic) {
+      runs.push({ italic, tokens: [token] });
+      return;
+    }
+    const prev = last.tokens.at(-1);
+    if (prev?.type === 'text' && token.type === 'text')
+      last.tokens[last.tokens.length - 1] = { type: 'text', text: prev.text + token.text };
+    else last.tokens.push(token);
+  };
+  let line: EffectToken[] = [];
+  const flush = () => {
+    // Atoms: every parenthesis on its own, everything else as it is.
+    const atoms = line.flatMap((token): EffectToken[] =>
+      token.type === 'text'
+        ? token.text
+            .split(/([()])/)
+            .filter(Boolean)
+            .map((text) => ({ type: 'text', text }))
+        : [token],
+    );
+    const italic = atoms.map(() => false);
+    const open: number[] = [];
+    atoms.forEach((atom, i) => {
+      if (atom.type !== 'text') return;
+      if (atom.text === '(') open.push(i);
+      else if (atom.text === ')' && open.length > 0) {
+        const start = open.pop()!;
+        if (open.length === 0) italic.fill(true, start, i + 1);
+      }
+    });
+    atoms.forEach((atom, i) => push(italic[i]!, atom));
+    line = [];
+  };
+  for (const token of tokens) {
+    if (token.type === 'br') {
+      flush();
+      push(false, token);
+    } else line.push(token);
+  }
+  flush();
+  return runs;
 }

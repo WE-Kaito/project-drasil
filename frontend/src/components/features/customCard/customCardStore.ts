@@ -1,4 +1,9 @@
-import type { Card, CustomCardDto } from '@drasil/shared';
+import {
+  normalizeEffectText,
+  normalizeEffectTexts,
+  type Card,
+  type CustomCardDto,
+} from '@drasil/shared';
 import { create } from 'zustand';
 import {
   normalizeMarkup,
@@ -32,8 +37,19 @@ interface CustomCardState {
    * `card.uniqueCardNumber` / `cardNumber` follow it (the placeholder while null).
    */
   number: string | null;
+  /**
+   * Fields whose text does not fit its place on the rendered card (reported by the preview's fit,
+   * ADR-092): the editor shows a hint at each, Save is blocked while any is listed.
+   */
+  overflow: readonly TextField[];
   update: (patch: Partial<Card>) => void;
+  /** Keystrokes: the raw text (blanks and empty lines allowed while typing). */
   setText: (field: TextField, value: string) => void;
+  /** Blur: the field's text trimmed, empty lines dropped (`normalizeEffectText`). */
+  tidyText: (field: TextField) => void;
+  /** Before a save: every effect text tidied. */
+  tidyTexts: () => void;
+  setOverflow: (fields: readonly TextField[]) => void;
   setType: (type: CreatorCardType) => void;
   setSection: (id: SectionId, on: boolean) => void;
   setArt: (patch: Partial<ArtView>) => void;
@@ -55,8 +71,16 @@ export const useCustomCardStore = create<CustomCardState>()((set, get) => ({
   card: sampleCard('Digimon'),
   art: DEFAULT_ART,
   number: null,
+  overflow: [],
   update: (patch) => set({ card: { ...get().card, ...patch } }),
   setText: (field, value) => set({ card: { ...get().card, [field]: normalizeMarkup(value) } }),
+  tidyText: (field) => {
+    const text = get().card[field];
+    if (text === null || normalizeEffectText(text) === text) return;
+    set({ card: { ...get().card, [field]: normalizeEffectText(text) } });
+  },
+  tidyTexts: () => set({ card: normalizeEffectTexts(get().card) }),
+  setOverflow: (overflow) => set({ overflow }),
   setType: (type) => set({ card: withCardType(get().card, type) }),
   setSection: (id, on) => set({ card: setSection(get().card, id, on) }),
   setArt: (patch) => set({ art: { ...get().art, ...patch } }),

@@ -1,3 +1,4 @@
+import { normalizeEffectTexts } from '@drasil/shared';
 import { useMe } from '../../../data/useMe';
 import { createSplitStore } from '../../../state/detailsSplitStore';
 import { CardDetails } from '../cards/CardDetails';
@@ -19,8 +20,11 @@ const customCardSplitStore = createSplitStore('drasil.customCardSplit');
  * the pane by width and height, 63:88), the live `CardDetails` text below, one split window.
  */
 function PreviewColumn() {
-  const card = useCustomCardStore((s) => s.card);
+  // Card and details show the effect texts tidy (trimmed, no empty lines) while a textarea may
+  // still hold a trailing blank or an empty line; the store tidies on blur and before a save.
+  const card = normalizeEffectTexts(useCustomCardStore((s) => s.card));
   const art = useCustomCardStore((s) => s.art);
+  const setOverflow = useCustomCardStore((s) => s.setOverflow);
   // The logged-in creator, credited after the entered illustrator (human 2026-11-16).
   const me = useMe().data;
   const creator = me && !me.banned ? me.displayName : null;
@@ -42,7 +46,13 @@ function PreviewColumn() {
         topClassName="flex min-h-0 items-center justify-center p-2 [container-type:size]"
         top={
           <div className="w-[min(100cqw,calc(100cqh*63/88))]">
-            <CustomCardPreview card={card} art={art} src={card.imgUrl} creator={creator} />
+            <CustomCardPreview
+              card={card}
+              art={art}
+              src={card.imgUrl}
+              creator={creator}
+              onFit={setOverflow}
+            />
           </div>
         }
         bottom={

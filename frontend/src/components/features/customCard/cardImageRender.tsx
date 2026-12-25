@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { CustomCardPreview } from './CustomCardPreview';
 import type { ArtView } from './customCardStore';
+import { fitCard } from './useCardFit';
 
 /*
  * The rendered card image of a save (ADR-091): the creator's own renderer (`CustomCardPreview`)
@@ -17,6 +18,18 @@ import type { ArtView } from './customCardStore';
 /** Aim: ~60–150 KB per card. */
 const TARGET_MAX_BYTES = 150 * 1024;
 const QUALITIES = [0.85, 0.75, 0.62, 0.5] as const;
+
+/**
+ * The effect text faces (ADR-092). `document.fonts.ready` alone is not enough: a face the page has
+ * not used yet (an italic in the Arts line, say) starts loading only when the off-screen card is
+ * laid out, possibly after `ready` resolved; loading them by name waits for each.
+ */
+const EFFECT_FACES = [
+  '400 16px Cousine',
+  '700 16px Cousine',
+  'italic 400 16px Cousine',
+  'italic 700 16px Cousine',
+];
 
 const base64Bytes = (dataUrl: string) => {
   const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
@@ -58,12 +71,15 @@ export async function renderCardImage({
     flushSync(() =>
       root.render(<CustomCardPreview card={card} art={art} src={artSrc} creator={creator} />),
     );
+    await Promise.all(EFFECT_FACES.map((face) => document.fonts.load(face)));
     await document.fonts.ready;
     await imagesLoaded(host);
-    // One frame for layout effects (fit scale, text fitting).
+    // One frame for layout effects (fit scale, name squeeze).
     await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
     const node = host.querySelector<HTMLElement>('[data-testid="custom-card"]');
     if (!node) throw new Error('card render missing');
+    // Fitted again with every face loaded: the same step and shift as the preview shows.
+    fitCard(node);
     let result = '';
     for (const quality of QUALITIES) {
       result = await domToWebp(node, {

@@ -36,6 +36,7 @@ import {
   FRAME_COLORS,
   MAX_COLORS,
   OVERFLOW_VALUES,
+  overflowMessage,
   overflowText,
   overflowValue,
   sectionEnabled,
@@ -123,15 +124,33 @@ function EffectArea({
 }) {
   const value = useCustomCardStore((s) => s.card[field]);
   const setText = useCustomCardStore((s) => s.setText);
+  const tidyText = useCustomCardStore((s) => s.tidyText);
+  const tooLong = useCustomCardStore((s) => s.overflow.includes(field));
+  const hintId = useId();
   return (
     <Field label={label} wide>
+      {/* Raw while typing; trimmed, empty lines dropped on blur (the card shows it tidy anyway). */}
       <GlassTextarea
         aria-label={label}
+        aria-invalid={tooLong || undefined}
+        aria-describedby={tooLong ? hintId : undefined}
         rows={rows}
         maxLength={CUSTOM_CARD_TEXT_MAX}
         value={value ?? ''}
         onChange={(event) => setText(field, event.target.value)}
+        onBlur={() => tidyText(field)}
+        className="aria-invalid:border-rose-300/70"
       />
+      {tooLong && (
+        <span
+          id={hintId}
+          role="alert"
+          data-testid={`custom-card-overflow-${field}`}
+          className="text-rose-200"
+        >
+          {overflowMessage(field)}
+        </span>
+      )}
     </Field>
   );
 }

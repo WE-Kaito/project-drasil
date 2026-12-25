@@ -91,7 +91,8 @@ export function shellSrc(kind: FrameKind): string {
 /**
  * ACE frame (card-creator's default "aceFrame"): one coloured background per card colour (vertical
  * strips), edited scans of official cards with their art window cut out. card-creator has no Lv.6 / 7
- * variant files, so ACE Lv.6+ falls back to the plain Digimon shell (its own fallback).
+ * variant files; for ACE Lv.6+ we join the Mega shell's long window (above the lengthened border)
+ * with the Digimon shell's closed bottom, so the art reaches down to the lengthened outline.
  */
 export const aceShellSrc = (color: FrameColor) => `${DIR}/ace-${slug(color)}.webp`;
 /** Dual frame: one coloured border overlay per card colour (vertical strips). */
@@ -243,10 +244,21 @@ export const EVO_STEP = 370;
 export const evoRingRect = (j: number): Rect => [90, 672 + j * EVO_STEP, 440, 440];
 export const evoFrameSrc = (j: number) =>
   j === 0 ? `${DIR}/evo-frame.webp` : `${DIR}/evo-frame-plain.webp`;
+/** The disc (and its highlight) sits 1 design px up and left of card-creator's place (human 2026-12-07). */
+export const EVO_DISC_LIFT = CANVAS_W / 630;
 /** The pie is a 280 px disc, cut to a circle of 47 % radius. */
-export const evoDiscRect = (j: number): Rect => [210, 790 + j * EVO_STEP, 280, 280];
-/** Arc overlay (card-creator scales the 168 × 164 art as if it were 291 wide: 388 × 368). */
-export const evoArcRect = (j: number): Rect => [88, 670 + j * EVO_STEP, 388, 367.8];
+export const evoDiscRect = (j: number): Rect => [
+  210 - EVO_DISC_LIFT,
+  790 - EVO_DISC_LIFT + j * EVO_STEP,
+  280,
+  280,
+];
+/**
+ * Arc overlay: the same 168 × 164 layout as the ring art, so it sits on the ring's own rect and
+ * the arcs lie on the ring segments. (card-creator's canvas call draws it at 88, 670, 388 × 368,
+ * which leaves the arcs up to 50 units left of their segments; human 2026-12-07.)
+ */
+export const evoArcRect = (j: number): Rect => evoRingRect(j);
 export const evoDiscSrc = (color: string) => `${DIR}/evo-${slug(color)}.webp`;
 export const evoArcSrc = (color: string) => `${DIR}/evo-ring-${slug(color)}.webp`;
 
@@ -322,6 +334,25 @@ export function traitsCenterY(kind: FrameKind, card: Card): number {
   return 0.9 * (3880 + delta);
 }
 
+/** card-creator's `center`: pads to 16 characters, half the spare spaces (rounded down) each side. */
+const center = (text: string) => {
+  const pad = ' '.repeat(Math.max(0, Math.floor((16 - text.length) / 2)));
+  return pad + text + pad;
+};
+/**
+ * The traits line as card-creator spells it: form centred, attribute centred plus four spaces each
+ * side, traits joined by "/" with three spaces before and five after, the parts joined by "|". The
+ * trailing spaces are part of it: the line is right-aligned with them.
+ */
+export function traitsLine(card: Card): string {
+  const types = card.digiType.map((t) => t.trim()).filter(Boolean);
+  const parts: string[] = [];
+  if (card.stage) parts.push(center(card.stage));
+  if (card.attribute) parts.push(`    ${center(card.attribute)}    `);
+  if (types.length > 0) parts.push(`   ${types.join('/')}     `);
+  return parts.join('|');
+}
+
 /** First baseline of the main effect (it flows down from there, special lines stack above). */
 export function mainBaseline(kind: FrameKind): number {
   let bottom = 72 + 2760;
@@ -331,8 +362,39 @@ export function mainBaseline(kind: FrameKind): number {
   else if (isAce(kind)) bottom -= 280;
   return bottom + 800 - 640 + 80;
 }
-/** Baseline of the rule / DigiXros line (card-creator's `bottom`). */
-export const footerBaseline = (kind: FrameKind) => mainBaseline(kind) - 80 + 640 - 10;
+/**
+ * Baseline of the rule / DigiXros line: card-creator's `bottom`, but never below the art window
+ * (card-creator's value puts it into the name bar on an ACE below Lv.6).
+ */
+export const footerBaseline = (kind: FrameKind) =>
+  Math.min(mainBaseline(kind) - 80 + 640 - 10, mainEffectLimit(kind) - 15);
+
+/**
+ * Lowest canvas y the main effect's last line may reach (ADR-092): just above the bottom edge of
+ * the art window, measured on the frame images (first opaque row): the window border (Digimon /
+ * Link 3152, Mega 3652, ACE 3173, ACE Lv.6+ 3383), the egg / Tamer / Option outline's bottom
+ * stroke (3009), the Dual name box (2938). A rule / DigiXros footer lowers nothing: the preview
+ * stops the text above the footer's own top instead.
+ */
+export function mainEffectLimit(kind: FrameKind): number {
+  const gap = 12;
+  if (kind === 'dual') return DUAL_NAME_Y - gap;
+  const border = borderRect(kind);
+  // The border image has 42 transparent units above its opaque edge.
+  if (border) return border[1] + 42 - gap;
+  return 3009 - gap;
+}
+
+/**
+ * Lowest canvas y of the inherited / security text (ADR-092): above the inner bottom edge of its
+ * frame box (security boxes end at 4024, the egg's inherited box at 4041, measured), else above the
+ * card's bottom edge (Digimon / Tamer / Option inherited boxes and ACE run off the card).
+ */
+export function bottomTextLimit(kind: FrameKind, security: boolean): number {
+  if (kind === 'egg') return 4041 - 45;
+  if (security || kind === 'tamer' || kind === 'option') return 4024 - 45;
+  return 4100;
+}
 
 /** Inherited / security text: first baseline and left edge (width 2100 − 2 · dx). */
 export function bottomTextAnchor(kind: FrameKind, traits: boolean): { x: number; y: number } {
@@ -412,28 +474,41 @@ export const sliceClass = (i: number, n: number) => SLICES[n]?.[i] ?? '';
 
 /**
  * Pie segment `i` of `n` of a digivolve disc: segments start at the upper left (-45°) and go
- * clockwise. Literal mask classes for Tailwind.
+ * clockwise around the clip circle's centre (47 % / 47 % of the disc box). Literal mask classes for
+ * Tailwind.
  */
 const PIES: readonly (readonly string[])[] = [
   [''],
   [''],
   [
-    '[mask-image:conic-gradient(from_-45deg,#000_0_180deg,transparent_0)]',
-    '[mask-image:conic-gradient(from_135deg,#000_0_180deg,transparent_0)]',
+    '[mask-image:conic-gradient(from_-45deg_at_47%_47%,#000_0_180deg,transparent_0)]',
+    '[mask-image:conic-gradient(from_135deg_at_47%_47%,#000_0_180deg,transparent_0)]',
   ],
   [
-    '[mask-image:conic-gradient(from_-45deg,#000_0_120deg,transparent_0)]',
-    '[mask-image:conic-gradient(from_75deg,#000_0_120deg,transparent_0)]',
-    '[mask-image:conic-gradient(from_195deg,#000_0_120deg,transparent_0)]',
+    '[mask-image:conic-gradient(from_-45deg_at_47%_47%,#000_0_120deg,transparent_0)]',
+    '[mask-image:conic-gradient(from_75deg_at_47%_47%,#000_0_120deg,transparent_0)]',
+    '[mask-image:conic-gradient(from_195deg_at_47%_47%,#000_0_120deg,transparent_0)]',
   ],
   [
-    '[mask-image:conic-gradient(from_-45deg,#000_0_90deg,transparent_0)]',
-    '[mask-image:conic-gradient(from_45deg,#000_0_90deg,transparent_0)]',
-    '[mask-image:conic-gradient(from_135deg,#000_0_90deg,transparent_0)]',
-    '[mask-image:conic-gradient(from_225deg,#000_0_90deg,transparent_0)]',
+    '[mask-image:conic-gradient(from_-45deg_at_47%_47%,#000_0_90deg,transparent_0)]',
+    '[mask-image:conic-gradient(from_45deg_at_47%_47%,#000_0_90deg,transparent_0)]',
+    '[mask-image:conic-gradient(from_135deg_at_47%_47%,#000_0_90deg,transparent_0)]',
+    '[mask-image:conic-gradient(from_225deg_at_47%_47%,#000_0_90deg,transparent_0)]',
   ],
 ];
 export const pieClass = (i: number, n: number) => PIES[n]?.[i] ?? '';
+
+/**
+ * card-creator's tint of a digivolve disc wedge, painted over the disc inside the wedge's clip, in
+ * order: red gets a `color` fill, green a plain fill and a `luminosity` darkening, blue a
+ * `luminosity` darkening; other colours none. Literal classes for Tailwind.
+ */
+const DISC_TINTS: Readonly<Record<string, readonly string[]>> = {
+  Red: ['bg-[rgba(255,170,140,0.6)] mix-blend-color'],
+  Green: ['bg-[rgba(91,161,117,0.8)]', 'bg-[rgba(70,70,70,0.5)] mix-blend-luminosity'],
+  Blue: ['bg-[rgba(70,70,70,0.3)] mix-blend-luminosity'],
+};
+export const discTint = (color: string): readonly string[] => DISC_TINTS[color] ?? [];
 
 /**
  * Name / evo-number colours (card-creator's rule): white; black when the card is only yellow /

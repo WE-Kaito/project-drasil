@@ -125,7 +125,8 @@ test.describe('custom card creator', () => {
     await page.getByLabel('Traits', { exact: true }).fill('Cyborg');
     await page.getByLabel('Traits', { exact: true }).press('Enter');
     await expect(page.getByTestId('trait-tag')).toHaveCount(2);
-    await expect(page.getByTestId('custom-card-info')).toContainText('Dinosaur / Cyborg');
+    // card-creator's spelling: traits joined by "/" without spaces, parts by "|"
+    await expect(page.getByTestId('custom-card-info')).toContainText('Dinosaur/Cyborg');
     await expect(details(page)).toContainText('Dinosaur | Cyborg');
   });
 
@@ -188,6 +189,27 @@ test.describe('custom card creator', () => {
     await expect(details(page)).toContainText('Tai Kamiya');
   });
 
+  test('the special digivolve bubble is painted above the art', async ({ page }) => {
+    await open(page);
+    await page.getByLabel('Art image URL').fill(ART);
+    await expect(page.getByTestId('custom-card-art').locator('img')).toHaveAttribute('src', ART);
+    await page.getByRole('switch', { name: 'Special digivolve' }).click();
+    const bubble = page.getByTestId('custom-card-special-digivolve');
+    await expect(bubble).toBeVisible();
+    // At a point in the bubble's padding (no text there), the bubble image must come before (=
+    // above) the art in paint order; with the image behind the art it would come after it.
+    const order = await bubble.evaluate((el) => {
+      const img = el.querySelector('img')!;
+      const doc = el.ownerDocument;
+      const art = doc.querySelector('[data-testid="custom-card-art"] img')!;
+      const r = el.getBoundingClientRect();
+      const stack = doc.elementsFromPoint(r.left + 3, r.top + r.height / 2);
+      return { img: stack.indexOf(img), art: stack.indexOf(art) };
+    });
+    expect(order.img).toBeGreaterThanOrEqual(0);
+    expect(order.art).toBeGreaterThan(order.img);
+  });
+
   test('art from a URL with position and zoom', async ({ page }) => {
     await open(page);
     await page.getByLabel('Art image URL').fill(ART);
@@ -196,6 +218,141 @@ test.describe('custom card creator', () => {
     await page.getByRole('slider', { name: 'Art zoom' }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByTestId('custom-card-art')).toHaveCSS('--art-scale', '1.05');
+  });
+});
+
+/** Computed font family of an element (runs in the page; the specs have no DOM types). */
+const fontFamilyOf = (el: unknown) =>
+  (
+    globalThis as unknown as { getComputedStyle: (e: unknown) => { fontFamily: string } }
+  ).getComputedStyle(el).fontFamily;
+
+test.describe('effect texts: trimming, Cousine, fit (ADR-092)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  const mainField = (page: Page) => page.getByLabel('Main effect', { exact: true });
+  const shortLines = (n: number) =>
+    Array.from({ length: n }, (_, i) => `[On Play] Draw ${i + 1}.`).join('\n');
+  /** Client y of a canvas y (card-creator's 4141 units) on the preview card. */
+  const canvasY = async (page: Page, y: number) => {
+    const card = (await preview(page).boundingBox())!;
+    return card.y + (y / 4141) * card.height;
+  };
+
+  test('blanks and empty lines are trimmed on blur', async ({ page }) => {
+    await open(page);
+    await mainField(page).fill('   [On Play] Draw 1.   \n\n  \t \n  Trash 1.  \n\n');
+    // while typing the field keeps what was typed; the card already shows it tidy
+    await expect(mainField(page)).toHaveValue('   [On Play] Draw 1.   \n\n  \t \n  Trash 1.  \n\n');
+    await expect(page.getByTestId('custom-card-main').locator('br')).toHaveCount(1);
+    await mainField(page).blur();
+    await expect(mainField(page)).toHaveValue('[On Play] Draw 1.\nTrash 1.');
+    // a typed space between words survives
+    await mainField(page).fill('Draw  1. ');
+    await mainField(page).blur();
+    await expect(mainField(page)).toHaveValue('Draw  1.');
+  });
+
+  test('effect texts render in Cousine, name and numbers do not', async ({ page }) => {
+    await open(page);
+    await page.getByRole('switch', { name: 'Rule text' }).click();
+    const family = (id: string) => page.getByTestId(id).evaluate(fontFamilyOf);
+    for (const id of ['custom-card-main', 'custom-card-inherited', 'custom-card-rule'])
+      expect(await family(id), id).toMatch(/^"?Cousine/);
+    for (const id of ['custom-card-name', 'custom-card-number', 'custom-card-info'])
+      expect(await family(id), id).not.toMatch(/Cousine/);
+    // the faces really load (no fallback)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const { fonts } = (
+            globalThis as unknown as { document: { fonts: { check: (f: string) => boolean } } }
+          ).document;
+          return ['700 17px Cousine', 'italic 400 13px Cousine'].every((f) => fonts.check(f));
+        }),
+      )
+      .toBe(true);
+  });
+
+  test('the rule line of an ACE below Lv.6 stays above the name bar', async ({ page }) => {
+    await open(page);
+    await page.getByRole('switch', { name: 'ACE (Overflow)' }).click();
+    await page.getByRole('switch', { name: 'Rule text' }).click();
+    const rule = await page.getByTestId('custom-card-rule').boundingBox();
+    const name = await page.getByTestId('custom-card-name').boundingBox();
+    expect(rule!.y + rule!.height).toBeLessThanOrEqual(name!.y);
+    if (SHOTS) await preview(page).screenshot({ path: `${SHOTS}/ace-rule.png` });
+  });
+
+  test('a 10-line main effect shifts up and stays inside the window', async ({ page }) => {
+    await open(page);
+    const before = (await page.getByTestId('custom-card-main').boundingBox())!;
+    await mainField(page).fill(shortLines(10));
+    const main = page.getByTestId('custom-card-main');
+    // the bottom edge of the art window (Digimon: the border's top edge, canvas y 3152)
+    const limit = await canvasY(page, 3152);
+    await expect
+      .poll(async () => (await main.boundingBox())!.y + (await main.boundingBox())!.height)
+      .toBeLessThanOrEqual(limit);
+    const box = (await main.boundingBox())!;
+    expect(box.y).toBeLessThan(before.y);
+    const card = (await preview(page).boundingBox())!;
+    expect(box.y).toBeGreaterThan(card.y);
+    expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+  });
+
+  test('a main effect over 7 lines shows the hint and blocks Save', async ({ page }) => {
+    await open(page);
+    const save = page.getByTestId('custom-card-save');
+    await expect(save).toBeEnabled();
+    // 7 rendered lines fit
+    await mainField(page).fill(shortLines(7));
+    await expect(page.getByTestId('custom-card-overflow-mainEffect')).toHaveCount(0);
+    await expect(save).toBeEnabled();
+    await mainField(page).fill(shortLines(8));
+    const hint = page.getByTestId('custom-card-overflow-mainEffect');
+    await expect(hint).toHaveText('Main effect is too long: at most 7 lines on the card.');
+    await expect(mainField(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(save).toBeDisabled();
+    await expect(page.getByTestId('custom-card-main').locator('..')).toHaveAttribute(
+      'data-density',
+      'tight',
+    );
+    // back under the limit: hint gone, Save usable again
+    await mainField(page).fill(shortLines(3));
+    await expect(hint).toHaveCount(0);
+    await expect(save).toBeEnabled();
+  });
+
+  test('a long main effect steps down in size before it is too long', async ({ page }) => {
+    await open(page);
+    const box = page.getByTestId('custom-card-main').locator('..');
+    await expect(box).toHaveAttribute('data-density', 'normal');
+    // ~8 lines at the normal size, fewer at a smaller one
+    await mainField(page).fill(
+      Array.from(
+        { length: 4 },
+        () => '[On Play] Delete 1 of your opponent’s Digimon with 4000 DP or less.',
+      ).join('\n'),
+    );
+    await expect(box).not.toHaveAttribute('data-density', 'normal');
+    await expect(page.getByTestId('custom-card-overflow-mainEffect')).toHaveCount(0);
+  });
+
+  test('a too long inherited effect shows its hint', async ({ page }) => {
+    await open(page);
+    const field = page.getByRole('textbox', { name: 'Inherited effect' });
+    await field.fill(shortLines(8));
+    await expect(page.getByTestId('custom-card-overflow-inheritedEffect')).toHaveText(
+      'Inherited effect is too long: it does not fit its box on the card.',
+    );
+    await expect(page.getByTestId('custom-card-inherited')).toHaveAttribute(
+      'data-density',
+      'tight',
+    );
+    await expect(page.getByTestId('custom-card-save')).toBeDisabled();
+    await field.fill('[Your Turn] This Digimon gets +1000 DP.');
+    await expect(page.getByTestId('custom-card-overflow-inheritedEffect')).toHaveCount(0);
   });
 });
 
@@ -299,6 +456,23 @@ test.describe('number, credit and Save (ADR-090)', () => {
     await expect(page.getByTestId('custom-card-save-notice')).toContainText('Saved as CUSTOM-001');
     expect(seen).toEqual([]);
     expect(writes).toEqual(['POST /api/custom-cards', 'PUT /api/custom-cards/CUSTOM-001']);
+  });
+
+  test('Save sends tidy effect texts even while a field still has focus', async ({ page }) => {
+    await mockVerify(page, { body: { accepted: true, predictions: [] } });
+    const sent: string[] = [];
+    page.on('request', (request) => {
+      if (/\/api\/custom-cards$/.test(request.url()) && request.method() === 'POST')
+        sent.push((request.postDataJSON() as { card: { mainEffect: string } }).card.mainEffect);
+    });
+    await mockSave(page);
+    await open(page);
+    const field = page.getByLabel('Main effect', { exact: true });
+    await field.fill('  [On Play] Draw 1. \n\n Trash 1.  ');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByTestId('custom-card-save-notice')).toContainText('Saved as CUSTOM-001');
+    expect(sent).toEqual(['[On Play] Draw 1.\nTrash 1.']);
+    await expect(field).toHaveValue('[On Play] Draw 1.\nTrash 1.');
   });
 
   test('Save with an accepted image: pending state, then the saved notice', async ({ page }) => {

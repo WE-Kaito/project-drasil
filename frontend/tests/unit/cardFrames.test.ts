@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   bottomBox,
+  bottomTextLimit,
+  discTint,
   essRect,
+  evoArcRect,
+  evoRingRect,
+  footerBaseline,
   levelBaseline,
   mainBaseline,
+  mainEffectLimit,
   nameCenterY,
   numberCenterY,
   optionColors,
@@ -11,9 +17,11 @@ import {
   nameRect,
   nameTone,
   outlineSrc,
+  pieClass,
   shellSrc,
   sliceClass,
   traitsBarRect,
+  traitsLine,
 } from '../../src/components/features/customCard/cardFrames';
 import { sampleCard, setSection } from '../../src/components/features/customCard/customCardModel';
 
@@ -88,5 +96,93 @@ describe('custom card frames', () => {
     expect(nameTone(['Red'])).toBe('light');
     expect(nameTone(['Yellow', 'White'])).toBe('dark');
     expect(nameTone(['Yellow', 'Green'])).toBe('outlined');
+  });
+
+  it('digivolve discs: wedges meet at the clip centre (47 %), card-creator tints', () => {
+    expect(pieClass(0, 1)).toBe('');
+    for (let n = 2; n <= 4; n++)
+      for (let i = 0; i < n; i++) expect(pieClass(i, n)).toContain('_at_47%_47%');
+    expect(pieClass(0, 3)).toContain('from_-45deg');
+    expect(discTint('Red')).toEqual(['bg-[rgba(255,170,140,0.6)] mix-blend-color']);
+    expect(discTint('Green')).toHaveLength(2);
+    expect(discTint('Green')[1]).toContain('mix-blend-luminosity');
+    expect(discTint('Blue')).toEqual(['bg-[rgba(70,70,70,0.3)] mix-blend-luminosity']);
+    expect(discTint('Yellow')).toEqual([]);
+    expect(discTint('All')).toEqual([]);
+  });
+
+  it('traits line: card-creator padding, "/" between traits, "|" between parts', () => {
+    const card = { ...digimon, stage: 'Champion', attribute: 'Vaccine', digiType: ['Dinosaur'] };
+    expect(traitsLine(card)).toBe(
+      '    Champion    |' + '        Vaccine        |' + '   Dinosaur     ',
+    );
+    expect(traitsLine({ ...card, digiType: ['Sword', ' Shield ', ''] })).toMatch(
+      /\|   Sword\/Shield {5}$/,
+    );
+    expect(traitsLine({ ...card, stage: null, attribute: null, digiType: [] })).toBe('');
+    // longer than 16 characters: no padding of its own
+    expect(traitsLine({ ...card, stage: 'Ultimate Champion', attribute: null, digiType: [] })).toBe(
+      'Ultimate Champion',
+    );
+  });
+});
+
+describe('effect text limits (ADR-092)', () => {
+  it('the main effect ends above the art window bottom edge, below its first line', () => {
+    expect(mainEffectLimit('digimon')).toBe(3140);
+    expect(mainEffectLimit('link')).toBe(3140);
+    expect(mainEffectLimit('mega')).toBe(3640);
+    expect(mainEffectLimit('ace')).toBe(3161);
+    expect(mainEffectLimit('ace-mega')).toBe(3371);
+    for (const kind of ['egg', 'tamer', 'tamer-inherit', 'option', 'option-inherit'] as const)
+      expect(mainEffectLimit(kind)).toBe(2997);
+    expect(mainEffectLimit('dual')).toBe(2926);
+    for (const kind of [
+      'digimon',
+      'link',
+      'mega',
+      'ace',
+      'ace-mega',
+      'egg',
+      'tamer',
+      'dual',
+    ] as const)
+      expect(mainEffectLimit(kind)).toBeGreaterThan(mainBaseline(kind));
+  });
+
+  it("the rule / DigiXros line keeps card-creator's baseline but never leaves the art window", () => {
+    expect(footerBaseline('digimon')).toBe(3122);
+    expect(footerBaseline('mega')).toBe(3622);
+    expect(footerBaseline('ace-mega')).toBe(3342);
+    expect(footerBaseline('egg')).toBe(2982);
+    expect(footerBaseline('dual')).toBe(2840);
+    // card-creator's 3342 lies in the name bar of an ACE below Lv.6
+    expect(footerBaseline('ace')).toBe(3146);
+    for (const kind of [
+      'digimon',
+      'link',
+      'mega',
+      'ace',
+      'ace-mega',
+      'egg',
+      'tamer',
+      'dual',
+    ] as const)
+      expect(footerBaseline(kind)).toBeLessThan(mainEffectLimit(kind));
+  });
+
+  it('the digivolve arcs lie on the ring: same rect as the ring art', () => {
+    expect(evoArcRect(0)).toEqual(evoRingRect(0));
+    expect(evoArcRect(1)).toEqual(evoRingRect(1));
+    expect(evoRingRect(0)).toEqual([90, 672, 440, 440]);
+  });
+
+  it('the bottom text ends above its box edge', () => {
+    expect(bottomTextLimit('digimon', false)).toBe(4100);
+    expect(bottomTextLimit('digimon', true)).toBe(3979);
+    expect(bottomTextLimit('tamer', false)).toBe(3979);
+    expect(bottomTextLimit('option', false)).toBe(3979);
+    expect(bottomTextLimit('tamer-inherit', false)).toBe(4100);
+    expect(bottomTextLimit('egg', false)).toBe(3996);
   });
 });

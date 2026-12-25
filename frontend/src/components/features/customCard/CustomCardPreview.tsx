@@ -32,6 +32,7 @@ import {
   aceShellSrc,
   bottomBox,
   bottomTextAnchor,
+  bottomTextLimit,
   bottomTone,
   borderRect,
   borderSrc,
@@ -39,11 +40,13 @@ import {
   costArcSrc,
   costSrc,
   darkOn,
+  discTint,
   dnaBoxSrc,
   dualShellSrc,
   essRect,
   evoArcRect,
   evoArcSrc,
+  EVO_DISC_LIFT,
   evoDiscRect,
   evoDiscSrc,
   evoFrameSrc,
@@ -57,6 +60,7 @@ import {
   levelBaseline,
   linkBarSrc,
   mainBaseline,
+  mainEffectLimit,
   nameCenterY,
   nameRect,
   nameSrc,
@@ -72,22 +76,24 @@ import {
   traitsBarShown,
   traitsBarSrc,
   traitsCenterY,
+  traitsLine,
   type FrameKind,
   type Rect,
 } from './cardFrames';
 import {
-  bottomDensity,
   digivolveCircles,
   frameColors,
   nameSize,
   overflowValue,
-  textDensity,
+  parenRuns,
   typeTraits,
   type DigivolveCircle,
   type FrameColor,
+  type TextField,
 } from './customCardModel';
 import type { ArtView } from './customCardStore';
 import { colorVars } from './frameColors';
+import { useCardFit } from './useCardFit';
 import { UserCredit } from './UserCredit';
 
 /** Design size of the card in px (10 px per mm of the printed 63 × 88 mm card). */
@@ -105,14 +111,31 @@ const TYPE_ICONS: Readonly<Record<string, IconDefinition>> = {
 const NO_CHIP_STROKE =
   '[&_[data-chip]]:[-webkit-text-stroke:0] [&_[data-keyword]]:[-webkit-text-stroke:0]';
 const WHITE_EDGE = '[-webkit-text-stroke:4px_#fff] [paint-order:stroke_fill]';
+/**
+ * Main effect: white with a hairline black edge, slightly softened: 1 design px of 80 % black shows
+ * outside the fill, a 1 px shadow blurs its rim (human 2026-12-07). Chips keep their own look.
+ */
+const BLACK_HAIRLINE =
+  '[-webkit-text-stroke:2px_rgba(0,0,0,0.8)] [paint-order:stroke_fill] [text-shadow:0_0_1px_rgba(0,0,0,0.55)] [&_[data-chip]]:[text-shadow:none] [&_[data-keyword]]:[text-shadow:none]';
 /** Text tones (`data-tone`): light = white, dark = black, outlined = mixed light / dark colours. */
 const NAME_TONES =
   'text-white data-[tone=dark]:text-black data-[tone=outlined]:[-webkit-text-stroke:4px_#000] data-[tone=outlined]:[paint-order:stroke_fill]';
 const BOTTOM_TONES = `text-white data-[tone=dark]:text-black data-[tone=outlined]:text-black data-[tone=outlined]:[-webkit-text-stroke:4px_#fff] data-[tone=outlined]:[paint-order:stroke_fill] ${NO_CHIP_STROKE}`;
 
-/** Effect text with the app's markup (chips, keyword pills), tokenized from the live text. */
+/**
+ * Effect text with the app's markup (chips, keyword pills), tokenized from the live text; text in
+ * ordinary parentheses is set in italics (human 2026-12-07).
+ */
 function Effect({ text }: { text: string }) {
-  return <EffectText tokens={tokenizeEffect(text)} />;
+  return parenRuns(tokenizeEffect(text)).map((run, i) =>
+    run.italic ? (
+      <span key={i} data-reminder className="italic">
+        <EffectText tokens={run.tokens} />
+      </span>
+    ) : (
+      <EffectText key={i} tokens={run.tokens} />
+    ),
+  );
 }
 
 /** Fits the 630 px design into the wrapper's width (one CSS variable, no React state). */
@@ -193,6 +216,8 @@ type CanvasBaseline = 'middle' | 'bottom' | 'alphabetic';
 function glyphBaseline(y: number, size: number, base: CanvasBaseline) {
   return base === 'middle' ? y + 0.27 * size : base === 'bottom' ? y - 0.21 * size : y;
 }
+/** Name font: glyph baseline below card-creator's "middle" line, share of its font size. */
+const NAME_MIDDLE = 0.385;
 /** Cap height share of the font size (top of a first text line = baseline − cap). */
 const CAP = 0.7;
 /** Trims the line box to cap height and baseline, so boxes align with the glyphs themselves. */
@@ -210,6 +235,7 @@ function TextAt({
   base = 'middle',
   align = 'center',
   width = 1400,
+  nudge = 0,
   className = '',
   testId,
   children,
@@ -221,11 +247,16 @@ function TextAt({
   base?: CanvasBaseline;
   align?: 'left' | 'center' | 'right';
   width?: number;
+  /**
+   * Canvas units added to the baseline where our font sits differently from card-creator's at the
+   * same canvas baseline (measured against its renders).
+   */
+  nudge?: number;
   className?: string;
   testId?: string;
   children: ReactNode;
 } & Record<`data-${string}`, string | number | boolean | undefined>) {
-  const baseline = glyphBaseline(y, size, base);
+  const baseline = glyphBaseline(y, size, base) + nudge;
   const left = align === 'center' ? x - width / 2 : align === 'left' ? x : x - width;
   return (
     <Box
@@ -240,8 +271,25 @@ function TextAt({
   );
 }
 
+/** The main effect font sits this much lower than card-creator's at the same baseline (measured). */
+const MAIN_NUDGE = 11;
 /** Top edge of a text block whose first line card-creator draws at `y` ("bottom" baseline). */
 const blockTop = (y: number, size: number) => glyphBaseline(y, size, 'bottom') - CAP * size;
+
+/** Canvas units per design px. */
+const UNIT = CANVAS_W / CARD_W;
+/** Cap height shares of the font size (measured in the browser): Frutiger bold, Cousine. */
+const FRUTIGER_CAP = 0.667;
+const COUSINE_CAP = 0.674;
+/**
+ * Effect texts are set in Cousine (ADR-092). Their first baselines were measured with Frutiger at
+ * `frutigerPx` in a box starting at `top` (cap-trimmed); this is the top that puts Cousine at
+ * `px` on the same baseline.
+ */
+const cousineTop = (top: number, frutigerPx: number, px: number) =>
+  top + (FRUTIGER_CAP * frutigerPx - COUSINE_CAP * px) * UNIT;
+/** Long words wrap instead of running out of their box. */
+const WRAP = '[overflow-wrap:anywhere]';
 
 /** Full-card SVG in canvas units, for the boxes card-creator draws in code. */
 function CanvasSvg({ children, testId }: { children: ReactNode; testId?: string }) {
@@ -296,17 +344,23 @@ function Art({ src, art, type }: { src: string; art: ArtView; type: string }) {
   );
 }
 
-/** Crop of the art in the inherited box's square ("digivolution source"); Link: turned 90°. */
+/**
+ * Crop of the art in the inherited box's square ("digivolution source"): card-creator's default
+ * crop, x and y 40–50 % of the image, stretched into the box. Link: drawn into a 350 × 150 box
+ * turned 90° clockwise (the inner box is that unrotated box, centred and rotated).
+ */
 function EssThumb({ src, at, rotated }: { src: string; at: Rect; rotated: boolean }) {
   const ref = usePlace<HTMLDivElement>(at);
   return (
     <div ref={ref} data-rotated={rotated} className={`${PLACED} group overflow-hidden`}>
-      <img
-        src={src}
-        alt=""
-        draggable={false}
-        className="size-full scale-[2.2] object-cover group-data-[rotated=true]:rotate-90 group-data-[rotated=true]:scale-[4.5]"
-      />
+      <div className="absolute inset-0 overflow-hidden group-data-[rotated=true]:inset-auto group-data-[rotated=true]:top-[28.571%] group-data-[rotated=true]:left-[-66.667%] group-data-[rotated=true]:h-[42.857%] group-data-[rotated=true]:w-[233.333%] group-data-[rotated=true]:rotate-90">
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          className="absolute top-[-400%] left-[-400%] size-[1000%] max-w-none object-fill"
+        />
+      </div>
     </div>
   );
 }
@@ -350,6 +404,13 @@ function Outline({ kind, color }: { kind: FrameKind; color: FrameColor }) {
   );
 }
 
+/**
+ * The play / use cost digit sits 2 design px left of and 3 design px below card-creator's place
+ * (human 2026-12-07); canvas units.
+ */
+const COST_SHIFT_X = 9;
+const COST_SHIFT_Y = 14;
+
 function CostCircle({
   kind,
   cost,
@@ -369,14 +430,15 @@ function CostCircle({
       ))}
       <Box
         at={[210, 190, 340, 340]}
-        className="rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.11),rgba(255,255,255,0.09)_65%,transparent_90%)] mix-blend-plus-lighter"
+        className="rounded-full bg-[radial-gradient(circle_closest-side,rgba(255,255,255,0.11),rgba(255,255,255,0.09)_65%,transparent_90%)] mix-blend-plus-lighter"
       />
       {shown && (
         <TextAt
-          x={cx}
+          x={cx - COST_SHIFT_X}
           y={390}
           size={310}
           width={500}
+          nudge={-27 + COST_SHIFT_Y}
           testId="custom-card-cost"
           data-colors={colors.length}
           className="font-sans text-[65.6px] font-bold text-white [text-shadow:0_0_3px_rgba(255,255,255,0.9)]"
@@ -398,21 +460,30 @@ function DigivolveCircle({ circle, j }: { circle: DigivolveCircle; j: number }) 
       <Layer src={evoFrameSrc(j)} at={evoRingRect(j)} />
       <Box at={evoDiscRect(j)} data-colors={all ? 'all' : colors.length}>
         {colors.map((color, i) => (
-          <img
+          // Wedge of the disc, tinted inside its clip (card-creator tints red / green / blue discs).
+          <div
             key={color}
-            src={evoDiscSrc(color)}
-            alt=""
-            draggable={false}
-            className={`absolute inset-0 size-full [clip-path:circle(47%_at_47%_47%)] ${pieClass(i, colors.length)}`}
-          />
+            data-tint={color}
+            className={`absolute inset-0 [clip-path:circle(47%_at_47%_47%)] ${pieClass(i, colors.length)}`}
+          >
+            <img
+              src={evoDiscSrc(color)}
+              alt=""
+              draggable={false}
+              className="absolute inset-0 size-full"
+            />
+            {discTint(color).map((tint) => (
+              <div key={tint} className={`absolute inset-0 ${tint}`} />
+            ))}
+          </div>
         ))}
       </Box>
       {colors.map((color) => (
         <Layer key={color} src={evoArcSrc(color)} at={evoArcRect(j)} />
       ))}
       <Box
-        at={[205, 785 + off, 270, 270]}
-        className="rounded-full bg-[radial-gradient(circle,transparent_8%,rgba(255,255,255,0.32)_15%,rgba(255,255,255,0.18)_50%,transparent_90%)] mix-blend-plus-lighter"
+        at={[205 - EVO_DISC_LIFT, 785 - EVO_DISC_LIFT + off, 270, 270]}
+        className="rounded-full bg-[radial-gradient(circle_closest-side,rgba(255,255,255,0.32)_15%,rgba(255,255,255,0.18)_50%,transparent_90%)] mix-blend-plus-lighter"
       />
       {circle.level !== null && (
         <TextAt
@@ -452,6 +523,7 @@ function Dp({ dp }: { dp: number }) {
         size={85}
         base="bottom"
         align="right"
+        nudge={-5}
         className={`font-sans text-[18px] font-bold text-black ${WHITE_EDGE}`}
       >
         DP
@@ -462,6 +534,7 @@ function Dp({ dp }: { dp: number }) {
         size={370}
         base="bottom"
         align="right"
+        nudge={-9}
         className={`font-sans text-[78.3px] font-bold tracking-[-3px] text-black ${WHITE_EDGE}`}
       >
         {big}
@@ -472,6 +545,7 @@ function Dp({ dp }: { dp: number }) {
         size={190}
         base="bottom"
         align="left"
+        nudge={21}
         className={`font-sans text-[40.2px] font-bold text-black ${WHITE_EDGE}`}
       >
         {small}
@@ -497,14 +571,16 @@ function Level({
       size={250}
       base="bottom"
       align="left"
+      nudge={16}
       testId="custom-card-level"
       data-tone={firstColor === 'Black' ? 'dark' : 'light'}
-      className="font-sans text-[52.9px] font-bold text-white data-[tone=dark]:text-black"
+      className="font-sans text-[55.4px] font-bold text-white data-[tone=dark]:text-black"
     >
-      <span className="text-[36px]">L</span>
-      <span className="text-[27.5px]">v</span>
-      <span className="mr-[2px] text-[30.3px]">.</span>
-      {level ?? '-'}
+      <span className="text-[35.8px]">L</span>
+      <span className="text-[25.9px]">v</span>
+      <span className="mr-[2px] text-[29.1px]">.</span>
+      {/* card-creator's level font is condensed: same height, narrower, inside the black box. */}
+      <span className="inline-block origin-left scale-x-75">{level ?? '-'}</span>
     </TextAt>
   );
 }
@@ -548,7 +624,7 @@ function Name({
   centerY,
   ace = false,
   italic = false,
-  size = 42,
+  small = false,
   testId,
 }: {
   text: string;
@@ -556,15 +632,17 @@ function Name({
   centerY: number;
   ace?: boolean;
   italic?: boolean;
-  size?: 42 | 28;
+  /** The Dual Option name (card-creator: 130 instead of 200 px). */
+  small?: boolean;
   testId: string;
 }) {
   const ref = useSqueeze(text, ace);
-  // card-creator: "middle" baseline at centerY, 200 px (Dual option name 130 px).
-  const baseline = glyphBaseline(centerY, size === 28 ? 130 : 200, 'middle');
+  // card-creator: "middle" baseline at centerY, 200 px (Dual option name 130 px); its name font
+  // has the glyph baseline 0.385 of the size below that line (measured).
+  const baseline = centerY + NAME_MIDDLE * (small ? 130 : 200);
   const at: Rect = ace
-    ? [1298 - 618, baseline - 240, 1236 + 430, 240]
-    : [680, baseline - 240, 1600, 240];
+    ? [1298 - 618, baseline - 270, 1236 + 430, 270]
+    : [680, baseline - 270, 1600, 270];
   return (
     <Box at={at} className="flex items-end justify-center gap-[6px]">
       <h3
@@ -573,8 +651,8 @@ function Name({
         data-size={nameSize(text)}
         data-tone={nameTone(colors)}
         data-italic={italic}
-        data-small={size === 28}
-        className={`w-(--name-w,auto) shrink-0 font-sans text-[42.3px] leading-none ${TRIM} font-bold whitespace-nowrap data-[italic=true]:italic data-[size=long]:text-[38px] data-[size=xlong]:text-[38px] data-[small=true]:text-[28px] ${NAME_TONES}`}
+        data-small={small}
+        className={`w-(--name-w,auto) shrink-0 font-sans text-[49.4px] leading-none ${TRIM} font-bold whitespace-nowrap data-[italic=true]:italic data-[size=long]:text-[44.3px] data-[size=xlong]:text-[44.3px] data-[small=true]:text-[32.4px] ${NAME_TONES}`}
       >
         <span className="inline-block origin-left [transform:scaleX(var(--squeeze,1))]">
           {text}
@@ -612,7 +690,8 @@ function SpecialBox({
   return (
     <div
       data-testid={testId}
-      className="relative w-fit max-w-full px-[12px] pt-[4px] pb-[2px] text-white italic [-webkit-text-stroke:0]"
+      data-kind={kind}
+      className="relative isolate w-fit max-w-full px-[12px] pt-[4px] pb-[2px] text-white italic [-webkit-text-stroke:0] data-[kind=dna]:top-[4px] data-[kind=dna]:text-[0.87em]"
     >
       {kind === 'dna' ? (
         <div className="absolute inset-0 -z-10 flex">
@@ -641,18 +720,23 @@ function SpecialBox({
   );
 }
 
-/** Rule line: right-aligned at x 2650 on a white strip, a white "Rule" tag with an arrow. */
+/**
+ * Rule line: right-aligned at x 2650 on a white strip, a white "Rule" tag with an arrow. A rule
+ * longer than the line wraps; the footer grows upwards (the main effect stays above it).
+ */
 function RuleLine({ text, option }: { text: string; option: boolean }) {
   return (
     <div
       data-testid="custom-card-rule"
       data-option={option}
-      className="group ml-auto flex items-center gap-[10px] text-[15px] font-normal italic [-webkit-text-stroke:0]"
+      className="group mb-[4.5px] flex max-w-full items-center gap-[10px] self-end text-[13px] font-normal italic [-webkit-text-stroke:0] not-first:mt-[3px]"
     >
-      <span className="relative bg-white px-[5px] pt-[2px] text-[14px] font-bold text-black not-italic outline-[3px] outline-black after:absolute after:top-1/2 after:right-[-8px] after:size-0 after:-translate-y-1/2 after:border-y-[6px] after:border-l-[8px] after:border-y-transparent after:border-l-white">
+      <span className="relative shrink-0 bg-white px-[5px] pt-[2px] font-frutiger text-[14px] font-bold whitespace-nowrap text-black not-italic outline-[3px] outline-black after:absolute after:top-1/2 after:right-[-8px] after:size-0 after:-translate-y-1/2 after:border-y-[6px] after:border-l-[8px] after:border-y-transparent after:border-l-white">
         Rule
       </span>
-      <span className="bg-white px-[4px] pt-[2px] text-black group-data-[option=true]:bg-black group-data-[option=true]:text-white">
+      <span
+        className={`min-w-0 bg-white px-[4px] pt-[2px] text-black group-data-[option=true]:bg-black group-data-[option=true]:text-white ${WRAP}`}
+      >
         <Effect text={text.replace(/^\s*\[Rule\]\s*/, '')} />
       </span>
     </div>
@@ -661,7 +745,6 @@ function RuleLine({ text, option }: { text: string; option: boolean }) {
 
 /** Link: coloured bar, dark requirement panel, DP tab with the vertical "+DP" and the texts. */
 function LinkSection({ card, colors }: { card: Card; colors: FrameColor[] }) {
-  const inkDark = colors.slice(colors.length > 1 ? 1 : 0).includes('Black');
   return (
     <>
       <Slices colors={colors}>{(c) => <Layer src={linkBarSrc(c)} at={LINK_BAR} />}</Slices>
@@ -678,11 +761,14 @@ function LinkSection({ card, colors }: { card: Card; colors: FrameColor[] }) {
         />
       </CanvasSvg>
       <Layer src={LINK_DP_SRC} at={LINK_DP_TAB} />
+      {/*
+        Always light digits: card-creator switches black cards to a white tab (with black digits),
+        an image we do not have; on our dark tab black digits would be invisible.
+      */}
       <Box
         at={[2675, 3240, 130, 420]}
         testId="custom-card-link-dp"
-        data-tone={inkDark ? 'dark' : 'light'}
-        className="flex flex-col items-center font-sans leading-none font-bold text-white data-[tone=dark]:text-black"
+        className="flex flex-col items-center font-sans leading-none font-bold text-white"
       >
         <span className="text-[9px]">DP</span>
         <span className="[writing-mode:vertical-rl]">
@@ -695,24 +781,35 @@ function LinkSection({ card, colors }: { card: Card; colors: FrameColor[] }) {
   );
 }
 
+const LINK_REQ_TOP = cousineTop(blockTop(3320, 77), 16.3, 14);
+const LINK_EFFECT_TOP = cousineTop(blockTop(3550, 90.5), 19.2, 16);
+
 function LinkTexts({ card, colors }: { card: Card; colors: FrameColor[] }) {
   return (
     <div data-testid="custom-card-link" className="pointer-events-none absolute inset-0">
       {card.linkRequirement && (
+        // Inside the dark panel (bottom edge 3430).
         <Box
-          at={[225, blockTop(3320, 77), 2380, 300]}
-          className={`font-frutiger text-[16.3px] leading-[20.2px] font-bold text-white italic ${TRIM_TOP}`}
+          at={[225, LINK_REQ_TOP, 2380, 3420 - LINK_REQ_TOP]}
+          data-fit-box="linkRequirement"
+          className={`font-cousine text-[14px] leading-[17.5px] font-bold text-white italic ${TRIM_TOP} ${WRAP} data-[density=dense]:pt-[1px] data-[density=dense]:text-[12.5px] data-[density=dense]:leading-[15.5px] data-[density=tight]:pt-[2px] data-[density=tight]:text-[11px] data-[density=tight]:leading-[13.5px]`}
         >
-          <Effect text={card.linkRequirement} />
+          <div data-fit-content>
+            <Effect text={card.linkRequirement} />
+          </div>
         </Box>
       )}
       {card.linkEffect && (
+        // Above the name bar (its light strip ends at 3663).
         <Box
-          at={[230, blockTop(3550, 90.5), 2200, 400]}
+          at={[230, LINK_EFFECT_TOP, 2200, 3660 - LINK_EFFECT_TOP]}
+          data-fit-box="linkEffect"
           data-tone={bottomTone(colors)}
-          className={`font-frutiger text-[19.2px] leading-[20.5px] font-bold ${TRIM_TOP} ${BOTTOM_TONES}`}
+          className={`font-cousine text-[16px] leading-[19px] font-bold ${TRIM_TOP} ${WRAP} data-[density=dense]:pt-[1.35px] data-[density=dense]:text-[14px] data-[density=dense]:leading-[17px] data-[density=tight]:pt-[2.36px] data-[density=tight]:text-[12.5px] data-[density=tight]:leading-[15px] ${BOTTOM_TONES}`}
         >
-          <Effect text={card.linkEffect} />
+          <div data-fit-content>
+            <Effect text={card.linkEffect} />
+          </div>
         </Box>
       )}
     </div>
@@ -733,7 +830,7 @@ function AceSection({ kind, overflow }: { kind: FrameKind; overflow: number }) {
         y={3645 + dy}
         size={95}
         width={300}
-        className="font-frutiger text-[20.1px] font-bold text-[rgba(32,32,32,0.8)] [-webkit-text-stroke:4.5px_#eee] [paint-order:stroke_fill]"
+        className="font-cousine text-[20px] font-bold text-[rgba(32,32,32,0.8)] [-webkit-text-stroke:4.5px_#eee] [paint-order:stroke_fill]"
       >
         -{overflow}
       </TextAt>
@@ -770,25 +867,21 @@ function FitLine({
   y,
   width,
   base = 'middle',
-  small = false,
   children,
 }: {
   x: number;
   y: number;
   width: number;
   base?: CanvasBaseline;
-  /** 80 px (Dual Arts reminder) instead of 95 px. */
-  small?: boolean;
   children: ReactNode;
 }) {
   const ref = useSqueeze(`${x},${y},${width}`, false);
-  const baseline = glyphBaseline(y, small ? 80 : 95, base);
+  const baseline = glyphBaseline(y, 95, base);
   return (
     <Box at={[x, baseline - 190, width, 190]} className="flex items-end">
       <div
         ref={ref}
-        data-small={small}
-        className={`w-(--name-w,auto) shrink-0 font-frutiger text-[20.1px] leading-none font-bold whitespace-nowrap text-white data-[small=true]:text-[16.9px] ${TRIM}`}
+        className={`w-(--name-w,auto) shrink-0 font-cousine text-[17px] leading-none font-bold whitespace-nowrap text-white ${TRIM}`}
       >
         <span className="inline-block origin-left [transform:scaleX(var(--squeeze,1))]">
           {children}
@@ -922,6 +1015,41 @@ function DualBoxes({
   );
 }
 
+const DUAL_TOP = cousineTop(blockTop(3600, 76.5), 16.2, 14);
+
+/**
+ * The Arts line at card-creator's (225, 4017.5, "bottom", 80 px): the "[Arts Digivolve]" text,
+ * then the reminder squeezed into what is left up to x 2590 (card-creator puts it right after the
+ * Arts text; measured here, Cousine's width differs from card-creator's estimate).
+ */
+function ArtsLine({ text }: { text: string }) {
+  const ref = useSqueeze(text, false);
+  const baseline = glyphBaseline(4017.5, 80, 'bottom');
+  return (
+    <Box
+      at={[225, baseline - 190, 2590 - 225, 190]}
+      testId="custom-card-arts"
+      className="flex items-end gap-[6px] font-cousine leading-none font-bold whitespace-nowrap text-white"
+    >
+      <span className={`shrink-0 text-[14.5px] ${TRIM}`}>
+        <Effect text={text.trim()} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div ref={ref} className={`w-(--name-w,auto) text-[14px] ${TRIM}`}>
+          <span className="inline-block origin-left [transform:scaleX(var(--squeeze,1))]">
+            ({' '}
+            <i>
+              Instead of trashing after use, your cards may digivolve into this card without paying
+              the cost
+            </i>{' '}
+            )
+          </span>
+        </div>
+      </div>
+    </Box>
+  );
+}
+
 /** Dual texts: Option name, option effect (+ inherited / security), the Arts line. */
 function DualTexts({ card, options }: { card: Card; options: FrameColor[] }) {
   const [, optionName] = card.name.split('/');
@@ -935,53 +1063,27 @@ function DualTexts({ card, options }: { card: Card; options: FrameColor[] }) {
         colors={options}
         centerY={3355}
         italic
-        size={28}
+        small
         testId="custom-card-option-name"
       />
       {optionText.length > 0 && (
         <Box
-          at={[200, blockTop(3600, 76.5), 2600, 3870 - blockTop(3600, 76.5)]}
+          at={[200, DUAL_TOP, 2600, 3870 - DUAL_TOP]}
           testId="custom-card-dual"
+          data-fit-box="optionCardEffect"
           data-tone={bottomTone(options)}
-          className={`flex flex-col font-frutiger text-[16.2px] leading-[17.6px] font-bold ${TRIM_TOP} ${BOTTOM_TONES}`}
+          className={`font-cousine text-[14px] leading-[17px] font-bold ${TRIM_TOP} ${WRAP} data-[density=dense]:pt-[1px] data-[density=dense]:text-[12.5px] data-[density=dense]:leading-[15.5px] data-[density=tight]:pt-[2px] data-[density=tight]:text-[11px] data-[density=tight]:leading-[13.5px] ${BOTTOM_TONES}`}
         >
-          {optionText.map((text, i) => (
-            <div key={i}>
-              <Effect text={text} />
-            </div>
-          ))}
+          <div data-fit-content className="flex flex-col">
+            {optionText.map((text, i) => (
+              <div key={i}>
+                <Effect text={text} />
+              </div>
+            ))}
+          </div>
         </Box>
       )}
-      {card.dualEffect && (
-        <div data-testid="custom-card-arts" className="pointer-events-none absolute inset-0">
-          <TextAt
-            x={225}
-            y={4017.5}
-            size={80}
-            base="bottom"
-            align="left"
-            width={1200}
-            className="font-frutiger text-[16.9px] font-bold text-white"
-          >
-            <Effect text={card.dualEffect.trim()} />
-          </TextAt>
-          {/* card-creator: right after the Arts line, squeezed into what is left of 2590. */}
-          <FitLine
-            x={260 + card.dualEffect.length * 30}
-            y={4015}
-            width={2550 - card.dualEffect.length * 30}
-            base="bottom"
-            small
-          >
-            ({' '}
-            <i>
-              Instead of trashing after use, your cards may digivolve into this card without paying
-              the cost
-            </i>{' '}
-            )
-          </FitLine>
-        </div>
-      )}
+      {card.dualEffect && <ArtsLine text={card.dualEffect} />}
     </>
   );
 }
@@ -997,14 +1099,18 @@ export function CustomCardPreview({
   art,
   src,
   creator,
+  onFit,
 }: {
   card: Card;
   art: ArtView;
   src: string;
   /** Display name of the logged-in creator, credited after the illustrator. */
   creator?: string | null;
+  /** Hears the fields whose text does not fit the card (ADR-092) whenever that list changes. */
+  onFit?: (overflow: readonly TextField[]) => void;
 }) {
   const fit = useFitScale();
+  const fitted = useCardFit(onFit);
   const kind = frameKind(card);
   const traits = typeTraits(card.cardType);
   const colors = frameColors(card.color);
@@ -1026,14 +1132,13 @@ export function CustomCardPreview({
     ? essRect(kind, !!card.securityEffect || kind === 'tamer' || kind === 'option')
     : null;
   const anchor = bottomTextAnchor(kind, withTraits);
+  const bottomTop = cousineTop(blockTop(anchor.y, 90.5), 19.2, 17);
   // A security effect beside an inherited effect has no frame box; it joins the main text.
   const extraSecurity =
     !dual && card.inheritedEffect && card.securityEffect ? card.securityEffect : null;
 
-  const traitText = [card.stage, card.attribute, card.digiType.filter(Boolean).join(' / ') || null]
-    .filter(Boolean)
-    .join('   |   ');
   const main = mainBaseline(kind);
+  const mainTop = cousineTop(blockTop(main, 90.5) - MAIN_NUDGE, 19.2, 17);
   const footer = footerBaseline(kind);
   const [rarityX, rarityY] = rarityCenter(kind, withTraits, card.rarity ?? '');
   const typeLabel =
@@ -1059,6 +1164,7 @@ export function CustomCardPreview({
   return (
     <div ref={fit} data-testid="custom-card-preview" className="relative aspect-[63/88] w-full">
       <article
+        ref={fitted}
         aria-label={`Card preview: ${card.name || 'unnamed card'}`}
         data-testid="custom-card"
         data-card-type={card.cardType}
@@ -1077,6 +1183,21 @@ export function CustomCardPreview({
               <Slices colors={colors}>
                 {(c) => <Layer src={aceShellSrc(c)} at={[0, 0, CANVAS_W, CANVAS_H]} />}
               </Slices>
+            ) : kind === 'ace-mega' ? (
+              // The Mega shell's long window above the lengthened border (y 3375), the Digimon
+              // shell's closed bottom below it: the art fills the window down to the outline.
+              <>
+                <Layer
+                  src={shellSrc('mega')}
+                  at={[0, 0, CANVAS_W, CANVAS_H]}
+                  className="[clip-path:inset(0_0_18.5%_0)]"
+                />
+                <Layer
+                  src={shellSrc('digimon')}
+                  at={[0, 0, CANVAS_W, CANVAS_H]}
+                  className="[clip-path:inset(81.5%_0_0_0)]"
+                />
+              </>
             ) : (
               <Layer src={shellSrc(kind)} at={[0, 0, CANVAS_W, CANVAS_H]} />
             )}
@@ -1142,11 +1263,15 @@ export function CustomCardPreview({
           <Layer src={traitsBarSrc(first)} at={traitsBarRect(kind)} />
         )}
 
-        {/* Rule / DigiXros line at card-creator's "bottom". */}
+        {/*
+          Rule / DigiXros at card-creator's "bottom": the rule on one line, right-aligned; the
+          DigiXros line left, one line above the rule when both are there (more lines grow upwards).
+        */}
         {(xros || card.rule) && (
           <Box
-            at={[270, glyphBaseline(footer, 72, 'bottom') + 12 - 400, 2400, 400]}
-            className={`flex items-end gap-[10px] font-frutiger text-[19px] leading-[1.2] font-bold ${WHITE_EDGE} ${NO_CHIP_STROKE}`}
+            at={[270, glyphBaseline(footer, 72, 'bottom') + 42 - 600, 2400, 600]}
+            data-fit-footer
+            className={`flex flex-col items-start justify-end font-cousine text-[16px] leading-[1.2] font-bold ${WRAP} ${WHITE_EDGE} ${NO_CHIP_STROKE}`}
           >
             {xros && (
               <SpecialBox
@@ -1191,7 +1316,7 @@ export function CustomCardPreview({
         />
 
         <TextAt
-          x={2710}
+          x={2752}
           y={numberCenterY(kind, card)}
           size={100}
           align="right"
@@ -1217,34 +1342,43 @@ export function CustomCardPreview({
         )}
         {(withTraits || traitsBarShown(kind, withTraits)) && (
           <TextAt
-            x={2805}
+            x={2796}
             y={traitsCenterY(kind, card)}
             size={54}
             align="right"
             width={2200}
             testId="custom-card-info"
             data-tone={first === 'Black' ? 'dark' : 'light'}
-            className="font-frutiger text-[12.7px] font-bold whitespace-pre text-white data-[tone=dark]:text-black"
+            className="font-frutiger text-[12.7px] [word-spacing:-1.3px] font-bold whitespace-pre text-white data-[tone=dark]:text-black"
           >
             <span className="inline-block origin-right [transform:scale(1.1,0.9)]">
-              {traitText}
+              {traitsLine(card)}
             </span>
           </TextAt>
         )}
 
-        {/* Main effect: first baseline per type, flowing down; special lines stacked above. */}
+        {/*
+          Main effect: first baseline per type, flowing down; special lines stacked above. Fitted
+          (ADR-092): the size steps down until it has at most 7 lines, and the block (with the
+          special lines) shifts up until its last line ends above the window's bottom edge or the
+          rule / DigiXros footer.
+        */}
         <Box
-          at={[250, blockTop(main, 90.5), 2450, CANVAS_H - main]}
-          data-density={textDensity(card)}
-          className={`font-frutiger text-[19.2px] leading-[23.4px] font-bold text-black ${TRIM_TOP} data-[density=dense]:text-[16.5px] data-[density=dense]:leading-[20px] data-[density=tight]:text-[14px] data-[density=tight]:leading-[17px] ${WHITE_EDGE} ${NO_CHIP_STROKE}`}
+          at={[250, mainTop, 2450, CANVAS_H - main]}
+          data-fit-main="mainEffect"
+          data-fit-limit={mainEffectLimit(kind)}
+          className={`translate-y-[calc(var(--fit-shift,0px)*-1)] font-cousine text-[17px] leading-[22.5px] font-bold text-white ${TRIM_TOP} ${WRAP} data-[density=dense]:pt-[1.35px] data-[density=dense]:text-[15px] data-[density=dense]:leading-[20px] data-[density=tight]:pt-[2.7px] data-[density=tight]:text-[13px] data-[density=tight]:leading-[17.5px] ${BLACK_HAIRLINE} ${NO_CHIP_STROKE}`}
         >
-          <div className="absolute inset-x-0 bottom-[calc(100%+16px)] flex flex-col-reverse gap-[5px] [-webkit-text-stroke:0]">
+          <div
+            data-fit-stack
+            className="absolute inset-x-0 bottom-[calc(100%+13px)] flex flex-col-reverse gap-[5px] [-webkit-text-stroke:0]"
+          >
             {specials.map(([field, testId, look]) => (
               <SpecialBox key={field} kind={look} text={card[field]!} testId={testId} />
             ))}
           </div>
           {hasMain && (
-            <div data-testid="custom-card-main" className="flex flex-col">
+            <div data-testid="custom-card-main" data-fit-content className="flex flex-col">
               {!dual && card.optionCardColorRequirement && (
                 <div className="text-[0.85em]">
                   <Effect text={`Option Color: ${card.optionCardColorRequirement}`} />
@@ -1270,20 +1404,23 @@ export function CustomCardPreview({
         </Box>
 
         {/* Bottom texts per type. */}
+        {/* Fitted (ADR-092): steps down in size until it ends above its box's bottom edge. */}
         {bottomText && (
           <Box
             at={[
               anchor.x,
-              blockTop(anchor.y, 90.5),
+              bottomTop,
               2100 - 2 * (anchor.x - 700),
-              4100 - blockTop(anchor.y, 90.5),
+              bottomTextLimit(kind, securityBox) - bottomTop,
             ]}
             testId={securityBox ? 'custom-card-security' : 'custom-card-inherited'}
-            data-density={bottomDensity(bottomText)}
+            data-fit-box={securityBox ? 'securityEffect' : 'inheritedEffect'}
             data-tone={bottomTone(colors)}
-            className={`font-frutiger text-[19.2px] leading-[23.4px] font-bold ${TRIM_TOP} data-[density=dense]:text-[16px] data-[density=dense]:leading-[19.5px] data-[density=tight]:text-[13.5px] data-[density=tight]:leading-[16.5px] ${BOTTOM_TONES}`}
+            className={`font-cousine text-[17px] leading-[22.5px] font-bold ${TRIM_TOP} ${WRAP} data-[density=dense]:pt-[1.35px] data-[density=dense]:text-[15px] data-[density=dense]:leading-[20px] data-[density=tight]:pt-[2.7px] data-[density=tight]:text-[13px] data-[density=tight]:leading-[17.5px] ${BOTTOM_TONES}`}
           >
-            <Effect text={bottomText} />
+            <div data-fit-content>
+              <Effect text={bottomText} />
+            </div>
           </Box>
         )}
         {kind === 'link' && <LinkTexts card={card} colors={colors} />}

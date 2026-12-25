@@ -48,7 +48,8 @@ export const CUSTOM_CARD_ART_OFFSET_MAX = 50;
 export const CUSTOM_CARD_ART_SCALE_MIN = 50;
 export const CUSTOM_CARD_ART_SCALE_MAX = 300;
 
-const EFFECT_FIELDS = [
+/** Every effect text field of a custom card (normalised and length-checked on save). */
+export const CUSTOM_CARD_EFFECT_FIELDS = [
   'mainEffect',
   'inheritedEffect',
   'aceEffect',
@@ -66,6 +67,28 @@ const EFFECT_FIELDS = [
   'specialDigivolve',
 ] as const satisfies readonly (keyof Card)[];
 
+/**
+ * An effect text as it is stored and rendered: every line trimmed on both sides, lines that are
+ * empty after trimming dropped (CRLF / CR count as line breaks), joined with `\n`. Idempotent; an
+ * all-blank text becomes '' (a switched-on section stays a string, as an empty textarea is).
+ */
+export const normalizeEffectText = (text: string) =>
+  text
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join('\n');
+
+/** `card` with every non-null effect text normalised (`normalizeEffectText`). */
+export function normalizeEffectTexts(card: Card): Card {
+  const next: Card = { ...card };
+  for (const field of CUSTOM_CARD_EFFECT_FIELDS) {
+    const text = card[field];
+    if (typeof text === 'string') next[field] = normalizeEffectText(text);
+  }
+  return next;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -74,6 +97,18 @@ function optText(value: unknown, max: number): string | null | undefined {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'string' || [...value].length > max) return undefined;
   return value;
+}
+
+/**
+ * An effect text, normalised first (`normalizeEffectText`) and then checked against `max`, so
+ * blanks and empty lines never count towards the limit; null for null / undefined; `undefined` =
+ * invalid.
+ */
+function optEffect(value: unknown, max: number): string | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string') return undefined;
+  const text = normalizeEffectText(value);
+  return [...text].length > max ? undefined : text;
 }
 
 /** An integer in [min, max], or null for null / undefined; `undefined` = invalid. */
@@ -99,7 +134,8 @@ function parseCondition(value: unknown): DigivolveCondition | null {
  * known fields only (unknown fields dropped), every value type- and length-checked; null when
  * anything is off. The number and image are not taken from the draft: `uniqueCardNumber` /
  * `cardNumber` are the placeholder `number` and `imgUrl` is empty (the server fills both);
- * `restrictions` is always null. The illustrator stays as entered.
+ * `restrictions` is always null. The illustrator stays as entered; effect texts are stored
+ * normalised (`normalizeEffectText`).
  */
 export function parseCustomCard(raw: unknown, number = 'CUSTOM-XXX'): Card | null {
   if (!isRecord(raw)) return null;
@@ -154,9 +190,9 @@ export function parseCustomCard(raw: unknown, number = 'CUSTOM-XXX'): Card | nul
   )
     return null;
 
-  const texts = {} as Record<(typeof EFFECT_FIELDS)[number], string | null>;
-  for (const field of EFFECT_FIELDS) {
-    const text = optText(raw[field], CUSTOM_CARD_TEXT_MAX);
+  const texts = {} as Record<(typeof CUSTOM_CARD_EFFECT_FIELDS)[number], string | null>;
+  for (const field of CUSTOM_CARD_EFFECT_FIELDS) {
+    const text = optEffect(raw[field], CUSTOM_CARD_TEXT_MAX);
     if (text === undefined) return null;
     texts[field] = text;
   }

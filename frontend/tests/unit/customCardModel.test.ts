@@ -1,18 +1,22 @@
-import { FALLBACK_CARD } from '@drasil/shared';
 import { describe, expect, it } from 'vitest';
 import {
   CUSTOM_CARD_NUMBER_PLACEHOLDER,
+  FIT_STEPS,
+  MAIN_EFFECT_MAX_LINES,
+  countLines,
   digivolveCircles,
+  firstFit,
   frameColors,
   nameSize,
   normalizeMarkup,
   overflowText,
   overflowValue,
+  parenRuns,
   sampleCard,
   sectionEnabled,
   sectionsFor,
+  overflowMessage,
   setSection,
-  textDensity,
   withCardType,
 } from '../../src/components/features/customCard/customCardModel';
 
@@ -90,10 +94,51 @@ describe('custom card model', () => {
     expect(frameColors(['Red', 'Blue', 'Green', 'Black', 'White'])).toHaveLength(4);
   });
 
-  it('sizes and densities', () => {
+  it('name sizes', () => {
     expect(nameSize('Agumon')).toBe('normal');
     expect(nameSize('Omnimon Zwart Defeat X')).toBe('long');
-    expect(textDensity({ ...FALLBACK_CARD, mainEffect: 'x'.repeat(600) })).toBe('tight');
+  });
+});
+
+describe('effect text fitting (ADR-092)', () => {
+  it('takes the first step that fits, largest first', () => {
+    expect(FIT_STEPS).toEqual(['normal', 'dense', 'tight']);
+    expect(firstFit(FIT_STEPS, () => true)).toEqual({ step: 'normal', ok: true });
+    expect(firstFit(FIT_STEPS, (step) => step !== 'normal')).toEqual({ step: 'dense', ok: true });
+    expect(firstFit(FIT_STEPS, (step) => step === 'tight')).toEqual({ step: 'tight', ok: true });
+  });
+
+  it('ends at the smallest step, not ok, when nothing fits', () => {
+    const tried: string[] = [];
+    const result = firstFit(FIT_STEPS, (step) => {
+      tried.push(step);
+      return false;
+    });
+    expect(result).toEqual({ step: 'tight', ok: false });
+    expect(tried).toEqual(['normal', 'dense', 'tight']);
+  });
+
+  it('counts rendered lines from fragment centres', () => {
+    expect(countLines([], 20)).toBe(0);
+    // one line: text and chips a few px apart
+    expect(countLines([10, 12, 8, 11], 20)).toBe(1);
+    // three lines, fragments out of order
+    expect(countLines([50, 10, 30, 31, 9, 52], 20)).toBe(3);
+    // seven wrapped lines of one long text
+    expect(
+      countLines(
+        Array.from({ length: 7 }, (_, i) => 10 + i * 21.5),
+        21.5,
+      ),
+    ).toBe(7);
+  });
+
+  it('hints name the field and the line limit', () => {
+    expect(MAIN_EFFECT_MAX_LINES).toBe(7);
+    expect(overflowMessage('mainEffect')).toBe(
+      'Main effect is too long: at most 7 lines on the card.',
+    );
+    expect(overflowMessage('inheritedEffect')).toMatch(/^Inherited effect is too long/);
   });
 });
 
@@ -106,5 +151,51 @@ describe('card number (human 2026-11-16)', () => {
       expect(card.uniqueCardNumber).toBe('CUSTOM-XXX');
       expect(withCardType(card, 'Tamer').cardNumber).toBe('CUSTOM-XXX');
     }
+  });
+});
+
+describe('parenRuns: text in ordinary parentheses is italic on the card', () => {
+  const text = (t: string) => ({ type: 'text', text: t }) as const;
+  const chip = { type: 'name', label: 'Agumon' } as const;
+  const br = { type: 'br' } as const;
+
+  it('splits a text at its parentheses, which belong to the italic part', () => {
+    expect(parenRuns([text('Draw 1. (Once per turn.) Then trash 1.')])).toEqual([
+      { italic: false, tokens: [text('Draw 1. ')] },
+      { italic: true, tokens: [text('(Once per turn.)')] },
+      { italic: false, tokens: [text(' Then trash 1.')] },
+    ]);
+  });
+
+  it('keeps chips between the parentheses in the italic run', () => {
+    expect(parenRuns([text('Gain 1 (if '), chip, text(' is in play) now')])).toEqual([
+      { italic: false, tokens: [text('Gain 1 ')] },
+      { italic: true, tokens: [text('(if '), chip, text(' is in play)')] },
+      { italic: false, tokens: [text(' now')] },
+    ]);
+  });
+
+  it('nested pairs belong to the outer one', () => {
+    expect(parenRuns([text('a (b (c) d) e')])).toEqual([
+      { italic: false, tokens: [text('a ')] },
+      { italic: true, tokens: [text('(b (c) d)')] },
+      { italic: false, tokens: [text(' e')] },
+    ]);
+  });
+
+  it('unmatched parentheses and pairs across a line break stay upright', () => {
+    expect(parenRuns([text('a ) b ( c')])).toEqual([
+      { italic: false, tokens: [text('a ) b ( c')] },
+    ]);
+    expect(parenRuns([text('a (b'), br, text('c) d')])).toEqual([
+      { italic: false, tokens: [text('a (b'), br, text('c) d')] },
+    ]);
+  });
+
+  it('text without parentheses is one upright run; no tokens, no runs', () => {
+    expect(parenRuns([text('Draw 1.'), chip])).toEqual([
+      { italic: false, tokens: [text('Draw 1.'), chip] },
+    ]);
+    expect(parenRuns([])).toEqual([]);
   });
 });

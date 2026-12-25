@@ -209,6 +209,31 @@
   font-display: swap;
 }
 
+/* Cousine bold / italic (added by the human 2026-12-07): the effect texts of the custom card */
+@font-face {
+  font-family: 'Cousine';
+  font-style: normal;
+  font-weight: 700;
+  src: url('/fonts/Cousine-Bold.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Cousine';
+  font-style: italic;
+  font-weight: 400;
+  src: url('/fonts/Cousine-Italic.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Cousine';
+  font-style: italic;
+  font-weight: 700;
+  src: url('/fonts/Cousine-BoldItalic.ttf') format('truetype');
+  font-display: swap;
+}
+
 /* Frutiger (added by the human 2026-11-05): the Quick Play headline */
 @font-face {
   font-family: 'Frutiger';

@@ -21,6 +21,7 @@ import { GlassButton } from '../../atoms/GlassButton';
 import { GlassDialog } from '../../atoms/GlassDialog';
 import { GlassPanel } from '../../atoms/GlassPanel';
 import { renderCardImage } from './cardImageRender';
+import { overflowMessage } from './customCardModel';
 import { useCustomCardStore } from './customCardStore';
 
 /** Feedback after a Save press that did not end in the warning dialog. */
@@ -74,6 +75,8 @@ export function CustomCardSaveButton() {
   const [rejectedScores, setRejectedScores] = useState<NsfwPrediction[]>([]);
   const [notice, setNotice] = useState<Notice>(null);
   const titleId = useId();
+  // A text that does not fit the card blocks saving (ADR-092); the hint sits at its field.
+  const tooLong = useCustomCardStore((s) => s.overflow[0] ?? null);
 
   useEffect(() => {
     if (!notice) return;
@@ -84,7 +87,13 @@ export function CustomCardSaveButton() {
   async function save() {
     if (phase !== null) return;
     setNotice(null);
-    const { card, art, number } = useCustomCardStore.getState();
+    // Stored text is tidy (trimmed, no empty lines) even when a field still has focus.
+    useCustomCardStore.getState().tidyTexts();
+    const { card, art, number, overflow } = useCustomCardStore.getState();
+    if (overflow.length > 0) {
+      setNotice({ tone: 'error', text: overflowMessage(overflow[0]!) });
+      return;
+    }
     if (number === null && mine.data && mine.data.count >= mine.data.max) {
       setNotice({ tone: 'error', text: CUSTOM_CARD_ERROR_TEXT.card_limit });
       return;
@@ -155,7 +164,8 @@ export function CustomCardSaveButton() {
         size="sm"
         data-testid="custom-card-save"
         aria-busy={phase !== null}
-        disabled={phase !== null}
+        disabled={phase !== null || tooLong !== null}
+        title={tooLong ? overflowMessage(tooLong) : undefined}
         icon={
           <FontAwesomeIcon
             icon={faFloppyDisk}

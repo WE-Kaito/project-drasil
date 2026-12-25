@@ -22,6 +22,8 @@ import {
   isFilterEmpty,
   lobbyDeckEligible,
   lobbyStartBlocker,
+  normalizeEffectText,
+  normalizeEffectTexts,
   parseCustomCard,
   parseCustomCardArt,
   parseCustomCardNumber,
@@ -163,6 +165,67 @@ describe('parseCustomCard', () => {
     expect(customCardImageSizeOk(630, 630)).toBe(false);
     expect(customCardImageSizeOk(100, 140)).toBe(false);
     expect(customCardImageSizeOk(5000, 6984)).toBe(false);
+  });
+});
+
+describe('effect text normalisation (2026-12-07)', () => {
+  it('trims every line and drops blank lines', () => {
+    expect(normalizeEffectText('   [On Play] Draw 1.   ')).toBe('[On Play] Draw 1.');
+    expect(normalizeEffectText('\n\nline one\n\n\nline two\n\n')).toBe('line one\nline two');
+    expect(normalizeEffectText('a\n   \n\t\t\n \t \nb')).toBe('a\nb');
+    expect(normalizeEffectText('\tindented\t\n  also  ')).toBe('indented\nalso');
+  });
+
+  it('treats CRLF and CR as line breaks', () => {
+    expect(normalizeEffectText('one\r\n\r\n two \rthree\r\n')).toBe('one\ntwo\nthree');
+  });
+
+  it('keeps blanks inside a line', () => {
+    expect(normalizeEffectText('  a  b  ')).toBe('a  b');
+  });
+
+  it('is idempotent', () => {
+    for (const text of ['  x \n\n y ', 'a\r\nb', '', '   ', 'plain'])
+      expect(normalizeEffectText(normalizeEffectText(text))).toBe(normalizeEffectText(text));
+  });
+
+  it('an all-blank text becomes empty', () => {
+    expect(normalizeEffectText('')).toBe('');
+    expect(normalizeEffectText(' \n\t\r\n  ')).toBe('');
+  });
+
+  it('normalises every effect field of a card, null stays null', () => {
+    const card = normalizeEffectTexts(
+      draft({ mainEffect: ' a \n\n b ', inheritedEffect: '  ', rule: null }),
+    );
+    expect(card.mainEffect).toBe('a\nb');
+    expect(card.inheritedEffect).toBe('');
+    expect(card.rule).toBeNull();
+    expect(card.name).toBe('Greymon');
+  });
+});
+
+describe('parseCustomCard stores normalised effect texts', () => {
+  it('trims and drops blank lines in every effect field', () => {
+    const card = parseCustomCard(
+      draft({
+        mainEffect: '  [On Play] Draw 1.  \r\n\r\n   \n  Trash 1. ',
+        inheritedEffect: '\n [Your Turn] +1000 DP. \n',
+        securityEffect: '   ',
+        rule: null,
+      }),
+    );
+    expect(card?.mainEffect).toBe('[On Play] Draw 1.\nTrash 1.');
+    expect(card?.inheritedEffect).toBe('[Your Turn] +1000 DP.');
+    expect(card?.securityEffect).toBe('');
+    expect(card?.rule).toBeNull();
+  });
+
+  it('applies the length limit after normalising', () => {
+    const full = 'x'.repeat(CUSTOM_CARD_TEXT_MAX);
+    // blanks around a text of the maximum length do not count
+    expect(parseCustomCard(draft({ mainEffect: `   ${full}\n\n   ` }))?.mainEffect).toBe(full);
+    expect(parseCustomCard(draft({ mainEffect: `${full}x` }))).toBeNull();
   });
 });
 
