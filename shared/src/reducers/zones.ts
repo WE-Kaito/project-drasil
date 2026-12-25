@@ -299,7 +299,7 @@ export function moveOne(
     card = { ...card, modifiers: defaultModifiers(printedColors(ctx, card.cardId)) };
   const face = faceUp ?? faceUpAfterMove(found.zone, toZone, card.faceUp);
   if (face !== card.faceUp) card = { ...card, faceUp: face };
-  // Auto-SICK (divergence #119): hand → new battle-area stack, face up, Digimon / tamer with DP without ＜Rush＞.
+  // Auto-SICK (divergence #119): hand → new battle-area stack, face up, Digimon / tamer without ＜Rush＞.
   if (
     found.zone === 'hand' &&
     to.kind === 'newStack' &&

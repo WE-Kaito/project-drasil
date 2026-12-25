@@ -44,8 +44,8 @@ const HAND_DROP = dropId({ kind: 'pile', zone: 'hand', position: 'top' });
 /**
  * Compact landscape (human 2026-10-26): the hand's drop target is the whole flat strip below the
  * own battle area — its rendered (projected) rect's span, from its bottom edge down to the screen
- * bottom — wherever the arch puts the cards and however many there are. Above that edge the hand
- * is never a target (the battle area / stacks underneath win, also over a raised hand card); the
+ * bottom — collapsed or extended, however many cards there are. Above that edge the hand
+ * is never a target (the battle area / stacks underneath win, also over an extended hand card); the
  * columns beside the battle area keep their own zones. Measured once per drag (`handStrip`).
  */
 let handStrip: { left: number; right: number; top: number } | null = null;
@@ -120,7 +120,7 @@ function pointerIndex(
       source.kind === 'card' && source.zone === 'hand'
         ? els.findIndex((el) => el.getAttribute('data-uid') === source.uid)
         : -1;
-    // left → right on screen, compact too (the deck right of the arch since #135)
+    // left → right on screen, compact too (#135)
     return insertIndex(els.map(centerX), x, self);
   }
   return undefined;

@@ -62,8 +62,10 @@ export function KeywordTag({
  * shape 1.5× as tall, bright orange; a click opens a glass popover above it (portalled, so no card
  * or cell clips it) listing the X keywords not shown on the card. Escape /
  * outside press closes it. Open state stays local; the card never re-renders for it.
+ * `all`: no tag is shown on the card (small cards from 3 keywords on, human 2026-12-25), so the
+ * button shows the total without the plus and the popover lists every keyword.
  */
-export function KeywordOverflow({ keywords }: { keywords: string[] }) {
+export function KeywordOverflow({ keywords, all = false }: { keywords: string[]; all?: boolean }) {
   const [open, setOpen] = useState(false);
   const { refs, floatingStyles, context } = useFloating({
     open,
@@ -89,13 +91,16 @@ export function KeywordOverflow({ keywords }: { keywords: string[] }) {
         type="button"
         data-testid="keyword-overflow"
         data-open={open}
-        aria-label={`Show ${keywords.length} more keywords`}
+        aria-label={
+          all ? `Show all ${keywords.length} keywords` : `Show ${keywords.length} more keywords`
+        }
         className="pointer-events-auto -m-1 cursor-pointer touch-manipulation p-1 outline-none [--kw-scale:1.25] focus-visible:[&>span]:brightness-125"
         {...getReferenceProps(isolate)}
       >
         {/* 12 px × 1.6em × 1.25 = 24 px: 1.5× the 16 px tags (10 px × 1.6em). */}
         <span className="keyword-tag bg-[#ff8c1a] text-[12px] leading-none font-bold text-[#1d0b00] shadow-[inset_0_0_4px_rgba(255,230,180,0.8)]">
-          +{keywords.length}
+          {all ? '' : '+'}
+          {keywords.length}
         </span>
       </button>
       {open && (
@@ -104,7 +109,7 @@ export function KeywordOverflow({ keywords }: { keywords: string[] }) {
             <div
               ref={refs.setFloating}
               style={floatingStyles}
-              aria-label="More keywords"
+              aria-label={all ? 'Keywords' : 'More keywords'}
               data-testid="keyword-popover"
               className="z-[60] flex max-w-[min(18rem,calc(100vw-1rem))] outline-none"
               {...getFloatingProps(isolate)}

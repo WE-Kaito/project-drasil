@@ -8,6 +8,7 @@ import type { DragSource } from '../dnd/dropModel';
 import { AceLabel } from './AceLabel';
 import { BoardCard } from './BoardCard';
 import { StackCount } from './StackCount';
+import { StackName } from './StackName';
 import { TopBadges } from './TopBadges';
 
 type Zone = 'battleArea' | 'breedingArea';
@@ -70,8 +71,8 @@ function highlightOf(stack: BoardStack | null, highlights: { cardId: string; kin
 
 /**
  * One stack (battle area or breeding): cards bottom → top fanned upwards (flex column-reverse with
- * negative margins; the top card paints last) at a constant offset in the battle area (the cell
- * scrolls for tall fans) and a fitting one in breeding (`game.css`), linked cards rotated −90°
+ * negative margins; the top card paints last) at an offset that shrinks only as far as needed so
+ * the stack fits its cell (battle area and breeding, `game.css`), linked cards rotated −90°
  * under the main stack so a quarter of their width peeks out right (a third on the compact
  * table; `.linked-col`, human 2026-10-26), badges on the top card, suspension as a 30° turn + brightness .7 of the top card
  * only (legacy). Its three drop zones are separate small components so a drag re-renders only
@@ -99,9 +100,9 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
       data-suspended={stack.suspended}
       data-linked={stack.linked.length > 0}
       data-highlight={highlight ?? undefined}
-      // `--n`: card count, for the breeding fit (`game.css`).
+      // `--n`: card count, for the fan fit (`game.css`).
       style={{ '--n': Math.max(n, 1) } as CSSProperties}
-      className="board-stack relative isolate flex shrink-0 snap-start flex-col-reverse items-start data-[linked=true]:pr-(--link-peek)"
+      className="board-stack relative isolate flex shrink-0 flex-col-reverse items-start data-[linked=true]:pr-(--link-peek)"
     >
       {n === 0 && (
         <div
@@ -119,6 +120,7 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
           under={i > 0}
         >
           {/* the count first and a layer lower: everything on the card paints over it */}
+          {i === n - 1 && card.faceUp && <StackName cardId={card.cardId} />}
           {i === n - 1 && <StackCount under={n - 1} />}
           {card.faceUp && <AceLabel cardId={card.cardId} />}
           {i === n - 1 && info && <TopBadges info={info} />}

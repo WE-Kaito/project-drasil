@@ -12,6 +12,12 @@ export function useCompact(): boolean {
 }
 
 /**
+ * A phone held sideways (human 2026-12-25): the compact height in landscape. The card details
+ * dialog shows image and details side by side there (`CardDetailsDialog`).
+ */
+export const LANDSCAPE_PHONE_QUERY = '(max-height: 599px) and (orientation: landscape)';
+
+/**
  * Rotate screen (human 2026-10-25; revised 2026-11-05): every viewport narrower than 600 px and
  * at least 600 px high, regardless of touch or pointer (portrait phones, narrow windows); lower
  * viewports keep the compact board, which breaks otherwise. The game page shows

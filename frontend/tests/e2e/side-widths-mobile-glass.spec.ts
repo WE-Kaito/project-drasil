@@ -130,7 +130,7 @@ test.describe('mobile landscape 667×375 (touch): no blur', () => {
     await loggedIn(page);
     await page.goto('/');
     const panes = page.getByRole('navigation', { name: 'Main' }).getByRole('link').locator('> div');
-    await expect(panes).toHaveCount(3);
+    await expect(panes).toHaveCount(4);
     for (const pane of await panes.all())
       expect(await pane.evaluate(backdrop)).toMatch(/^(none|blur\(0px\))$/);
   });

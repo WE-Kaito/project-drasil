@@ -1043,3 +1043,32 @@
 - Old code provided: none.
 - Changed: frontend `decks/DecksPage.tsx` (the plus tile calls `clearDraft()` before `/decks/new`), `game/zones/Hand.tsx` + new `game/zones/HandCost.tsx` (cost circle, top left, own cards only); e2e `deck-editor.spec.ts`, `game-test.spec.ts`; fixtures `gameFixtures.ts` (three cards with a play cost, the Digi-Egg without one).
 - Assets copied: none. Divergences: #19 note, #149. No backend change, no migration.
+
+## 2026-12-25 — Auto-SICK for every tamer (human request)
+
+- Old code provided: none.
+- Changed: shared `automations/modifiers.ts` (`entersSick`: `cardType` "Digimon" or "Tamer", before only the tamers with DP), comment in `reducers/zones.ts`; tests `shared/tests/reducer/autoSick.test.ts`.
+- Assets copied: none. Divergences: #119 revised (b). No frontend or backend code change, no migration; the backend redeploy makes the server apply the same rule.
+
+## 2026-12-25 — Battle areas without scrolling; details dialog side by side on landscape phones; colour dots on the left edge (human requests)
+
+- Old code provided: none.
+- Changed (battle areas): `frontend/src/styles/game.css` (`.battle-fit`, `.battle-fit-row`, registered `--battle-card-w`, `--pad-t` / `--pad-b` on `.tilt-pad`; `.battle-scroll` removed), `game/zones/BattleArea.tsx`, `OpponentZones.tsx` (`OpponentBattle`), `StackView.tsx` (no snap); e2e `game-test.spec.ts` (20 stacks shrink, 3 vs 14 cards fan, no scroll container), `game-perf.spec.ts` (sweep without scrolling).
+- Changed (details dialog): `cards/CardDetailsDialog.tsx`, `atoms/GlassDialog.tsx` (size `wide`), `state/compact.ts` (`LANDSCAPE_PHONE_QUERY`); e2e `decks-view.spec.ts` (667×375), `game-test.spec.ts` (compact board).
+- Changed ("treated as" colour dots): `game/zones/TopBadges.tsx` (left edge, half height, a column); e2e `battle-modifiers.spec.ts`. `hand-scroll.spec.ts` leaves the dialog's details column out of its scroll check (#151).
+- Assets copied: none. Divergences: #150, #151, #152. No shared or backend change, no migration.
+
+## 2026-12-25 — Compact game view: memory column, hand strip, name banner; smaller follow-ups (human requests)
+
+- Old code provided: none.
+- Compact memory (#153): new `game/zones/CompactMemoryBar.tsx` (number column + draggable glass pointer; `Board.tsx` renders it in compact, `MemoryBar` otherwise), honeycomb code and `--mem-cell` removed from `Controls.tsx` / `game.css`, new token `--glass-tint-knob` in `tokens.css`; e2e `compact-memory.spec.ts`, `spectate.spec.ts`, `game-test.spec.ts`. Two `indicator-targeting.spec.ts` tests at 667×375 clicked the bounding-box corner of a tilted zone (outside its trapezium); they click near the top centre now (`clickNearTop`).
+- Compact hand (#154): new `game/zones/useExtendedHand.ts`, `HandName.tsx`, `cards/cardColors.ts` (colour map moved out of `CardDetails.tsx`), `cards/CardColorFill.tsx`; changed `Hand.tsx`, `PlayerHalf.tsx`, `BoardCard.tsx`, `BattleArea.tsx`, `state/cardRegistry.ts` (`moved()`), `game.css` (arch rules and tokens removed); e2e `compact-hand.spec.ts` (new), `game-test.spec.ts`, `hand-scroll.spec.ts`, `indicator-targeting.spec.ts`, `opponent-inspect.spec.ts`, `menu-submenu.spec.ts`, `spectate.spec.ts`, helpers in `gameFixtures.ts`.
+- Hand cost circle for Options (#149 revised): `HandCost.tsx`.
+- Keywords on small cards (#134 revised): `TopBadges.tsx` (`keywordsShown`), `KeywordOverflow.tsx` (`all`); e2e `keyword-overflow.spec.ts`, `opponent-stack-displays.spec.ts`.
+- Compact battle padding (#150 follow-up): `game.css` (half `--pad-t` / `--pad-b`), `BattleArea.tsx`, `OpponentZones.tsx`, `PlayerHalf.tsx` (`compact:overflow-visible`); e2e `battle-padding-compact.spec.ts` (new).
+- Memory sound (#75 revised): `sound/soundForAction.ts`, `sound/sounds.ts`; `tests/unit/soundForAction.test.ts`, e2e `sound.spec.ts`.
+- Stale e2e expectations: `game-test.spec.ts` (/playground bar, reveal flip), `gameFixtures.ts` (`FIRST_STARTER_DECK`), `side-widths-mobile-glass.spec.ts`, `home-discord-feed.spec.ts`, `background.spec.ts`; `game-end.spec.ts` records the fireball and the 400 ms pixel burst with an observer (a polling check fell between two stages in about two of three runs). No product code changed for these.
+- ACE chip (#131 revised): `game/zones/AceLabel.tsx` ("-n" on `ace-metal`, top-left corner, static glow), `state/topCardInfo.ts` (`aceOverflow`), `TopBadges.tsx` (level badge without the ACE offset); e2e `stack-count.spec.ts` (its fixture stacks lie face up now).
+- Field name banner (#154): new `game/zones/NameBanner.tsx` (shared with `HandName.tsx`) and `StackName.tsx`, rendered in `StackView.tsx` and `OpponentZones.tsx`; e2e `stack-count.spec.ts`.
+- Digivolve balls (#149): `HandCost.tsx`; e2e `hand-evo-cost.spec.ts` (new).
+- Assets copied: none. Divergences: #153, #154; #75, #131, #132, #134, #149, #150 revised. The only shared change is the tamer sickness above; no backend change, no migration.

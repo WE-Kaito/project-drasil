@@ -18,6 +18,7 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { ReactNode } from 'react';
 import { Tooltip } from '../../molecules/Tooltip';
+import { CARD_COLORS } from './cardColors';
 import { EffectText } from './EffectText';
 import { effectTokens, type EffectField } from './effectTokens';
 
@@ -60,17 +61,6 @@ const ATTRIBUTE_ICONS: Readonly<Record<string, string>> = {
   Social: 'appmon/social',
   System: 'appmon/system',
   Tool: 'appmon/tool',
-};
-
-// Old ColorSpan getCardColor: [background, text colour]; unknown colours are transparent.
-const CARD_COLORS: Readonly<Record<string, readonly [string, string]>> = {
-  Red: ['bg-[#b02626]', 'text-[ghostwhite]'],
-  Yellow: ['bg-[#cbbc2f]', 'text-black'],
-  Green: ['bg-[#0c8a3e]', 'text-[ghostwhite]'],
-  Blue: ['bg-[#017fc2]', 'text-[ghostwhite]'],
-  Purple: ['bg-[#7f2dbd]', 'text-[ghostwhite]'],
-  Black: ['bg-[#212121]', 'text-[ghostwhite]'],
-  White: ['bg-[#DBDBDB]', 'text-black'],
 };
 
 // Old CardDetails getDnaColor (the digivolve line's variant: "all" → "ALL 🌈", else word + " ").

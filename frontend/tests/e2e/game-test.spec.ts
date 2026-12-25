@@ -2,10 +2,14 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   APPMON,
   CARDS,
+  FIRST_STARTER_DECK,
   GALLANTMON_DECK,
   SHOTS,
+  extendHand,
   loggedIn,
   startGame,
+  withCards,
+  zoomShot,
   type DevGame,
 } from './gameFixtures';
 
@@ -17,7 +21,7 @@ async function drag(page: Page, from: Locator, to: Locator, target?: { x: number
   await from.scrollIntoViewIfNeeded();
   const a = (await from.boundingBox())!;
   const b = (await to.boundingBox())!;
-  // Grab inside the viewport: the compact hand arch is clipped at the bottom edge and the page
+  // Grab inside the viewport: the compact hand is clipped at the bottom edge and the page
   // never scrolls it into view (divergence #72).
   const vh = page.viewportSize()!.height;
   const ay = Math.min(a.y + a.height / 2, vh - 8);
@@ -544,7 +548,36 @@ test.describe('desktop', () => {
   test('own hand cards show their play / use cost in a circle top left (human 2026-12-25)', async ({
     page,
   }) => {
+    // three Options by colour; the dual card takes its option colour requirement (human 2026-12-25)
+    await withCards(page, {
+      'ST1-16': { color: ['Red'] },
+      'ST7-11': { color: ['Yellow'], playCost: 4 },
+      'ST7-12': { cardType: 'Option', color: ['Red', 'Blue'], playCost: 5 },
+      'BT1-009': {
+        cardType: 'Digimon/Option',
+        color: ['Yellow'],
+        optionCardColorRequirement: 'Blue',
+      },
+    });
+    const options: Record<string, { colors: string[]; digits: string }> = {
+      'ST1-16': { colors: ['rgb(176, 38, 38)'], digits: 'rgb(248, 248, 255)' },
+      'ST7-11': { colors: ['rgb(203, 188, 47)'], digits: 'rgb(0, 0, 0)' },
+      'ST7-12': { colors: ['rgb(176, 38, 38)', 'rgb(1, 127, 194)'], digits: 'rgb(248, 248, 255)' },
+      'BT1-009': { colors: ['rgb(1, 127, 194)'], digits: 'rgb(248, 248, 255)' },
+    };
+    const costs: Record<string, number> = { 'ST7-11': 4, 'ST7-12': 5 };
     await startGame(page);
+    // one of each on hand for sure
+    for (const id of Object.keys(options)) {
+      const s = await dev(page);
+      if (s.hand.some((c) => c.cardId === id)) continue;
+      await send(page, {
+        type: 'moveCard',
+        seat: 0,
+        uid: s.deck.find((c) => c.cardId === id)!.uid,
+        to: { kind: 'pile', zone: 'hand', position: 'top' },
+      });
+    }
     // a full hand overlaps: every card slides under its right neighbour, the left corner stays free
     await fillHand(page, 14);
     interface Seen {
@@ -554,6 +587,8 @@ test.describe('desktop', () => {
       fontSize: string | null;
       radius: string | null;
       background: string | null;
+      color: string | null;
+      fill: { color: string; x: number }[];
       size: [number, number] | null;
       offset: [number, number] | null;
       onTop: string | null;
@@ -572,6 +607,11 @@ test.describe('desktop', () => {
           fontSize: style?.fontSize ?? null,
           radius: style?.borderTopLeftRadius ?? null,
           background: style?.backgroundImage ?? null,
+          color: style?.color ?? null,
+          fill: [...(cost?.querySelectorAll('[data-color]') ?? [])].map((f) => ({
+            color: getComputedStyle(f).backgroundColor,
+            x: f.getBoundingClientRect().left,
+          })),
           size: box ? [box.width, box.height] : null,
           offset: box ? [box.left - card.left, box.top - card.top] : null,
           // the card on top at the circle's centre is this very card
@@ -586,17 +626,29 @@ test.describe('desktop', () => {
     `);
     expect(seen).toHaveLength(14);
     for (const card of seen) {
-      const cost = CARDS.find((c) => c.uniqueCardNumber === card.id)!.playCost;
+      const cost = costs[card.id] ?? CARDS.find((c) => c.uniqueCardNumber === card.id)!.playCost;
       expect(cost, card.id).not.toBeNull();
       expect(card.text, card.id).toBe(String(cost));
       expect(card.fontSize).toBe('16px');
       expect(card.size).toEqual([24, 24]);
       expect(Number.parseFloat(card.radius!)).toBeGreaterThanOrEqual(12);
-      expect(card.background).toContain('linear-gradient');
+      const option = options[card.id];
+      expect(card.color, card.id).toBe(option?.digits ?? 'rgb(248, 248, 255)');
+      expect(card.fill.map((f) => f.color)).toEqual(option?.colors ?? []);
+      if (option) {
+        expect(card.background).toBe('none');
+        if (card.fill.length === 2) expect(card.fill[1]!.x - card.fill[0]!.x).toBeCloseTo(12, 0);
+      } else expect(card.background).toContain('rgb(70, 84, 107)');
       expect(card.offset).toEqual([2, 2]);
       expect(card.onTop, card.id).toBe(card.uid);
     }
+    await page.waitForTimeout(100);
+    await expect(page.getByTestId('card-flight')).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/game-hand-cost.png` });
+    const row = (await page.getByTestId('hand').boundingBox())!;
+    await zoomShot(page, { ...row, height: 45 }, `${SHOTS}/game-hand-cost-crop.png`);
+    // the name banner is compact only
+    await expect(page.getByTestId('hand-name').first()).toBeHidden();
   });
 
   test('start, draw, hatch, play cards, stack, suspend, phases, memory', async ({ page }) => {
@@ -872,9 +924,11 @@ test.describe('narrow touch 600×960', () => {
       await expect(page.locator(sel)).toHaveCSS('overflow', overflow);
       await expect(page.locator(sel)).toHaveCSS('overscroll-behavior', 'none');
     }
-    // scroll containers keep scrolling, overscroll contained
+    // the main keeps scrolling, overscroll contained; the battle areas are no scroll containers
+    // at all (human 2026-12-25, divergence #150)
     await expect(page.locator('main')).toHaveCSS('overscroll-behavior', 'contain');
-    await expect(page.getByTestId('battle-area')).toHaveCSS('overscroll-behavior', 'contain');
+    for (const id of ['battle-area', 'opp-battle'])
+      await expect(page.getByTestId(id)).toHaveCSS('overflow', 'clip');
     const card = handCards(page).first();
     await expect(card).toHaveCSS('touch-action', 'none');
     // TouchSensor: 150 ms hold, then the drag (CDP touch events, real touch input)
@@ -1186,7 +1240,7 @@ test.describe('revision 2', () => {
     await expect(page.locator('[data-stack-id][data-dragging]')).toHaveCount(0);
   });
 
-  test('battle area: stacks start from the centre, overflow scrolls from the left', async ({
+  test('battle area: stacks start from the centre; too many for the width shrink the cards, nothing scrolls (human 2026-12-25)', async ({
     page,
   }) => {
     await startGame(page, 'own');
@@ -1208,12 +1262,20 @@ test.describe('revision 2', () => {
     ];
     const groupCentre = (a.x + right(b)) / 2;
     expect(Math.abs(groupCentre - (cell.x + cell.width / 2))).toBeLessThanOrEqual(2);
-    // both halves centre: the rows are at least as wide as their cell and centre their stacks
+    // both halves centre their stacks
     expect(
       await page.evaluate<string[]>(
         `['[data-testid="battle-row"]', '[data-testid="opp-battle-row"]'].map((s) => getComputedStyle(document.querySelector(s)).justifyContent)`,
       ),
     ).toEqual(['center', 'center']);
+    // two stacks fit: the cards keep the board's size (the hand's)
+    const size = async (img: Locator) => {
+      const r = (await img.boundingBox())!;
+      return [r.width, r.height];
+    };
+    const base = await size(handCards(page).first().locator('img'));
+    const fieldImg = () => stacks(page).first().locator('img').first();
+    expect(await size(fieldImg())).toEqual(base);
 
     for (const c of s.deck.slice(2, 20))
       await send(page, {
@@ -1224,16 +1286,34 @@ test.describe('revision 2', () => {
         faceUp: true,
       });
     await expect(stacks(page)).toHaveCount(20);
-    const scroll = await area.evaluate((el) => [el.scrollWidth, el.clientWidth]);
-    expect(scroll[0]).toBeGreaterThan(scroll[1]!);
-    // left-aligned: scrolled fully left, the first stack is entirely visible (snap may align it)
-    await area.evaluate((el) => el.scrollTo({ left: 0 }));
-    const first = (await stacks(page).first().boundingBox())!;
-    expect(first.x).toBeGreaterThanOrEqual(cell.x);
-    expect(first.x - cell.x).toBeLessThan(40);
-    await area.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
-    const last = (await stacks(page).last().boundingBox())!;
-    expect(right(last)).toBeLessThanOrEqual(right(cell));
+    // no scroll container, no overflow: every stack lies inside the cell, in one row
+    await expect(area).toHaveCSS('overflow', 'clip');
+    expect(await area.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollLeft])).toEqual([
+      0, 0,
+    ]);
+    const boxes = await stacks(page).evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      }),
+    );
+    for (const r of boxes) {
+      expect(r.x).toBeGreaterThanOrEqual(cell.x);
+      expect(right(r)).toBeLessThanOrEqual(right(cell) + 0.5);
+    }
+    expect(new Set(boxes.map((r) => Math.round(r.y + r.height))).size).toBe(1);
+    // the cards shrank (7:10 about kept) and the row uses the cell's width
+    const [w, h] = await size(fieldImg());
+    expect(w!).toBeLessThan(base[0]!);
+    expect(h! / w!).toBeGreaterThan(1.38);
+    expect(h! / w!).toBeLessThan(1.42);
+    expect(right(boxes.at(-1)!) - boxes[0]!.x).toBeGreaterThan(cell.width * 0.9);
+    // the group stays centred
+    const centre = (boxes[0]!.x + right(boxes.at(-1)!)) / 2;
+    expect(Math.abs(centre - (cell.x + cell.width / 2))).toBeLessThanOrEqual(2);
+    // the hand keeps its size
+    expect(await size(handCards(page).first().locator('img'))).toEqual(base);
+    await area.screenshot({ path: `${SHOTS}/battle-fit-20-stacks.png` });
   });
 
   test('insert between two centred stacks from the pointer', async ({ page }) => {
@@ -1564,10 +1644,10 @@ test.describe('revision 2', () => {
     await expect(flight).toHaveAttribute('data-source', 'deck');
     await expect(flight.getByTestId('security-animation')).toHaveCount(0);
     const b = (await flight.boundingBox())!;
-    // from 1600 px wide on the memory bar's axis (human 2026-10-26), left of the board centre
+    // from 1600 px wide on the memory bar's axis (human 2026-10-26), right of the board centre (#96)
     const memBar = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
     expect(Math.abs(b.x + b.width / 2 - (memBar.x + memBar.width / 2))).toBeLessThanOrEqual(2);
-    expect(b.x + b.width / 2).toBeLessThan(boardCx - 10);
+    expect(b.x + b.width / 2).toBeGreaterThan(boardCx + 10);
     expect(Math.abs(b.y + b.height / 2 - (board.y + board.height / 2))).toBeLessThanOrEqual(2);
     const revealed = page.getByTestId('reveal').locator('[data-uid]');
     await expect(revealed).toHaveClass(/invisible/);
@@ -1590,10 +1670,10 @@ test.describe('revision 2', () => {
       );
     expect(Math.abs(r0!.y - r1!.y)).toBeLessThanOrEqual(1);
     expect(r1!.x).toBeGreaterThanOrEqual(r0!.x + r0!.w);
-    // from 1600 px wide centred on the memory bar's axis (both padded right, human 2026-10-26)
+    // from 1600 px wide centred on the memory bar's axis (both padded left, #96)
     const mem = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
     expect(Math.abs((r0!.x + r1!.x + r1!.w) / 2 - (mem.x + mem.width / 2))).toBeLessThanOrEqual(2);
-    expect((r0!.x + r1!.x + r1!.w) / 2).toBeLessThan(boardCx - 10);
+    expect((r0!.x + r1!.x + r1!.w) / 2).toBeGreaterThan(boardCx + 10);
     const controls = (await page.getByTestId('board-controls').boundingBox())!;
     const midY = r0!.y + r0!.h / 2;
     expect(midY).toBeGreaterThan(controls.y - 30);
@@ -1601,76 +1681,6 @@ test.describe('revision 2', () => {
     await page.screenshot({ path: `${SHOTS}/game-desktop-1920-reveal-two.png` });
   });
 });
-
-/**
- * Compact (human 2026-11-15, #140): the memory honeycomb — 0 at the bottom, own k up-right, the
- * opponent's k up-left of own k, two interlocking half-columns of regular hexagons (points left
- * and right) 1.5 × the old compact button (≈ 17 px high), inside the board's height. Logs how far
- * the own half-column reaches over the own security / trash cells (an overlay, #140).
- */
-async function expectHoneycomb(page: Page) {
-  const h = page.viewportSize()!.height;
-  const b = async (v: number) =>
-    (await page.getByRole('button', { name: `Memory ${v}`, exact: true }).boundingBox())!;
-  const zero = await b(0);
-  const all = await Promise.all(Array.from({ length: 21 }, (_, i) => b(i - 10)));
-  // 0 lowest; uniform regular hexagons, ≈ 1.5 × the old ≈ 16.5–17 px
-  for (const x of all) {
-    expect(Math.abs(x.width - zero.width)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(x.height - zero.height)).toBeLessThanOrEqual(0.5);
-    expect(x.y + x.height).toBeLessThanOrEqual(zero.y + zero.height + 0.5);
-    expect(x.y).toBeGreaterThanOrEqual(0);
-    expect(x.y + x.height).toBeLessThanOrEqual(h);
-  }
-  // 1.5 × the old button ((board height − 20 px) / 21, at most 24 px), 1 px gap
-  const old = Math.min(24, (h - 8 - 20) / 21);
-  expect(Math.abs(zero.height - Math.min(35, old * 1.5))).toBeLessThanOrEqual(1);
-  expect(Math.abs(zero.width / (zero.height + 1) - 1.1547)).toBeLessThanOrEqual(0.05);
-  // the zigzag: each step half a cell up, alternating right (own) and left (opponent)
-  let prev = zero;
-  for (let k = 1; k <= 10; k++) {
-    for (const v of [k, -k]) {
-      const cur = await b(v);
-      const cell = zero.height + 1;
-      expect(Math.abs(prev.y - cur.y - cell / 2)).toBeLessThanOrEqual(1);
-      const dx = cur.x - prev.x;
-      // a quarter-hex short of a full width: the slanted edges interlock
-      expect(Math.abs(Math.abs(dx) - cell * 1.1547 * 0.75)).toBeLessThanOrEqual(1);
-      expect(Math.sign(dx)).toBe(v > 0 ? 1 : -1);
-      prev = cur;
-    }
-  }
-  // own values right, the opponent's left (0 in the left half-column)
-  expect((await b(5)).x).toBeGreaterThan((await b(-5)).x);
-  expect(Math.abs((await b(-5)).x - zero.x)).toBeLessThanOrEqual(0.5);
-  const sizes = await page.evaluate<string[]>(
-    `[...document.querySelectorAll('[aria-label="Memory"] button')].map((el) => getComputedStyle(el).fontSize)`,
-  );
-  expect(new Set(sizes).size).toBe(1);
-  // overlay over the table's left edge: report the overlap with the own / opponent left column
-  for (const sel of [
-    '[data-cell="security"]',
-    '[data-cell="trash"]',
-    '[data-opp-cell="security"]',
-    '[data-opp-cell="trash"]',
-  ]) {
-    const z = (await page.locator(sel).boundingBox())!;
-    let maxX = 0;
-    let rows = 0;
-    for (let v = -10; v <= 10; v++) {
-      const x = await b(v);
-      const ix = Math.min(x.x + x.width, z.x + z.width) - Math.max(x.x, z.x);
-      const iy = Math.min(x.y + x.height, z.y + z.height) - Math.max(x.y, z.y);
-      if (ix > 0 && iy > 0) {
-        maxX = Math.max(maxX, ix);
-        rows++;
-      }
-    }
-    console.log(
-      `[memory overlay ${page.viewportSize()!.width}] ${sel}: ${rows} buttons, ≤ ${maxX.toFixed(1)} px`,
-    );
-  }
-}
 
 /** 21 memory buttons on one row inside the control row, legacy "Alarm Clock" digits loaded. */
 async function expectMemoryBar(page: Page, shot: string) {
@@ -2294,7 +2304,7 @@ test.describe('reveal flip on the memory bar axis (human 2026-10-26)', () => {
     });
 });
 
-test('battle stacks: constant fan offset (3 vs 9 cards); breeding tightens so 12 cards fit', async ({
+test('battle stacks: the fan offset shrinks only for a stack too tall for the cell (3 vs 14 cards), nothing scrolls; breeding tightens so 12 cards fit', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -2322,10 +2332,10 @@ test('battle stacks: constant fan offset (3 vs 9 cards); breeding tightens so 12
   };
   const cellBefore = (await page.getByTestId('battle-area').boundingBox())!;
   const small = await build(s.deck.slice(0, 3));
-  const big = await build(s.deck.slice(3, 12));
+  const big = await build(s.deck.slice(3, 17));
   const offsets = async (id: string) => {
     const el = page.locator(`[data-stack-id="${id}"]`);
-    await expect(el.locator(':scope > [data-uid]')).toHaveCount(id === small ? 3 : 9);
+    await expect(el.locator(':scope > [data-uid]')).toHaveCount(id === small ? 3 : 14);
     const tops = await el
       .locator(':scope > [data-uid] img')
       .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
@@ -2333,21 +2343,26 @@ test('battle stacks: constant fan offset (3 vs 9 cards); breeding tightens so 12
   };
   const a = await offsets(small);
   const b = await offsets(big);
-  for (const d of [...a, ...b]) expect(Math.abs(d - a[0]!)).toBeLessThanOrEqual(0.5);
-  expect(a[0]).toBeGreaterThan(0);
-  // the battle cell scrolls for the tall fan instead of clipping it; its box does not change
+  // the small stack keeps the full step (18 % of the card height); the tall one an even, smaller one
+  const cardH = (await page.locator(`[data-stack-id="${small}"] img`).first().boundingBox())!
+    .height;
+  for (const d of a) expect(Math.abs(d - cardH * 0.18)).toBeLessThanOrEqual(0.5);
+  for (const d of b) expect(Math.abs(d - b[0]!)).toBeLessThanOrEqual(0.5);
+  expect(b[0]).toBeGreaterThan(0);
+  expect(b[0]).toBeLessThan(a[0]! - 1);
+  // the battle cell does not scroll and its box does not change (human 2026-12-25, #150)
   const area = page.getByTestId('battle-area');
   expect(Math.abs((await area.boundingBox())!.height - cellBefore.height)).toBeLessThanOrEqual(1);
-  expect(await area.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  expect(await area.evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollTop])).toEqual([
+    0, 0,
+  ]);
   // stacks stay anchored at the bottom: the bottom cards of both stacks line up
   const bottoms = await page
-    .locator('[data-stack-id] > [data-uid]:first-child img')
+    .locator('[data-testid="battle-row"] > [data-stack-id] > [data-uid]:first-child img')
     .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().bottom)));
   expect(new Set(bottoms).size).toBe(1);
-  // top card and its badges reachable after scrolling up, nothing clipped
+  // the tall stack's top card and its badges lie inside the cell, nothing clipped
   const topCard = page.locator(`[data-stack-id="${big}"] > [data-uid]`).last();
-  // column-reverse: the scroll origin is the bottom, scrolling up = negative scrollTop
-  await area.evaluate((el) => el.scrollTo({ top: -el.scrollHeight }));
   const view = (await area.boundingBox())!;
   const dp = page.locator(`[data-stack-id="${big}"]`).getByTestId('badge-dp');
   for (const el of [topCard.locator('img'), dp]) {
@@ -2355,11 +2370,11 @@ test('battle stacks: constant fan offset (3 vs 9 cards); breeding tightens so 12
     expect(r.y).toBeGreaterThanOrEqual(view.y - 0.5);
     expect(r.y + r.height).toBeLessThanOrEqual(view.y + view.height + 0.5);
   }
-  await page.getByTestId('battle-area').screenshot({ path: `${SHOTS}/battle-fan-3-vs-9.png` });
+  await page.getByTestId('battle-area').screenshot({ path: `${SHOTS}/battle-fan-3-vs-14.png` });
 
   // breeding tightens instead: 12 cards fit inside the cell, the offset shrinks below the
   // battle's (12: with the desktop tiers × 0.9 nine cards fit untightened)
-  for (const c of s.deck.slice(12, 24))
+  for (const c of s.deck.slice(17, 29))
     await send(page, {
       type: 'moveCard',
       seat: 0,
@@ -2424,7 +2439,8 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
       .click();
     await expect(handCards(page)).toHaveCount(5);
 
-    // layout: back + title at the left edge, the dropdown centred, "Rematch?" at the right edge (ADR-063)
+    // layout: back + title at the left edge, the dropdown centred, "Restart" (#143) and the friends
+    // button (ADR-075) at the right edge
     const nav = page.getByRole('navigation', { name: 'Page' });
     const bar = (await nav.boundingBox())!;
     const back = (await page.getByRole('button', { name: 'Back' }).boundingBox())!;
@@ -2437,7 +2453,10 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
     expect(title.x).toBeGreaterThan(back.x + back.width);
     expect(title.x - (back.x + back.width)).toBeLessThanOrEqual(16);
     expect(Math.abs(sel.x + sel.width / 2 - (bar.x + bar.width / 2))).toBeLessThanOrEqual(2);
-    expect(bar.x + bar.width - (newGame.x + newGame.width)).toBeLessThanOrEqual(20);
+    const friends = (await nav.getByTestId('friends-button').boundingBox())!;
+    expect(friends.x).toBeGreaterThanOrEqual(newGame.x + newGame.width);
+    expect(friends.x - (newGame.x + newGame.width)).toBeLessThanOrEqual(16);
+    expect(bar.x + bar.width - (friends.x + friends.width)).toBeLessThanOrEqual(20);
     await page.waitForTimeout(1500); // title decode effect finished
     await nav.screenshot({ path: `${SHOTS}/test-header-1920.png` });
 
@@ -2464,18 +2483,18 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
     await expect(trigger).toBeFocused();
     await expect(trigger.getByTestId('chevron-down')).toHaveCount(1);
 
-    // keyboard: open, arrow down to the next deck (the first starter, Gallantmon), Enter → the game restarts with it
+    // keyboard: open, arrow down to the next deck (the first starter), Enter → the game restarts with it
     await trigger.press('Enter');
     await expect(list).toBeVisible();
     // focus moves onto the selected option first (async), then the arrows walk the list
     await expect(list.getByRole('option', { name: 'Fixture Deck' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(list.getByRole('option', { name: GALLANTMON_DECK })).toBeFocused();
+    await expect(list.getByRole('option', { name: FIRST_STARTER_DECK })).toBeFocused();
     await page.keyboard.press('Enter');
     const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
     await expect(page.getByRole('dialog', { name: 'Start a new game?' })).toHaveCount(0);
-    await expect(trigger).toHaveText(GALLANTMON_DECK);
-    await expect.poll(async () => (await session(page)).deckName).toBe(GALLANTMON_DECK);
+    await expect(trigger).toHaveText(FIRST_STARTER_DECK);
+    await expect.poll(async () => (await session(page)).deckName).toBe(FIRST_STARTER_DECK);
     // the new game asks for the mulligan (modal: the header waits for the decision)
     await expect(keep).toBeVisible();
     await keep.getByRole('button', { name: 'Keep' }).click();
@@ -2507,8 +2526,8 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
     );
     await page.goto('/playground');
     const trigger = page.getByRole('combobox', { name: 'Deck' });
-    await expect(trigger).toHaveText(GALLANTMON_DECK);
-    await expect.poll(async () => (await session(page)).deckName).toBe(GALLANTMON_DECK);
+    await expect(trigger).toHaveText(FIRST_STARTER_DECK);
+    await expect.poll(async () => (await session(page)).deckName).toBe(FIRST_STARTER_DECK);
     await page
       .getByRole('dialog', { name: 'Keep this hand?' })
       .getByRole('button', { name: 'Keep' })
@@ -2818,7 +2837,7 @@ const layoutWidth = (l: Locator) =>
   l.evaluate((e) => (e as unknown as { offsetWidth: number }).offsetWidth);
 
 /** Hand / opponent-hand card boxes, left → right on screen. */
-async function arch(page: Page, testId: 'hand' | 'opp-hand') {
+async function handRow(page: Page, testId: 'hand' | 'opp-hand') {
   const boxes = await page
     .getByTestId(testId)
     .locator(':scope > *')
@@ -2838,7 +2857,7 @@ for (const [w, h] of [
   [1024, 520],
   [1366, 599],
 ] as const)
-  test(`compact landscape ${w}×${h}: one tilted table of two fields with side columns, flat hands as arches, controls flat at the edges`, async ({
+  test(`compact landscape ${w}×${h}: one tilted table of two fields with side columns, flat hands as straight rows, controls flat at the edges`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: w, height: h });
@@ -2865,7 +2884,7 @@ for (const [w, h] of [
     expect(field.y - (oppBox.y + oppBox.height)).toBeLessThanOrEqual(5);
     expect(oppBox.y).toBeGreaterThanOrEqual(0);
     expect(oppBox.y).toBeLessThanOrEqual(40);
-    // the hand arches hang off the edges (human 2026-10-25): thin strips below / above the fields
+    // the hands lie at the edges: thin strips below / above the fields
     expect(h - bottom(field)).toBeGreaterThanOrEqual(30);
     expect(h - bottom(field)).toBeLessThanOrEqual(48);
     // no bottom row, no deck tools, no reveal button on the deck
@@ -2982,7 +3001,7 @@ for (const [w, h] of [
     expect(right(handCell)).toBeLessThanOrEqual(avatar.x + 1);
     // (the own egg deck may run a few px past the screen edge, #139)
     expect(egg.x).toBeLessThan(w - 40);
-    // the arch is centred over the battle area again
+    // the hand is centred over the battle area
     expect(Math.abs(centre(handCell).x - centre(battle).x)).toBeLessThanOrEqual(2);
     await expect(page.getByTestId('player-badge')).toBeVisible();
     // the security cards turned sideways (landscape), sized to the column width
@@ -3044,56 +3063,34 @@ for (const [w, h] of [
       expect(b.y).toBeGreaterThanOrEqual(0);
     }
     expect(oAvatar.x).toBeGreaterThanOrEqual(right(oHand) - 1);
-    // the hands stay flat; own arch rises from the bottom (centre higher), the opponent's hangs
-    // from the top (centre lower)
+    // the hands stay flat; the own one a straight row peeking out of its strip (human 2026-12-25;
+    // `compact-hand.spec.ts`)
     await expect(page.locator('[data-cell="hand"]')).toHaveCSS('transform', 'none');
     await expect(page.locator('[data-opp-cell="hand"]')).toHaveCSS('transform', 'none');
-    const mine = await arch(page, 'hand');
-    expect(mine[2]!.y).toBeLessThan(mine[0]!.y - 3);
-    expect(mine[2]!.y).toBeLessThan(mine[4]!.y - 3);
-    // hanging off the bottom edge, its top 70 % visible
-    expect(h - mine[2]!.y).toBeGreaterThanOrEqual(mine[2]!.height * 0.45);
-    expect(mine[2]!.y + mine[2]!.height).toBeGreaterThan(h);
-    // the opponent's hand: a tiny straight row in the strip above their field (no arch)
-    const theirs = await arch(page, 'opp-hand');
+    const mine = await handRow(page, 'hand');
+    expect(mine).toHaveLength(5);
+    for (const c of mine) {
+      expect(Math.abs(c.y - mine[0]!.y)).toBeLessThanOrEqual(0.5);
+      expect(c.y).toBeGreaterThanOrEqual(bottom(battle));
+      expect(bottom(c)).toBeGreaterThan(h);
+    }
+    // the opponent's hand: a tiny straight row in the strip above their field
+    const theirs = await handRow(page, 'opp-hand');
     expect(theirs).toHaveLength(5);
     for (const c of theirs) {
       expect(Math.abs(c.y - theirs[0]!.y)).toBeLessThanOrEqual(0.5);
       expect(c.height).toBeLessThanOrEqual(32);
       expect(c.y).toBeGreaterThanOrEqual(0);
     }
-    await expect(page.locator('[data-opp-cell="hand"] [data-arc]')).toHaveCount(0);
     expect(bottom(theirs[0]!)).toBeLessThanOrEqual(oppBox.y + 6);
-    // no control row: the flat memory honeycomb left of the table (human 2026-11-15, #140); the
+    // no control row: the flat memory column left of the table (`compact-memory.spec.ts`); the
     // phase button at the table's right edge, lying in the table plane (human 2026-10-25)
     expect(await page.getByTestId('board-controls').boundingBox()).toBeNull();
     const memory = page.getByRole('group', { name: 'Memory' });
-    // the side column keeps its 30 px (the honeycomb overhangs it as an overlay)
-    expect(await layoutWidth(memory.locator('xpath=..'))).toBe(30);
-    await expectHoneycomb(page);
+    // the side column keeps its 30 px (the pointer overhangs it as an overlay)
+    expect(await layoutWidth(memory)).toBe(30);
     await expectPhaseOnPlane(page);
     await expect(memory).toHaveCSS('transform', 'none');
-    // memory 0, own 3, opponent 5 (#140 screenshots)
-    await expect(page.getByRole('button', { name: 'Memory 0', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await page.screenshot({ path: `${SHOTS}/compact-${w}x${h}-memory-0.png` });
-    await page.getByRole('button', { name: 'Memory -5', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Memory -5', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(
-      page.getByRole('button', { name: 'Memory -3', exact: true }).locator('xpath=..'),
-    ).toHaveAttribute('data-lit', 'true');
-    await page.screenshot({ path: `${SHOTS}/compact-${w}x${h}-memory-opp5.png` });
-    await page.getByRole('button', { name: 'Memory 3', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Memory 3', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await page.screenshot({ path: `${SHOTS}/compact-${w}x${h}-memory-own3.png` });
     console.log(
       `[compact ${w}×${h}] tilt ${tilt.toFixed(1)}deg own field ${field.height.toFixed(1)} opponent field ${oppBox.height.toFixed(1)}`,
     );
@@ -3170,92 +3167,37 @@ test.describe('compact landscape 667×375', () => {
     await expect(handle).toHaveAttribute('aria-expanded', 'false');
   });
 
-  for (const n of [5, 12])
-    test(`hand arch with ${n} cards: flat, centre higher than the ends, turned along the arc, pointers only on the cards`, async ({
-      page,
-    }) => {
-      await fillHand(page, n);
-      const cell = (await page.locator('[data-cell="hand"]').boundingBox())!;
-      const battle = (await page.locator('[data-cell="battle"]').boundingBox())!;
-      // over the battle area's span, rising from the bottom edge
-      expect(cell.x).toBeGreaterThanOrEqual(battle.x - 2);
-      expect(right(cell)).toBeLessThanOrEqual(right(battle) + 2);
-      expect(Math.abs(bottom(cell) - 371)).toBeLessThanOrEqual(1);
-      const cards = await arch(page, 'hand');
-      expect(cards).toHaveLength(n);
-      const mid = cards[Math.floor((n - 1) / 2)]!;
-      expect(mid.y).toBeLessThan(cards[0]!.y - 4);
-      expect(mid.y).toBeLessThan(cards.at(-1)!.y - 4);
-      // the arch hangs off the bottom edge (human 2026-10-25): about half the centre card visible
-      expect(375 - mid.y).toBeGreaterThanOrEqual(mid.height * 0.45);
-      expect(bottom(mid)).toBeGreaterThan(375 + mid.height * 0.15);
-      // the avatar right of the hand cell, never over the hand cell
-      const avatar = (await page.locator('[data-cell="avatar"]').boundingBox())!;
-      expect(avatar.x).toBeGreaterThanOrEqual(right(cell) - 1);
-      // compressed into the span: never wider than the cell (+ the turned ends' slack)
-      expect(cards[0]!.x).toBeGreaterThanOrEqual(cell.x - 16);
-      expect(right(cards.at(-1)!)).toBeLessThanOrEqual(right(cell) + 16);
-      for (let i = 1; i < n; i++) expect(cards[i]!.x).toBeGreaterThan(cards[i - 1]!.x);
-      // turned along the arc: the left end leans left, the right end right
-      const angle = async (el: Locator) => {
-        // `matrix(a, b, c, d, e, f)` → rotation atan2(b, a)
-        const t = await el.evaluate(
-          (e) =>
-            (
-              globalThis as unknown as { getComputedStyle: (e: unknown) => { transform: string } }
-            ).getComputedStyle(e).transform,
-        );
-        const [a, b] = t
-          .slice(t.indexOf('(') + 1, -1)
-          .split(',')
-          .map(Number);
-        return (Math.atan2(b!, a!) * 180) / Math.PI;
-      };
-      const own = handCards(page);
-      // the hand runs left → right on screen (the deck right of the arch since #135; before,
-      // right → left): its first card is the left end
-      expect(await angle(own.first())).toBeLessThan(-1);
-      expect(await angle(own.last())).toBeGreaterThan(1);
-      // the cell lets pointers through beside the cards (the battle area is underneath): probe the
-      // first spot near the cell's top edge outside every card's box (2026-10-29: the cards sit
-      // 15 px higher, so a fixed spot may hit one). Since the arch sits 5 px higher (2026-11-15,
-      // #137) and the cell is narrower (#136), 12 cards cover the cell's whole top edge: the
-      // probe runs for the short hand only.
-      await expect(page.getByTestId('hand')).toHaveCSS('pointer-events', 'none');
-      await expect(own.first()).toHaveCSS('pointer-events', 'auto');
-      if (n === 5) {
-        const probeY = cell.y + 3;
-        let probeX = cell.x + 10; // the battle area starts a few px inside the cell
-        while (
-          probeX < right(cell) &&
-          cards.some((c) => probeX >= c.x - 1 && probeX <= right(c) + 1 && probeY >= c.y - 1)
-        )
-          probeX += 2;
-        expect(probeX).toBeLessThan(right(cell));
-        expect(
-          await page.evaluate<string | null>(
-            `document.elementFromPoint(${probeX}, ${probeY})?.closest('[data-testid="battle-area"]')?.getAttribute('data-testid') ?? null`,
-          ),
-        ).toBe('battle-area');
-      }
-      await page.screenshot({ path: `${SHOTS}/compact-667x375-hand-${n}.png` });
-    });
-
   test('hand cards keep hover details, tap details and the hand menu', async ({ page }) => {
+    await extendHand(page);
     const card = handCards(page).nth(2);
     const b = (await card.boundingBox())!;
     await page.mouse.click(b.x + b.width / 2, b.y + 20, { button: 'right' });
     await expect(page.getByRole('menu', { name: 'Hand card' })).toBeVisible();
     await page.keyboard.press('Escape');
     await page.mouse.click(b.x + b.width / 2, b.y + 20);
-    await expect(page.getByTestId('dialog-details-box')).toBeVisible();
+    const box = page.getByTestId('dialog-details-box');
+    await expect(box).toBeVisible();
+    // a phone held sideways (human 2026-12-25, #151): image left, details right, no toggle
+    await expect(box).toHaveAttribute('data-layout', 'side');
+    const overlay = page.getByTestId('board-dialog-backdrop');
+    await expect(overlay.getByRole('switch')).toHaveCount(0);
+    const [i, t, o] = [
+      (await box.locator('> img').boundingBox())!,
+      (await box.locator('> div').boundingBox())!,
+      (await overlay.boundingBox())!,
+    ];
+    expect(i.width / i.height).toBeCloseTo(0.7, 2);
+    expect(t.x).toBeGreaterThanOrEqual(i.x + i.width + 8);
+    expect(t.width).toBeGreaterThan(i.width);
+    expect(i.y).toBeGreaterThanOrEqual(o.y);
+    expect(i.y + i.height).toBeLessThanOrEqual(o.y + o.height);
+    expect(t.x + t.width).toBeLessThanOrEqual(o.x + o.width);
+    await page.screenshot({ path: `${SHOTS}/compact-667x375-details-side.png` });
   });
 
   test('UNSUSPEND ALL: vertical, right of the phase button on the table plane, which does not move', async ({
     page,
   }) => {
-    // (no drag from the arch: its end card is mostly below the edge and the drag helper's
-    // scroll-into-view would shift the locked page)
     await send(page, {
       type: 'moveCard',
       seat: 0,
@@ -3375,19 +3317,21 @@ test.describe('compact landscape 667×375', () => {
       >;
     // (16: the free-space drops below the deck / egg deck take three more cards)
     await fillHand(page, 16);
+    const cell = (await page.locator('[data-cell="hand"]').boundingBox())!;
+    await extendHand(page);
     const uidOf = (l: Locator) => l.getAttribute('data-uid');
     // hand → battle
     await drag(page, handCards(page).first(), page.getByTestId('battle-area'), { x: 40, y: 30 });
     await expect(stacks(page)).toHaveCount(1);
-    // hand → the battle area right above the arch's sunken end: the hand's drop rect (its cell)
-    // is only the strip below the field + 4 px high (human 2026-10-25), so this is battle area
-    const cell = (await page.locator('[data-cell="hand"]').boundingBox())!;
+    // hand → the battle area right above the hand cell, only the strip below the field high, so
+    // this is battle area, also under the extended cards
     const field = (await page.getByTestId('own-field').boundingBox())!;
     expect(cell.y).toBeGreaterThanOrEqual(bottom(field) - 6);
     expect(cell.height).toBeLessThan(50);
-    await drag(page, handCards(page).first(), page.locator('[data-cell="hand"]'), {
-      x: 4,
-      y: -8,
+    const area = (await page.getByTestId('battle-area').boundingBox())!;
+    await drag(page, handCards(page).first(), page.getByTestId('battle-area'), {
+      x: cell.x + 4 - area.x,
+      y: cell.y - 8 - area.y,
     });
     await expect(stacks(page)).toHaveCount(2);
     // onto a stack
@@ -3407,7 +3351,7 @@ test.describe('compact landscape 667×375', () => {
       page.getByTestId('breeding-area'),
     );
     await expect.poll(async () => (await state()).breedingArea?.cards.length ?? 0).toBe(1);
-    // battle (breeding) → hand: dropped onto the arch's cards (in the strip below the battle area)
+    // battle (breeding) → hand: dropped onto the hand's cards (in the strip below the battle area)
     const handBefore = await handCards(page).count();
     await drag(
       page,
@@ -3415,7 +3359,9 @@ test.describe('compact landscape 667×375', () => {
       handCards(page).nth(4),
     );
     await expect(handCards(page)).toHaveCount(handBefore + 1);
-    // hand → security top and under
+    // hand → security top and under (the drag from the field collapsed the hand)
+    await expect(page.getByTestId('hand')).toHaveAttribute('data-extended', 'false');
+    await extendHand(page);
     let uid = await uidOf(handCards(page).first());
     await drag(page, handCards(page).first(), page.getByTestId('security-pile'));
     await expect(page.getByTestId('security-count')).toHaveText('6');
@@ -3724,7 +3670,8 @@ test.describe('touch drag threshold vs long press', () => {
       });
 
       const start = async (page: Page) => {
-        // the centre hand card, a point inside its visible part
+        // the centre hand card, a point inside its visible part (compact: extended first)
+        if (h < 600) await extendHand(page);
         const card = handCards(page).nth(2);
         const b = (await card.boundingBox())!;
         const cdp = await page.context().newCDPSession(page);
@@ -4191,9 +4138,9 @@ test.describe('rotate screen on portrait phones (human 2026-10-25)', () => {
     expect(
       await handCards(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-uid'))),
     ).toEqual(before.hand.map((c) => c.uid));
-    await expect(page.getByRole('button', { name: 'Memory 3', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+    await expect(page.getByRole('slider', { name: 'Memory' })).toHaveAttribute(
+      'aria-valuenow',
+      '3',
     );
     await expect(page.locator('html')).toHaveAttribute('data-game-lock', 'true');
     await page.waitForTimeout(300);
@@ -4637,7 +4584,8 @@ test.describe('compact: the whole strip below the battle area is the hand drop z
           await expect(handCards(page)).toHaveCount(before + 1);
           expect((await dev(page)).hand.findIndex((c) => c.uid === deckTop)).toBe(expected);
         }
-        // just above the strip (over the raised hand cards for 12): the battle area
+        // just above the strip (over the extended hand cards): the battle area
+        await extendHand(page);
         const stacksBefore = await stacks(page).count();
         const handBefore = await handCards(page).count();
         const a = (await handCards(page).first().boundingBox())!;
@@ -4657,6 +4605,7 @@ test.describe('compact: the whole strip below the battle area is the hand drop z
     await page.setViewportSize({ width: 667, height: 375 });
     await loggedIn(page);
     await startGame(page, 'own');
+    await extendHand(page);
     const own = (await dev(page)).hand.length;
     const opp = (await page.locator('[data-opp-cell="hand"]').boundingBox())!;
     const a = (await handCards(page).first().boundingBox())!;

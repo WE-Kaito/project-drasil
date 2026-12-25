@@ -79,7 +79,7 @@
     overscroll-behavior: none;
   }
   /* `clip`, not `hidden`, on the body: no scroll container at all, so focus / scroll-into-view of
-     a clipped card (the compact hand arch) cannot move the page (human 2026-10-27). The html keeps
+     a clipped card (the compact hand) cannot move the page (human 2026-10-27). The html keeps
      `hidden`, which propagates to the viewport. */
   html[data-game-lock] body {
     overflow: clip;

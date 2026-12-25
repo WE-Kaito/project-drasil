@@ -2,6 +2,7 @@ import { useId, useSyncExternalStore } from 'react';
 import { showCardBackOnError } from '../../../data/sleeves';
 import { useCards } from '../../../data/useCards';
 import { cardSelectionStore } from '../../../state/cardSelectionStore';
+import { LANDSCAPE_PHONE_QUERY } from '../../../state/compact';
 import { useStackDetails } from '../../../state/useStackDetails';
 import { useMediaQuery } from '../../../state/useMediaQuery';
 import { GlassDialog } from '../../atoms/GlassDialog';
@@ -11,10 +12,19 @@ import { lookupCard } from './shownCard';
 
 const close = () => cardSelectionStore.setSelected(null);
 
+// The dialog's content height: 90dvh (or the board box, `--dialog-content-max`) minus the 3rem top
+// row and the 0.75rem bottom padding.
+const BOX_MAX_H = 'max-h-[min(calc(90dvh-2px-3.75rem),var(--dialog-content-max,100dvh))]';
+const BOX_H = 'h-[min(calc(90dvh-2px-3.75rem),var(--dialog-content-max,100dvh))]';
+const IMAGE = 'rounded-[10px] object-contain drop-shadow-[0_0_3px_#060e18]';
+
 /**
  * Below `md` (or the given media `query`; the deck editor uses it below xl) there is no details column: tapping a card selects it and this dialog shows the
  * selected card with the image/details toggle in its top row; closing clears the selection
  * (divergence #5). Both views share one fixed box, so toggling never resizes the dialog.
+ * On a phone held sideways (`LANDSCAPE_PHONE_QUERY`, human 2026-12-25, divergence #151) there is
+ * no toggle: the image (left) and the details (right, scrolling) lie side by side in a wider
+ * dialog as high as the screen allows.
  */
 export function CardDetailsDialog({
   query = '(max-width: 767px)',
@@ -31,6 +41,7 @@ export function CardDetailsDialog({
   suppress?: boolean;
 }) {
   const narrow = useMediaQuery(query);
+  const sideBySide = useMediaQuery(LANDSCAPE_PHONE_QUERY);
   const { selectedId, selectedUid, detailsView } = useSyncExternalStore(
     cardSelectionStore.subscribe,
     cardSelectionStore.getSnapshot,
@@ -47,15 +58,26 @@ export function CardDetailsDialog({
       onClose={close}
       labelledBy={nameId}
       tone="dark"
-      header={card && <DetailsViewToggle view={detailsView} />}
+      size={sideBySide ? 'wide' : 'md'}
+      header={card && !sideBySide && <DetailsViewToggle view={detailsView} />}
     >
-      {card && (
-        // One fixed box for both views: the 7:10 image box (capped by the dialog's 90dvh minus the
-        // 3rem top row and 0.75rem bottom padding). The image fills it, the details scroll in it.
-        <div
-          data-testid="dialog-details-box"
-          className="aspect-[7/10] max-h-[min(calc(90dvh-2px-3.75rem),var(--dialog-content-max,100dvh))] w-full"
-        >
+      {card && sideBySide && (
+        <div data-testid="dialog-details-box" data-layout="side" className={`flex gap-3 ${BOX_H}`}>
+          <img
+            src={card.imgUrl}
+            alt={card.name}
+            onError={showCardBackOnError}
+            className={`aspect-[7/10] h-full w-auto shrink-0 ${IMAGE}`}
+          />
+          <div className="scrollbar-none h-full min-w-0 flex-1 overflow-y-auto overscroll-contain">
+            <CardDetails card={card} nameId={nameId} inherited={inherited} linked={linked} />
+          </div>
+        </div>
+      )}
+      {card && !sideBySide && (
+        // One fixed box for both views: the 7:10 image box (capped by the dialog's content
+        // height). The image fills it, the details scroll in it.
+        <div data-testid="dialog-details-box" className={`aspect-[7/10] w-full ${BOX_MAX_H}`}>
           {detailsView === 'image' ? (
             <>
               <h2 id={nameId} className="sr-only">
@@ -65,7 +87,7 @@ export function CardDetailsDialog({
                 src={card.imgUrl}
                 alt={card.name}
                 onError={showCardBackOnError}
-                className="size-full rounded-[10px] object-contain drop-shadow-[0_0_3px_#060e18]"
+                className={`size-full ${IMAGE}`}
               />
             </>
           ) : (

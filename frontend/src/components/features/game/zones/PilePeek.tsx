@@ -58,7 +58,8 @@ function PeekSlot({ pile }: { pile: PeekPile }) {
  * the piles (human 2026-11-15, #135; before: bottom-left) — its right edge is `--table-side-r` +
  * the breeding column (`--col-w`) + the 4 px gap; the plane turns about the own field's bottom
  * edge (`--pivot-bottom`), so that corner keeps its place on screen — deck left of egg deck like
- * the piles (#135, `compact:flex-row-reverse`), side by side, above the hand arch.
+ * the piles (#135, `compact:flex-row-reverse`), side by side, above the collapsed hand (the
+ * extended hand covers their lower part).
  */
 export function PilePeekLayer() {
   return (

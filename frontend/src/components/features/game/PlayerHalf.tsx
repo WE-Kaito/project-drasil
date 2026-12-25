@@ -91,7 +91,7 @@ const tablePlane =
  * down to the board edge). Outside the field's right edge, in the right side column: the egg deck
  * centred on the seam between breeding area and deck, below it the avatar down to the board
  * edge. The opponent's mirrored vertically only (human 2026-10-25: same columns, rows flipped).
- * The hand is not part of the field: it stays flat (an arch over the battle area, `Hand`).
+ * The hand is not part of the field: it stays flat (`Hand`).
  */
 function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode }) {
   return (
@@ -125,8 +125,8 @@ function Field({ mirrored, children }: { mirrored: boolean; children: ReactNode 
  * column on the same side as the own) with read-only zones. No deck tools column (human 2026-10-27: the deck's reveal button sits on the
  * deck, mill is in the deck menu), so the hand takes the width. Cells are sized by
  * the grid only; from md the upper row is an fr row. Compact landscape (ADR-041): the half has no
- * box; its `Field` is a tilted grid and the hand a flat arch at the board edge (own: bottom,
- * rising; opponent: top, hanging down), the avatar in the right side column beside the breeding
+ * box; its `Field` is a tilted grid and the hand a flat row at the board edge (own: bottom,
+ * a peek that extends on a tap; opponent: top), the avatar in the right side column beside the breeding
  * column (#135).
  */
 export function PlayerHalf({
@@ -184,7 +184,7 @@ export function PlayerHalf({
           <div
             {...cell('battle')}
             ref={marker('battleArea')}
-            className="min-h-0 min-w-0 overflow-hidden [grid-area:battle]"
+            className="min-h-0 min-w-0 overflow-hidden [grid-area:battle] compact:overflow-visible"
           >
             <z.Battle />
           </div>
@@ -282,13 +282,12 @@ export function PlayerHalf({
           {(mirrored || spectator) && <HiddenPeekLayer seat={seat} />}
         </Field>
         {/*
-        Compact landscape: the hand is flat and leaves the grid — an arch centred over the battle area's
-        span, at the board edge (own: rising from the bottom, opponent:
-        hanging from the top; the opponent's edges follow the projected far edge, `--far-scale`).
-        The cell lets pointers through; only the cards take them (`Hand`). It is only
-        `--hand-drop-h` high (the strip below the field + 4 px); the cards stand on its bottom and
-        overflow it. As a drop target the cell's rect is not used: `BoardDnd` takes the whole strip
-        below the battle area's rendered rect (human 2026-10-26).
+        Compact landscape: the hand is flat and leaves the grid, over the battle area's span at the
+        board edge (own: the strip below the field, `--pivot-bottom` high, the board's whole width
+        and above the side columns while extended, `Hand`; opponent: at the top, its edges follow
+        the projected far edge, `--far-scale`). The cell lets pointers through. As a drop target
+        its rect is not used: `BoardDnd` takes the whole strip below the battle area's rendered rect
+        (human 2026-10-26).
       */}
         <div
           {...cell('hand')}
@@ -296,7 +295,7 @@ export function PlayerHalf({
             'min-h-0 min-w-0 overflow-hidden [grid-area:hand] compact:pointer-events-none compact:absolute compact:z-30 compact:overflow-visible',
             mirrored
               ? 'compact:top-0 compact:h-(--opp-hand-drop-h) compact:right-[calc(var(--table-side-r)+var(--far-battle-edge))] compact:left-[calc(var(--table-side)+var(--far-battle-edge))]'
-              : 'compact:bottom-0 compact:h-(--hand-drop-h) compact:left-[calc(var(--table-side)+var(--col-w)+4px)] compact:right-[calc(var(--table-side-r)+var(--col-w)+4px)]',
+              : 'compact:bottom-0 compact:h-(--pivot-bottom) compact:left-[calc(var(--table-side)+var(--col-w)+4px)] compact:right-[calc(var(--table-side-r)+var(--col-w)+4px)] compact:has-[[data-extended=true]]:inset-x-0 compact:has-[[data-extended=true]]:z-[45]',
           )}
         >
           <z.Hand />

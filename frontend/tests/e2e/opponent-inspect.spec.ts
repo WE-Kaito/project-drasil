@@ -7,7 +7,15 @@ import {
   startedGame,
   type GameScenario,
 } from './colyseusMock';
-import { APPMON, CARDS, FIXTURE_DECK, dealSoloSecurity, loggedIn, startGame } from './gameFixtures';
+import {
+  APPMON,
+  CARDS,
+  FIXTURE_DECK,
+  dealSoloSecurity,
+  extendHand,
+  loggedIn,
+  startGame,
+} from './gameFixtures';
 
 /*
  * Opponent cards (human 2026-11-05, divergence #92): every face-up opponent card is inspectable
@@ -232,7 +240,7 @@ async function expectVisibleGlow(img: ReturnType<Page['locator']>, what = '') {
     // hit-test the centre and four points halfway to the edges (inside the image also when the
     // compact table tilts it): the image is on top there, not a neighbour
     const at = (fx: number, fy: number) => [r.left + r.width * fx, r.top + r.height * fy];
-    // (the compact hand arch reaches past the screen edge by design: only on-screen points count)
+    // (the compact hand reaches past the screen edge by design: only on-screen points count)
     const points = [
       at(0.5, 0.5),
       at(0.25, 0.5),
@@ -295,6 +303,8 @@ for (const size of [
         s.players[0].hand[0]!.uid,
       ];
       for (const uid of cases) {
+        // collapsed, the compact hand shows only the cards' tops
+        if (size.touch && uid === cases.at(-1)) await extendHand(page);
         await send(page, { type: 'addHighlight', seat: 0, cardId: uid, kind: 'target' });
         await expectVisibleGlow(cardImg(page, uid), `case ${cases.indexOf(uid)}`);
       }

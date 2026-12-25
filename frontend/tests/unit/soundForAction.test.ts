@@ -352,29 +352,30 @@ describe('soundForAction', () => {
   });
 
   describe('gauges', () => {
-    it("setMemory → memory-plus / memory-minus from each viewer's side", () => {
-      // seat 0 gains: plus for seat 0, minus for seat 1
+    it('setMemory → memory-minus for both viewers, whichever way the memory goes (human 2026-12-25)', () => {
+      // seat 0 gains
       expect(both(s, { type: 'setMemory', seat: 0, value: 3 })).toEqual([
-        'memory-plus',
+        'memory-minus',
         'memory-minus',
       ]);
-      // seat 0 spends: minus for seat 0, plus for seat 1
+      // seat 0 spends
       expect(both(s, { type: 'setMemory', seat: 0, value: -2 })).toEqual([
         'memory-minus',
-        'memory-plus',
-      ]);
-      // seat 1 acts (its own perspective): gaining 4 is plus for seat 1, minus for seat 0
-      expect(both(s, { type: 'setMemory', seat: 1, value: 4 })).toEqual([
-        'memory-plus',
         'memory-minus',
       ]);
-      expect(hear(s, { type: 'setMemory', seat: 1, value: 4 }, 0).sound).toBe('memory-minus');
-      // seat 1 hands memory over (its value negative): plus for seat 0
+      // seat 1 acts (its own perspective)
+      expect(both(s, { type: 'setMemory', seat: 1, value: 4 })).toEqual([
+        'memory-minus',
+        'memory-minus',
+      ]);
+      // seat 1 hands memory over (its value negative): a gain for seat 0, still memory-minus
       const at = play([{ type: 'setMemory', seat: 0, value: 2 }], s);
-      expect(hear(at, { type: 'setMemory', seat: 1, value: -5 }, 0).sound).toBe('memory-plus');
+      expect(hear(at, { type: 'setMemory', seat: 1, value: -5 }, 0).sound).toBe('memory-minus');
       expect(hear(at, { type: 'setMemory', seat: 1, value: -5 }, 1).sound).toBe('memory-minus');
-      // across zero, downwards for seat 0
+      // across zero
       expect(hear(at, { type: 'setMemory', seat: 0, value: -1 }, 0).sound).toBe('memory-minus');
+      // the value it already has: silent
+      expect(hear(at, { type: 'setMemory', seat: 0, value: 2 }, 0).sound).toBeNull();
     });
 
     it('phase and pass actions never change memory: their own sounds only', () => {

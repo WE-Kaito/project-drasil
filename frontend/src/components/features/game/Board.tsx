@@ -23,6 +23,7 @@ import { BoardDialogs } from './menus/BoardDialogs';
 import { PlayerHalf } from './PlayerHalf';
 import { usePilePeekGuard } from './pilePeek';
 import { useTableTilt } from './tableTilt';
+import { CompactMemoryBar } from './zones/CompactMemoryBar';
 import { MemoryBar, PhaseIndicator, UnsuspendAllButton, UnsuspendAllSlot } from './zones/Controls';
 import { useGameSession } from './useGameRelay';
 import { RevealFlight } from './zones/RevealFlight';
@@ -150,9 +151,9 @@ export function Board() {
               <PlayerHalf mirrored breedingEdge={compact ? null : <PhaseIndicator />} />
               {/*
               Compact landscape (ADR-041): no row — the row is `display: contents` and its parts
-              stand in the board's side columns beside the tilted table: the memory bar as a flat
-              vertical column on the left, the phase button (with UNSUSPEND ALL / PASS TURN right of
-              it, human 2026-11-15, #136) on the right, lying in the table's plane (unchanged by #96). Elsewhere the row holds only the memory
+              stand in the board's side columns beside the tilted table: the memory as a flat
+              column of numbers with a draggable pointer on the left (`CompactMemoryBar`), the
+              phase button (with UNSUSPEND ALL / PASS TURN right of it, human 2026-11-15, #136) on the right, lying in the table's plane (unchanged by #96). Elsewhere the row holds only the memory
               bar; the phase button and UNSUSPEND ALL sit in the breeding columns (`breedingEdge`).
             */}
               <div
@@ -179,7 +180,7 @@ export function Board() {
                     {compact && <PhaseIndicator />}
                   </div>
                 </div>
-                <MemoryBar />
+                {compact ? <CompactMemoryBar /> : <MemoryBar />}
               </div>
               <PlayerHalf breedingEdge={compact ? null : <UnsuspendAllSlot />} />
               {/* Revealed cards: a centred overlay over the board, only while a seat reveals. */}

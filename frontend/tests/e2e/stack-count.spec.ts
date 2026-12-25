@@ -33,7 +33,13 @@ function game(): GameState {
     return [...p.hand, ...p.deck].find((c) => c.cardId === cardId)!;
   };
   const stackOf = (seat: 0 | 1, size: number) => {
-    apply({ type: 'moveCard', seat, uid: find(seat, 'BT1-009').uid, to: { kind: 'newStack' } });
+    apply({
+      type: 'moveCard',
+      seat,
+      uid: find(seat, 'BT1-009').uid,
+      to: { kind: 'newStack' },
+      faceUp: true,
+    });
     const id = s.players[seat].battleArea.at(-1)!.id;
     for (let i = 1; i < size; i++)
       apply({
@@ -41,6 +47,7 @@ function game(): GameState {
         seat,
         uid: find(seat, 'BT1-009').uid,
         to: { kind: 'stack', stackId: id, position: 'top' },
+        faceUp: true,
       });
     return id;
   };
@@ -67,6 +74,7 @@ function game(): GameState {
       seat,
       uid: find(seat, 'BT1-009').uid,
       to: { kind: 'stack', stackId: s.players[seat].battleArea.at(-1)!.id, position: 'top' },
+      faceUp: true,
     });
   }
   return s;
@@ -118,12 +126,81 @@ async function expectSeat(page: Page, seat: 0 | 1) {
   await expect(stackEl(page, one).getByTestId('stack-count')).toHaveCount(0);
   await expectCorner(stackEl(page, two), '+1');
   await expectCorner(stackEl(page, STATE.players[seat].breedingArea!.id), '+1');
-  // ACE labels on every face-up stack card, not only the top (human 2026-11-15, #131)
+  // ACE chips on every face-up stack card, not only the top (human 2026-11-15, #131): only the
+  // overflow, "-4" (human 2026-12-25)
   const ace = stackEl(page, STATE.players[seat].battleArea.at(-1)!.id);
   await expect(ace.getByTestId('badge-ace')).toHaveCount(1);
-  await expect(ace.locator('.stack-card').first().getByTestId('badge-ace')).toHaveText('ACE-4');
+  await expect(ace.locator('.stack-card').first().getByTestId('badge-ace')).toHaveText('-4');
   await expect(ace.locator('.stack-card').last().getByTestId('badge-ace')).toHaveCount(0);
 }
+
+type Chip = {
+  left: number;
+  top: number;
+  radii: string[];
+  metal: boolean;
+  font: string;
+  shadow: string;
+  animation: string;
+  z: number;
+};
+type Banner = {
+  text: string;
+  h: number;
+  w: number;
+  cardW: number;
+  gap: number;
+  z: number;
+  countZ: number;
+  banners: number;
+};
+
+/** Layout numbers of a stack's ACE chip (page-side: the specs have no DOM lib). */
+const chipOf = (page: Page, id: string) =>
+  page.evaluate<Chip>(`(() => {
+    const el = document.querySelector('[data-stack-id="${id}"] [data-testid="badge-ace"]');
+    const cs = getComputedStyle(el);
+    return {
+      left: el.offsetLeft,
+      top: el.offsetTop,
+      radii: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius],
+      metal: cs.backgroundImage.includes('repeating-linear-gradient'),
+      font: getComputedStyle(el.firstElementChild).fontFamily,
+      shadow: cs.boxShadow,
+      animation: cs.animationName,
+      z: Number(cs.zIndex),
+    };
+  })()`);
+
+/** The name banner of a stack's top card and its place in that card's box. */
+const bannerOf = (page: Page, id: string) =>
+  page.evaluate<Banner>(`(() => {
+    const stack = document.querySelector('[data-stack-id="${id}"]');
+    const el = stack.querySelector('[data-testid="stack-name"]');
+    const card = el.offsetParent;
+    return {
+      text: el.textContent,
+      h: el.offsetHeight,
+      w: el.offsetWidth,
+      cardW: card.offsetWidth,
+      gap: card.offsetHeight - el.offsetTop - el.offsetHeight,
+      z: Number(getComputedStyle(el).zIndex),
+      countZ: Number(getComputedStyle(stack.querySelector('[data-testid="stack-count"]')).zIndex),
+      banners: stack.querySelectorAll('[data-testid="stack-name"]').length,
+    };
+  })()`);
+
+/** The level badge's distance from the card's bottom edge, and the card's height. */
+const levelOf = (page: Page, id: string) =>
+  page.evaluate<{ bottom: number; cardH: number; ace: string | null }>(`(() => {
+    const el = document.querySelector('[data-stack-id="${id}"] [data-testid="badge-level"]');
+    const card = el.closest('.stack-card');
+    return {
+      bottom: parseFloat(getComputedStyle(el).bottom),
+      cardH: card.offsetHeight,
+      ace: el.getAttribute('data-ace'),
+    };
+  })()`);
 
 for (const size of [
   { tag: 'desktop', width: 1440, height: 900 },
@@ -141,6 +218,66 @@ for (const size of [
       await expectSeat(page, 0);
       await page.mouse.move(1, 1);
       await page.screenshot({ path: `${SHOTS}/stack-count-${size.tag}.png` });
+    });
+
+    test('ACE chip "-4" on metal in the top-left corner; the level badge stays; name banner only on mobile', async ({
+      page,
+    }) => {
+      await loggedIn(page);
+      await installColyseusMock(page, scenario('seat'));
+      await page.goto(`/game/${GAME_ID}`);
+      const mobile = size.tag === 'mobile';
+      for (const seat of [0, 1] as const) {
+        const [three, , , aceStack] = STATE.players[seat].battleArea.map((x) => x.id) as [
+          string,
+          string,
+          string,
+          string,
+        ];
+        await expect(stackEl(page, aceStack)).toBeVisible();
+
+        // the chip: flush in its card's top-left corner, top-left / bottom-right rounded, the
+        // details' brushed metal, the ACE font, a static glow, under the badges and the "+X"
+        const chip = await chipOf(page, aceStack);
+        expect([chip.left, chip.top]).toEqual([0, 0]);
+        expect(chip.radii).toEqual(['5px', '0px', '5px', '0px']);
+        expect(chip.metal).toBe(true);
+        expect(chip.font).toContain('Sakana');
+        expect(chip.shadow).toContain('rgba(255, 255, 255');
+        expect(chip.animation).toBe('none');
+        expect(chip.z).toBeLessThan(10);
+
+        // the level badge sits where it sits on every card: no ACE offset any more
+        for (const id of [three, aceStack]) {
+          const level = await levelOf(page, id);
+          expect(level.ace).toBeNull();
+          const plain = level.cardH * 0.17 - 3;
+          expect(Math.abs(level.bottom - (mobile ? Math.max(plain, 14) : plain))).toBeLessThan(0.6);
+        }
+
+        // the name banner: mobile only, along the top card's bottom edge, under the "+X"
+        const name = stackEl(page, three).getByTestId('stack-name');
+        if (!mobile) {
+          await expect(name).toBeHidden();
+          continue;
+        }
+        await expect(name).toBeVisible();
+        const banner = await bannerOf(page, three);
+        expect(banner).toEqual({
+          text: 'Guilmon',
+          h: 13,
+          w: banner.cardW,
+          cardW: banner.cardW,
+          gap: 0,
+          z: 5,
+          countZ: 10,
+          banners: 1,
+        });
+      }
+      await page.mouse.move(1, 1);
+      await page
+        .getByTestId('battle-area')
+        .screenshot({ path: `${SHOTS}/ace-chip-${size.tag}.png`, scale: 'css' });
     });
   });
 }

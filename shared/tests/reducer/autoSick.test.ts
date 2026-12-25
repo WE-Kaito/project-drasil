@@ -1,7 +1,7 @@
 /**
  * Auto-SICK on play (human 2026-11-11, divergence #119): a Digimon played from the hand as a new
  * battle-area stack gets the SICK marker unless its main effect has a standalone ＜Rush＞; tamers
- * with DP (they attack like Digimon) too (human 2026-11-15).
+ * with DP too (human 2026-11-15), and every other tamer (human 2026-12-25).
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -34,6 +34,7 @@ const SICK_CARDS: Record<string, Card> = {
   NOEFF: def('NOEFF', { mainEffect: null }),
   OPT: def('OPT', { cardType: 'Option', mainEffect: '[Main] Draw 1.' }),
   DOPT: def('DOPT', { cardType: 'Digimon/Option', mainEffect: null }),
+  TRUSH: def('TRUSH', { cardType: 'Tamer', mainEffect: '＜Rush＞' }),
   // tamers with DP (legacy `isTamerWithDP` list)
   'BT12-092': def('BT12-092', { cardType: 'Tamer', mainEffect: '[On Play] Draw 1.' }),
   'BT17-087': def('BT17-087', { cardType: 'Tamer', mainEffect: '＜Rush＞' }),
@@ -74,8 +75,11 @@ describe('entersSick', () => {
     expect(entersSick(SICK_CARDS['BT12-092'])).toBe(true);
     expect(entersSick(SICK_CARDS['BT17-087'])).toBe(false);
   });
-  it('only cardType "Digimon" and tamers with DP; unknown cards never', () => {
-    expect(entersSick(SICK_CARDS.TAMER)).toBe(false);
+  it('every tamer, with the same ＜Rush＞ exception (human 2026-12-25)', () => {
+    expect(entersSick(SICK_CARDS.TAMER)).toBe(true);
+    expect(entersSick(SICK_CARDS.TRUSH)).toBe(false);
+  });
+  it('only cardType "Digimon" and "Tamer"; unknown cards never', () => {
     expect(entersSick(SICK_CARDS.OPT)).toBe(false);
     expect(entersSick(SICK_CARDS.EGG)).toBe(false);
     expect(entersSick(SICK_CARDS.DOPT)).toBe(false);
@@ -133,8 +137,13 @@ describe('moveCard hand → new battle stack', () => {
     expect(topKeywords(ok(board({ hand: [card('h', 'BT17-087')] }), toNew('h')))).toEqual([]);
   });
 
-  it('Tamer (without DP) / Option / Digimon-Option / Digi-Egg: no SICK', () => {
-    for (const id of ['TAMER', 'OPT', 'DOPT', 'EGG'])
+  it('a tamer without DP enters SICK too (human 2026-12-25)', () => {
+    expect(topKeywords(ok(board({ hand: [card('h', 'TAMER')] }), toNew('h')))).toEqual(['SICK']);
+    expect(topKeywords(ok(board({ hand: [card('h', 'TRUSH')] }), toNew('h')))).toEqual([]);
+  });
+
+  it('Option / Digimon-Option / Digi-Egg: no SICK', () => {
+    for (const id of ['OPT', 'DOPT', 'EGG'])
       expect(topKeywords(ok(board({ hand: [card('h', id)] }), toNew('h')))).toEqual([]);
   });
 
@@ -207,16 +216,25 @@ describe('no auto-SICK on other paths', () => {
 });
 
 describe('moveCards (choose mode) hand → new stacks', () => {
-  it('each Digimon without Rush gets SICK, the rest not', () => {
+  it('each Digimon / tamer without Rush gets SICK, the rest not', () => {
     const s = ok(
-      board({ hand: [card('a', 'PLAIN'), card('b', 'RUSH'), card('c', 'TAMER'), card('d', 'D2')] }),
-      { type: 'moveCards', seat: 0, uids: ['a', 'b', 'c', 'd'], to: { kind: 'newStack' } },
+      board({
+        hand: [
+          card('a', 'PLAIN'),
+          card('b', 'RUSH'),
+          card('c', 'TAMER'),
+          card('d', 'D2'),
+          card('e', 'OPT'),
+        ],
+      }),
+      { type: 'moveCards', seat: 0, uids: ['a', 'b', 'c', 'd', 'e'], to: { kind: 'newStack' } },
     );
     expect(p0(s).battleArea.map((st) => st.cards[0]!.modifiers.keywords)).toEqual([
       ['SICK'],
       [],
-      [],
       ['SICK'],
+      ['SICK'],
+      [],
     ]);
   });
 });

@@ -1,7 +1,8 @@
 /**
  * Card uid → DOM element, outside React state. `GameCard` fills it from its ref callback; the
  * `IndicatorLayer` reads positions from it and subscribes to hear when elements come and go (a card
- * moved to another zone re-registers under the same uid). Never a store hook, never React state.
+ * moved to another zone re-registers under the same uid) or change place. Never a store hook,
+ * never React state.
  */
 const elements = new Map<string, HTMLElement>();
 const listeners = new Set<() => void>();
@@ -34,6 +35,8 @@ export const cardRegistry = {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
+  /** Registered cards changed place without re-registering (the compact hand's two states). */
+  moved: notify,
   /** Test helper: number of registered cards. */
   size: () => elements.size,
 };

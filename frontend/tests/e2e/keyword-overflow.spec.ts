@@ -82,8 +82,6 @@ async function setup(page: Page) {
   };
 }
 
-const height = async (loc: Locator) => (await loc.boundingBox())!.height;
-
 async function expectPopover(page: Page, button: Locator, from: number, total: number) {
   const pop = page.getByTestId('keyword-popover');
   await expect(pop).toBeVisible();
@@ -98,11 +96,14 @@ async function expectPopover(page: Page, button: Locator, from: number, total: n
 
 for (const vp of [
   { name: 'desktop', width: 1440, height: 900, smallest: false },
-  // small cards (61×85 and below, up to 752 px high): from 3 keywords on only 1 + button
+  // small cards (61×85 and below, up to 752 px high): from 3 keywords on no tag at all, only the
+  // button with the total (human 2026-12-25; before: 1 + "+X")
   { name: 'compact', width: 844, height: 390, smallest: true },
 ]) {
-  // tags shown before the "+X" button (TopBadges `keywordsShown`, human 2026-11-15)
-  const shown = (n: number) => (vp.smallest ? (n >= 3 ? 1 : n) : n > 4 ? 3 : n);
+  // tags shown before the button (TopBadges `keywordsShown`, human 2026-11-15)
+  const shown = (n: number) => (vp.smallest ? (n >= 3 ? 0 : n) : n > 4 ? 3 : n);
+  // the button's text: "+X" for the rest, the bare total when no tag is shown
+  const label = (n: number) => (shown(n) === 0 ? `${n}` : `+${n - shown(n)}`);
   test.describe(`keyword overflow ${vp.width}×${vp.height}`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
@@ -111,11 +112,10 @@ for (const vp of [
     }) => {
       const { four, seven, opp } = await setup(page);
 
-      // Exactly 4: all shown, no button (small cards: 1 + "+3").
+      // Exactly 4: all shown, no button (small cards: no tag, the button reads "4").
       await expect(four.getByTestId('badge-keyword')).toHaveText(KW.slice(0, shown(4)));
       await expect(four.getByTestId('keyword-overflow')).toHaveCount(shown(4) < 4 ? 1 : 0);
-      if (shown(4) < 4)
-        await expect(four.getByTestId('keyword-overflow')).toHaveText(`+${4 - shown(4)}`);
+      if (shown(4) < 4) await expect(four.getByTestId('keyword-overflow')).toHaveText(label(4));
       // One column: every tag at the same right edge, stacked downwards.
       const boxes = await Promise.all(
         (await four.getByTestId('badge-keyword').all()).map(async (t) => (await t.boundingBox())!),
@@ -127,13 +127,21 @@ for (const vp of [
         expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
       }
 
-      // 7: the first 3 and "+4" (small cards: 1 and "+6"), 1.5× a tag's height.
+      // 7: the first 3 and "+4" (small cards: no tag and "7"), 1.5× a tag's height (16 px).
       await expect(seven.getByTestId('badge-keyword')).toHaveText(KW.slice(0, shown(7)));
       const button = seven.getByTestId('keyword-overflow');
-      await expect(button).toHaveText(`+${7 - shown(7)}`);
-      const ratio =
-        (await height(button.locator('.keyword-tag'))) /
-        (await height(seven.getByTestId('badge-keyword').first()));
+      await expect(button).toHaveText(label(7));
+      await expect(button).toHaveAttribute(
+        'aria-label',
+        shown(7) === 0 ? 'Show all 7 keywords' : `Show ${7 - shown(7)} more keywords`,
+      );
+      // Layout heights (the compact table is tilted, so rendered boxes are perspective-scaled);
+      // without a tag on the card the tags' 16 px stand in.
+      const layoutHeight = (loc: Locator) =>
+        loc.evaluate((el) => (el as unknown as { offsetHeight: number }).offsetHeight);
+      const tagHeight =
+        shown(7) > 0 ? await layoutHeight(seven.getByTestId('badge-keyword').first()) : 16;
+      const ratio = (await layoutHeight(button.locator('.keyword-tag'))) / tagHeight;
       expect(ratio).toBeGreaterThan(1.4);
       expect(ratio).toBeLessThan(1.6);
       await page.screenshot({ path: `${SHOTS}/keyword-overflow-${vp.name}-closed.png` });
@@ -167,10 +175,10 @@ for (const vp of [
       await page.mouse.up();
       expect((await players(page))[0].battleArea).toEqual(before[0].battleArea);
 
-      // Opponent: 6 → 3 tags + "+3" (small cards: 1 + "+5"), popover with all 6.
+      // Opponent: 6 → 3 tags + "+3" (small cards: no tag + "6"), popover with the rest / all 6.
       await expect(opp.getByTestId('badge-keyword')).toHaveCount(shown(6));
       const oppButton = opp.getByTestId('keyword-overflow');
-      await expect(oppButton).toHaveText(`+${6 - shown(6)}`);
+      await expect(oppButton).toHaveText(label(6));
       await oppButton.click();
       await expectPopover(page, oppButton, shown(6), 6);
       await page.screenshot({ path: `${SHOTS}/keyword-overflow-${vp.name}-opp-open.png` });

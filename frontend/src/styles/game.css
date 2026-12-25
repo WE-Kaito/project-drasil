@@ -137,8 +137,9 @@ html[data-dragging='true'] {
 
 /*
  * Stack fan: each card above the bottom one shows `--fan-step` of itself (18 % of the card height).
- * Battle areas: constant at every stack size (human 2026-10-23); tall fans make the cell scroll. Breeding (`.fan-fit`, a size container): the step shrinks with the
- * card count only as far as needed so the whole stack fits the cell height (`--n` = card count).
+ * Breeding (`.fan-fit`, a size container): the step shrinks with the card count only as far as
+ * needed so the whole stack fits the cell height (`--n` = card count). Battle areas: the same
+ * (`.battle-fit` below; human 2026-12-25, before a constant step in a scrolling cell).
  */
 .board-stack,
 .opp-stack {
@@ -152,6 +153,54 @@ html[data-dragging='true'] {
   --fan-step: min(
     calc(var(--card-h) * 0.18),
     calc((100cqh - var(--card-h)) / max(var(--n) - 1, 1))
+  );
+}
+/*
+ * Battle areas never scroll (human 2026-12-25, divergence #150): the cell (`.battle-fit`, a size
+ * container) keeps the board's card size as `--base-card-*`; its row (`.battle-fit-row`) rebinds
+ * `--card-w` / `--card-h` for everything inside it, shrinking the cards only as far as needed so
+ * all stacks fit the cell width. The row's width in card widths is `--fit-k`: `--m` stacks and
+ * `--m` − 1 gaps of 0.3 (1.3 m − 0.3), the two tilt clearances (2 × 0.2855, see `--tilt-x`; their
+ * 2 × 3 px and 1 px of rounding slack are taken off the cell width) and one link peek
+ * (`--peek-k`) per stack with linked cards (`--l`); all for a card at most 1.41 × as high as wide
+ * (every size tier is 1.39 … 1.404). A shrunk card is `min(base height, 1.41 × width)` high, so
+ * an unshrunk row keeps its tier's exact size. `--battle-card-w` is registered as a length so the
+ * container unit resolves once, on the row, against the cell. A fan too tall for the cell
+ * tightens its step like the breeding one, the row's padding (`--pad-t` / `--pad-b`) taken off.
+ */
+@property --battle-card-w {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+.battle-fit {
+  container-type: size;
+  --base-card-w: var(--card-w);
+  --base-card-h: var(--card-h);
+  --peek-k: 0.3525;
+}
+@media (max-height: 599px) {
+  .battle-fit {
+    --peek-k: 0.47;
+  }
+}
+.battle-fit-row {
+  --fit-k: calc(var(--m, 0) * 1.3 + 0.271 + var(--l, 0) * var(--peek-k));
+  --battle-card-w: min(var(--base-card-w), calc((100cqw - 7px) / var(--fit-k)));
+  --card-w: var(--battle-card-w);
+  --card-h: min(var(--base-card-h), calc(var(--card-w) * 1.41));
+  /* the tilt clearance of `.game-board`, for the row's own card size */
+  --tilt-x: calc((var(--card-h) * 0.5 - var(--card-w) * 0.134) / 2 + 3px);
+  --tilt-y: calc((var(--card-w) * 0.5 - var(--card-h) * 0.134) / 2 + 3px);
+}
+.battle-fit .board-stack,
+.battle-fit .opp-stack {
+  --fan-step: min(
+    calc(var(--card-h) * 0.18),
+    max(
+      0px,
+      calc((100cqh - var(--pad-t) - var(--pad-b) - var(--card-h) - 1px) / max(var(--n) - 1, 1))
+    )
   );
 }
 .board-stack > .stack-card:not(:first-child) {
@@ -258,8 +307,7 @@ html[data-dragging='true'] {
 
 /* Hand cards (human 2026-11-05): every card but the first lies over its predecessor, so the
    edge sits on that side: rows left → right, the card at its slot's left edge, so the card's
-   left side (compact too since the columns swapped, #135; before, its rows ran right → left with
-   the edge on the right side, card-local on the arch). Own and opponent hand. */
+   left side (compact too since the columns swapped, #135). Own and opponent hand. */
 .hand-row > [data-has-under] > .under-edge {
   background: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent) left / 1px
     100% no-repeat;
@@ -325,8 +373,8 @@ img[data-menu='opp'] {
   pointer-events: auto;
 }
 /*
- * Its wrapper rises too where that is a stacking context of its own (turned security cards, the
- * compact hand arch), so overlapping neighbours never cover the frame.
+ * Its wrapper rises too where that is a stacking context of its own (turned security cards), so
+ * overlapping neighbours never cover the frame.
  */
 [data-uid]:has(> img[data-card-target]),
 .security-turn-opp:has(> img[data-card-target]) {
@@ -742,12 +790,6 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
   box-shadow: var(--breeding-glow);
 }
 
-/* Thin scrollbar on the battle row (the hands overlap instead of scrolling). */
-.battle-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 224, 255, 0.35) transparent;
-}
-
 /* Security pile: a real, tightly fanned stack of face-down cards. */
 .security-stack {
   --overlap: 0.95;
@@ -830,7 +872,8 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
   transform: rotateY(180deg);
 }
 [data-flight-hidden],
-[data-flight-hidden] + .under-edge {
+[data-flight-hidden] + .under-edge,
+[data-flight-hidden] ~ .hand-name {
   visibility: hidden;
 }
 
@@ -844,12 +887,20 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
   --tilt-y: calc((var(--card-w) * 0.5 - var(--card-h) * 0.134) / 2 + 3px);
 }
 .tilt-pad {
-  padding: var(--tilt-y) var(--tilt-x);
   /* SICK (ADR-087): the swirl's artwork (a quarter card wide, centred 2 px inside the top-left corner) on
      a 30°-tilted top card reaches about 0.28 w above the untilted box; 0.125 w + 4 px on top of
      the tilt clearance leaves room for it (sized for the earlier 5 px outward offset, kept as
-     headroom); a tall fan scrolls without clipping it. */
-  padding-top: calc(var(--tilt-y) + var(--card-w) * 0.125 + 4px);
+     headroom). The fan fit (`.battle-fit`) takes both paddings off the cell height. */
+  --pad-t: calc(var(--tilt-y) + var(--card-w) * 0.125 + 4px);
+  --pad-b: var(--tilt-y);
+  padding: var(--pad-t) var(--tilt-x) var(--pad-b);
+}
+/* Compact (human 2026-12-25, divergence #150): half of both, the low fields need the height. */
+@media (max-height: 599px) {
+  .tilt-pad {
+    --pad-t: calc((var(--tilt-y) + var(--card-w) * 0.125 + 4px) / 2);
+    --pad-b: calc(var(--tilt-y) / 2);
+  }
 }
 
 /* Opponent stacks: the same fan as the own (column-reverse, top card uppermost); like the own
@@ -890,10 +941,10 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
  * same point — the own field's bottom edge, `--pivot-bottom` above the board bottom — so together
  * they are ONE continuous tilted plane narrowing upward. `useTableTilt` (tableTilt.ts) solves
  * `--table-tilt` so the plane fills the height between the pivot and `--opp-hand-reserve` below
- * the board top; 30deg is only the first-frame value. The memory honeycomb stands flat in the
- * left `--table-side` column, overhanging it (#140); the phase button with PASS TURN / UNSUSPEND ALL beside it lies in the right
+ * the board top; 30deg is only the first-frame value. The memory column stands flat in the
+ * left `--table-side` column, its pointer overhanging it (`CompactMemoryBar`); the phase button with PASS TURN / UNSUSPEND ALL beside it lies in the right
  * one (`--table-side-r`, two buttons wide, human 2026-11-15, divergence #136); the hands are flat
- * arches at the board edges.
+ * rows at the board edges.
  */
 @media (max-height: 599px) {
   .game-board {
@@ -901,13 +952,6 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
     --table-tilt: 30deg;
     --table-transform: perspective(var(--table-perspective)) rotateX(var(--table-tilt));
     --table-side: 30px;
-    /*
-     * The memory honeycomb's cell (human 2026-11-15, #140): 1.5 × the old straight column's
-     * button (21 of them in the board's height — 100dvh less the main's 2 × 4 px padding — less
-     * 20 px) + 1 px gap, at most 36 px. Its two half-columns (1.75 × 1.1547 cells) overhang the
-     * 30 px side column; no layout box changes.
-     */
-    --mem-cell: min(36px, (100dvh - 28px) / 21 * 1.5 + 1px);
     /* the right side column (human 2026-11-15, #136 / #138 / #139): a full-size egg deck's cell
        + 2 px and the opponent name's strip, less half a card; at least the phase button and the
        button beside it (2 × 28 px). The full-size egg deck and the avatar there are wider than
@@ -917,15 +961,13 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
     --plane-gap: 4px;
     --field-h: calc(var(--card-h) * 1.6 + 3.625rem);
     /*
-     * The strips below the own field and above the opponent's (human 2026-10-25: the arches hang
-     * far off the edges). Each strip holds its seat's trash (left column, divergence #135), its
-     * deck (right column, #139) and, in the right side column, the lower part of its avatar.
+     * The strips below the own field and above the opponent's (human 2026-10-25). Each
+     * strip holds its seat's trash (left column, divergence #135), its deck (right column, #139) and, in the right side column, the lower part of its avatar.
      */
     --pivot-bottom: 36px;
     --opp-hand-reserve: 28px;
-    /* the hand cells reach only 4 px into the fields (the own hand's drop target is the strip
-       below the battle area's rendered rect, `BoardDnd`) */
-    --hand-drop-h: calc(var(--pivot-bottom) + 4px);
+    /* the opponent's hand cell reaches 4 px into their field; the own one is exactly the strip
+       below the own field */
     --opp-hand-drop-h: calc(var(--opp-hand-reserve) + 4px);
     /* the breeding column (over the deck, right since divergence #135); the left column
        (security over the trash) is exactly as wide */
@@ -958,24 +1000,22 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
     );
     --far-battle-edge: calc(var(--far-side-edge) + (var(--col-w) + 4px) * var(--far-scale));
     /*
-     * Hand arch: the centre card sinks `--hand-sink` below the board bottom (human 2026-10-25:
-     * 30 % of the card, 2026-10-29: 15 px higher than the earlier + 15 px; about half of it
-     * stays visible, plus `--hand-lift` clear of the iOS home indicator), a card at the arch's
-     * end sinks `--hand-sag` more and turns `--hand-turn`. The whole arch sits `--hand-raise`
-     * higher (human 2026-11-15, divergence #137).
+     * Own hand (human 2026-12-25): collapsed, the cards' top `--hand-peek` stands above the board
+     * bottom — the play-cost circle (2 + 24 px) and 2 px, clear of the iOS home indicator
+     * (`--hand-lift`), at most the strip's height; extended, the row rises by `--hand-rise` to 70 %
+     * of the card + 5 px (the height of the centre card of the arch before).
      */
     --hand-lift: max(0px, env(safe-area-inset-bottom));
-    --hand-sink: calc(var(--card-h) * 0.3);
-    --hand-sag: calc(var(--card-h) * 0.3);
-    --hand-turn: 9deg;
-    --hand-raise: 5px;
+    --hand-peek: min(var(--pivot-bottom), 28px + var(--hand-lift));
+    --hand-rise: calc(var(--card-h) * 0.7 + 5px + var(--hand-lift) - var(--hand-peek));
     /* the opponent's hand: a tiny straight row inside its strip at the top edge */
     --opp-hand-card-h: calc(var(--opp-hand-drop-h) - 4px);
     --opp-hand-card-w: calc(var(--opp-hand-card-h) / 1.4);
   }
-  /* The battle rows keep clear of the hands' arches over their outer edges. */
-  .hand-clear.tilt-pad {
-    padding-bottom: calc(var(--tilt-y) + 1.5rem);
+  /* The extended hand spans the board: no zone hint around it (the cards are dragged out of it). */
+  [data-extended='true'][data-drop] {
+    box-shadow: none;
+    background-color: transparent;
   }
   /* compact only (human 2026-10-25): the opponent's hand as a tiny straight row in its strip */
   .opp-hand-small {
@@ -989,83 +1029,6 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
   .security-side {
     --card-w: var(--sec-card-w);
     --card-h: var(--sec-card-h);
-  }
-  /*
-   * `data-arc` = the card's place on the arch in tenths, −10 (left end) … 10 (right end), set by
-   * `Hand`; a quadratic sag and a linear turn along it. No per-card inline styles.
-   */
-  .hand-arc > [data-arc] {
-    transform-origin: 50% 100%;
-    transform: translateY(
-        calc(
-          var(--hand-sink) + var(--u) * var(--u) * var(--hand-sag) - var(--hand-lift) -
-            var(--hand-raise)
-        )
-      )
-      rotate(calc(var(--u) * var(--hand-turn)));
-  }
-  [data-arc='-10'] {
-    --u: -1;
-  }
-  [data-arc='-9'] {
-    --u: -0.9;
-  }
-  [data-arc='-8'] {
-    --u: -0.8;
-  }
-  [data-arc='-7'] {
-    --u: -0.7;
-  }
-  [data-arc='-6'] {
-    --u: -0.6;
-  }
-  [data-arc='-5'] {
-    --u: -0.5;
-  }
-  [data-arc='-4'] {
-    --u: -0.4;
-  }
-  [data-arc='-3'] {
-    --u: -0.3;
-  }
-  [data-arc='-2'] {
-    --u: -0.2;
-  }
-  [data-arc='-1'] {
-    --u: -0.1;
-  }
-  [data-arc='0'] {
-    --u: 0;
-  }
-  [data-arc='1'] {
-    --u: 0.1;
-  }
-  [data-arc='2'] {
-    --u: 0.2;
-  }
-  [data-arc='3'] {
-    --u: 0.3;
-  }
-  [data-arc='4'] {
-    --u: 0.4;
-  }
-  [data-arc='5'] {
-    --u: 0.5;
-  }
-  [data-arc='6'] {
-    --u: 0.6;
-  }
-  [data-arc='7'] {
-    --u: 0.7;
-  }
-  [data-arc='8'] {
-    --u: 0.8;
-  }
-  [data-arc='9'] {
-    --u: 0.9;
-  }
-  [data-arc='10'] {
-    --u: 1;
   }
 }
 

@@ -113,8 +113,7 @@ function fly(p: Planned) {
   const target = cardRegistry.get(p.uid);
   if (!(target instanceof HTMLImageElement) || !target.isConnected) return;
   const to = target.getBoundingClientRect();
-  // The visible size (a scaled fit, the tilt's projection); for a rotated card (the compact hand
-  // arch) its layout size, as the box of a rotated card is larger than the card.
+  // The visible size (a scaled fit, the tilt's projection); for a rotated card its layout size, as the box of a rotated card is larger than the card.
   const ow = target.offsetWidth;
   const oh = target.offsetHeight;
   const rotated = ow > 0 && oh > 0 && Math.abs(to.width / to.height - ow / oh) > 0.03;

@@ -95,7 +95,13 @@ test.describe('desktop 1440x900', () => {
     expect(f.x).toBeGreaterThanOrEqual(n.x + n.width);
     expect(Math.abs(f.y - n.y)).toBeLessThanOrEqual(1);
     expect(Math.abs(f.height - n.height)).toBeLessThanOrEqual(1);
-    expect(n.height).toBeLessThan(200);
+    // … i.e. the posts do not stretch it: it ends with its last tile
+    const last = (await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link')
+      .last()
+      .boundingBox())!;
+    expect(Math.abs(n.y + n.height - (last.y + last.height))).toBeLessThanOrEqual(1);
     const w = (await page.getByTestId('chat-window').boundingBox())!;
     expect(Math.abs(f.x + f.width - (w.x + w.width))).toBeLessThanOrEqual(1);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/home-feed-1440.png`, fullPage: true });

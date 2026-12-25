@@ -44,6 +44,7 @@ import { TopBadges } from './TopBadges';
 import { AVATAR_AREA, AVATAR_ROUND, AVATAR_SPRITE, BADGE, NAME_OPP, NAME_OWN } from './boardAvatar';
 import { halfPrefix, useHalfSide } from './halfSide';
 import { StackCount } from './StackCount';
+import { StackName } from './StackName';
 import { useBottomDiscordAvatar, useTopDiscordAvatar } from './useDiscordAvatars';
 import { OpponentAvatarMenu } from './OpponentAvatarMenu';
 import { useMe } from '../../../../data/useMe';
@@ -432,7 +433,7 @@ function ReadonlyStack({
       data-count={stack.cards.length}
       data-suspended={stack.suspended}
       data-highlight={targeted ? 'target' : undefined}
-      // `--n`: card count, for the breeding fit (`game.css`).
+      // `--n`: card count, for the fan fit (`game.css`).
       style={{ '--n': Math.max(stack.cards.length, 1) } as CSSProperties}
       data-linked={stack.linked.length > 0}
       className="opp-stack relative isolate flex shrink-0 flex-col-reverse items-start data-[linked=true]:pr-(--link-peek)"
@@ -454,6 +455,7 @@ function ReadonlyStack({
           <Face card={c} field />
           {i > 0 && <UnderEdge />}
           {/* the count first and a layer lower: everything on the card paints over it */}
+          {i === stack.cards.length - 1 && c.faceUp && <StackName cardId={c.cardId} />}
           {i === stack.cards.length - 1 && <StackCount under={i} />}
           {c.faceUp && <AceLabel cardId={c.cardId} />}
           {i === stack.cards.length - 1 && info && <TopBadges info={info} />}
@@ -482,8 +484,9 @@ function ReadonlyStack({
 /**
  * The other seat's battle area, left → right like the own (mirrored vertically only, human
  * 2026-10-25). The stacks stand on the centre-facing
- * (bottom) edge like the own ones, with the own fan (human 2026-10-25): the cell is a
- * `column-reverse` scroller, so tall fans grow away from the centre into scrollable space.
+ * (bottom) edge like the own ones, with the own fan (human 2026-10-25). Like the own cell it
+ * never scrolls (human 2026-12-25, divergence #150): the cards shrink to the cell width, tall
+ * fans tighten their step (`.battle-fit`, `game.css`).
  */
 export function OpponentBattle() {
   const side = useHalfSide();
@@ -495,15 +498,22 @@ export function OpponentBattle() {
       s.game.players[bottom ? s.seat : s.seat === 0 ? 1 : 0].battleArea.map((x) => x.id),
     ),
   );
+  const linked = useGameStore(
+    (s) =>
+      s.game.players[bottom ? s.seat : s.seat === 0 ? 1 : 0].battleArea.filter(
+        (x) => x.linked.length > 0,
+      ).length,
+  );
   return (
     <GlassTile tone="neutral" className="h-full min-w-0">
       <div
         data-testid={`${prefix}-battle`}
-        className="battle-scroll flex h-full min-h-0 flex-col-reverse overflow-auto overscroll-contain rounded-lg"
+        className="battle-fit flex h-full min-h-0 overflow-clip rounded-lg compact:overflow-visible"
       >
         <div
           data-testid={`${prefix}-battle-row`}
-          className="tilt-pad flex w-max min-w-full shrink-0 grow flex-row flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)] self-start"
+          style={{ '--m': ids.length, '--l': linked } as CSSProperties}
+          className="battle-fit-row tilt-pad flex size-full min-w-0 flex-row flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)]"
         >
           {ids.map((id) => (
             <ReadonlyStack key={id} stackId={id} zone="battleArea" />

@@ -112,16 +112,18 @@ export function addModifiers(
 }
 
 /**
- * Auto-SICK on play (human 2026-11-11, divergence #119): a Digimon (`cardType` exactly "Digimon")
- * or a tamer that attacks like a Digimon (`isTamerWithDp`, human 2026-11-15) played from the hand
- * as a new battle-area stack enters sick unless its main effect has ＜Rush＞
+ * Auto-SICK on play (human 2026-11-11, divergence #119): a Digimon or a tamer (`cardType` exactly
+ * "Digimon" / "Tamer"; every tamer since human 2026-12-25, before only the tamers with DP) played
+ * from the hand as a new battle-area stack enters sick unless its main effect has ＜Rush＞
  * as a standalone keyword (the same detection as the field keyword badges, so "gains ＜Rush＞"
  * prose does not count; inherited / link effects are not looked at).
  */
 export function entersSick(
   card: Pick<Card, 'cardType' | 'cardNumber' | 'mainEffect'> | undefined,
 ): boolean {
-  if (!card || (card.cardType !== 'Digimon' && !isTamerWithDp(card))) return false;
+  if (!card) return false;
+  if (card.cardType !== 'Digimon' && card.cardType !== 'Tamer' && !isTamerWithDp(card))
+    return false;
   return !extractStandaloneEffectKeywords(card.mainEffect).includes('Rush');
 }
 

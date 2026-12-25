@@ -835,6 +835,63 @@ test.describe('phone', () => {
   });
 });
 
+// A phone held sideways (human 2026-12-25, divergence #151): no image / details toggle.
+test.describe('landscape phone 667×375', () => {
+  test.use({ viewport: { width: 667, height: 375 } });
+
+  test('card details dialog: image left, details right, no toggle; portrait gets the toggle back', async ({
+    page,
+  }) => {
+    await loggedIn(page);
+    await page.goto('/decks/starter-gallantmon');
+    await expect(page.getByTestId('deck-stack')).toHaveCount(16);
+    await page.getByAltText('Gallantmon ST7-09').first().click();
+    const dialog = page.getByRole('dialog', { name: 'Gallantmon' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('switch')).toHaveCount(0);
+    const box = dialog.getByTestId('dialog-details-box');
+    await expect(box).toHaveAttribute('data-layout', 'side');
+    const img = box.getByRole('img', { name: 'Gallantmon' });
+    const text = box.locator('> div');
+    await expect(img).toBeVisible();
+    await expect(text.getByText('MAIN EFFECT')).toBeVisible();
+
+    const [i, t, b, d, close] = [
+      (await img.boundingBox())!,
+      (await text.boundingBox())!,
+      (await box.boundingBox())!,
+      (await dialog.boundingBox())!,
+      (await dialog.getByRole('button', { name: 'Close' }).boundingBox())!,
+    ];
+    // image left at 7:10 and as high as the box, the details right of it, filling the rest
+    expect(Math.abs(i.x - b.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(i.height - b.height)).toBeLessThanOrEqual(1);
+    expect(i.width / i.height).toBeCloseTo(0.7, 2);
+    expect(t.x).toBeGreaterThanOrEqual(i.x + i.width + 8);
+    expect(Math.abs(t.x + t.width - (b.x + b.width))).toBeLessThanOrEqual(1);
+    expect(t.width).toBeGreaterThan(i.width);
+    expect(Math.abs(t.height - b.height)).toBeLessThanOrEqual(1);
+    // wider than the portrait dialog (28rem) and inside the viewport; close button top right
+    expect(d.width).toBeGreaterThan(448);
+    expect(d.x).toBeGreaterThanOrEqual(0);
+    expect(d.x + d.width).toBeLessThanOrEqual(667);
+    expect(d.y).toBeGreaterThanOrEqual(0);
+    expect(d.y + d.height).toBeLessThanOrEqual(375);
+    expect(close.y + close.height).toBeLessThanOrEqual(b.y);
+    // the details scroll inside their column, the dialog itself does not
+    expect(await text.evaluate((el) => el.scrollHeight >= el.clientHeight)).toBe(true);
+    await expect(text).toHaveCSS('overflow-y', 'auto');
+    await page.screenshot({ path: `${SHOTS}/dialog-side-667x375.png` });
+
+    // turned upright: the toggle is back, one view at a time
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(detailsSwitch(dialog)).toBeVisible();
+    await expect(box).not.toHaveAttribute('data-layout', 'side');
+    await expect(dialog.getByRole('img', { name: 'Gallantmon' })).toBeVisible();
+    await expect(dialog.getByText('MAIN EFFECT')).toHaveCount(0);
+  });
+});
+
 // Title-bar format icons and the stats marquee (divergence #118).
 test.describe('deck window title bar: format icons and marquee', () => {
   const GALLANTMON_STARTER = STARTERS.find((d) => d.id === 'starter-gallantmon')!;

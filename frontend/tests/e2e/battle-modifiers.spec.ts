@@ -268,4 +268,37 @@ test.describe('modifier dialogs', () => {
       (await battleMenu(page)).getByRole('menuitem', { name: 'Clear Modifiers' }),
     ).toBeDisabled();
   });
+
+  test('"treated as" colours: a column centred on the left edge of the top card at half height (human 2026-12-25)', async ({
+    page,
+  }) => {
+    const used = new Set<string>();
+    const uid = await place(page, GUILMON, used);
+    await send(page, {
+      type: 'setModifiers',
+      seat: 0,
+      uid,
+      modifiers: { plusDp: 0, plusSecurityAttacks: 0, keywords: [], colors: ['Blue', 'Green'] },
+    });
+    const badge = page.getByTestId('battle-area').getByTestId('badge-colors');
+    await expect(badge).toHaveText('🔵🟢');
+    const img = (await page.locator(`img[data-card-uid="${uid}"]`).boundingBox())!;
+    const box = (await badge.boundingBox())!;
+    // the badge's centre lies on the card's left edge, at half the card's height
+    expect(Math.abs(box.x + box.width / 2 - img.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(box.y + box.height / 2 - (img.y + img.height / 2))).toBeLessThanOrEqual(0.5);
+    // every dot is centred on the edge, one under the other
+    const dots = await badge.locator('> span').evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { cx: r.x + r.width / 2, top: r.top, bottom: r.bottom };
+      }),
+    );
+    expect(dots).toHaveLength(2);
+    for (const d of dots) expect(Math.abs(d.cx - img.x)).toBeLessThanOrEqual(0.5);
+    expect(dots[1]!.top).toBeGreaterThanOrEqual(dots[0]!.bottom);
+    await page
+      .getByTestId('battle-area')
+      .screenshot({ path: `${SHOTS}/badge-colors-left-edge.png` });
+  });
 });

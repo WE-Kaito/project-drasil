@@ -86,9 +86,10 @@ test.describe('sound effects', () => {
     await page.getByRole('button', { name: 'Memory -2' }).click();
     await expect.poll(() => played(page)).toEqual(['memory-minus']);
     await page.getByRole('button', { name: 'Memory 2', exact: true }).click();
-    await expect.poll(() => played(page)).toEqual(['memory-minus', 'memory-plus']);
+    // a gain plays the same sound as a loss (human 2026-12-25)
+    await expect.poll(() => played(page)).toEqual(['memory-minus', 'memory-minus']);
     await page.getByRole('button', { name: 'Memory -2' }).click();
-    await expect.poll(() => played(page)).toEqual(['memory-minus', 'memory-plus', 'memory-minus']);
+    await expect.poll(() => played(page)).toEqual(['memory-minus', 'memory-minus', 'memory-minus']);
 
     // a card into the battle area, suspend by double click, attack indicator
     const s = await dev(page);
@@ -129,8 +130,9 @@ test.describe('sound effects', () => {
     const sounds = await played(page);
     expect(sounds[0]).toBe('pass-turn');
     expect(sounds).toContain('next-phase');
-    // the solo opponent leaves me 3 memory: a gain from my side
-    expect(sounds).toContain('memory-plus');
+    // the solo opponent leaves me 3 memory: a gain from my side, the one memory sound
+    expect(sounds).toContain('memory-minus');
+    expect(sounds).not.toContain('memory-plus');
   });
 
   test('choose mode (ADR-052): a batch from the trash dialog plays its sound once, no clicks', async ({

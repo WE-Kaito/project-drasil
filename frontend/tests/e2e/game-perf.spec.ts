@@ -52,13 +52,12 @@ test('hover sweep over 50 stacks at 6× CPU: no long task > 50 ms, zero card ren
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
   const area = page.getByTestId('battle-area');
   const box = (await area.boundingBox())!;
-  const y = box.y + box.height * 0.55;
-  // Sweep left → right; scroll the row in steps so every stack passes under the pointer.
-  const scrollWidth = await area.evaluate((el) => el.scrollWidth);
-  for (let scroll = 0; scroll < scrollWidth; scroll += Math.floor(box.width * 0.8)) {
-    await area.evaluate((el, left) => el.scrollTo({ left }), scroll);
-    for (let x = box.x + 10; x < box.x + box.width - 10; x += 20) await page.mouse.move(x, y);
-  }
+  // the cards stand on the bottom edge: sweep through their middle
+  const card = (await stacks.first().boundingBox())!;
+  const y = card.y + card.height / 2;
+  // Sweep left → right; the row never scrolls (the cards shrink to fit, divergence #150), so one
+  // pass in steps narrower than a shrunk card brings every stack under the pointer.
+  for (let x = box.x + 4; x < box.x + box.width - 4; x += 6) await page.mouse.move(x, y);
   await page.mouse.move(5, 5);
   await page.waitForTimeout(300);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });

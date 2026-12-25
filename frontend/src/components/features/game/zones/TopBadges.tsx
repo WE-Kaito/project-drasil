@@ -3,11 +3,13 @@ import type { TopCardInfo } from '../../../../state/topCardInfo';
 import { KeywordOverflow, KeywordTag } from './KeywordOverflow';
 
 /**
- * How many keyword tags a field card shows before the "+X" button (human 2026-11-15): all of up to
- * 4, else the first 3; with small cards (61×85 and below) all of up to 2, else the first 1.
+ * How many keyword tags a field card shows before the overflow button (human 2026-11-15): all of
+ * up to 4, else the first 3 and "+X"; with small cards (61×85 and below, the mobile view) all of
+ * up to 2, and from 3 on none at all: every keyword goes into the popover and the button shows
+ * the total ("4", not "+3"; human 2026-12-25, before: the first 1 and "+X").
  */
 export function keywordsShown(count: number, small: boolean): number {
-  if (small) return count >= 3 ? 1 : count;
+  if (small) return count >= 3 ? 0 : count;
   return count > 4 ? 3 : count;
 }
 
@@ -24,9 +26,9 @@ export const colorEmoji = (c: string) => COLOR_EMOJI[c] ?? '';
 
 /**
  * Badges over a stack's top card (legacy Card.tsx spans): DP top right (green above, pink below
- * the printed DP), security-attack modifier as a two-line "SA / +X" keyword-style tag left of the keyword column, "treated as" colours at the top
- * centre, keyword tags in one column down the right edge (all inside the card box, so fixed cells
- * never clip them; more than 4: the first 3 and a "+X" button opening all of them, divergence #134), level bottom left, ACE in the bottom-left corner. IMMUNE is a static baby-blue arc of light above the top edge, under every badge; SICK
+ * the printed DP), security-attack modifier as a two-line "SA / +X" keyword-style tag left of the keyword column, "treated as" colours centred on the
+ * left edge at half height (human 2026-12-25; before: top centre), keyword tags in one column down the right edge (all inside the card box, so fixed cells
+ * never clip them; more than 4: the first 3 and a "+X" button opening the rest, divergence #134; small cards from 3 on: only a button with the total), level bottom left (the ACE chip is `AceLabel`, top-left corner, under this layer). IMMUNE is a static baby-blue arc of light above the top edge, under every badge; SICK
  * (the looping `sick.png` APNG, ADR-087, divergence #128) at the top-left and TAUNT (a pulsing 💢)
  * at the top-right corner paint above all of them (human 2026-11-15). Pure presentation of the
  * precomputed info. The layer takes no pointer events; only the "+X" button does. Every badge is
@@ -70,10 +72,14 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
         <span
           aria-hidden
           data-testid="badge-colors"
-          className="absolute top-0.5 left-1/2 flex -translate-x-1/2 gap-0.5 text-[10px]"
+          // Centred on the card's left edge at half height (human 2026-12-25; before: top
+          // centre); several colours as a column, so every dot sits on the edge.
+          className="absolute top-1/2 left-0 flex -translate-1/2 flex-col items-center gap-0.5 text-[10px] leading-none"
         >
           {info.colors.map((c) => (
-            <span key={c}>{colorEmoji(c)}</span>
+            <span key={c} className="block">
+              {colorEmoji(c)}
+            </span>
           ))}
         </span>
       )}
@@ -82,10 +88,10 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
           aria-hidden
           data-testid="badge-level"
           data-mega={mega}
-          data-ace={info.ace !== null}
           // Flush with the card's left edge on black, square left / rounded right corners (human
-          // 2026-11-15); with an ACE label it keeps a gap above it.
-          className="absolute bottom-[calc(17%-3px)] left-0 rounded-r-[5px] bg-black p-[2px] font-awsum text-[13px] leading-none text-[ghostwhite] data-[mega=true]:bottom-[calc(7%-3px)] data-[ace=true]:bottom-[max(calc(17%-3px),21px)] data-[mega=true]:data-[ace=true]:bottom-[max(calc(7%-3px),21px)] min-[768px]:text-[15px]"
+          // 2026-11-15). An ACE card no longer moves it (human 2026-12-25: the ACE chip sits in the
+          // top-left corner); compact: at least 14 px up, above the name banner (`StackName`).
+          className="absolute bottom-[calc(17%-3px)] left-0 rounded-r-[5px] bg-black p-[2px] font-awsum text-[13px] leading-none text-[ghostwhite] data-[mega=true]:bottom-[calc(7%-3px)] min-[768px]:text-[15px] compact:bottom-[max(calc(17%-3px),14px)] compact:data-[mega=true]:bottom-[max(calc(7%-3px),14px)]"
         >
           <span className="text-[0.55em]">Lv.</span>
           {info.level}
@@ -148,7 +154,7 @@ export function TopBadges({ info }: { info: TopCardInfo }) {
                 <KeywordTag key={k} keyword={k} testId="badge-keyword" aria-hidden />
               ))}
               {shown < info.keywords.length && (
-                <KeywordOverflow keywords={info.keywords.slice(shown)} />
+                <KeywordOverflow keywords={info.keywords.slice(shown)} all={shown === 0} />
               )}
             </span>
           )}

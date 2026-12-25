@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../../../state/gameStore';
 import { GlassTile } from '../../../atoms/GlassTile';
@@ -6,15 +7,16 @@ import { StackView } from './StackView';
 
 /**
  * The one battle area (approved: no slots): stacks auto-arranged left → right (index 0 leftmost)
- * in one row that starts from the centre and spreads outward. The cell scrolls on both axes
- * (human 2026-10-23): the row (`battle-row`) is at least as big as the cell and grows with its
- * content — wider than the cell for many stacks (scrolls from the left, snap), taller for long
- * fans. The cell is a `column-reverse` flex box, so its scroll origin is the bottom: the stacks
- * stay anchored to the bottom edge and a growing fan extends upward into scrollable space.
- * Re-renders only when the stack order changes; each stack subscribes to its own content.
+ * in one row that starts from the centre and spreads outward, standing on the bottom edge. The
+ * cell never scrolls (human 2026-12-25, divergence #150; before it scrolled on both axes, human
+ * 2026-10-23): when the stacks no longer fit its width the row's cards shrink, and a fan too
+ * tall for it tightens its step (`.battle-fit` / `.battle-fit-row`, `game.css`; `--m` = stacks,
+ * `--l` = stacks with linked cards). Re-renders only when the stack order or the number of
+ * stacks with linked cards changes; each stack subscribes to its own content.
  */
 export function BattleArea() {
   const ids = useGameStore(useShallow((s) => s.battleArea.map((x) => x.id)));
+  const linked = useGameStore((s) => s.battleArea.filter((x) => x.linked.length > 0).length);
   return (
     <GlassTile tone="neutral" className="h-full min-w-0">
       <DropZone
@@ -23,11 +25,14 @@ export function BattleArea() {
         aria-label="Battle area"
         data-testid="battle-area"
         data-menu="battle"
-        className="drop-hint battle-scroll flex h-full min-h-0 snap-x flex-col-reverse overflow-auto overscroll-contain rounded-lg"
+        // compact: the halved row padding lets a turned card's corners reach past the cell, so it
+        // does not clip there (human 2026-12-25)
+        className="drop-hint battle-fit flex h-full min-h-0 overflow-clip rounded-lg compact:overflow-visible"
       >
         <div
           data-testid="battle-row"
-          className="tilt-pad hand-clear flex w-max min-w-full shrink-0 grow flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)] self-start"
+          style={{ '--m': ids.length, '--l': linked } as CSSProperties}
+          className="battle-fit-row tilt-pad flex size-full min-w-0 flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)]"
         >
           {ids.length === 0 && (
             <p className="pointer-events-none m-auto self-center text-sm text-white/40">

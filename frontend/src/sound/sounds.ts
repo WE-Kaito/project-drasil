@@ -6,7 +6,7 @@
  */
 export const SOUNDS = {
   'draw-card': { volume: 0.25 },
-  /** Not wired since 2026-10-29 (UI clicks → button-press-new, memory → memory-plus / -minus); file kept. */
+  /** Not wired since 2026-10-29 (UI clicks → button-press-new, memory → memory-minus); file kept. */
   'button-click': { volume: 0.35 },
   'reveal-card': { volume: 0.25 },
   'card-to-hand': { volume: 0.125 },
@@ -29,7 +29,8 @@ export const SOUNDS = {
   'modify-card': { volume: 1 },
   // Supplied by the human (2026-10-29), not legacy; volume of the button-click they replace.
   'button-press-new': { volume: 0.35 },
-  // Human 2026-10-29: plus at half, minus 25 % quieter than that 0.35.
+  // Human 2026-10-29: plus at half, minus 25 % quieter than that 0.35. Every memory change plays
+  // memory-minus since 2026-12-25 (human); memory-plus is not wired any more, the file is kept.
   'memory-plus': { volume: 0.175 },
   'memory-minus': { volume: 0.2625 },
   // Rematch restart (human 2026-11-07, ADR-063): the applied `resetGame` online, the /playground Rematch.

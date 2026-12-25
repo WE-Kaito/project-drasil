@@ -24,8 +24,9 @@ import type { SoundId } from './sounds';
  * Human rules (2026-10-29), for every route to the result: a security card revealed (to the reveal
  * area; a flip in security stays silent, human 2026-11-11) → security-reveal; anything into a trash → trash-card;
  * suspend / unsuspend (also unsuspend all) → suspend / unsuspend; any modifier change →
- * modify-card; anything into a hand except the `draw` action → card-to-hand; a memory change
- * from the viewer's side → memory-plus (own memory up) / memory-minus (down).
+ * modify-card; anything into a hand except the `draw` action → card-to-hand; any memory change
+ * → memory-minus, for both seats, whichever way it goes (human 2026-12-25; before: memory-plus
+ * when the viewer's own memory went up).
  */
 export function soundForAction(
   prev: GameState,
@@ -110,13 +111,11 @@ export function soundForAction(
       return null;
 
     // ---- shared gauges
-    case 'setMemory': {
-      // Human 2026-10-29: from the viewer's side — own memory up → plus, down → minus (the same
-      // action can be plus for one seat and minus for the other). Only `setMemory` changes memory;
-      // phase / pass actions never do, so they keep their own sounds.
-      const delta = memoryOf(next, viewer) - memoryOf(prev, viewer);
-      return delta > 0 ? 'memory-plus' : delta < 0 ? 'memory-minus' : null;
-    }
+    case 'setMemory':
+      // Human 2026-12-25: always the "losing memory" sound, whether the viewer gains or loses
+      // (before, human 2026-10-29: memory-plus for a gain from the viewer's side). Only
+      // `setMemory` changes memory; phase / pass actions never do, so they keep their own sounds.
+      return memoryOf(next, viewer) !== memoryOf(prev, viewer) ? 'memory-minus' : null;
     case 'nextPhase':
       return prev.phase === 'MAIN' ? 'pass-turn' : 'next-phase';
     // PASS TURN (#126): always a turn handover.

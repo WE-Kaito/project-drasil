@@ -2,20 +2,18 @@ import { expect, test } from '@playwright/test';
 import { SHOTS, loggedIn } from './gameFixtures';
 
 test('ascii wave canvas is a fixed, click-through layer and Digicode loads', async ({ page }) => {
-  await page.route('**/api/me', (route) =>
-    route.fulfill({
-      status: 401,
-      contentType: 'application/json',
-      body: '{"error":"unauthenticated"}',
-    }),
-  );
-  await page.goto('/login');
+  // every page but /login, which shows the particle egg instead (#146, login-particles.spec.ts)
+  await loggedIn(page);
+  await page.goto('/');
   const canvas = page.getByTestId('ascii-wave');
   await expect(canvas).toHaveCSS('position', 'fixed');
   await expect(canvas).toHaveCSS('pointer-events', 'none');
   await expect(canvas).toHaveAttribute('aria-hidden', 'true');
-  // the login button stays clickable above the canvas
-  await expect(page.getByRole('button', { name: 'Login with Discord' })).toBeVisible();
+  // the menu stays clickable above the canvas (trial: hit test without the click)
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Decks' })
+    .click({ trial: true });
 
   // test tsconfig has no DOM lib: reach `document` through globalThis
   const fontLoaded = await page.evaluate(async () => {

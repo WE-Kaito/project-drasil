@@ -17,8 +17,8 @@ export interface GlassDialogProps {
   className?: string;
   /** Left side of the top row, on the same row as the close button (which stays right). */
   header?: ReactNode;
-  /** Maximum width: `md` 28rem (default) or `lg` 56rem for picker grids. */
-  size?: 'md' | 'lg';
+  /** Maximum width: `md` 28rem (default), `wide` 42rem for two columns or `lg` 56rem for picker grids. */
+  size?: 'md' | 'wide' | 'lg';
   /**
    * `false` for a required decision: no close button, Escape and backdrop clicks do nothing
    * (`onClose` is never called; the owner closes it by setting `open` to false). Default `true`.
@@ -40,6 +40,8 @@ export interface GlassDialogProps {
   onEscape?: () => boolean;
   children: ReactNode;
 }
+
+const MAX_WIDTH = { md: 'max-w-md', wide: 'max-w-2xl', lg: 'max-w-4xl' } as const;
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -181,12 +183,7 @@ export function GlassDialog({
         // Size container: content can cap itself to the box (`--dialog-content-max`, e.g. card details).
         className="absolute inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/50 p-2 text-inherit [container-type:size] [--dialog-content-max:calc(100cqh-5.25rem)]"
       >
-        <div
-          className={cn(
-            'flex max-h-full w-[calc(100%-1rem)] flex-col',
-            size === 'lg' ? 'max-w-4xl' : 'max-w-md',
-          )}
-        >
+        <div className={cn('flex max-h-full w-[calc(100%-1rem)] flex-col', MAX_WIDTH[size])}>
           {panel}
         </div>
       </div>,
@@ -217,7 +214,7 @@ export function GlassDialog({
       onClick={(event) => dismissible && event.target === event.currentTarget && onClose()}
       className={cn(
         'm-auto max-h-[90dvh] w-[calc(100%-2rem)] overflow-visible bg-transparent p-0 text-inherit backdrop:bg-black/50',
-        size === 'lg' ? 'max-w-4xl' : 'max-w-md',
+        MAX_WIDTH[size],
       )}
     >
       {panel}

@@ -399,10 +399,20 @@ test.describe('game end with the Discord avatar', () => {
       discordAvatarUrl: DISCORD_AVATAR_URL,
     });
     await startGame(page, 'own');
+    // The fireball and the 400 ms burst are in the DOM only for their stage: an observer records
+    // them, a polling assertion can fall between two stages (page-side: the specs have no DOM lib).
+    await page.evaluate(`(() => {
+      const seen = (globalThis.__endSeen = { fireball: false, burst: false });
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="game-end-fireball"]')) seen.fireball = true;
+        if (document.querySelector('[data-testid="game-end-avatar-left"] .pixel-burst')) seen.burst = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    })()`);
     await send(page, { type: 'surrender', seat: 0 }); // /playground: no Surrender button
     // the opponent (right) wins: the fireball flies to the own round avatar, which bursts
-    await expect(page.getByTestId('game-end-fireball')).toBeAttached();
-    await expect(page.getByTestId('game-end-avatar-left').locator('.pixel-burst')).toBeAttached();
+    await expect
+      .poll(() => page.evaluate<{ fireball: boolean; burst: boolean }>('globalThis.__endSeen'))
+      .toEqual({ fireball: true, burst: true });
     await expect(page.getByTestId('game-end')).toHaveAttribute('data-stage', 'done');
     await expect(page.getByTestId('game-end-avatar-left')).toHaveAttribute('data-lost', 'true');
     await expectRoundEnd(page, 'left', DISCORD_AVATAR_URL, 'Tamer');

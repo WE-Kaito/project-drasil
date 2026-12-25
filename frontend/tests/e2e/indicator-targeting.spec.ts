@@ -1,5 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { dealSoloSecurity, loggedIn, SHOTS, startGame, type DevGame } from './gameFixtures';
+import {
+  dealSoloSecurity,
+  extendHand,
+  loggedIn,
+  SHOTS,
+  startGame,
+  type DevGame,
+} from './gameFixtures';
 
 /**
  * Attack / effect targeting (human 2026-10-27, ADR-048–050): "Attack…" / "Use effect on…" on an
@@ -108,6 +115,15 @@ async function centerIn(page: Page, target: Locator) {
   const r = (await target.boundingBox())!;
   return { x: r.x + r.width / 2 - board.x, y: r.y + r.height / 2 - board.y };
 }
+/**
+ * Clicks a zone in the middle of its top edge. Not in a corner of its bounding box: on the tilted
+ * compact table the zone is a trapezoid (the left column's far corner lies ≈ 12 px inside that
+ * box, divergence #135), so the box's corner is empty board and cancels the targeting.
+ */
+async function clickNearTop(zone: Locator) {
+  const { width } = (await zone.boundingBox())!;
+  await zone.click({ position: { x: width / 2, y: 4 }, force: true });
+}
 const near = (a: { x: number; y: number }, b: { x: number; y: number }, tol = 2) =>
   Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol;
 
@@ -138,8 +154,9 @@ for (const size of [
         .getAttribute('data-uid');
       const hand = (await own(page)).hand[0]!.uid;
       for (const uid of [f.under, breeding!, hand]) {
-        // The under card shows only its lowest strip below the top card; the compact hand arch
-        // only its top part (the page never scrolls, divergence #72).
+        // The under card shows only its lowest strip below the top card; the compact hand,
+        // extended, only its top part (the page never scrolls, divergence #72).
+        if (uid === hand && page.viewportSize()!.height < 600) await extendHand(page);
         const el = page.locator(`[data-uid="${uid}"]`).first();
         const box = (await el.boundingBox())!;
         await el.click({
@@ -252,7 +269,7 @@ for (const size of [
       const f = await setupField(page);
       await enter(page, f.top, 'attack');
       const sec = page.locator('[data-opp-cell="security"]');
-      await sec.click({ position: { x: 4, y: 4 }, force: true });
+      await clickNearTop(sec);
       await expect
         .poll(async () => (await own(page)).indicators[0]?.toCardId)
         .toBe('zone:1:security');
@@ -304,9 +321,7 @@ for (const size of [
       await page.screenshot({ path: `${SHOTS}/i-targeting-effect-${size.tag}.png` });
 
       // Effect on the opponent's trash.
-      await page
-        .locator('[data-opp-cell="trash"]')
-        .click({ position: { x: 3, y: 3 }, force: true });
+      await clickNearTop(page.locator('[data-opp-cell="trash"]'));
       await expect.poll(async () => (await own(page)).indicators[0]?.toCardId).toBe('zone:1:trash');
       await expect(page.locator('g[data-indicator][data-kind="effect"]')).toHaveCount(1);
       await expect(wrapper(page, f.top)).toHaveAttribute('data-effect-beam');

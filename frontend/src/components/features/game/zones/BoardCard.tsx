@@ -16,8 +16,6 @@ export interface BoardCardProps {
   /** Displayed face; defaults to the card's own (`hand` shows its cards face up to the owner). */
   faceUp?: boolean;
   stackId?: string;
-  /** Place on the compact hand arch (`data-arc`, game.css); hand cards only. */
-  arc?: number;
   /**
    * Field card with at least one card under it (stack, pile, security): a static 1 px dark edge on
    * its screen-bottom side (`under-edge`, game.css; the side follows the rotation in CSS).
@@ -50,7 +48,6 @@ export function BoardCard({
   menu,
   faceUp,
   stackId,
-  arc,
   under = false,
   field = false,
   className,
@@ -74,7 +71,6 @@ export function BoardCard({
       data-visible={shown}
       data-stack={stackId}
       data-dragging={isDragging}
-      data-arc={arc}
       data-has-under={under || undefined}
       aria-label={shown ? face.name : 'Face-down card'}
       className={cn(

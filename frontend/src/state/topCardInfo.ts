@@ -50,6 +50,10 @@ export function aceLabel(card: Pick<Card, 'aceEffect'> | undefined): string | nu
   return `ACE-${aceEffect[aceEffect.indexOf('-') + 1] ?? ''}`;
 }
 
+/** Only the overflow of that label ("-4"), as the field cards' ACE chip shows it; or null. */
+export const aceOverflow = (card: Pick<Card, 'aceEffect'> | undefined): string | null =>
+  aceLabel(card)?.slice(3) ?? null;
+
 const caches = {
   battleArea: new WeakMap<BoardStack, TopCardInfo | null>(),
   breedingArea: new WeakMap<BoardStack, TopCardInfo | null>(),

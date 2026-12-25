@@ -288,13 +288,16 @@ for (const size of [
       for (const stack of [opp, own]) {
         await expect(stack.getByTestId('overlay-taunt')).toHaveCount(1);
         await expect(stack.getByTestId('overlay-immune')).toHaveCount(1);
-        // small cards (61×85 and below: up to 752 px high) fold 3 keywords to 1 + "+2" (human
-        // 2026-11-15)
+        // small cards (61×85 and below: up to 752 px high) fold 3 keywords into the button
+        // alone, which reads the total "3" (human 2026-12-25; before: 1 tag + "+2")
         const small = size.height <= 752;
         await expect(stack.getByTestId('badge-keyword')).toHaveText(
-          small ? ['Piercing'] : ['Piercing', 'Blocker', 'Jamming'],
+          small ? [] : ['Piercing', 'Blocker', 'Jamming'],
         );
-        if (small) await expect(stack.getByTestId('keyword-overflow')).toHaveText('+2');
+        if (small) {
+          await expect(stack.getByTestId('keyword-overflow')).toHaveText('3');
+          await expectOnTop(stack.getByTestId('keyword-overflow'));
+        }
         for (const chip of await stack.getByTestId('badge-keyword').all()) await expectOnTop(chip);
         await expectOnTop(stack.getByTestId('badge-level'), true);
         // SICK and TAUNT paint above the DP and the security-attack shield (human 2026-11-15)

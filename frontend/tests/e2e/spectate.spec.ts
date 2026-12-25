@@ -457,6 +457,14 @@ test.describe('spectator view, compact 667×375', () => {
     await expect(page.getByTestId('spec-hand')).toBeAttached();
     await expect(page.getByTestId('opp-hand')).toBeAttached();
     await expect(page.getByTestId('hand')).toHaveCount(0);
+    // no names, no costs of the hidden hand cards
+    await expect(page.getByTestId('hand-name')).toHaveCount(0);
+    await expect(page.getByTestId('hand-cost')).toHaveCount(0);
+    // the memory pointer only shows the value: no drag, no focus stop, pointers pass through
+    const pointer = page.getByRole('slider', { name: 'Memory' });
+    await expect(pointer).toHaveAttribute('aria-disabled', 'true');
+    await expect(pointer).toHaveAttribute('tabindex', '-1');
+    await expect(pointer).toHaveCSS('pointer-events', 'none');
     await page.screenshot({ path: `${SHOTS}/spectator-compact-667.png` });
   });
 });

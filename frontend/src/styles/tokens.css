@@ -57,6 +57,9 @@
     rgba(94, 187, 245, 0.06) 100%
   );
   --glass-border-clear: rgba(255, 255, 255, 0.18);
+  /* the compact memory pointer (`CompactMemoryBar`, human 2026-12-25): the phones' clear-glass tint
+     at every pointer type, because the pointer has no backdrop blur that would set it off */
+  --glass-tint-knob: rgb(30 80 140 / 0.4);
   /* clear-glass row shadows (GlassRow, Quick Play pills): resting hairline highlight + drop
      shadow; the glowing state (hover / focus / selected) adds the inner and outer --glass-glow */
   --glass-row-shadow:

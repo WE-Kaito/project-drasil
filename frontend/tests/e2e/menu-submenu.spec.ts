@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { APPMON, loggedIn, startGame, type DevGame } from './gameFixtures';
+import { APPMON, extendHand, loggedIn, startGame, type DevGame } from './gameFixtures';
 
 /*
  * Card menus: the move destinations sit under one "Move to…" row (human 2026-11-03). Desktop: a
@@ -280,6 +280,7 @@ test.describe('compact touch drill-down', () => {
   test('long press → tap "Move to…" replaces the pane; Back returns; a destination closes all', async ({
     page,
   }) => {
+    await extendHand(page);
     await longPress(page, handCards(page).first());
     const menu = page.getByRole('menu', { name: 'Hand card' });
     await expect(menu).toBeVisible();

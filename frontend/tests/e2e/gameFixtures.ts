@@ -7,6 +7,7 @@ import {
   type Card,
   allowedFormats,
 } from '@drasil/shared';
+import { writeFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 
 /** Screenshot folder (outside the repo by default; override with E2E_SHOTS). */
@@ -114,6 +115,8 @@ export const FIXTURE_DECK = {
 /** Starter deck names come from the shared data (they carry set codes, e.g. "Gallantmon (ST-7)"). */
 export const starterName = (id: string) => STARTER_DECKS.find((d) => d.id === id)!.name;
 export const GALLANTMON_DECK = starterName('starter-gallantmon');
+/** The first starter of the list (newest first): the default without own decks. */
+export const FIRST_STARTER_DECK = STARTER_DECKS[0]!.name;
 
 const STARTERS = STARTER_DECKS.map((deck) => {
   const main = expandDeck(deck.main);
@@ -215,4 +218,42 @@ export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter')
     .getByRole('dialog', { name: 'Keep this hand?' })
     .getByRole('button', { name: 'Keep' })
     .click();
+}
+
+/** Compact: taps the collapsed own hand (its strip at the bottom edge) and waits until it is up. */
+export async function extendHand(page: Page) {
+  const hand = page.getByTestId('hand');
+  if ((await hand.getAttribute('data-extended')) !== 'true') {
+    const b = (await hand.boundingBox())!;
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  }
+  await expect(hand).toHaveAttribute('data-extended', 'true');
+  await handAtRest(page);
+}
+
+/** Waits for the end of the compact hand's rise / fall. */
+export const handAtRest = (page: Page) =>
+  page.evaluate(
+    `Promise.allSettled(document.querySelector('[data-testid="hand"]').getAnimations().map((a) => a.finished)).then(() => {})`,
+  );
+
+/**
+ * Serves the catalog with some cards changed (call after `loggedIn`, before the page opens), e.g.
+ * other colours or names. The shared `CARDS` stay as they are.
+ */
+export async function withCards(page: Page, changes: Record<string, Partial<Card>>) {
+  const cards = CARDS.map((c) => ({ ...c, ...changes[c.uniqueCardNumber] }));
+  await page.route('**/api/cards', (route) => route.fulfill(json(cards)));
+}
+
+/** A close-up (3×) of a page region. */
+export async function zoomShot(
+  page: Page,
+  clip: { x: number; y: number; width: number; height: number },
+  path: string,
+) {
+  const cdp = await page.context().newCDPSession(page);
+  const { data } = await cdp.send('Page.captureScreenshot', { clip: { ...clip, scale: 3 } });
+  await writeFile(path, Buffer.from(data, 'base64'));
+  await cdp.detach();
 }
