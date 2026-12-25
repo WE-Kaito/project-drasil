@@ -11,6 +11,7 @@ import {
   syncIfStale,
   type SyncDeps,
 } from '../src/cards/cardSync';
+import { UPSTREAM_CARDS_URL } from '../src/cards/mapUpstreamCard';
 import * as upstreamFixture from './fixtures/upstreamCards';
 
 const body = JSON.stringify([
@@ -31,8 +32,15 @@ function fakeDb(state: CardSyncState | null = null) {
 
 const log = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
 const now = new Date('2026-10-18T12:00:00Z');
-const okFetch = (text = body) =>
-  vi.fn(async () => new Response(text, { status: 200 })) as unknown as typeof fetch;
+/** The main list answers `text`; every extra list (ADR-093) answers `extra`, an empty list by default. */
+const okFetch = (text = body, extra: string | number = '[]') =>
+  vi.fn(async (url: string) =>
+    url === UPSTREAM_CARDS_URL
+      ? new Response(text, { status: 200 })
+      : typeof extra === 'number'
+        ? new Response('x', { status: extra })
+        : new Response(extra, { status: 200 }),
+  ) as unknown as typeof fetch;
 
 function deps(over: Partial<SyncDeps> = {}): SyncDeps {
   return { fetch: okFetch(), now: () => now, db: fakeDb(), log: log(), ...over };
@@ -49,7 +57,7 @@ describe('syncCards', () => {
     const [saved, state] = db.saveCards.mock.calls[0] as unknown as [Card[], CardSyncState];
     expect(saved.map((c) => c.uniqueCardNumber)).toEqual(['BT1-010', 'ST1-16']);
     expect(state).toMatchObject({ fetchedAt: now, count: 2 });
-    expect(state.sourceHash).toMatch(/^m2:[0-9a-f]{64}$/);
+    expect(state.sourceHash).toMatch(/^m3:[0-9a-f]{64}$/);
     expect(getCards()?.map((c) => c.uniqueCardNumber)).toEqual(['BT1-010', 'ST1-16']);
     expect(d.log.warn).toHaveBeenCalledWith(
       'cards: skipped malformed card',
@@ -101,7 +109,7 @@ describe('syncCards', () => {
   });
 
   it('same hash → no upsert, only fetched_at, store unchanged', async () => {
-    const sourceHash = sourceHashOf(body);
+    const sourceHash = sourceHashOf(body, '[]');
     const db = fakeDb({ fetchedAt: new Date(0), sourceHash, count: 2 });
     expect(await syncCards(deps({ db }))).toBe('unchanged');
     expect(db.saveCards).not.toHaveBeenCalled();
@@ -135,10 +143,59 @@ describe('syncCards', () => {
   });
 });
 
+describe('extra upstream lists (Alysion cards, human 2026-12-24, ADR-093)', () => {
+  const alysion = JSON.stringify([
+    { ...upstreamFixture.agumon, id: 'BD01-02', name: { english: 'Gemmon' } },
+    { ...upstreamFixture.agumon, name: { english: 'Agumon (extra)' } },
+  ]);
+
+  it('merges the extra list after the main list; the main list wins a shared id', async () => {
+    const d = deps({ fetch: okFetch(body, alysion) });
+    expect(await syncCards(d)).toBe('updated');
+    const [saved, state] = (d.db as ReturnType<typeof fakeDb>).saveCards.mock
+      .calls[0] as unknown as [Card[], CardSyncState];
+    expect(saved.map((c) => [c.uniqueCardNumber, c.name])).toEqual([
+      ['BT1-010', 'Agumon'],
+      ['ST1-16', expect.any(String)],
+      ['BD01-02', 'Gemmon'],
+    ]);
+    expect(state).toMatchObject({ count: 3, sourceHash: sourceHashOf(body, alysion) });
+    expect(state.sourceHash).not.toBe(sourceHashOf(body));
+  });
+
+  it('an extra list that fails or is no array is skipped: the main list still syncs', async () => {
+    for (const extra of [404, '{nope', '{"cards":[]}']) {
+      resetCardStore();
+      const d = deps({ fetch: okFetch(body, extra) });
+      expect(await syncCards(d)).toBe('updated');
+      const [saved, state] = (d.db as ReturnType<typeof fakeDb>).saveCards.mock
+        .calls[0] as unknown as [Card[], CardSyncState];
+      expect(saved.map((c) => c.uniqueCardNumber)).toEqual(['BT1-010', 'ST1-16']);
+      expect(state.sourceHash).toBe(sourceHashOf(body));
+      expect(d.log.warn).toHaveBeenCalledWith(
+        'cards: extra list skipped',
+        expect.stringContaining('PreparedAlysionCardsENG.json'),
+        expect.any(String),
+      );
+    }
+  });
+
+  it('only the extra list answering is still a failed sync', async () => {
+    const onlyExtra = vi.fn(async (url: string) =>
+      url === UPSTREAM_CARDS_URL
+        ? new Response('x', { status: 502 })
+        : new Response(alysion, { status: 200 }),
+    ) as unknown as typeof fetch;
+    const d = deps({ fetch: onlyExtra });
+    expect(await syncCards(d)).toBe('failed');
+    expect((d.db as ReturnType<typeof fakeDb>).saveCards).not.toHaveBeenCalled();
+  });
+});
+
 describe('mapping version (rarity, 2026-11-09)', () => {
   it('the stored hash covers the mapping version, not only the body', async () => {
     const { createHash } = await import('node:crypto');
-    expect(sourceHashOf(body)).toBe(`m2:${createHash('sha256').update(body).digest('hex')}`);
+    expect(sourceHashOf(body)).toBe(`m3:${createHash('sha256').update(body).digest('hex')}`);
     // a body stored under the old (plain) hash is re-mapped, not skipped
     const plain = createHash('sha256').update(body).digest('hex');
     const db = fakeDb({ fetchedAt: new Date(0), sourceHash: plain, count: 2 });
@@ -149,7 +206,7 @@ describe('mapping version (rarity, 2026-11-09)', () => {
   it('predatesMapping: the stored hash lacks the current mapping prefix', () => {
     expect(predatesMapping({ sourceHash: sourceHashOf(body) })).toBe(false);
     expect(predatesMapping({ sourceHash: 'a'.repeat(64) })).toBe(true);
-    expect(predatesMapping({ sourceHash: `m1:${'a'.repeat(64)}` })).toBe(true);
+    expect(predatesMapping({ sourceHash: `m2:${'a'.repeat(64)}` })).toBe(true);
     expect(predatesMapping(null)).toBe(true);
   });
 
@@ -162,7 +219,7 @@ describe('mapping version (rarity, 2026-11-09)', () => {
     const d = deps({ db, onCardsChanged });
     startCardSync(d);
     await vi.waitFor(() => expect(onCardsChanged).toHaveBeenCalled());
-    expect(d.fetch).toHaveBeenCalledTimes(1); // fresh fetchedAt, synced anyway
+    expect(d.fetch).toHaveBeenCalledTimes(2); // fresh fetchedAt, synced anyway (main + extra list)
     expect(db.saveCards).toHaveBeenCalledTimes(1);
     expect(getCards()?.find((c) => c.uniqueCardNumber === 'OLD-1')?.rarity).toBeNull();
   });
@@ -197,7 +254,7 @@ describe('24 h rule', () => {
     expect(fresh.fetch).not.toHaveBeenCalled();
     const stale = deps();
     await syncIfStale(stale);
-    expect(stale.fetch).toHaveBeenCalledTimes(1);
+    expect(stale.fetch).toHaveBeenCalledTimes(2); // main + extra list
   });
 });
 

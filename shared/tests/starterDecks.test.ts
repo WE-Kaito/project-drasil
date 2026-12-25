@@ -24,9 +24,11 @@ describe('STARTER_DECKS', () => {
     },
   );
 
-  it('lists the decks newest first: Eater, Hudie, Seven Code, Gaiamon, then ST-24 down to ST-7', () => {
+  it('lists the decks newest first: ST-25, ST-26, Eater, Hudie, Seven Code, Gaiamon, then ST-24 down to ST-7', () => {
     const labels = STARTER_DECKS.map((d) => d.name.match(/\(ST-(\d+)\)/)?.[1] ?? d.name);
     expect(labels).toEqual([
+      '25',
+      '26',
       'Eater',
       'Hudie',
       'Seven Code',
@@ -36,8 +38,15 @@ describe('STARTER_DECKS', () => {
     ]);
   });
 
-  it('Eater, Hudie, Seven Code and Gaiamon pass the deck rules (ready)', () => {
-    for (const id of ['starter-eater', 'starter-hudie', 'starter-seven-code', 'starter-gaiamon']) {
+  it('Rubeusdramon, Yukinamon, Eater, Hudie, Seven Code and Gaiamon pass the deck rules (ready)', () => {
+    for (const id of [
+      'starter-rubeusdramon',
+      'starter-yukinamon',
+      'starter-eater',
+      'starter-hudie',
+      'starter-seven-code',
+      'starter-gaiamon',
+    ]) {
       const deck = STARTER_DECKS.find((d) => d.id === id)!;
       expect(deckReadiness(expandDeck(deck.main), expandDeck(deck.egg)), deck.name).toBe('ready');
     }
@@ -73,6 +82,30 @@ describe('STARTER_DECKS', () => {
       { card: 'BT23-084_P2', count: 1 },
       { card: 'BT23-084_P1', count: 1 },
     ]);
+  });
+
+  it('Rubeusdramon and Yukinamon: sleeves, covers and Digi-Egg decks (human 2026-12-24)', () => {
+    const rubeus = STARTER_DECKS.find((d) => d.id === 'starter-rubeusdramon')!;
+    expect(rubeus).toMatchObject({
+      name: 'Rubeusdramon (ST-25)',
+      mainSleeveId: 'default-red',
+      eggSleeveId: 'tokomon',
+      coverCardNumber: 'ED01-09_P2',
+    });
+    expect(rubeus.egg).toEqual([{ card: 'ST25-01', count: 4 }]);
+    expect(rubeus.main[0]).toEqual({ card: 'ED01-09_P2', count: 1 });
+    const yukina = STARTER_DECKS.find((d) => d.id === 'starter-yukinamon')!;
+    expect(yukina).toMatchObject({
+      name: 'Yukinamon (ST-26)',
+      mainSleeveId: 'default-blue',
+      eggSleeveId: 'viximon',
+      coverCardNumber: 'ED01-10_P2',
+    });
+    expect(yukina.egg).toEqual([{ card: 'ST26-01', count: 4 }]);
+    expect(yukina.main[0]).toEqual({ card: 'ED01-10_P2', count: 1 });
+    // the Alysion numbers (BD / SD / ED) come from the extra upstream list (ADR-093)
+    for (const deck of [rubeus, yukina])
+      expect(deck.main.filter((e) => /^(BD|SD|ED)\d/.test(e.card)).length).toBeGreaterThan(5);
   });
 
   it('sleeves exist', () => {

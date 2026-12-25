@@ -627,9 +627,10 @@ test.describe('desktop 1440x900', () => {
     );
     const items = dialog.getByRole('list', { name: 'Matchups' }).getByRole('listitem');
     await expect(items).toHaveCount(STARTER_MATCHUPS.length);
-    await expect(items.first()).toHaveText('Eater vs Hudie');
-    await expect(items.nth(1)).toHaveText('Seven Code vs Gaiamon');
-    await expect(items.nth(2)).toHaveText(
+    await expect(items.first()).toHaveText('Rubeusdramon (ST-25) vs Yukinamon (ST-26)');
+    await expect(items.nth(1)).toHaveText('Eater vs Hudie');
+    await expect(items.nth(2)).toHaveText('Seven Code vs Gaiamon');
+    await expect(items.nth(3)).toHaveText(
       'Digimon Beatbreak (ST-23) vs Digimon Data Squad (ST-24)',
     );
     await expect(items.last()).toHaveText('Gallantmon (ST-7) vs UlforceVeedramon (ST-8)');

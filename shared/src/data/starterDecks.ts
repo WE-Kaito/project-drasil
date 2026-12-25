@@ -25,7 +25,9 @@ export type StarterDeckId =
   | 'starter-seven-code'
   | 'starter-gaiamon'
   | 'starter-eater'
-  | 'starter-hudie';
+  | 'starter-hudie'
+  | 'starter-rubeusdramon'
+  | 'starter-yukinamon';
 
 /** A premade deck every user can play or copy. Lives in code, not in the database. */
 export interface StarterDeck {
@@ -44,9 +46,11 @@ export const expandDeck = (list: readonly CardCount[]): string[] =>
   list.flatMap(({ card, count }) => Array<string>(count).fill(card));
 
 /**
- * Starter decks, newest first (human 2026-11-08): the community decks Eater and Hudie (card lists
- * from the human, 2026-11-09), Seven Code and Gaiamon (2026-11-08), then ST-24 down to ST-7. Every list shows them in this
- * order; nothing depends on an index. Inside a deck the order follows the published card lists.
+ * Starter decks, newest first (human 2026-11-08): Rubeusdramon (ST-25) and Yukinamon (ST-26) with
+ * their Digimon Alysion cards (BD / SD / ED numbers; card lists from the human, 2026-12-24), the
+ * community decks Eater and Hudie (card lists from the human, 2026-11-09), Seven Code and Gaiamon
+ * (2026-11-08), then ST-24 down to ST-7. Every list shows them in this order; nothing depends on
+ * an index. Inside a deck the order follows the published card lists.
  * Bonus packs/promotional cards not part of the playable 50-card main deck are omitted.
  * For newly added decks mainSleeveId uses "default" until matching sleeve assets/IDs are confirmed.
  * Card-list sources:
@@ -64,6 +68,60 @@ export const expandDeck = (list: readonly CardCount[]): string[] =>
  * https://world.digimoncard.com/products/deck/st-24/
  */
 export const STARTER_DECKS: readonly StarterDeck[] = [
+  {
+    id: 'starter-rubeusdramon',
+    name: 'Rubeusdramon (ST-25)',
+    mainSleeveId: 'default-red',
+    eggSleeveId: 'tokomon',
+    coverCardNumber: 'ED01-09_P2',
+    main: [
+      { card: 'ED01-09_P2', count: 1 },
+      { card: 'ST25-02', count: 4 },
+      { card: 'BD01-02', count: 4 },
+      { card: 'SD01-02', count: 4 },
+      { card: 'ST25-03', count: 4 },
+      { card: 'BD01-03', count: 4 },
+      { card: 'SD01-03', count: 2 },
+      { card: 'ST25-04', count: 4 },
+      { card: 'BD01-05', count: 2 },
+      { card: 'SD01-04', count: 4 },
+      { card: 'ED01-01', count: 4 },
+      { card: 'ST25-05', count: 2 },
+      { card: 'ST25-06', count: 2 },
+      { card: 'BD01-10', count: 4 },
+      { card: 'ED01-09', count: 1 },
+      { card: 'LM-027', count: 2 },
+      { card: 'P-035', count: 2 },
+    ],
+    egg: [{ card: 'ST25-01', count: 4 }],
+  },
+  {
+    id: 'starter-yukinamon',
+    name: 'Yukinamon (ST-26)',
+    mainSleeveId: 'default-blue',
+    eggSleeveId: 'viximon',
+    coverCardNumber: 'ED01-10_P2',
+    main: [
+      { card: 'ED01-10_P2', count: 1 },
+      { card: 'ST26-02', count: 4 },
+      { card: 'BD02-02', count: 4 },
+      { card: 'SD02-02', count: 4 },
+      { card: 'ST26-03', count: 4 },
+      { card: 'BD02-03', count: 2 },
+      { card: 'SD02-03', count: 4 },
+      { card: 'ST26-04', count: 4 },
+      { card: 'BD02-04', count: 2 },
+      { card: 'SD02-04', count: 4 },
+      { card: 'ED01-02', count: 4 },
+      { card: 'ST26-05', count: 2 },
+      { card: 'ST26-06', count: 2 },
+      { card: 'BD02-08', count: 4 },
+      { card: 'ED01-10', count: 1 },
+      { card: 'LM-028', count: 2 },
+      { card: 'P-036', count: 2 },
+    ],
+    egg: [{ card: 'ST26-01', count: 4 }],
+  },
   {
     id: 'starter-eater',
     name: 'Eater',

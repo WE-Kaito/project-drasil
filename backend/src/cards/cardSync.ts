@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import type { Card } from '@drasil/shared';
 import type { CardDb } from './cardDb';
 import { getCards, setCards } from './cardStore';
-import { CARD_MAPPING_VERSION, UPSTREAM_CARDS_URL, mapUpstreamCard } from './mapUpstreamCard';
+import {
+  CARD_MAPPING_VERSION,
+  UPSTREAM_CARDS_URL,
+  UPSTREAM_EXTRA_CARDS_URLS,
+  mapUpstreamCard,
+} from './mapUpstreamCard';
 
 export const SYNC_TIMEOUT_MS = 30_000;
 /** A card list older than this is refetched. */
@@ -27,12 +32,16 @@ export interface SyncDeps {
 const HASH_PREFIX = `m${CARD_MAPPING_VERSION}:`;
 
 /**
- * Stored hash of an upstream body: `m<mapping version>:` + sha256 of the body, so a new mapping
- * (`CARD_MAPPING_VERSION`) re-maps an unchanged body instead of skipping it, and the boot sees
- * that the stored cards predate it (`predatesMapping`).
+ * Stored hash of the upstream bodies (main list, then the extra lists that arrived):
+ * `m<mapping version>:` + sha256 over them in order, so a new mapping (`CARD_MAPPING_VERSION`)
+ * re-maps unchanged bodies instead of skipping them, and the boot sees that the stored cards
+ * predate it (`predatesMapping`).
  */
-export const sourceHashOf = (body: string) =>
-  HASH_PREFIX + createHash('sha256').update(body).digest('hex');
+export function sourceHashOf(...bodies: string[]): string {
+  const hash = createHash('sha256');
+  for (const body of bodies) hash.update(body);
+  return HASH_PREFIX + hash.digest('hex');
+}
 
 /** The stored sync state was written by an older mapping (or none is stored). */
 export const predatesMapping = (state: { sourceHash: string } | null) =>
@@ -70,13 +79,42 @@ export function describeError(err: unknown): string {
   return parts.join(' | ');
 }
 
-async function fetchBody(deps: SyncDeps): Promise<string> {
+async function fetchText(deps: SyncDeps, url: string, signal: AbortSignal): Promise<string> {
+  const res = await deps.fetch(url, { signal });
+  if (!res.ok) throw new Error(`upstream responded ${res.status}`);
+  return await res.text();
+}
+
+/** The body's entries; throws unless it is a JSON array. */
+function parseList(body: string): unknown[] {
+  const raw = JSON.parse(body) as unknown;
+  if (!Array.isArray(raw)) throw new Error('upstream body is not an array');
+  return raw;
+}
+
+/**
+ * The main list and, best effort, the extra lists (`UPSTREAM_EXTRA_CARDS_URLS`), under one
+ * timeout. The main list must arrive; an extra list that fails or is no JSON array is logged and
+ * left out (its cards stay as stored: nothing is deleted).
+ */
+async function fetchBodies(deps: SyncDeps): Promise<string[]> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? SYNC_TIMEOUT_MS);
   try {
-    const res = await deps.fetch(UPSTREAM_CARDS_URL, { signal: controller.signal });
-    if (!res.ok) throw new Error(`upstream responded ${res.status}`);
-    return await res.text();
+    const [main, ...extra] = await Promise.all([
+      fetchText(deps, UPSTREAM_CARDS_URL, controller.signal),
+      ...UPSTREAM_EXTRA_CARDS_URLS.map(async (url) => {
+        try {
+          const body = await fetchText(deps, url, controller.signal);
+          parseList(body);
+          return body;
+        } catch (err) {
+          deps.log.warn('cards: extra list skipped', url, describeError(err));
+          return null;
+        }
+      }),
+    ]);
+    return [main!, ...extra.filter((body) => body !== null)];
   } finally {
     clearTimeout(timer);
   }
@@ -85,10 +123,10 @@ async function fetchBody(deps: SyncDeps): Promise<string> {
 /**
  * Maps every entry; a malformed card is logged and skipped, never aborting the sync. Upstream
  * repeats some ids (9 on 2026-10-18); the first occurrence wins, as the old frontend's
- * `filter(...)[0]` lookup did, and one upsert statement may not touch a row twice (Postgres 21000).
+ * `filter(...)[0]` lookup did (so the main list also wins over an extra list), and one upsert
+ * statement may not touch a row twice (Postgres 21000).
  */
-function mapAll(raw: unknown, log: SyncDeps['log']): Card[] {
-  if (!Array.isArray(raw)) throw new Error('upstream body is not an array');
+function mapAll(raw: readonly unknown[], log: SyncDeps['log']): Card[] {
   const byNumber = new Map<string, Card>();
   let skipped = 0;
   let duplicates = 0;
@@ -110,15 +148,15 @@ function mapAll(raw: unknown, log: SyncDeps['log']): Card[] {
 }
 
 /**
- * Fetches the upstream list and stores it: an unchanged body (same sha256) only refreshes
- * `fetched_at`; a changed one is upserted in one transaction and swapped into the in-memory store
+ * Fetches the upstream lists and stores them: unchanged bodies (same sha256) only refresh
+ * `fetched_at`; changed ones are upserted in one transaction and swapped into the in-memory store
  * (merged over the previous set; nothing is deleted). Never throws; failures are logged and leave
  * DB and store untouched.
  */
 export async function syncCards(deps: SyncDeps): Promise<SyncResult> {
   try {
-    const body = await fetchBody(deps);
-    const sourceHash = sourceHashOf(body);
+    const bodies = await fetchBodies(deps);
+    const sourceHash = sourceHashOf(...bodies);
     const now = deps.now();
     const state = await deps.db.getSyncState();
     if (state?.sourceHash === sourceHash) {
@@ -126,7 +164,7 @@ export async function syncCards(deps: SyncDeps): Promise<SyncResult> {
       deps.log.info('cards: upstream unchanged');
       return 'unchanged';
     }
-    const mapped = mapAll(JSON.parse(body) as unknown, deps.log);
+    const mapped = mapAll(bodies.flatMap(parseList), deps.log);
     if (mapped.length === 0) throw new Error('upstream list has no valid cards');
     await deps.db.saveCards(mapped, { fetchedAt: now, sourceHash, count: mapped.length });
     setCards([...(getCards() ?? []), ...mapped]);

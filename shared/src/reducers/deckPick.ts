@@ -4,10 +4,12 @@ import type { Seat } from '../types/state';
 
 /**
  * The fixed Starter Quick Play matchups (human 2026-11-07, ADR-066), newest first (human
- * 2026-11-08: Seven Code vs Gaiamon added on top). The order inside a pair is the display order
- * (left, right) of the deck-pick stage; the list order is the info dialog's.
+ * 2026-11-08: Seven Code vs Gaiamon added on top; 2026-12-24: ST-25 vs ST-26 on top). The order
+ * inside a pair is the display order (left, right) of the deck-pick stage; the list order is the
+ * info dialog's.
  */
 export const STARTER_MATCHUPS: readonly (readonly [StarterDeckId, StarterDeckId])[] = [
+  ['starter-rubeusdramon', 'starter-yukinamon'], // ST-25 vs ST-26
   ['starter-eater', 'starter-hudie'], // Eater vs Hudie
   ['starter-seven-code', 'starter-gaiamon'], // Seven Code vs Gaiamon
   ['starter-digimon-beatbreak', 'starter-digimon-data-squad'], // ST-23 vs ST-24

@@ -11,10 +11,19 @@ export const UPSTREAM_CARDS_URL =
   'https://raw.githubusercontent.com/TakaOtaku/Digimon-Card-App/main/src/assets/cardlists/PreparedDigimonCardsENG.json';
 
 /**
- * Version of the mapping below. It is part of the stored source hash (`cardSync`), so a new version
- * re-maps and re-stores an unchanged upstream body. 2: `rarity` (2026-11-09).
+ * Further upstream lists of the same shape, merged after the main list (human 2026-12-24, ADR-093):
+ * the Digimon Alysion cards (BD / SD / ED numbers) the ST-25 / ST-26 starter decks hold.
  */
-export const CARD_MAPPING_VERSION = 2;
+export const UPSTREAM_EXTRA_CARDS_URLS: readonly string[] = [
+  'https://raw.githubusercontent.com/TakaOtaku/Digimon-Card-App/main/src/assets/cardlists/PreparedAlysionCardsENG.json',
+];
+
+/**
+ * Version of the mapping below. It is part of the stored source hash (`cardSync`), so a new version
+ * re-maps and re-stores an unchanged upstream body. 2: `rarity` (2026-11-09). 3: the extra lists
+ * (2026-12-24, ADR-093; same field rules, bumped so the first boot after the deploy syncs at once).
+ */
+export const CARD_MAPPING_VERSION = 3;
 
 /** Placeholder entries upstream; never cards. */
 const CATEGORY_PLACEHOLDER = '[[:Category:|]]';

@@ -14,9 +14,10 @@ const label = (id: string) => {
 };
 
 describe('STARTER_MATCHUPS (ADR-066)', () => {
-  it('holds the ten fixed pairs newest first, every id a real starter deck', () => {
-    expect(STARTER_MATCHUPS).toHaveLength(10);
+  it('holds the eleven fixed pairs newest first, every id a real starter deck', () => {
+    expect(STARTER_MATCHUPS).toHaveLength(11);
     expect(STARTER_MATCHUPS.map(([l, r]) => `${label(l)}-${label(r)}`)).toEqual([
+      '25-26',
       'Eater-Hudie',
       'Seven Code-Gaiamon',
       '23-24',
@@ -41,8 +42,8 @@ describe('STARTER_MATCHUPS (ADR-066)', () => {
 describe('nextMatchup', () => {
   it('without a current matchup: any index, wrapped into range', () => {
     expect(nextMatchup(null, 0)).toBe(0);
-    expect(nextMatchup(null, 9)).toBe(9);
-    expect(nextMatchup(null, 11)).toBe(1);
+    expect(nextMatchup(null, 10)).toBe(10);
+    expect(nextMatchup(null, 12)).toBe(1);
   });
 
   it('never returns the current matchup and reaches every other one', () => {
