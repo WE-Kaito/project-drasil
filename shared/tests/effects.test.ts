@@ -19,8 +19,9 @@ const one = (text: string): EffectToken => {
 };
 
 describe('data lists', () => {
-  it('24 timings incl. the old typo', () => {
-    expect(EFFECT_TIMINGS).toHaveLength(24);
+  it('the 24 old timings incl. the old typo, and the 2 added for newer cards', () => {
+    expect(EFFECT_TIMINGS).toHaveLength(26);
+    expect(EFFECT_TIMINGS.slice(24)).toEqual(['When Moving', "Start of Opponent's Turn"]);
     expect(EFFECT_TIMINGS).toContain("Enf of Opponent's Turn");
   });
 
@@ -51,12 +52,50 @@ describe('tokenizeEffect: square brackets', () => {
     expect(one('[On Play]')).toEqual({ type: 'timing', label: 'On Play', variant: 'blue' });
   });
 
+  // timings of newer cards, not in the old list (human 2026-12-29, #157)
+  it.each(['When Moving', "Start of Opponent's Turn"])('%s timing → blue chip', (label) => {
+    expect(one(`[${label}]`)).toEqual({ type: 'timing', label, variant: 'blue' });
+  });
+
   it.each(['Hand', 'Breeding', 'Trash', 'Once Per Turn', 'Twice Per Turn'])(
     '%s timing → pink chip',
     (label) => {
       expect(one(`[${label}]`)).toEqual({ type: 'timing', label, variant: 'pink' });
     },
   );
+
+  // today's card data writes the location in curly brackets (human 2026-12-29, #157)
+  it.each(['Hand', 'Breeding', 'Trash', 'Security'])('{%s} location → pink chip', (label) => {
+    expect(one(`{${label}}`)).toEqual({ type: 'timing', label, variant: 'pink' });
+  });
+
+  it('a location chip inside a text, the bracket timing after it stays blue', () => {
+    expect(tokenizeEffect('{Hand} [Counter] ＜Blocker＞ x')).toMatchObject([
+      { type: 'timing', label: 'Hand', variant: 'pink' },
+      { type: 'text', text: ' ' },
+      { type: 'timing', label: 'Counter', variant: 'blue' },
+      { type: 'text', text: ' ' },
+      { type: 'keyword', label: 'Blocker' },
+      { type: 'text', text: ' x' },
+    ]);
+  });
+
+  it.each(['Once Per Turn', 'Twice Per Turn'])('(%s) limit → pink chip', (label) => {
+    expect(one(`(${label})`)).toEqual({ type: 'timing', label, variant: 'pink' });
+  });
+
+  it('a limit chip between timings; any other parenthesis stays plain text', () => {
+    expect(tokenizeEffect('[On Play] (Once Per Turn) Draw 1. (Rule text.)')).toEqual([
+      { type: 'timing', label: 'On Play', variant: 'blue' },
+      { type: 'text', text: ' ' },
+      { type: 'timing', label: 'Once Per Turn', variant: 'pink' },
+      { type: 'text', text: ' Draw 1. (Rule text.)' },
+    ]);
+  });
+
+  it('any other curly bracket stays plain text', () => {
+    expect(tokenizeEffect('{Deck} a {} b')).toEqual([{ type: 'text', text: '{Deck} a {} b' }]);
+  });
 
   it('the typo timing is still a timing', () => {
     expect(one("[Enf of Opponent's Turn]")).toMatchObject({ type: 'timing' });
@@ -250,6 +289,14 @@ describe('tokenizeEffect: BT19-100 workaround', () => {
       label: "Opponent's Turn",
       variant: 'pink',
     });
+  });
+
+  it('a location in curly brackets before it does not take the workaround', () => {
+    expect(tokenizeEffect(`{Security} ${bt19}`).slice(0, 3)).toEqual([
+      { type: 'timing', label: 'Security', variant: 'pink' },
+      { type: 'text', text: ' ' },
+      { type: 'timing', label: "Opponent's Turn", variant: 'pink' },
+    ]);
   });
 
   it('later chips are unaffected', () => {

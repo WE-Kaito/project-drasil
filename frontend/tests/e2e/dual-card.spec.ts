@@ -219,7 +219,11 @@ test("every card: the name stands on the header's colours, the colour word tiny 
   await page.setViewportSize({ width: 1600, height: 1000 });
   await loggedIn(page);
   await withCards(page, {
-    'BT1-009': { color: ['Red', 'Yellow'], digiType: ['Reptile', 'Dragon'] },
+    'BT1-009': {
+      color: ['Red', 'Yellow'],
+      digiType: ['Reptile', 'Dragon'],
+      mainEffect: '{Hand} [Counter] (Once Per Turn) Draw 1. (Reminder.)',
+    },
   });
   await startGame(page, 'own');
   await page.locator('[data-testid="hand"] > [data-card-id="BT1-009"] img').first().hover();
@@ -237,6 +241,16 @@ test("every card: the name stands on the header's colours, the colour word tiny 
   const words = details.getByTestId('side-color');
   await expect(words).toHaveText(['Red', 'Yellow']);
   await expect(words.first()).toHaveCSS('font-size', '9px');
+  // two colours: the first one's word in its area's bottom-left corner, the last one's bottom right
+  const corners = await page.evaluate<number[][]>(`
+    [...document.querySelectorAll('[aria-label="Card details"] [data-testid="side-color"]')].map((w) => {
+      const area = w.parentElement.getBoundingClientRect();
+      const box = w.getBoundingClientRect();
+      return [Math.round(box.left - area.left), Math.round(area.right - box.right), Math.round(area.bottom - box.bottom)];
+    })
+  `);
+  expect(corners[0]!.slice(0, 1).concat(corners[0]![2]!)).toEqual([3, 1]);
+  expect(corners[1]!.slice(1)).toEqual([3, 1]);
   // the traits follow under the header, above the stats
   const header = (await details.locator('[data-side-header]').boundingBox())!;
   const traits = (await details.getByTestId('details-traits').boundingBox())!;
@@ -244,5 +258,81 @@ test("every card: the name stands on the header's colours, the colour word tiny 
   expect(traits.y).toBeGreaterThanOrEqual(header.y + header.height);
   expect(traits.y).toBeLessThan(play.y);
   await expect(details.getByTestId('option-header')).toHaveCount(0);
+  // a location in curly brackets is the pink timing chip (human 2026-12-29, #157)
+  const chips = details.locator('[data-effect-box="main"] [data-chip="timing"]');
+  // … and so is a per-turn limit in parentheses; other parentheses stay text
+  await expect(chips).toHaveText(['Hand', 'Counter', 'Once Per Turn']);
+  await expect(chips.nth(0)).toHaveCSS('background-image', /rgb\(94, 23, 60\)/);
+  await expect(chips.nth(1)).toHaveCSS('background-image', /rgb\(69, 77, 217\)/);
+  await expect(chips.nth(2)).toHaveCSS('background-image', /rgb\(94, 23, 60\)/);
+  const box = details.locator('[data-effect-box="main"]');
+  await expect(box).not.toContainText('{');
+  await expect(box).not.toContainText('(Once');
+  await expect(box).toContainText('(Reminder.)');
   await details.screenshot({ path: `${SHOTS}/card-details-name-header.png` });
 });
+
+/*
+ * A keyword pill too long for its line (the "Decode (…)" keywords) stays on one line and shrinks
+ * its font until it fits (human 2026-12-29, divergence #158); shorter pills keep their size.
+ */
+for (const [w, h] of [
+  [1600, 1000],
+  [1300, 800],
+] as const) {
+  test(`card details ${w}×${h}: a keyword pill too long for the line shrinks instead of breaking`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await loggedIn(page);
+    await withCards(page, {
+      'BT1-009': {
+        mainEffect:
+          '＜Decode (Lv.4 or lower w/[Gabumon]/[Garurumon]\u00a0in name or w/[NSo]/[VB]\u00a0trait)＞ ＜Blocker＞ Draw 1.',
+      },
+    });
+    await startGame(page, 'own');
+    await page.setViewportSize({ width: w, height: h });
+    const details = page.getByRole('complementary', { name: 'Card details' });
+    // (the resized board settles under the pointer and can end the hover: hover again each time)
+    const hover = () =>
+      page.locator('[data-testid="hand"] > [data-card-id="BT1-009"] img').first().hover();
+    await expect(async () => {
+      await hover();
+      await expect(details.locator('[data-effect-box="main"] [data-keyword]')).toHaveCount(2, {
+        timeout: 500,
+      });
+    }).toPass();
+    const measure = async () => {
+      await hover();
+      return page.evaluate<
+        { size: number; h: number; left: number; right: number; line: number[] }[]
+      >(`
+        [...document.querySelectorAll('[aria-label="Card details"] [data-effect-box="main"] [data-keyword]')].map((p) => {
+          const line = p.closest('[data-kw-fit]').getBoundingClientRect();
+          const box = p.getBoundingClientRect();
+          return { size: parseFloat(getComputedStyle(p).fontSize), h: box.height, left: box.left, right: box.right, line: [line.left, line.right] };
+        })
+      `);
+    };
+    // the long pill: smaller font, one line high, inside its line
+    await expect.poll(async () => (await measure())[0]?.size ?? 99).toBeLessThan(15);
+    const [long, short] = (await measure()) as [
+      Awaited<ReturnType<typeof measure>>[number],
+      Awaited<ReturnType<typeof measure>>[number],
+    ];
+    expect(long.size).toBeGreaterThan(5);
+    expect(Math.abs(long.h - long.size * 1.4375)).toBeLessThanOrEqual(1);
+    expect(long.left).toBeGreaterThanOrEqual(long.line[0]! - 0.5);
+    expect(long.right).toBeLessThanOrEqual(long.line[1]! + 0.5);
+    // it uses the line: no more than 12 px left over
+    expect(long.line[1]! - long.right).toBeLessThanOrEqual(12);
+    // the short pill keeps the text's size
+    expect(short.size).toBe(16);
+    // (one picture is enough; the narrower panel loses the hover while the shot scrolls)
+    if (w === 1600)
+      await details
+        .locator('[data-effect-box="main"]')
+        .screenshot({ path: `${SHOTS}/keyword-pill-fit-${w}.png` });
+  });
+}

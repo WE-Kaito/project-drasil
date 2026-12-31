@@ -148,7 +148,12 @@ function EffectBox({
 }
 
 function Effect({ card, field }: { card: Card; field: EffectField }) {
-  return <EffectText tokens={effectTokens(card, field)} />;
+  // `data-kw-fit`: the line width a too long keyword pill shrinks to (`index.css`, #158)
+  return (
+    <div data-kw-fit>
+      <EffectText tokens={effectTokens(card, field)} />
+    </div>
+  );
 }
 
 /**
@@ -210,9 +215,9 @@ function LinkedCards({ info }: { info: LinkedCardsInfo }) {
           </span>
         </div>
         <hr className="my-2 translate-y-[2px] scale-x-[1.025] border-t border-current opacity-40" />
-        <span className="[text-shadow:0_0_3px_#000000]">
+        <div data-kw-fit className="[text-shadow:0_0_3px_#000000]">
           <EffectText tokens={tokensOf(info)} />
-        </span>
+        </div>
       </div>
     </div>
   );
@@ -221,7 +226,8 @@ function LinkedCards({ info }: { info: LinkedCardsInfo }) {
 /**
  * The header's coloured middle (human 2026-12-25; before: each colour's area carried the colour's
  * word, the name stood as a heading above the header): the name stands on the card's colours, and
- * every colour's word moves, tiny, into the bottom-right corner of its area. `headingId` makes the
+ * every colour's word moves, tiny, into the bottom-right corner of its area (with two or more
+ * colours the first one's into the bottom-left corner). `headingId` makes the
  * name the details' heading (a dual card's sides are plain text under one hidden heading). Long
  * names are set smaller and wrap; the header grows with them.
  */
@@ -249,7 +255,9 @@ function ColorHeader({
             <div key={color + i} data-color={color} className={`relative h-full w-full ${bg}`}>
               <span
                 data-testid="side-color"
-                className={`absolute right-[3px] bottom-px font-sans text-[9px] leading-none font-normal ${text} ${text === 'text-black' ? '' : '[text-shadow:0_0_2px_#000000]'}`}
+                // with several colours the first one's word stands in the left corner, away from
+                // the next colour's area (human 2026-12-25)
+                className={`absolute ${i === 0 && colors.length > 1 ? 'left-[3px]' : 'right-[3px]'} bottom-px font-sans text-[9px] leading-none font-normal ${text} ${text === 'text-black' ? '' : '[text-shadow:0_0_2px_#000000]'}`}
               >
                 {color}
               </span>

@@ -1,7 +1,13 @@
 import type { CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
-import { isLinkableCard, type BoardStack, type CardInstance } from '@drasil/shared';
+import {
+  isLinkableCard,
+  resolveGameCard,
+  type BoardStack,
+  type CardInstance,
+} from '@drasil/shared';
 import { useGameStore } from '../../../../state/gameStore';
+import { isTamerStack } from '../../../../state/topCardInfo';
 import { catalogCard } from '../cardFace';
 import { DropZone } from '../dnd/DropZone';
 import type { DragSource } from '../dnd/dropModel';
@@ -90,6 +96,11 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
   );
   const info = useGameStore((s) => s.stackInfo[stackId] ?? null);
   const highlight = useGameStore((s) => highlightOf(stack, s.highlights));
+  // Experimental (human 2026-12-25, #156): the battle row stands tamer stacks at its right end.
+  const tamer = useGameStore((s) => {
+    const ctx = s.ctx;
+    return !!ctx && isTamerStack(stack, (id) => resolveGameCard(ctx, id));
+  });
   if (!stack) return null;
   const n = stack.cards.length;
   return (
@@ -99,6 +110,7 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
       data-count={n}
       data-suspended={stack.suspended}
       data-linked={stack.linked.length > 0}
+      data-tamer={tamer || undefined}
       data-highlight={highlight ?? undefined}
       // `--n`: card count, for the fan fit (`game.css`).
       style={{ '--n': Math.max(n, 1) } as CSSProperties}

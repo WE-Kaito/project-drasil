@@ -50,6 +50,18 @@ export function aceLabel(card: Pick<Card, 'aceEffect'> | undefined): string | nu
   return `ACE-${aceEffect[aceEffect.indexOf('-') + 1] ?? ''}`;
 }
 
+/**
+ * A stack whose face-up top card is a Tamer: the battle rows stand these at their right end
+ * (experimental, human 2026-12-25, divergence #156).
+ */
+export function isTamerStack(
+  stack: Pick<BoardStack, 'cards'> | null | undefined,
+  catalog: (cardId: string) => Pick<Card, 'cardType'> | undefined,
+): boolean {
+  const top = stack?.cards.at(-1);
+  return !!top?.faceUp && catalog(top.cardId)?.cardType === 'Tamer';
+}
+
 /** Only the overflow of that label ("-4"), as the field cards' ACE chip shows it; or null. */
 export const aceOverflow = (card: Pick<Card, 'aceEffect'> | undefined): string | null =>
   aceLabel(card)?.slice(3) ?? null;

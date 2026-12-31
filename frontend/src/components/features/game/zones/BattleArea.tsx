@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { resolveGameCard } from '@drasil/shared';
 import { useGameStore } from '../../../../state/gameStore';
+import { isTamerStack } from '../../../../state/topCardInfo';
 import { GlassTile } from '../../../atoms/GlassTile';
 import { DropZone } from '../dnd/DropZone';
 import { StackView } from './StackView';
@@ -11,12 +13,20 @@ import { StackView } from './StackView';
  * cell never scrolls (human 2026-12-25, divergence #150; before it scrolled on both axes, human
  * 2026-10-23): when the stacks no longer fit its width the row's cards shrink, and a fan too
  * tall for it tightens its step (`.battle-fit` / `.battle-fit-row`, `game.css`; `--m` = stacks,
- * `--l` = stacks with linked cards). Re-renders only when the stack order or the number of
- * stacks with linked cards changes; each stack subscribes to its own content.
+ * `--l` = stacks with linked cards, `--t` = stacks with a Tamer on top, which stand against the
+ * right edge, experimental, #156). Re-renders only when the stack order or one of these counts
+ * changes; each stack subscribes to its own content.
  */
 export function BattleArea() {
   const ids = useGameStore(useShallow((s) => s.battleArea.map((x) => x.id)));
   const linked = useGameStore((s) => s.battleArea.filter((x) => x.linked.length > 0).length);
+  // Experimental (human 2026-12-25, #156): the tamer stacks' count, for the row's layout (`--t`).
+  const tamers = useGameStore((s) => {
+    const ctx = s.ctx;
+    return ctx
+      ? s.battleArea.filter((x) => isTamerStack(x, (id) => resolveGameCard(ctx, id))).length
+      : 0;
+  });
   return (
     <GlassTile tone="neutral" className="h-full min-w-0">
       <DropZone
@@ -31,7 +41,7 @@ export function BattleArea() {
       >
         <div
           data-testid="battle-row"
-          style={{ '--m': ids.length, '--l': linked } as CSSProperties}
+          style={{ '--m': ids.length, '--l': linked, '--t': tamers } as CSSProperties}
           className="battle-fit-row tilt-pad flex size-full min-w-0 flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)]"
         >
           {ids.length === 0 && (

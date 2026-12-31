@@ -58,6 +58,15 @@ const timingVariant = (word: string): TimingVariant =>
     ? 'pink'
     : 'blue';
 
+/**
+ * Where a card's effect works from, written in curly brackets by today's card data ("{Hand}
+ * [Counter] …"; before "[Hand]"): the pink chip, like the bracket form (human 2026-12-29,
+ * divergence #157). Any other "{x}" stays plain text.
+ */
+const LOCATIONS = 'Hand|Breeding|Trash|Security';
+/** The per-turn limits, which the same data writes in parentheses ("(Once Per Turn)"): pink too. */
+const LIMITS = 'Once Per Turn|Twice Per Turn';
+
 /** Splits plain text on "\n" into text and `br` tokens (empty lines produce no text token). */
 function pushText(tokens: EffectToken[], text: string) {
   const lines = text.split('\n');
@@ -86,6 +95,10 @@ function bracketToken(word: string, variantWord: string): EffectToken {
  * - otherwise `[x]` and `＜x＞` are matched left to right without nesting; `[x]` classifies as
  *   timing, "Rule", trait, special, evolution, else card name; `＜x＞` is a keyword pill. ASCII
  *   `<x>` and every other character stay plain text.
+ * Not from the old highlighter (human 2026-12-29, #157): a location in curly brackets (`{Hand}`,
+ * `{Breeding}`, `{Trash}`, `{Security}`) and a per-turn limit in parentheses (`(Once Per Turn)`,
+ * `(Twice Per Turn)`) are pink timing chips; they do not count as the "first" chip of the
+ * BT19-100 workaround.
  */
 export function tokenizeEffect(text: string): EffectToken[] {
   let source = text;
@@ -104,7 +117,10 @@ export function tokenizeEffect(text: string): EffectToken[] {
   }
 
   const isBt19100 = text.includes(BT19_100_MARKER);
-  const regex = /(\[([^\]]+)\]|＜([^＞]+)＞)/g;
+  const regex = new RegExp(
+    `(\\[([^\\]]+)\\]|＜([^＞]+)＞|\\{(${LOCATIONS})\\}|\\((${LIMITS})\\))`,
+    'g',
+  );
   const tokens: EffectToken[] = [];
   let lastIndex = 0;
   let first = true;
@@ -112,6 +128,11 @@ export function tokenizeEffect(text: string): EffectToken[] {
 
   while ((match = regex.exec(source)) !== null) {
     pushText(tokens, source.slice(lastIndex, match.index));
+    if (match[0][0] === '{' || match[0][0] === '(') {
+      tokens.push({ type: 'timing', label: (match[4] ?? match[5])!, variant: 'pink' });
+      lastIndex = regex.lastIndex;
+      continue;
+    }
     if (match[0][0] === '[') {
       const word = match[2]!;
       tokens.push(bracketToken(word, isBt19100 && first ? 'Per Turn' : word));

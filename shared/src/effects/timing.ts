@@ -1,6 +1,6 @@
 /**
  * Effect timing labels (old `utils/effectTiming.ts`), verbatim and in the old order. The typo
- * "Enf of Opponent's Turn" is old data and stays.
+ * "Enf of Opponent's Turn" is old data and stays. The last entries are additions for newer cards.
  */
 export const EFFECT_TIMINGS = [
   'On Play',
@@ -27,6 +27,9 @@ export const EFFECT_TIMINGS = [
   'Breeding',
   'Counter',
   'End of All Turns',
+  // not in the old list: timings of newer cards (human 2026-12-29, divergence #157)
+  'When Moving',
+  "Start of Opponent's Turn",
 ] as const;
 
 export type EffectTiming = (typeof EFFECT_TIMINGS)[number];

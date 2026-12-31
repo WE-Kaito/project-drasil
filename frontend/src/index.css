@@ -56,6 +56,21 @@
   );
 }
 
+/*
+ * Effect texts of the card details (`[data-kw-fit]`, a block right around the text, so `100cqw`
+ * is the line width): a keyword pill wider than the line stays on one line and shrinks its font
+ * to fit instead of breaking inside itself (human 2026-12-29, divergence #158). `--kw-w` is the
+ * pill's measured width in its own em (`EffectText.tsx`); unmeasured, nothing shrinks. 6 px: the
+ * pill's right margin and the measurement's tolerance.
+ */
+[data-kw-fit] {
+  container-type: inline-size;
+}
+[data-kw-fit] [data-keyword] {
+  white-space: nowrap;
+  font-size: min(1em, calc((100cqw - 6px) / var(--kw-w, 1)));
+}
+
 @layer base {
   body {
     @apply min-h-dvh bg-neutral-950 font-sans text-neutral-100 antialiased;

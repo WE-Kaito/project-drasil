@@ -1073,3 +1073,19 @@
 - Digivolve balls (#149): `HandCost.tsx`; e2e `hand-evo-cost.spec.ts` (new).
 - Dual cards (#155): new `cards/dualCard.ts` (`isDualCard`, `dualNames`, `optionSideColors`; `HandCost.tsx` uses it), `cards/CardDetails.tsx` (`ColorHeader`, Option header, "Can't play"), `NameBanner.tsx` (two bands), `game.css` (level badge above two bands, the upper hand band beside the digivolve ball); e2e `dual-card.spec.ts` (new).
 - Assets copied: none. Divergences: #153, #154, #155; #75, #131, #132, #134, #149, #150 revised. The only shared change is the tamer sickness above; no backend change, no migration.
+
+## 2026-12-25 — Experimental: tamers at the battle area's right edge (human request)
+
+- Old code provided: none.
+- Layout only (#156): `state/topCardInfo.ts` (`isTamerStack`), `game/zones/StackView.tsx` and `OpponentZones.tsx` (`data-tamer` on the stack, `--t` on the row), `BattleArea.tsx` (`--t`), `styles/game.css` (`order`, spacer, auto margins, `--spacer-k` in the fit). No shared or backend change: the state's stack order is untouched.
+- Tests: e2e `tamer-row.spec.ts` (new).
+- Assets copied: none. Divergence: #156.
+
+## 2026-12-29 — Effect texts: locations in curly brackets (human request)
+
+- Old code provided: none. The public upstream card list was read to count the markers (#157).
+- `shared/src/effects/tokenize.ts`: `{Hand}` / `{Breeding}` / `{Trash}` / `{Security}` and `(Once Per Turn)` / `(Twice Per Turn)` → pink timing chip. Also: the colour word of a multi-colour details header's first colour stands bottom left (#155).
+- `shared/src/effects/timing.ts`: `When Moving`, `Start of Opponent's Turn` added to the timing list (blue chips).
+- Card details: a keyword pill too long for its line shrinks (#158): `cards/EffectText.tsx` (measurement), `cards/CardDetails.tsx` (`data-kw-fit`), `index.css`.
+- Tests: `shared/tests/effects.test.ts` (12 new cases), e2e `dual-card.spec.ts`.
+- Assets copied: none. Divergences: #157, #158.

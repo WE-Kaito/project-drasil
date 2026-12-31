@@ -185,7 +185,7 @@ html[data-dragging='true'] {
   }
 }
 .battle-fit-row {
-  --fit-k: calc(var(--m, 0) * 1.3 + 0.271 + var(--l, 0) * var(--peek-k));
+  --fit-k: calc(var(--m, 0) * 1.3 + 0.271 + var(--l, 0) * var(--peek-k) + var(--spacer-k, 0));
   --battle-card-w: min(var(--base-card-w), calc((100cqw - 7px) / var(--fit-k)));
   --card-w: var(--battle-card-w);
   --card-h: min(var(--base-card-h), calc(var(--card-w) * 1.41));
@@ -202,6 +202,34 @@ html[data-dragging='true'] {
       calc((100cqh - var(--pad-t) - var(--pad-b) - var(--card-h) - 1px) / max(var(--n) - 1, 1))
     )
   );
+}
+/*
+ * Experimental (human 2026-12-25, divergence #156): a stack with a Tamer on top (`data-tamer`)
+ * stands at the row's right end, after every other stack (`order`; the stacks' order in the game
+ * state is untouched, tamers keep their order among themselves), against the field's right edge,
+ * as if the row filled the field's width. The other stacks stay exactly in the field's centre,
+ * as without tamers: a spacer as wide as the tamers (`--t` of them: `--t` cards and `--t` − 1
+ * gaps of 0.3) stands at the row's left end, and the first of the other stacks and the first
+ * tamer share the free space (auto margins). When the room runs out the spacer shrinks first
+ * (the stacks never do), so the others move left; its gap is part of the fit (`--spacer-k`).
+ * (A first version also raised the other stacks to 2.5 × the bottom padding; dropped by the
+ * human the same day.)
+ */
+.battle-fit-row > [data-tamer='true'] {
+  order: 1;
+}
+.battle-fit-row:has(> [data-tamer='true']) {
+  --spacer-k: 0.3;
+}
+.battle-fit-row:has(> [data-tamer='true'])::before {
+  content: '';
+  flex: 0 1 calc(var(--card-w) * (1.3 * var(--t, 0) - 0.3));
+  min-width: 0;
+}
+.battle-fit-row > :nth-child(1 of [data-tamer='true']),
+.battle-fit-row:has(> [data-tamer='true'])
+  > :nth-child(1 of [data-stack-id]:not([data-tamer='true'])) {
+  margin-left: auto;
 }
 .board-stack > .stack-card:not(:first-child) {
   margin-bottom: calc(var(--fan-step) - var(--card-h));

@@ -12,6 +12,7 @@
  */
 import {
   HIDDEN_EGG_ID,
+  resolveGameCard,
   type BoardStack,
   type CardInstance,
   type PlayerState,
@@ -27,6 +28,7 @@ import {
   sleeveUrl,
 } from '../../../../data/sleeves';
 import { useGameStore } from '../../../../state/gameStore';
+import { isTamerStack } from '../../../../state/topCardInfo';
 import { Avatar } from '../../../atoms/Avatar';
 import { RoundAvatar } from '../../../atoms/RoundAvatar';
 import { GameCard } from '../../../atoms/GameCard';
@@ -425,6 +427,11 @@ function ReadonlyStack({
         )
       : false,
   );
+  // Experimental (human 2026-12-25, #156): the battle row stands tamer stacks at its right end.
+  const tamer = useGameStore((s) => {
+    const ctx = s.ctx;
+    return !!ctx && isTamerStack(stack, (id) => resolveGameCard(ctx, id));
+  });
   if (!stack) return null;
   return (
     <div
@@ -433,6 +440,7 @@ function ReadonlyStack({
       data-count={stack.cards.length}
       data-suspended={stack.suspended}
       data-highlight={targeted ? 'target' : undefined}
+      data-tamer={tamer || undefined}
       // `--n`: card count, for the fan fit (`game.css`).
       style={{ '--n': Math.max(stack.cards.length, 1) } as CSSProperties}
       data-linked={stack.linked.length > 0}
@@ -504,6 +512,15 @@ export function OpponentBattle() {
         (x) => x.linked.length > 0,
       ).length,
   );
+  // Experimental (human 2026-12-25, #156): the tamer stacks' count, for the row's layout (`--t`).
+  const tamers = useGameStore((s) => {
+    const ctx = s.ctx;
+    return ctx
+      ? s.game.players[bottom ? s.seat : s.seat === 0 ? 1 : 0].battleArea.filter((x) =>
+          isTamerStack(x, (id) => resolveGameCard(ctx, id)),
+        ).length
+      : 0;
+  });
   return (
     <GlassTile tone="neutral" className="h-full min-w-0">
       <div
@@ -512,7 +529,7 @@ export function OpponentBattle() {
       >
         <div
           data-testid={`${prefix}-battle-row`}
-          style={{ '--m': ids.length, '--l': linked } as CSSProperties}
+          style={{ '--m': ids.length, '--l': linked, '--t': tamers } as CSSProperties}
           className="battle-fit-row tilt-pad flex size-full min-w-0 flex-row flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)]"
         >
           {ids.map((id) => (
