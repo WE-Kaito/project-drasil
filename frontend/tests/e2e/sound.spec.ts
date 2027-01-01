@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectPlaygroundRunning, loggedIn, startGame, type DevGame } from './gameFixtures';
+import {
+  deckButton,
+  expectPlaygroundRunning,
+  loggedIn,
+  startGame,
+  type DevGame,
+} from './gameFixtures';
 
 // Playwright never makes a sound: `sfx.ts` records each play in `__drasilSfx.played` instead.
 const played = (page: Page) =>
@@ -38,7 +44,7 @@ test.describe('sound effects', () => {
     page,
   }) => {
     await startGame(page, 'own');
-    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-level', 'high');
     await page.getByTestId('deck').click();
     await expect.poll(() => played(page)).toEqual(['draw-card']);
   });
@@ -46,7 +52,7 @@ test.describe('sound effects', () => {
   test('a stored old "off" flag migrates to 0 % and mutes from the start', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('drasil.sfxEnabled', 'false'));
     await startGame(page, 'own');
-    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'off');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-level', 'off');
     await page.getByTestId('deck').click();
     await expect(page.getByTestId('deck-count')).toHaveText('39');
     expect(await played(page)).toEqual([]);
@@ -55,7 +61,7 @@ test.describe('sound effects', () => {
   test('the new game setup is silent; Rematch plays only the rematch sound', async ({ page }) => {
     await enableSfx(page);
     await startGame(page, 'own');
-    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-level', 'high');
     expect(await played(page)).toEqual([]);
     await page.getByRole('button', { name: 'Restart' }).click();
     await expectPlaygroundRunning(page);
@@ -156,7 +162,7 @@ test.describe('sound effects', () => {
   test('0 % silences and is remembered across reloads', async ({ page }) => {
     await enableSfx(page);
     await startGame(page, 'own');
-    const button = page.getByTestId('sfx-button');
+    const button = page.getByTestId('sound-button');
     await button.click();
     await page.getByRole('slider', { name: 'Sound effects volume' }).press('Home');
     await expect(button).toHaveAttribute('data-level', 'off');
@@ -166,19 +172,19 @@ test.describe('sound effects', () => {
     expect(await played(page)).toEqual([]);
 
     await page.reload();
-    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'off');
-    await page.getByTestId('sfx-button').click();
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-level', 'off');
+    await page.getByTestId('sound-button').click();
     await page.getByRole('slider', { name: 'Sound effects volume' }).press('End');
-    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-level', 'high');
     await page.reload();
-    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-level', 'high');
   });
 
   // UI click sound paused (human 2026-11-03), see main.tsx.
   test.skip('app header toggle and the back button click', async ({ page }) => {
     await enableSfx(page);
     await page.goto('/decks');
-    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-level', 'high');
     await page.getByRole('button', { name: 'Back' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect.poll(() => played(page)).toEqual(['button-press-new']);
@@ -201,9 +207,9 @@ test.describe('sound effects', () => {
     await page.getByRole('menuitem', { name: 'Shuffle Deck' }).click();
     await expect.poll(() => played(page)).toEqual(['draw-card', 'next-phase', 'shuffle-deck']);
 
-    // Page bar: the deck dropdown and its option click.
+    // Page bar: the deck button clicks.
     await clearPlayed(page);
-    await page.getByRole('combobox', { name: 'Deck' }).click();
+    await deckButton(page).click();
     await expect.poll(() => played(page)).toEqual(['button-press-new']);
   });
 

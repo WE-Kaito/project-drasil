@@ -3,6 +3,7 @@ import {
   CUSTOM_CARD_NUMBER_PLACEHOLDER,
   FIT_STEPS,
   MAIN_EFFECT_MAX_LINES,
+  artCover,
   countLines,
   digivolveCircles,
   firstFit,
@@ -33,6 +34,40 @@ describe('custom card model', () => {
     expect(off).toMatchObject({ linkRequirement: null, linkEffect: null, linkDP: null });
   });
 
+  it('DigiXros stands directly above Assembly', () => {
+    const ids = sectionsFor('Digimon').map((s) => s.id);
+    expect(ids.indexOf('assembly')).toBe(ids.indexOf('digiXros') + 1);
+  });
+
+  it('DigiXros and Assembly exclude each other: turning one on turns the other off', () => {
+    const xros = setSection(sampleCard('Digimon'), 'digiXros', true);
+    expect(sectionEnabled(xros, 'digiXros')).toBe(true);
+    const assembly = setSection(xros, 'assembly', true);
+    expect(sectionEnabled(assembly, 'assembly')).toBe(true);
+    expect(assembly.digiXros).toBeNull();
+    const back = setSection(assembly, 'digiXros', true);
+    expect(sectionEnabled(back, 'digiXros')).toBe(true);
+    expect(back.assembly).toBeNull();
+    // turning one off leaves the other off; other sections are untouched
+    expect(setSection(back, 'digiXros', false)).toMatchObject({ digiXros: null, assembly: null });
+    const link = setSection(setSection(back, 'link', true), 'assembly', true);
+    expect(sectionEnabled(link, 'link')).toBe(true);
+  });
+
+  it('Inherited effect and Link exclude each other', () => {
+    const sample = sampleCard('Digimon');
+    const link = setSection(setSection(sample, 'inherited', true), 'link', true);
+    expect(sectionEnabled(link, 'link')).toBe(true);
+    expect(link.inheritedEffect).toBeNull();
+    const inherited = setSection(link, 'inherited', true);
+    expect(sectionEnabled(inherited, 'inherited')).toBe(true);
+    expect(inherited).toMatchObject({ linkRequirement: null, linkEffect: null, linkDP: null });
+    // a type without a Link section is not disturbed
+    expect(sectionEnabled(setSection(sampleCard('Tamer'), 'inherited', true), 'inherited')).toBe(
+      true,
+    );
+  });
+
   it('ASCII keyword brackets become the data format', () => {
     expect(normalizeMarkup('<Blocker> and <De-Digivolve 1>')).toBe(
       '＜Blocker＞ and ＜De-Digivolve 1＞',
@@ -49,13 +84,13 @@ describe('custom card model', () => {
   it('conditions with equal cost and level share one circle', () => {
     expect(
       digivolveCircles([
-        { color: 'Blue', cost: 3, level: 4 },
-        { color: 'Green', cost: 3, level: 4 },
-        { color: 'Green', cost: 2, level: 4 },
+        { color: 'Blue', cost: 3, level: '4' },
+        { color: 'Green', cost: 3, level: '4' },
+        { color: 'Green', cost: 2, level: '4' },
       ]),
     ).toEqual([
-      { cost: 3, level: 4, colors: ['Blue', 'Green'] },
-      { cost: 2, level: 4, colors: ['Green'] },
+      { cost: 3, level: '4', colors: ['Blue', 'Green'] },
+      { cost: 2, level: '4', colors: ['Green'] },
     ]);
   });
 
@@ -63,6 +98,24 @@ describe('custom card model', () => {
   it('frame colours drop unknown names and cap at four', () => {
     expect(frameColors(['Unknown'])).toEqual(['White']);
     expect(frameColors(['Red', 'Blue', 'Green', 'Black', 'White'])).toHaveLength(4);
+  });
+
+  it('turned art grows just enough to cover the card', () => {
+    for (const upright of [0, 180, -180]) expect(artCover(upright)).toBe(1);
+    for (const quarter of [90, -90]) expect(artCover(quarter)).toBeCloseTo(88 / 63, 5);
+    expect(artCover(-35)).toBe(artCover(35));
+    // every corner of the card lies inside the turned, grown art; one of them on its edge
+    for (let deg = -180; deg <= 180; deg++) {
+      const a = (deg * Math.PI) / 180;
+      const k = artCover(deg);
+      const reach = [31.5, -31.5].map((x) =>
+        Math.max(
+          Math.abs(x * Math.cos(a) + 44 * Math.sin(a)) / (31.5 * k),
+          Math.abs(-x * Math.sin(a) + 44 * Math.cos(a)) / (44 * k),
+        ),
+      );
+      expect(Math.max(...reach), `${deg}°`).toBeCloseTo(1, 5);
+    }
   });
 
   it('name sizes', () => {

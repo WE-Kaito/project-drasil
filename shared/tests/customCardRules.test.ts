@@ -12,6 +12,7 @@ import {
   canAddCard,
   exportDeck,
   exportOmitsCustomCards,
+  customCardArtRotation,
   customCardImagePath,
   customCardImageSizeOk,
   customCardLimitReached,
@@ -43,7 +44,7 @@ const draft = (over: Partial<Card> = {}): Card => ({
   cardType: 'Digimon',
   color: ['Red'],
   attribute: 'Vaccine',
-  digivolveConditions: [{ color: 'Red', cost: 2, level: 3 }],
+  digivolveConditions: [{ color: 'Red', cost: 2, level: '3' }],
   stage: 'Champion',
   digiType: ['Dinosaur'],
   dp: 4000,
@@ -115,7 +116,7 @@ describe('parseCustomCard', () => {
     expect(card!.restrictions).toBeNull();
     expect(card!.illustrator).toBe('Artist');
     expect(card).not.toHaveProperty('extra');
-    expect(card!.digivolveConditions).toEqual([{ color: 'Red', cost: 2, level: 3 }]);
+    expect(card!.digivolveConditions).toEqual([{ color: 'Red', cost: 2, level: '3' }]);
   });
 
   it('rejects wrong shapes and over-long values', () => {
@@ -135,7 +136,7 @@ describe('parseCustomCard', () => {
       draft({ level: '4' as unknown as number }),
       draft({ rarity: 'UR' as Card['rarity'] }),
       draft({ digiType: Array.from({ length: 7 }, () => 'T') }),
-      draft({ digivolveConditions: [{ color: 'Pink', cost: 1, level: 2 }] }),
+      draft({ digivolveConditions: [{ color: 'Pink', cost: 1, level: '2' }] }),
       { ...draft(), mainEffect: 42 },
     ];
     for (const raw of bad)
@@ -150,6 +151,24 @@ describe('parseCustomCard', () => {
       }),
     );
     expect(card?.name).toHaveLength(CUSTOM_CARD_NAME_MAX);
+  });
+
+  it('a condition level is text from "0" to "99"; a number of an older client becomes text', () => {
+    const levels = (...raw: unknown[]) =>
+      parseCustomCard(
+        draft({
+          digivolveConditions: raw.map((level) => ({
+            color: 'Red',
+            cost: 1,
+            level,
+          })) as Card['digivolveConditions'],
+        }),
+      )?.digivolveConditions.map((condition) => condition.level);
+    expect(levels('3', 4, '0', 99)).toEqual(['3', '4', '0', '99']);
+    expect(levels(null)).toEqual([null]);
+    expect(levels('04')).toEqual(['4']);
+    for (const bad of ['Ult.', '100', 100, -1, 2.5, '', ' 3', true])
+      expect(levels(bad), String(bad)).toBeUndefined();
   });
 
   it('takes up to three colours, for every card type (human 2026-12-31)', () => {
@@ -168,14 +187,42 @@ describe('parseCustomCard', () => {
     expect(parseCustomCardArt(null)).toBeNull();
   });
 
-  it('art rotation: quarter turns only, missing = 0, 0 is not kept', () => {
+  it('art rotation: whole degrees from -180 to 180, missing = 0, 0 is not kept', () => {
     const art = { x: 1, y: 2, scale: 100 };
-    expect(parseCustomCardArt(art)).toEqual(art);
-    expect(parseCustomCardArt({ ...art, rotation: 0 })).toStrictEqual(art);
-    for (const rotation of [90, 180, 270])
+    expect(parseCustomCardArt(art)).toStrictEqual(art);
+    for (const rotation of [0, -0])
+      expect(parseCustomCardArt({ ...art, rotation })).toStrictEqual(art);
+    for (const rotation of [-180, -35, -1, 1, 90, 180])
       expect(parseCustomCardArt({ ...art, rotation })).toEqual({ ...art, rotation });
-    for (const rotation of [45, 360, -90, '90', null, Number.NaN])
+    for (const rotation of [181, -181, 360, 12.5, Number.NaN, '90', '270', null])
       expect(parseCustomCardArt({ ...art, rotation }), String(rotation)).toBeNull();
+  });
+
+  it('art crop: -40 to 40 each way, missing = 0, 0 is not kept', () => {
+    const art = { x: 0, y: 0, scale: 100 };
+    expect(parseCustomCardArt({ ...art, cropX: 0, cropY: -0 })).toStrictEqual(art);
+    for (const crop of [-40, -12.5, 1, 40]) {
+      expect(parseCustomCardArt({ ...art, cropX: crop })).toStrictEqual({ ...art, cropX: crop });
+      expect(parseCustomCardArt({ ...art, cropY: crop })).toStrictEqual({ ...art, cropY: crop });
+    }
+    expect(parseCustomCardArt({ ...art, rotation: 90, cropX: 5, cropY: -5 })).toStrictEqual({
+      ...art,
+      rotation: 90,
+      cropX: 5,
+      cropY: -5,
+    });
+    for (const crop of [40.5, -41, Number.NaN, Infinity, '5', null]) {
+      expect(parseCustomCardArt({ ...art, cropX: crop }), String(crop)).toBeNull();
+      expect(parseCustomCardArt({ ...art, cropY: crop }), String(crop)).toBeNull();
+    }
+  });
+
+  it('art rotation: the old left quarter turn 270 is -90', () => {
+    const art = { x: 1, y: 2, scale: 100 };
+    expect(parseCustomCardArt({ ...art, rotation: 270 })).toEqual({ ...art, rotation: -90 });
+    expect(customCardArtRotation(270)).toBe(-90);
+    expect(customCardArtRotation(undefined)).toBe(0);
+    expect(customCardArtRotation(-35)).toBe(-35);
   });
 
   it('image size check', () => {

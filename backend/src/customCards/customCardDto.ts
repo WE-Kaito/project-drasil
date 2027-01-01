@@ -1,6 +1,7 @@
 import {
   customCardImagePath,
   customCardNumber,
+  digivolveLevelText,
   type AdminCustomCardDto,
   type Card,
   type CustomCardDto,
@@ -17,6 +18,11 @@ export function customCardOf(row: Pick<CustomCardMeta, 'id' | 'card' | 'updatedA
   const number = customCardNumber(row.id);
   return {
     ...row.card,
+    // cards saved before 2027-01-01 hold their condition levels as numbers
+    digivolveConditions: row.card.digivolveConditions.map((condition) => ({
+      ...condition,
+      level: digivolveLevelText(condition.level),
+    })),
     uniqueCardNumber: number,
     cardNumber: number,
     imgUrl: customCardImagePath(number, row.updatedAt.getTime()),

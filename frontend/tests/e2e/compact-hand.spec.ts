@@ -398,7 +398,8 @@ const CHANGES = {
   'BT1-009': { name: 'Guilmon', color: ['Red'] },
   'ST7-02': { name: 'Patamon', color: ['Yellow'] },
   'ST7-04': { name: 'Omnimon', color: ['White', 'Black'] },
-  'BT1-019': { name: 'Paildramon', color: ['Blue', 'Green'] },
+  // a little too long for 10 px: it shrinks, but not to the floor
+  'BT1-019': { name: 'WarGreymon X', color: ['Blue', 'Green'] },
   'ST7-06': { name: LONG, color: ['Purple', 'Yellow'] },
   // no known colour, like an unknown id's fallback card
   'ST7-07': { color: ['Unknown'] },
@@ -453,6 +454,8 @@ for (const [w, h] of [
     await extendHand(page);
     // no hover outline in the pictures
     await page.mouse.move(w / 2, 20);
+    // the names are measured and fitted in the frames after layout
+    await page.waitForTimeout(250);
 
     interface Seen {
       id: string;
@@ -461,6 +464,9 @@ for (const [w, h] of [
       text: string;
       color: string;
       clipped: boolean;
+      font: number;
+      overflow: string;
+      pad: string[];
       fill: string[];
     }
     const seen = await page.evaluate<Seen[]>(`
@@ -479,6 +485,14 @@ for (const [w, h] of [
           text: banner?.textContent ?? '',
           color: text ? getComputedStyle(text).color : '',
           clipped: !!text && text.scrollWidth > text.clientWidth,
+          font: text ? parseFloat(getComputedStyle(text).fontSize) : 0,
+          overflow: text ? getComputedStyle(text).textOverflow : '',
+          pad: banner
+            ? [
+                getComputedStyle(banner.querySelector('[data-band]')).paddingLeft,
+                getComputedStyle(banner.querySelector('[data-band]')).paddingRight,
+              ]
+            : [],
           fill: [...(banner?.querySelectorAll('[data-color]') ?? [])]
             .map((f) => getComputedStyle(f).backgroundColor),
         };
@@ -504,7 +518,21 @@ for (const [w, h] of [
         );
       expect(c.fill).toEqual(change.color.map((x) => RGB[x]));
       expect(c.color, id).toBe(TEXT[id] ?? WHITE);
+      // 1 px less padding on the left; a short name stays at 10 px, the long one shrinks to the
+      // 7 px floor and is then cut off without an ellipsis (human 2027-01-01)
+      expect(c.pad).toEqual(['2px', '3px']);
+      expect(c.overflow).toBe('clip');
+      expect(c.font, id).toBeGreaterThanOrEqual(7);
+      expect(c.font, id).toBeLessThanOrEqual(10);
+      if (id === 'ST7-06') expect(c.font, id).toBe(7);
+      if (id === 'ST7-02') expect(c.font, id).toBe(10);
+      if (id === 'BT1-019') {
+        expect(c.font, id).toBeGreaterThan(7);
+        expect(c.font, id).toBeLessThan(10);
+      }
+      // only a name at the floor may be cut
       expect(c.clipped, id).toBe(id === 'ST7-06');
+      console.log(`[hand-name ${w}×${h}] ${id} "${c.text}" ${c.font} px`);
     }
     // the Option's cost circle in its colour, a Digimon's stays dark
     const cost = (id: string) =>

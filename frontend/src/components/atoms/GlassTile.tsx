@@ -23,7 +23,7 @@ export function GlassTile({ tone = 'blue', className, ...props }: GlassTileProps
     <div
       className={cn(
         'relative rounded-lg border border-transparent saturate-[var(--glass-saturate)]',
-        'shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4),inset_0_0_12px_rgba(148,224,255,0.12),0_8px_24px_-12px_rgba(0,0,0,0.5)]',
+        'shadow-[inset_0_0_3px_0_var(--glass-edge),inset_0_0_12px_rgba(148,224,255,0.12),0_8px_24px_-12px_rgba(0,0,0,0.5)]',
         toneClasses[tone],
         className,
       )}

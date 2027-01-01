@@ -222,7 +222,7 @@ const draft = (over: Partial<Card> = {}): Card =>
     color: ['Red'],
     attribute: 'Vaccine',
     cardNumber: 'CUSTOM-XXX',
-    digivolveConditions: [{ color: 'Red', cost: 2, level: 3 }],
+    digivolveConditions: [{ color: 'Red', cost: 2, level: '3' }],
     specialDigivolve: null,
     stage: 'Champion',
     digiType: ['Dinosaur'],
@@ -324,7 +324,10 @@ describe('POST /api/custom-cards (create)', () => {
       [{ card: draft({ name: '' }) }, 'invalid_card'],
       [{ card: draft({ mainEffect: 'x'.repeat(1001) }) }, 'invalid_card'],
       [{ art: { x: 99, y: 0, scale: 100 } }, 'invalid_card'],
-      [{ art: { x: 0, y: 0, scale: 100, rotation: 45 } }, 'invalid_card'],
+      [{ art: { x: 0, y: 0, scale: 100, rotation: 181 } }, 'invalid_card'],
+      [{ art: { x: 0, y: 0, scale: 100, rotation: 12.5 } }, 'invalid_card'],
+      [{ art: { x: 0, y: 0, scale: 100, cropX: 41 } }, 'invalid_card'],
+      [{ art: { x: 0, y: 0, scale: 100, cropY: '5' } }, 'invalid_card'],
       [{ artUrl: 'http://images.example.com/a.png' }, 'invalid_url'],
       [{ artUrl: 'https://127.0.0.1/a.png' }, 'blocked_host'],
       [{ image: '' }, 'invalid_image'],
@@ -385,19 +388,35 @@ describe('POST /api/custom-cards (create)', () => {
 });
 
 describe('own cards', () => {
+  it('a card saved before 2027-01-01 (numeric condition level) comes back with the level as text', async () => {
+    await save('amy', body());
+    const stored = db.rows[0]!.card as unknown as { digivolveConditions: { level: unknown }[] };
+    expect(stored.digivolveConditions[0]!.level).toBe('3');
+    stored.digivolveConditions[0]!.level = 3;
+    const list = (await (await call('GET', '/custom-cards/mine', 'amy')).json()) as {
+      cards: { card: { digivolveConditions: unknown[] } }[];
+    };
+    expect(list.cards[0]!.card.digivolveConditions).toEqual([
+      { color: 'Red', cost: 2, level: '3' },
+    ]);
+  });
+
   it('the art view, its rotation included, comes back from create, update and the list', async () => {
     const mine = async () =>
       ((await (await call('GET', '/custom-cards/mine', 'amy')).json()) as { cards: unknown[] })
         .cards[0];
-    const turned = { x: 5, y: -5, scale: 120, rotation: 90 };
+    // (the crop offsets of the small art picture travel with it)
+    const turned = { x: 5, y: -5, scale: 120, rotation: -35, cropX: 12.5, cropY: -40 };
     expect(await (await save('amy', body({ art: turned }))).json()).toMatchObject({ art: turned });
     expect(await mine()).toMatchObject({ art: turned });
-    const again = { ...turned, rotation: 270 };
-    const res = await call('PUT', '/custom-cards/CUSTOM-001', 'amy', body({ art: again }));
+    // a client from before the slider sends its left quarter turn as 270
+    const again = { ...turned, rotation: -90 };
+    const legacy = body({ art: { ...turned, rotation: 270 } });
+    const res = await call('PUT', '/custom-cards/CUSTOM-001', 'amy', legacy);
     expect(await res.json()).toMatchObject({ art: again });
     expect(await mine()).toMatchObject({ art: again });
     // turned back, or sent by a client without the field: stored as before
-    for (const extra of [{ rotation: 0 }, {}]) {
+    for (const extra of [{ rotation: 0, cropX: 0, cropY: 0 }, {}]) {
       await call(
         'PUT',
         '/custom-cards/CUSTOM-001',

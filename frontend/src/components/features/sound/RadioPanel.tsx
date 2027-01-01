@@ -1,7 +1,6 @@
 import {
   faBackwardStep,
   faForwardStep,
-  faMusic,
   faPause,
   faPlay,
   faRadio,
@@ -10,82 +9,33 @@ import {
   faVolumeXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useEffect, useSyncExternalStore } from 'react';
-import { cn } from '@/lib/utils';
+import { useSyncExternalStore } from 'react';
 import { PLAYLISTS, type PlaylistId } from '../../../sound/playlists';
 import { radio } from '../../../sound/radio';
-import { GlassButton } from '../../atoms/GlassButton';
 import { GlassRangeSlider } from '../../atoms/GlassRangeSlider';
 import { IconButton } from '../../atoms/IconButton';
 import { GlassDropdown } from '../../molecules/GlassDropdown';
-import { SoundPopover, useSoundPopover } from './SoundPopover';
 
 const PLAYLIST_GROUPS = [
   { label: 'Playlists', options: PLAYLISTS.map((p) => ({ value: p.id, label: p.label })) },
 ];
 
 /**
- * The radio (legacy SoundBar music player, human 2026-11-08, ADR-077): a `faRadio` button that
- * opens a glass popover with the player controls (shuffle, previous, play / pause, next), the
- * current title, the playlist select and a volume slider with a mute button. Playback lives in
- * `sound/radio.ts` (outside React) and keeps going across pages. While it plays, a small neon
- * `faMusic` note glows in the button's top-right corner. The first mounted button resumes a saved
- * session after a reload (`radio.resume()`, once per page load; never on the login page).
+ * The radio's controls (legacy SoundBar music player, human 2026-11-08, ADR-077), the lower part of
+ * the sound button's popover (human 2027-01-01; before: a button and popover of its own): shuffle,
+ * previous, play / pause, next, the current title, the playlist select and a volume slider with a
+ * mute button. Playback lives in `sound/radio.ts` (outside React) and goes on when this unmounts.
  */
-export function RadioButton({ className }: { className?: string }) {
-  // Only what the button shows: volume / track changes re-render the popover body, not this
-  // button in the header (human 2026-11-14).
-  const playing = useSyncExternalStore(radio.subscribe, getPlaying);
-  const title = useSyncExternalStore(radio.subscribe, getTitle);
-  const popover = useSoundPopover();
-  useEffect(() => radio.resume(), []);
-
-  return (
-    <>
-      {/* Positioned against this untransformed wrapper: the button's hover lift / press scale must
-          not move the open menu. */}
-      <span ref={popover.refs.setPositionReference} className="inline-flex">
-        <GlassButton
-          ref={popover.refs.setReference}
-          blur={false}
-          size="icon"
-          aria-label={playing ? `Radio, playing ${title}` : 'Radio'}
-          title={playing ? title : 'Radio'}
-          data-testid="radio-button"
-          data-playing={playing}
-          data-open={popover.open}
-          className={cn('relative overflow-visible', className)}
-          {...popover.getReferenceProps()}
-        >
-          <FontAwesomeIcon icon={faRadio} />
-          {playing && (
-            <FontAwesomeIcon
-              icon={faMusic}
-              aria-hidden
-              data-testid="radio-badge"
-              className="pointer-events-none absolute -top-1 -right-1 text-[10px] text-[#5ff6ff] drop-shadow-[0_0_3px_rgba(63,232,255,0.95)]"
-            />
-          )}
-        </GlassButton>
-      </span>
-      <SoundPopover popover={popover} label="Radio" testId="radio-popover" className="w-72">
-        <RadioPanel />
-      </SoundPopover>
-    </>
-  );
-}
-
-const getPlaying = () => radio.getState().playing;
-const getTitle = () => radio.getState().title;
-
-/** The popover body: the only part that follows volume, mute, track and playlist changes. */
-function RadioPanel() {
+export function RadioPanel() {
   const state = useSyncExternalStore(radio.subscribe, radio.getState);
   const silent = state.muted || state.volume === 0;
   return (
-    <div className="flex flex-col gap-2.5">
+    <section aria-label="Radio" data-testid="radio-section" className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="shrink-0 text-sm font-semibold">Radio</span>
+        <h3 className="flex shrink-0 items-center gap-1.5 text-sm font-semibold">
+          <FontAwesomeIcon icon={faRadio} aria-hidden className="text-xs" />
+          Radio
+        </h3>
         {/* Title between the caption and the track number (human 2026-11-08). */}
         <span
           data-testid="radio-title"
@@ -165,6 +115,6 @@ function RadioPanel() {
           {state.volume} %
         </span>
       </div>
-    </div>
+    </section>
   );
 }

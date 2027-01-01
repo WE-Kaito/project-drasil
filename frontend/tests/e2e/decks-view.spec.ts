@@ -63,7 +63,7 @@ const GALLANTMON = card('ST7-09', 'Digimon', 6, {
   digiType: ['Holy Knight', 'Royal Knight'],
   dp: 12000,
   playCost: 12,
-  digivolveConditions: [{ color: 'Red', cost: 3, level: 5 }],
+  digivolveConditions: [{ color: 'Red', cost: 3, level: '5' }],
   mainEffect:
     "[When Digivolving] ＜Blocker＞ Delete 1 of your opponent's [Royal Knight] Digimon.\n[Once Per Turn] ＜Security Attack +1＞",
   inheritedEffect: '[Your Turn] This Digimon gets +1000 DP.',

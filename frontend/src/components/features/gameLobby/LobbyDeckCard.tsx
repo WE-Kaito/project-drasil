@@ -46,7 +46,7 @@ export function LobbyFrame({ className, children, ...props }: ComponentProps<'di
       {/* The frame's luminous edge, over the bar too: it wraps the combined shape. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-0 z-[4] rounded-[12px] shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4)]"
+        className="pointer-events-none absolute inset-0 z-[4] rounded-[12px] shadow-[inset_0_0_3px_0_var(--glass-edge)]"
       />
     </div>
   );

@@ -1,4 +1,6 @@
 import {
+  CUSTOM_CARD_PREFIX,
+  digivolveGroups,
   tokenizeEffect,
   type Card,
   type EffectToken,
@@ -87,6 +89,18 @@ const effectFont = 'text-left font-sans';
 const effectText = `${effectFont} font-light text-[1rem] px-[5px] pt-[5px] pb-[2px]`;
 const detailText = `${effectFont} font-light text-[18px] leading-[1.4rem] translate-y-[0.1rem] px-[5px] pt-[5px] pb-[2px]`;
 const metric = 'font-awsum text-[0.95em] text-[lightcyan]';
+
+/** " Lv.5" with the number in the metric font; any other level text as it is (" Ult."). */
+function EvoLevel({ level }: { level: string | null }) {
+  if (level === null) return null;
+  if (!/^\d+$/.test(level)) return <span>{` ${level}`}</span>;
+  return (
+    <>
+      {' Lv.'}
+      <span className={metric}>{level}</span>
+    </>
+  );
+}
 // EffectText with a dotted bottom rule (option colour requirement, link requirement).
 const separatedText = `${effectFont} font-light text-[1rem] px-[5px] pt-[5px] pb-[0.4em] mb-[0.25em] border-b border-dotted border-[rgba(255,255,255,0.35)]`;
 // MUI indigo[500] tooltips of the old details header.
@@ -335,7 +349,10 @@ export function CardDetails({
   const stage = card.stage ?? '';
   const illustrator = card.illustrator ?? '';
   const linkDP = card.linkDP ?? 0;
-  const conditions = card.digivolveConditions;
+  // Conditions with the same cost and level read as one: "from 🔴 | 🔵 Lv.4". Until 2027-01-01
+  // the line named the first condition's cost and level for the colours of all of them.
+  const evoGroups = digivolveGroups(card.digivolveConditions);
+  const sameEvoCost = evoGroups.every((group) => group.cost === evoGroups[0]!.cost);
   const aceOverflow = aceEffect ? aceEffect[aceEffect.indexOf('-') + 1] : null;
   const inheritedVariant: HeadedVariant =
     (cardType === 'Option' && !X_ANTIBODY_OPTIONS.includes(String(cardNumber))) ||
@@ -458,23 +475,31 @@ export function CardDetails({
               )}
             </div>
           )}
-          {conditions[0] && (
-            <div className="flex translate-y-[2px] gap-[7px]">
+          {evoGroups[0] && (
+            <div className="flex translate-y-[2px] gap-[7px]" data-testid="details-digivolve">
+              {/* One cost for all (the usual card): named once, in front. */}
+              {sameEvoCost && (
+                <div>
+                  <span>{'Digivolve: '}</span>
+                  <span className={metric}>{evoGroups[0].cost}</span>
+                </div>
+              )}
               <div>
-                <span>{'Digivolve: '}</span>
-                <span className={metric}>{conditions[0].cost}</span>
-              </div>
-              <div>
-                <span className="text-[12px]">{' from '}</span>
-                {conditions.map((condition, i) => (
-                  <span key={condition.color + i}>
-                    {i !== 0 && ' | '}
-                    {DIGIVOLVE_COLOR[condition.color.toLowerCase()] ??
-                      `${condition.color.toLowerCase()} `}
+                {!sameEvoCost && <span>{'Digivolve: '}</span>}
+                {evoGroups.map((group, g) => (
+                  <span key={`${group.cost}|${group.level}`}>
+                    {g !== 0 && ' | '}
+                    {!sameEvoCost && <span className={metric}>{group.cost}</span>}
+                    {(g === 0 || !sameEvoCost) && <span className="text-[12px]">{' from '}</span>}
+                    {group.colors.map((color, i) => (
+                      <span key={color + i}>
+                        {i !== 0 && ' | '}
+                        {DIGIVOLVE_COLOR[color.toLowerCase()] ?? `${color.toLowerCase()} `}
+                      </span>
+                    ))}
+                    <EvoLevel level={group.level} />
                   </span>
                 ))}
-                {' Lv.'}
-                <span className={metric}>{conditions[0].level}</span>
               </div>
             </div>
           )}
@@ -612,7 +637,8 @@ export function CardDetails({
               </>
             )}
           </div>
-          {cardNumber && (
+          {/* Custom cards have no rulings page (human 2027-01-01). */}
+          {cardNumber && !String(cardNumber).startsWith(CUSTOM_CARD_PREFIX) && (
             <div className={detailText}>
               <a
                 href={`https://digimoncardgame.fandom.com/wiki/${cardNumber}/Rulings`}

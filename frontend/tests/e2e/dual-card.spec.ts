@@ -31,7 +31,7 @@ const DUAL = {
   inheritedEffect: '[Your Turn] This Digimon gets +1000 DP.',
   securityEffect: '[Security] Activate this card\u2019s [Main] effect.',
   playCost: 3,
-  digivolveConditions: [{ color: 'Red', cost: 0, level: 2 }],
+  digivolveConditions: [{ color: 'Red', cost: 0, level: '2' }],
 };
 
 interface Bands {

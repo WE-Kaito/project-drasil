@@ -365,7 +365,8 @@ function DigivolveRows({ card }: { card: Card }) {
           <GlassSelect
             aria-label={`Condition ${i + 1} level`}
             value={row.level ?? NONE}
-            onChange={(event) => setRow(i, { level: toInt(event.target.value) })}
+            // the level as text, like the card data ("3"); none = null
+            onChange={(event) => setRow(i, { level: event.target.value || null })}
             className="w-full"
           >
             <option value={NONE}>—</option>
@@ -399,7 +400,7 @@ function DigivolveRows({ card }: { card: Card }) {
           update({
             digivolveConditions: [
               ...rows,
-              rows.at(-1) ?? { color: card.color[0] ?? 'Red', cost: 1, level: 2 },
+              rows.at(-1) ?? { color: card.color[0] ?? 'Red', cost: 1, level: '2' },
             ],
           })
         }

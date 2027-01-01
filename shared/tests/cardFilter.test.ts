@@ -111,11 +111,11 @@ describe('filterCards', () => {
     const cards = [
       card('A', {
         digivolveConditions: [
-          { color: 'Red', cost: 2, level: 3 },
-          { color: 'Blue', cost: 0, level: 3 },
+          { color: 'Red', cost: 2, level: '3' },
+          { color: 'Blue', cost: 0, level: '3' },
         ],
       }),
-      card('B', { digivolveConditions: [{ color: 'Red', cost: 3, level: 4 }] }),
+      card('B', { digivolveConditions: [{ color: 'Red', cost: 3, level: '4' }] }),
       card('C'),
     ];
     expect(run(cards, { digivolveCost: 2 })).toEqual(['A']);

@@ -818,6 +818,64 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
   box-shadow: var(--breeding-glow);
 }
 
+/* Light mode: the battle areas are the lightest panes, nearly see-through, so the playmat shows
+   under the cards (human 2027-01-01). Both seats; the phones' opaque tint is dropped as well. */
+html[data-theme='nature'] .battle-pane {
+  background-color: transparent;
+  background-image: var(--battle-pane-shade);
+}
+/* ... and the hands (both seats) are lighter than the other panes (human 2027-01-01). Not compact:
+   there the hand has no pane at all. */
+@media (min-height: 600px) {
+  html[data-theme='nature'] .hand-pane {
+    background-color: transparent;
+    background-image: var(--hand-pane-shade);
+  }
+}
+
+/* Light mode: the memory hexagons' edges and glows, more saturated than the classes in `Controls`,
+   because their faces stay see-through over the bright playmat; the unlit ones let more of it
+   through, face, edge and glow alike (human 2027-01-01). */
+html[data-theme='nature'] [data-memory-axis] {
+  [data-lit='false'] {
+    --mem-face: rgb(12 26 58 / 0.36);
+    /* the grey digits stay readable over light water */
+    text-shadow:
+      0 0 2px rgb(0 0 0 / 0.95),
+      0 0 5px rgb(0 0 0 / 0.7);
+  }
+  [data-side='mine'] {
+    --mem-b: rgb(40 180 255 / 0.42);
+    --mem-ds: rgb(0 150 255 / 0.3);
+    --mem-bs: rgb(20 150 245 / 0.4);
+  }
+  [data-side='zero'] {
+    --mem-b: rgb(190 130 255 / 0.42);
+    --mem-ds: rgb(150 60 255 / 0.35);
+    --mem-bs: rgb(160 90 255 / 0.36);
+  }
+  [data-side='theirs'] {
+    --mem-b: rgb(255 70 120 / 0.42);
+    --mem-ds: rgb(255 30 90 / 0.3);
+    --mem-bs: rgb(240 40 95 / 0.4);
+  }
+  [data-side='mine'][data-lit='true'] {
+    --mem-b: rgb(70 200 255);
+    --mem-ds: rgb(0 160 255);
+    --mem-bs: rgb(20 160 255);
+  }
+  [data-side='zero'][data-lit='true'] {
+    --mem-b: rgb(205 155 255);
+    --mem-ds: rgb(165 75 255);
+    --mem-bs: rgb(185 120 255);
+  }
+  [data-side='theirs'][data-lit='true'] {
+    --mem-b: rgb(255 100 145);
+    --mem-ds: rgb(255 45 100);
+    --mem-bs: rgb(255 50 105);
+  }
+}
+
 /* Security pile: a real, tightly fanned stack of face-down cards. */
 .security-stack {
   --overlap: 0.95;
@@ -899,6 +957,55 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
 .card-flight-back {
   transform: rotateY(180deg);
 }
+/*
+ * Stack sheen (`stackSheen.ts`, human 2027-01-01): a card placed on top of a stack gets this
+ * element in its box for a moment; a very faint white band runs over the card once, bottom to
+ * top, in 0.25 s. The band is the middle of a gradient three cards high that slides up behind the
+ * card's outline; it paints over the card image and under its badges (z-index 10).
+ */
+.stack-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: 5px;
+  pointer-events: none;
+  background-image: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0) 38%,
+    rgb(255 255 255 / 0.3) 50%,
+    rgb(255 255 255 / 0) 62%
+  );
+  background-size: 100% 300%;
+  background-repeat: no-repeat;
+  animation: stack-sheen 250ms ease-out both;
+}
+@keyframes stack-sheen {
+  from {
+    background-position: 0 0%;
+  }
+  to {
+    background-position: 0 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stack-sheen {
+    display: none;
+  }
+}
+
+/*
+ * Compact name banners (`NameBanner`): the band is a size container, so `100cqw` is the room the
+ * name has (the band without its paddings). The name's font shrinks from 10 px until the name
+ * fits, at most down to 7 px; what is still too long is cut off, no ellipsis (human 2027-01-01).
+ * `--name-w`: the name's measured width in its own em; unmeasured, it stays at 10 px.
+ */
+.name-band {
+  container-type: inline-size;
+}
+.name-fit {
+  font-size: clamp(7px, calc(100cqw / var(--name-w, 0.01)), 10px);
+}
+
 /*
  * Compact, a dual card's name banner with two bands. Hand: the upper band reaches under the
  * digivolve ball of the cost column, so its name starts right of the ball instead of being

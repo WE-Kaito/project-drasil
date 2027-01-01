@@ -45,7 +45,7 @@ function CountBadge({ testId, count }: { testId: string; count: number }) {
     <span
       data-testid={testId}
       className={cn(
-        'pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-sky-300/50 bg-black/75 px-1 font-awsum text-xs leading-5 text-[ghostwhite]',
+        'pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-sky-300/50 bg-(--badge-face) px-1 font-awsum text-xs leading-5 text-[ghostwhite]',
         COUNT_BADGE_COMPACT,
       )}
     >
@@ -177,7 +177,7 @@ export function EggPile() {
           ) : (
             <span
               data-testid="egg-deck-empty"
-              className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-white/30"
+              className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed loose-label border-white/20 nature:border-white/35 text-white/30 nature:text-white/80"
             >
               <FontAwesomeIcon icon={faEgg} />
             </span>
@@ -225,7 +225,7 @@ export function TrashPile() {
         ) : (
           <span
             data-testid="trash-empty"
-            className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/20 text-white/30"
+            className="grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed loose-label border-white/20 nature:border-white/35 text-white/30 nature:text-white/80"
           >
             <FontAwesomeIcon icon={faTrashCan} />
           </span>
@@ -278,7 +278,7 @@ export function SecurityPile() {
         className="drop-hint flex h-fit max-h-full min-h-0 w-(--card-h) shrink rounded-[6px]"
       >
         {security.length === 0 ? (
-          <span className="grid h-(--card-w) w-(--card-h) place-items-center rounded-[5px] border border-dashed border-white/20 text-[10px] text-white/35 compact:text-[9px]">
+          <span className="grid h-(--card-w) w-(--card-h) place-items-center rounded-[5px] border border-dashed loose-label border-white/20 nature:border-white/35 text-[10px] text-white/35 nature:text-white/80 compact:text-[9px]">
             Security
           </span>
         ) : (
@@ -331,7 +331,7 @@ export function SecurityPile() {
       )}
       <span
         data-testid="security-count"
-        className="pointer-events-none absolute right-1 bottom-1 z-30 grid min-w-6 place-items-center rounded-full border border-sky-300/60 bg-black/75 px-1 font-awsum text-xs leading-6 text-[#5ba2cb] compact:right-0.5 compact:bottom-0.5 compact:min-w-4 compact:px-0.5 compact:text-[10px] compact:leading-4"
+        className="pointer-events-none absolute right-1 bottom-1 z-30 grid min-w-6 place-items-center rounded-full border border-sky-300/60 bg-(--badge-face) px-1 font-awsum text-xs leading-6 text-[#5ba2cb] compact:right-0.5 compact:bottom-0.5 compact:min-w-4 compact:px-0.5 compact:text-[10px] compact:leading-4"
       >
         {security.length}
       </span>

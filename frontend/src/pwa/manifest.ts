@@ -17,7 +17,10 @@ export const webManifest = {
   display: 'standalone',
   theme_color: APP_BACKGROUND,
   background_color: APP_BACKGROUND,
-  // Placeholders (frontend/public/pwa/) until the real logo exists; keep the file names.
+  // Made from the logo picture (human 2027-01-01; `icon-512.png` is that picture), like the
+  // apple-touch-icon of index.html. Maskable: the whole picture at 84 % on a blurred copy of
+  // itself, so the motif stays inside the safe zone. Tabs use the hand-drawn 32 px tab icon
+  // (`favicon-32.png`).
   icons: [
     { src: '/pwa/icon-192.png', sizes: '192x192', type: 'image/png' },
     { src: '/pwa/icon-512.png', sizes: '512x512', type: 'image/png' },

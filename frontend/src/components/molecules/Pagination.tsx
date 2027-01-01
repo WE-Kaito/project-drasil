@@ -49,7 +49,11 @@ export function Pagination({
       </GlassButton>
       {pageWindow(page, pages).map((p, i) =>
         p === null ? (
-          <span key={`gap-${i}`} aria-hidden className="px-1 text-neutral-400">
+          <span
+            key={`gap-${i}`}
+            aria-hidden
+            className="loose-label px-1 text-neutral-400 nature:text-neutral-100"
+          >
             …
           </span>
         ) : (

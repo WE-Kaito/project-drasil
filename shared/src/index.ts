@@ -261,9 +261,18 @@ export {
   FALLBACK_CARD_NUMBER,
   TOKEN_IMAGE_PATH,
   cardImageUrl,
+  digivolveGroups,
+  digivolveLevelLabel,
+  digivolveLevelText,
   isCardRarity,
 } from './types/card';
-export type { Card, CardRarity, CardRestrictions, DigivolveCondition } from './types/card';
+export type {
+  Card,
+  CardRarity,
+  CardRestrictions,
+  DigivolveCondition,
+  DigivolveGroup,
+} from './types/card';
 export {
   DEFAULT_EGG_SLEEVE_ID,
   DEFAULT_SLEEVE_ID,

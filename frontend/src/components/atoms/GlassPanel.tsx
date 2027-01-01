@@ -53,7 +53,7 @@ export function GlassPanel({
         // Flat bar: no glare spans; instead of a hard border a soft luminous edge like the deck
         // panel's (inset glow rgba(148,224,255,.4)), plus the header's drop shadow.
         !glare &&
-          '[&>span]:hidden border-transparent dark:border-transparent shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4),inset_0_0_12px_rgba(148,224,255,0.12),0_8px_24px_-12px_rgba(0,0,0,0.5)] dark:shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4),inset_0_0_12px_rgba(148,224,255,0.12),0_8px_24px_-12px_rgba(0,0,0,0.5)]',
+          '[&>span]:hidden border-transparent dark:border-transparent shadow-[inset_0_0_3px_0_var(--glass-edge),inset_0_0_12px_rgba(148,224,255,0.12),0_8px_24px_-12px_rgba(0,0,0,0.5)] dark:shadow-[inset_0_0_3px_0_var(--glass-edge),inset_0_0_12px_rgba(148,224,255,0.12),0_8px_24px_-12px_rgba(0,0,0,0.5)]',
         className,
       )}
       {...props}

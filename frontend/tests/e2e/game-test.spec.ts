@@ -3,11 +3,16 @@ import {
   APPMON,
   CARDS,
   FIRST_STARTER_DECK,
+  FIXTURE_DECK,
   GALLANTMON_DECK,
   SHOTS,
+  deckButton,
+  deckChoice,
+  deckDialog,
   expectPlaygroundRunning,
   extendHand,
   loggedIn,
+  pickDeck,
   startGame,
   withCards,
   zoomShot,
@@ -2435,7 +2440,30 @@ const session = (page: Page) =>
     (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame.getSession(),
   );
 
-test.describe('/playground entry: deck dropdown in the page bar', () => {
+/** Selector of the deck dialog's scrolling content. */
+const DECK_SCROLLER = 'dialog[open] .overflow-y-auto';
+type DevStorage = { localStorage: { setItem: (key: string, value: string) => void } };
+
+/** Own decks beside the fixture deck: an incomplete one and one with a custom card. */
+const withMoreDecks = (page: Page) =>
+  page.route('**/api/decks', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        FIXTURE_DECK,
+        { ...FIXTURE_DECK, id: 'd-half', name: 'Half Deck', main: FIXTURE_DECK.main.slice(0, 20) },
+        {
+          ...FIXTURE_DECK,
+          id: 'd-custom',
+          name: 'Custom Deck',
+          main: [...FIXTURE_DECK.main.slice(0, 49), 'CUSTOM-001'],
+        },
+      ]),
+    }),
+  );
+
+test.describe('/playground entry: deck button and dialog in the page bar', () => {
   test('the default own deck starts by itself, cards only after the deck lists; switching restarts', async ({
     page,
   }) => {
@@ -2448,10 +2476,11 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
       if (r.url().endsWith('/api/decks/starters')) events.push('starters');
     });
     await page.goto('/playground');
-    const trigger = page.getByRole('combobox', { name: 'Deck' });
-    // the default (first own deck) is shown and running; closed: chevron down
+    const trigger = deckButton(page);
+    // the default (first own deck) is shown and running
     await expect(trigger).toHaveText('Fixture Deck');
-    await expect(trigger.getByTestId('chevron-down')).toHaveCount(1);
+    await expect(trigger).toHaveAccessibleName('Deck: Fixture Deck');
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await expectPlaygroundRunning(page);
     expect(await session(page)).toMatchObject({ status: 'playing', deckName: 'Fixture Deck' });
@@ -2461,7 +2490,7 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
     expect(cardsAt).toBeGreaterThan(events.indexOf('decks'));
     expect(cardsAt).toBeGreaterThan(events.indexOf('starters'));
 
-    // layout: back + title at the left edge, the dropdown centred, "Restart" (#143) and the friends
+    // layout: back + title at the left edge, the deck button centred, "Restart" (#143) and the friends
     // button (ADR-075) at the right edge
     const nav = page.getByRole('navigation', { name: 'Page' });
     const bar = (await nav.boundingBox())!;
@@ -2482,57 +2511,71 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
     await page.waitForTimeout(1500); // title decode effect finished
     await nav.screenshot({ path: `${SHOTS}/test-header-1920.png` });
 
-    // open: chevron up, a listbox with both group headings, disabled entries stay unselectable
+    // open: both sections, the current deck lit and focused
     await trigger.click();
-    const list = page.getByRole('listbox');
-    await expect(list).toBeVisible();
+    const dialog = deckDialog(page);
+    await expect(dialog).toBeVisible();
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    await expect(trigger.getByTestId('chevron-up')).toHaveCount(1);
-    await expect(list.getByRole('group')).toHaveCount(2);
-    await expect(list.getByRole('group', { name: 'My decks' })).toBeVisible();
-    await expect(list.getByRole('group', { name: 'Starter decks' })).toBeVisible();
-    await expect(list.getByRole('option', { name: 'Fixture Deck' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    await page.screenshot({
-      path: `${SHOTS}/test-dropdown-open-1920.png`,
-      clip: { x: 0, y: 0, width: 1920, height: 420 },
-    });
-    // Escape closes and returns focus to the trigger
+    await expect(dialog.getByRole('region')).toHaveCount(2);
+    await expect(dialog.getByRole('heading', { level: 3, name: 'My decks' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { level: 3, name: 'Starter decks' })).toBeVisible();
+    await expect(deckChoice(page, 'Fixture Deck')).toHaveAttribute('aria-pressed', 'true');
+    await expect(deckChoice(page, 'Fixture Deck')).toBeFocused();
+    await expect(dialog.locator('[aria-pressed="true"]')).toHaveCount(1);
+    const own = dialog.locator('[data-deck-id="mine:d1"]');
+    await expect(own).toHaveAttribute('data-chosen', 'true');
+    await expect(own).toHaveAttribute('data-deck-color', 'red');
+    await expect(own).toHaveCSS('box-shadow', /rgb\(255, 170, 176\)/);
+    // the other decks are not dimmed
+    await expect(dialog.locator('[data-dim="true"]')).toHaveCount(0);
+    // Escape closes and returns focus to the button
     await page.keyboard.press('Escape');
-    await expect(list).toBeHidden();
+    await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
-    await expect(trigger.getByTestId('chevron-down')).toHaveCount(1);
+    // the native `close` event arrives a frame later
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
-    // keyboard: open, arrow down to the next deck (the first starter), Enter → the game restarts with it
+    // keyboard: open, Tab to the next deck (the first starter), Enter → the game restarts with it
     await trigger.press('Enter');
-    await expect(list).toBeVisible();
-    // focus moves onto the selected option first (async), then the arrows walk the list
-    await expect(list.getByRole('option', { name: 'Fixture Deck' })).toBeFocused();
-    await page.keyboard.press('ArrowDown');
-    await expect(list.getByRole('option', { name: FIRST_STARTER_DECK })).toBeFocused();
+    await expect(deckChoice(page, 'Fixture Deck')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(deckChoice(page, FIRST_STARTER_DECK)).toBeFocused();
     await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
     await expect(page.getByRole('dialog', { name: 'Start a new game?' })).toHaveCount(0);
     await expect(trigger).toHaveText(FIRST_STARTER_DECK);
     await expect.poll(async () => (await session(page)).deckName).toBe(FIRST_STARTER_DECK);
     // the new game runs at once, no mulligan (#170)
     await expectPlaygroundRunning(page);
+    // the button was disabled during the start; it has the focus again
+    await expect(trigger).toBeFocused();
     // … mouse: back to the own deck, again a direct restart
     await trigger.click();
-    await list.getByRole('option', { name: 'Fixture Deck' }).click();
+    await deckChoice(page, 'Fixture Deck').click();
     await expect(page.getByRole('dialog', { name: 'Start a new game?' })).toHaveCount(0);
     await expect(trigger).toHaveText('Fixture Deck');
     await expect.poll(async () => (await session(page)).deckName).toBe('Fixture Deck');
     await expectPlaygroundRunning(page);
-    // outside click closes without choosing
-    await trigger.click();
-    await expect(list).toBeVisible();
-    await page.mouse.click(960, 700);
-    await expect(list).toBeHidden();
-    await expect(trigger).toHaveText('Fixture Deck');
-    // "Rematch?" (formerly "New game", ADR-063) restarts with the current selection
+    // a backdrop click, the close button and the current deck itself close without a restart
+    const uid = (await dev(page)).hand[0]!.uid;
+    for (const close of [
+      () => page.mouse.click(40, 700),
+      () => dialog.getByRole('button', { name: 'Close' }).click(),
+      () => deckChoice(page, 'Fixture Deck').click(),
+    ]) {
+      await trigger.click();
+      await expect(dialog).toBeVisible();
+      await close();
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      await expect(trigger).toHaveText('Fixture Deck');
+    }
+    await page.waitForTimeout(300);
+    expect((await dev(page)).hand[0]!.uid).toBe(uid);
+    // "Restart" (formerly "New game", ADR-063) restarts with the current selection
     await page.getByRole('button', { name: 'Restart' }).click();
+    await expect.poll(async () => (await dev(page)).hand[0]?.uid).not.toBe(uid);
     await expectPlaygroundRunning(page);
     await expect(trigger).toHaveText('Fixture Deck');
   });
@@ -2543,22 +2586,170 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
     );
     await page.goto('/playground');
-    const trigger = page.getByRole('combobox', { name: 'Deck' });
+    const trigger = deckButton(page);
     await expect(trigger).toHaveText(FIRST_STARTER_DECK);
     await expect.poll(async () => (await session(page)).deckName).toBe(FIRST_STARTER_DECK);
     await expectPlaygroundRunning(page);
     await trigger.click();
-    await expect(page.getByRole('listbox').getByRole('group')).toHaveCount(1);
+    await expect(deckDialog(page).getByRole('region')).toHaveCount(1);
+    await expect(deckDialog(page).getByRole('region', { name: 'Starter decks' })).toBeVisible();
   });
 
-  test('390: the page bar fits (back + title left, dropdown centre, Rematch right)', async ({
+  test('no decks at all: the button is disabled and says so', async ({ page }) => {
+    await loggedIn(page);
+    const empty = { status: 200, contentType: 'application/json', body: '[]' };
+    await page.route('**/api/decks', (route) => route.fulfill(empty));
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/decks/starters', async (route) => {
+      await held;
+      await route.fulfill(empty);
+    });
+    await page.goto('/playground');
+    await expect(deckButton(page)).toHaveText('Loading decks…');
+    await expect(deckButton(page)).toBeDisabled();
+    release();
+    await expect(deckButton(page)).toHaveText('No decks');
+    await expect(deckButton(page)).toBeDisabled();
+  });
+
+  test('an incomplete deck is dimmed, tagged and cannot be chosen; a custom-card deck can', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loggedIn(page);
+    await withMoreDecks(page);
+    await page.goto('/playground');
+    await expectPlaygroundRunning(page);
+    await deckButton(page).click();
+    const half = deckDialog(page).locator('[data-deck-id="mine:d-half"]');
+    await expect(half).toHaveAttribute('data-dim', 'true');
+    await expect(half.getByText('Incomplete', { exact: true })).toBeVisible();
+    const choose = deckDialog(page).getByRole('button', { name: 'Choose Half Deck (incomplete)' });
+    await expect(choose).toBeDisabled();
+    await choose.click({ force: true });
+    await expect(deckDialog(page)).toBeVisible();
+    await expect(deckButton(page)).toHaveText('Fixture Deck');
+    await expect(deckButton(page).getByTestId('custom-card-mark')).toHaveCount(0);
+    // custom cards are allowed here (ADR-091): © on the card and then on the button
+    const custom = deckDialog(page).locator('[data-deck-id="mine:d-custom"]');
+    await expect(custom.getByTestId('custom-card-mark')).toBeVisible();
+    await deckChoice(page, 'Custom Deck, contains custom cards').click();
+    await expect.poll(async () => (await session(page)).deckName).toBe('Custom Deck');
+    await expectPlaygroundRunning(page);
+    await expect(deckButton(page)).toHaveAccessibleName('Deck: Custom Deck');
+    await expect(deckButton(page).getByTestId('custom-card-mark')).toBeVisible();
+  });
+
+  for (const [w, h, perRow] of [
+    [1440, 900, 3],
+    [844, 390, 2],
+    [390, 844, 1],
+  ] as const)
+    for (const theme of ['digital', 'nature'] as const)
+      test(`${w}×${h} ${theme}: the dialog's card grid fits and scrolls inside itself`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: w, height: h });
+        await page.addInitScript(
+          (t) => (globalThis as unknown as DevStorage).localStorage.setItem('drasil.theme', t),
+          theme,
+        );
+        await loggedIn(page);
+        await withMoreDecks(page);
+        await page.goto('/playground');
+        await expect.poll(async () => (await session(page)).status).toBe('playing');
+        await expect(deckButton(page)).toBeEnabled();
+        const handle = page.getByTestId('page-bar-handle');
+        if (h < 600) await handle.click();
+        await page.waitForTimeout(1500); // title decode effect finished
+        await page.screenshot({
+          path: `${SHOTS}/deck-button-${theme}-${w}.png`,
+          clip: { x: 0, y: 0, width: w, height: 64 },
+        });
+        await deckButton(page).click();
+        await expect(deckChoice(page, 'Fixture Deck')).toBeFocused();
+        const boxes = await deckDialog(page)
+          .getByRole('region', { name: 'Starter decks' })
+          .getByTestId('deck-dialog-card')
+          .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as Box));
+        expect(boxes.filter((b) => b.y === boxes[0]!.y)).toHaveLength(perRow);
+        for (const b of boxes) {
+          expect(b.x).toBeGreaterThanOrEqual(0);
+          expect(b.x + b.width).toBeLessThanOrEqual(w);
+        }
+        await page.screenshot({ path: `${SHOTS}/deck-dialog-${theme}-${w}x${h}.png` });
+        // the panel stays on screen, its content scrolls, never sideways
+        const panel = (await deckDialog(page).boundingBox())!;
+        expect(panel.y).toBeGreaterThanOrEqual(0);
+        expect(panel.y + panel.height).toBeLessThanOrEqual(h);
+        const size = await page.evaluate<number[]>(
+          `(() => { const e = document.querySelector('${DECK_SCROLLER}'); return [e.scrollHeight, e.clientHeight, e.scrollWidth, e.clientWidth]; })()`,
+        );
+        expect(size[0]).toBeGreaterThan(size[1]! + 50);
+        expect(size[2]).toBeLessThanOrEqual(size[3]!);
+        await page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
+        await page.mouse.wheel(0, 400);
+        await expect.poll(() => scrollTopOf(page, DECK_SCROLLER)).toBeGreaterThan(100);
+        expect(await page.evaluate<number>('document.scrollingElement.scrollTop')).toBe(0);
+        // compact: the revealed bar stays while the dialog is used
+        if (h < 600) await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      });
+
+  for (const [w, max] of [
+    [1440, 224],
+    [1024, 224],
+    [390, 120],
+  ] as const)
+    test(`${w}: a long deck name is cut with an ellipsis, the button stays centred`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: w > 600 ? 900 : 844 });
+      await loggedIn(page);
+      const name = 'A custom deck with a really very long name';
+      const main = [...FIXTURE_DECK.main.slice(0, 49), 'CUSTOM-001'];
+      await page.route('**/api/decks', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([{ ...FIXTURE_DECK, name, main }]),
+        }),
+      );
+      await page.goto('/playground');
+      await expect(deckButton(page)).toHaveAccessibleName(`Deck: ${name}`);
+      await expect(deckButton(page)).toBeEnabled();
+      const bar = (await page.getByRole('navigation', { name: 'Page' }).boundingBox())!;
+      const b = (await deckButton(page).boundingBox())!;
+      expect(b.width).toBeLessThanOrEqual(max);
+      expect(b.width).toBeGreaterThan(max - 20);
+      expect(b.height).toBe(36);
+      if (w > 600)
+        expect(Math.abs(b.x + b.width / 2 - (bar.x + bar.width / 2))).toBeLessThanOrEqual(2);
+      await expect(deckButton(page).getByTestId('custom-card-mark')).toBeInViewport({ ratio: 1 });
+      await page.waitForTimeout(1500); // title decode effect finished
+      await page.screenshot({
+        path: `${SHOTS}/deck-button-long-${w}.png`,
+        clip: { x: 0, y: 0, width: w, height: 64 },
+      });
+    });
+
+  test('opening again on a deck further down shows its card', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loggedIn(page);
+    await startGame(page);
+    await deckButton(page).click();
+    await expect(deckChoice(page, GALLANTMON_DECK)).toBeFocused();
+    await expect(deckChoice(page, GALLANTMON_DECK)).toBeInViewport({ ratio: 1 });
+  });
+
+  test('390: the page bar fits (back + title left, deck button centre, Restart right)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await loggedIn(page);
     await page.goto('/playground');
     const bar = page.getByRole('navigation', { name: 'Page' });
-    const trigger = page.getByRole('combobox', { name: 'Deck' });
+    const trigger = deckButton(page);
     await expect.poll(async () => (await session(page)).status).toBe('playing');
     // portrait phone: the rotate screen instead of the board
     await expect(page.getByTestId('rotate-screen')).toBeVisible();
@@ -2571,23 +2762,12 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
       expect(r.x + r.width).toBeLessThanOrEqual(b.x + b.width);
       expect(r.y + r.height).toBeLessThanOrEqual(b.y + b.height);
     }
-    // the title stays readable: it ends before the dropdown starts
+    // the title stays readable: it ends before the button starts
     const title = (await bar.getByRole('heading', { level: 1 }).boundingBox())!;
     expect(title.x + title.width).toBeLessThanOrEqual((await trigger.boundingBox())!.x);
     await expectNoPageScroll(page);
     await page.waitForTimeout(1500); // title decode effect finished
     await bar.screenshot({ path: `${SHOTS}/test-header-390.png` });
-    // open: the popover stays on screen
-    await trigger.click();
-    const list = page.getByRole('listbox');
-    await expect(list).toBeVisible();
-    const l = (await list.boundingBox())!;
-    expect(l.x).toBeGreaterThanOrEqual(0);
-    expect(l.x + l.width).toBeLessThanOrEqual(390);
-    await page.screenshot({
-      path: `${SHOTS}/test-dropdown-open-390.png`,
-      clip: { x: 0, y: 0, width: 390, height: 460 },
-    });
   });
 });
 
@@ -2638,8 +2818,7 @@ test.describe('no mulligan in the playground (human 2027-01-01, divergence #170)
       await expect.poll(() => logKinds(page)).toContain('phase');
 
       await reveal();
-      await page.getByRole('combobox', { name: 'Deck' }).click();
-      await page.getByRole('option', { name: GALLANTMON_DECK }).click();
+      await pickDeck(page, GALLANTMON_DECK);
       await expect.poll(async () => (await session(page)).deckName).toBe(GALLANTMON_DECK);
       await expectStarted(page);
     });
@@ -3570,20 +3749,18 @@ test.describe('scroll lock scope: dialogs, menus and dropdowns scroll', () => {
         await page.screenshot({ path: `${SHOTS}/scroll-dialog-${w}x${h}.png` });
       });
 
-      test('the deck dropdown list scrolls by a swipe; the page bar stays open', async ({
-        page,
-      }) => {
+      test('the deck dialog scrolls by a swipe; the page bar stays open', async ({ page }) => {
         const handle = page.getByTestId('page-bar-handle');
         if (w > h) {
           await handle.tap();
           await expect(handle).toHaveAttribute('aria-expanded', 'true');
         }
-        await page.getByRole('combobox', { name: 'Deck' }).tap();
-        const list = page.getByRole('listbox');
+        await deckButton(page).tap();
+        const list = deckDialog(page);
         await expect(list).toBeVisible();
         const b = (await list.boundingBox())!;
         await swipe(page, b.x + b.width / 2, b.y + b.height - 30, -150);
-        expect(await scrollTopOf(page, '[role="listbox"] .overflow-y-auto')).toBeGreaterThan(50);
+        expect(await scrollTopOf(page, DECK_SCROLLER)).toBeGreaterThan(50);
         await expect(list).toBeVisible();
         if (w > h) await expect(handle).toHaveAttribute('aria-expanded', 'true');
       });
@@ -3647,15 +3824,13 @@ test.describe('scroll lock scope: dialogs, menus and dropdowns scroll', () => {
     await expect.poll(() => scrollTopOf(page, DIALOG_SCROLLER)).toBeGreaterThan(100);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await page.getByRole('combobox', { name: 'Deck' }).click();
-    const list = page.getByRole('listbox');
+    await deckButton(page).click();
+    const list = deckDialog(page);
     await expect(list).toBeVisible();
     const l = (await list.boundingBox())!;
     await page.mouse.move(l.x + l.width / 2, l.y + l.height / 2);
     await page.mouse.wheel(0, 200);
-    await expect
-      .poll(() => scrollTopOf(page, '[role="listbox"] .overflow-y-auto'))
-      .toBeGreaterThan(50);
+    await expect.poll(() => scrollTopOf(page, DECK_SCROLLER)).toBeGreaterThan(50);
   });
 });
 
@@ -4104,11 +4279,10 @@ test.describe('rotate screen on portrait phones (human 2026-10-25)', () => {
       expect(r.y).toBeGreaterThan(h * 0.2);
       expect(bottom(r)).toBeLessThan(h * 0.8);
       await expectNoPageScroll(page);
-      // page bar: deck select and back work
-      const trigger = page.getByRole('combobox', { name: 'Deck' });
-      await expect(trigger).toBeEnabled();
-      await trigger.click();
-      await expect(page.getByRole('listbox')).toBeVisible();
+      // page bar: deck button and back work
+      await expect(deckButton(page)).toBeEnabled();
+      await deckButton(page).click();
+      await expect(deckDialog(page)).toBeVisible();
       await page.keyboard.press('Escape');
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${SHOTS}/u-rotate-${w}x${h}.png` });

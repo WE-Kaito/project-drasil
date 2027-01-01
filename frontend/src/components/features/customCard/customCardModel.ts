@@ -1,4 +1,10 @@
-import { CARD_TYPES, type Card, type DigivolveCondition, type EffectToken } from '@drasil/shared';
+import {
+  CARD_TYPES,
+  digivolveGroups,
+  type Card,
+  type DigivolveGroup,
+  type EffectToken,
+} from '@drasil/shared';
 
 /**
  * Pure helpers of the custom card creator (/custom-card): the editor state *is* a `Card`; these
@@ -121,18 +127,19 @@ export const SECTIONS: readonly SectionDef[] = [
     template: '[DNA Digivolve] yellow Lv.6 + purple Lv.6 : Cost 0',
   },
   {
-    id: 'digiXros',
-    label: 'DigiXros',
-    types: DIGIMON,
-    fields: ['digiXros'],
-    template: '[DigiXros -2] [Shoutmon] × [Ballistamon]',
-  },
-  {
     id: 'burst',
     label: 'Burst digivolve',
     types: DIGIMON,
     fields: ['burstDigivolve'],
     template: '＜Burst Digivolve: 0 from [Agumon] by returning 1 [Tai Kamiya] to hand＞',
+  },
+  // DigiXros and Assembly stand together: a card has one or the other (`EXCLUDES`).
+  {
+    id: 'digiXros',
+    label: 'DigiXros',
+    types: DIGIMON,
+    fields: ['digiXros'],
+    template: '[DigiXros -2] [Shoutmon] × [Ballistamon]',
   },
   {
     id: 'assembly',
@@ -171,10 +178,22 @@ export function sectionEnabled(card: Card, id: SectionId): boolean {
   return card[def.fields[0]!] !== null;
 }
 
-/** Turns a section on (template text) or off (all of its fields null). */
+/** Sections that rule each other out: turning one on turns the other off (human 2027-01-01). */
+const EXCLUDES: Partial<Record<SectionId, SectionId>> = {
+  digiXros: 'assembly',
+  assembly: 'digiXros',
+  inherited: 'link',
+  link: 'inherited',
+};
+
+/**
+ * Turns a section on (template text) or off (all of its fields null). Turning one on turns the
+ * section it excludes off.
+ */
 export function setSection(card: Card, id: SectionId, on: boolean): Card {
   const def = SECTIONS.find((section) => section.id === id)!;
-  const next: Card = { ...card };
+  const other = on ? EXCLUDES[id] : undefined;
+  const next: Card = other ? setSection(card, other, false) : { ...card };
   for (const field of def.fields) {
     if (field === 'linkDP') next.linkDP = on ? (card.linkDP ?? 1000) : null;
     else if (!on) next[field] = null;
@@ -305,7 +324,7 @@ export function sampleCard(type: CreatorCardType): Card {
         digiType: ['Dinosaur'],
         dp: 4000,
         playCost: 5,
-        digivolveConditions: [{ color: 'Red', cost: 2, level: 3 }],
+        digivolveConditions: [{ color: 'Red', cost: 2, level: '3' }],
         mainEffect: '[When Digivolving] Delete 1 of your opponent’s Digimon with 3000 DP or less.',
         inheritedEffect: '[Your Turn] This Digimon gets +1000 DP.',
         ...(type === 'Digimon/Option'
@@ -335,22 +354,8 @@ export function overflowValue(aceEffect: string | null): number | null {
 }
 
 /** One digivolve circle: conditions with the same cost and level share it, one colour each. */
-export interface DigivolveCircle {
-  cost: number;
-  level: number | null;
-  colors: string[];
-}
-
-export function digivolveCircles(conditions: readonly DigivolveCondition[]): DigivolveCircle[] {
-  const circles: DigivolveCircle[] = [];
-  for (const { color, cost, level } of conditions) {
-    const circle = circles.find((c) => c.cost === cost && c.level === level);
-    if (circle) {
-      if (!circle.colors.includes(color)) circle.colors.push(color);
-    } else circles.push({ cost, level, colors: [color] });
-  }
-  return circles;
-}
+export type DigivolveCircle = DigivolveGroup;
+export const digivolveCircles = digivolveGroups;
 
 /** Colours the frame can paint, in card order, at most `MAX_PAINTED_COLORS` (unknown names dropped). */
 export function frameColors(colors: readonly string[]): FrameColor[] {
@@ -358,6 +363,18 @@ export function frameColors(colors: readonly string[]): FrameColor[] {
     (FRAME_COLORS as readonly string[]).includes(c),
   );
   return known.length > 0 ? known.slice(0, MAX_PAINTED_COLORS) : ['White'];
+}
+
+/**
+ * How much the art must grow to still cover the card (63:88) when it is turned by `degrees` about
+ * its centre: no empty corners at any angle; 1 at 0° and ±180°, 88/63 at ±90°.
+ */
+export function artCover(degrees: number): number {
+  const [w, h] = [63, 88];
+  const angle = (degrees * Math.PI) / 180;
+  const [cos, sin] = [Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle))];
+  const cover = Math.max((w * cos + h * sin) / w, (w * sin + h * cos) / h);
+  return Number(cover.toFixed(6));
 }
 
 /** Name size class of the band: long names shrink. */

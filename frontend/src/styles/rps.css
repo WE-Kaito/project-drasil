@@ -164,6 +164,16 @@
   filter: drop-shadow(0 0 calc(var(--rps-w) * 0.05) rgb(52 211 153 / 0.7));
 }
 
+/* Light mode: the dummy stands on the bright image, so a dark face and a strong shadow. */
+html[data-theme='nature'] .rps-dummy .rps-hex {
+  color: rgb(7 15 34 / 0.7);
+  stroke: rgb(255 255 255 / 0.85);
+  filter: drop-shadow(0 4px 14px rgb(0 0 0 / 0.8));
+}
+html[data-theme='nature'] .rps-dummy .rps-question {
+  color: rgb(255 255 255 / 0.95);
+}
+
 /* Result: the losing move dims (both stay on a tie). */
 [data-outcome] [data-lost='true'] {
   opacity: 0.45 !important;

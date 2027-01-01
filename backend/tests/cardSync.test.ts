@@ -58,7 +58,7 @@ describe('syncCards', () => {
     const [saved, state] = db.saveCards.mock.calls[0] as unknown as [Card[], CardSyncState];
     expect(saved.map((c) => c.uniqueCardNumber)).toEqual(['BT1-010', 'ST1-16']);
     expect(state).toMatchObject({ fetchedAt: now, count: 2 });
-    expect(state.sourceHash).toMatch(/^m3:[0-9a-f]{64}$/);
+    expect(state.sourceHash).toMatch(/^m4:[0-9a-f]{64}$/);
     expect(getCards()?.map((c) => c.uniqueCardNumber)).toEqual(['BT1-010', 'ST1-16']);
     expect(d.log.warn).toHaveBeenCalledWith(
       'cards: skipped malformed card',
@@ -230,7 +230,7 @@ describe('extra upstream lists (Alysion cards, human 2026-12-24, ADR-093)', () =
 describe('mapping version (rarity, 2026-11-09)', () => {
   it('the stored hash covers the mapping version, not only the body', async () => {
     const { createHash } = await import('node:crypto');
-    expect(sourceHashOf(body)).toBe(`m3:${createHash('sha256').update(body).digest('hex')}`);
+    expect(sourceHashOf(body)).toBe(`m4:${createHash('sha256').update(body).digest('hex')}`);
     // a body stored under the old (plain) hash is re-mapped, not skipped
     const plain = createHash('sha256').update(body).digest('hex');
     const db = fakeDb({ fetchedAt: new Date(0), sourceHash: plain, count: 2 });
@@ -242,6 +242,7 @@ describe('mapping version (rarity, 2026-11-09)', () => {
     expect(predatesMapping({ sourceHash: sourceHashOf(body) })).toBe(false);
     expect(predatesMapping({ sourceHash: 'a'.repeat(64) })).toBe(true);
     expect(predatesMapping({ sourceHash: `m2:${'a'.repeat(64)}` })).toBe(true);
+    expect(predatesMapping({ sourceHash: `m3:${'a'.repeat(64)}` })).toBe(true);
     expect(predatesMapping(null)).toBe(true);
   });
 

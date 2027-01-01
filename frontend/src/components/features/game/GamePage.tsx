@@ -9,7 +9,8 @@ import { useMe } from '../../../data/useMe';
 import { usePortraitPhone } from '../../../state/compact';
 import { GlassPanel } from '../../atoms/GlassPanel';
 import { PageBar } from '../shell/PageBar';
-import { SoundControls } from '../sound/SoundControls';
+import { ThemeButton } from '../shell/ThemeButton';
+import { SoundButton } from '../sound/SoundButton';
 import { boardUi } from './boardUiStore';
 import { Board } from './Board';
 import { RotateScreen } from './RotateScreen';
@@ -24,6 +25,7 @@ import { LobbyStage } from './lobby/LobbyStage';
 import { RpsStage } from './rps/RpsStage';
 import { SpectatorCount, SwapPerspectiveButton } from './spectate/SpectatorControls';
 import { PLAYER_NAME_FONT } from './zones/boardAvatar';
+import { useBoardScene } from './useBoardScene';
 import { useGameRelay, useGameSession, type GameError } from './useGameRelay';
 
 const ERROR_TEXT: Record<GameError, string> = {
@@ -75,6 +77,8 @@ export function GamePage() {
   );
   const lobbyClosed = useGameSession((s) => s.lobbyClosed);
   const navigate = useNavigate();
+  // The playmat background only behind the board itself (or its rotate screen).
+  useBoardScene(joined && status === 'playing' && !(lobby && userId) && !deckStage && !rpsStage);
 
   useEffect(() => {
     if (!lobbyClosed) return;
@@ -130,7 +134,7 @@ export function GamePage() {
           {lobby && userId ? (
             <LobbyStage lobby={lobby} meId={userId} />
           ) : !joined || status === 'connecting' ? (
-            <p role="status" className="m-auto text-sm text-neutral-200">
+            <p role="status" className="loose-label m-auto text-sm text-neutral-200">
               Joining the game…
             </p>
           ) : deckStage ? (
@@ -211,7 +215,8 @@ function GamePageBar() {
           onClick={voteRematch}
         />
       )}
-      <SoundControls className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
+      <SoundButton className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
+      <ThemeButton className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
     </PageBar>
   );
 }

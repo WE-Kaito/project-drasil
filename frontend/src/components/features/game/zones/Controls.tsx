@@ -89,8 +89,8 @@ export function MemoryBar() {
                   HEX,
                   'relative isolate flex h-(--mem-h) w-(--mem-w) cursor-pointer disabled:cursor-default items-center justify-center bg-(--mem-b) p-0 font-alarm text-(length:--mem-f) leading-none font-bold text-(--mem-c) outline-none select-none',
                   "before:absolute before:inset-(--mem-bw) before:-z-10 before:content-[''] before:[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]",
-                  'before:bg-[radial-gradient(ellipse_at_40%_35%,rgba(0,0,0,0.65)_45%,var(--mem-bs)_135%)] aria-pressed:before:bg-[radial-gradient(ellipse_at_40%_35%,rgba(0,0,0,0.75)_45%,var(--mem-bs)_135%)]',
-                  'group-hover/mem:before:bg-[radial-gradient(ellipse_at_50%_50%,rgba(0,0,0,0.65)_30%,var(--mem-bs)_110%)]',
+                  'before:bg-[radial-gradient(ellipse_at_40%_35%,var(--mem-face)_45%,var(--mem-bs)_135%)] aria-pressed:before:bg-[radial-gradient(ellipse_at_40%_35%,var(--mem-face-current)_45%,var(--mem-bs)_135%)]',
+                  'group-hover/mem:before:bg-[radial-gradient(ellipse_at_50%_50%,var(--mem-face)_30%,var(--mem-bs)_110%)]',
                   'data-[side=mine]:[text-shadow:0_0_1px_#0c0c0c]',
                 ].join(' ')}
               >
@@ -144,10 +144,10 @@ export function PhaseIndicator() {
       }}
       className={[
         PHASE_BOX,
-        'bg-black/60 transition-[filter,box-shadow] duration-150 compact:h-auto compact:min-h-32 compact:w-[28px] compact:min-w-0 compact:rounded-md compact:px-0 compact:py-2',
+        'bg-(--control-face) transition-[filter,box-shadow] duration-150 compact:h-auto compact:min-h-32 compact:w-[28px] compact:min-w-0 compact:rounded-md compact:px-0 compact:py-2',
         'data-[state=booting]:border-[rgba(241,255,41,0.63)] data-[state=booting]:shadow-[inset_0_0_12px_2px_rgb(252,241,49)]',
-        'data-[state=mine]:cursor-pointer data-[state=mine]:border-[rgba(29,159,221,0.4)] data-[state=mine]:shadow-[inset_1px_2px_10px_1px_rgb(29,159,221)] data-[state=mine]:hover:brightness-125',
-        'data-[state=theirs]:border-[rgba(255,114,135,0.6)] data-[state=theirs]:shadow-[inset_0_0_12px_2px_rgba(243,58,96,0.7)]',
+        'data-[state=mine]:cursor-pointer data-[state=mine]:border-(--phase-mine-border) data-[state=mine]:shadow-(--phase-mine-glow) data-[state=mine]:hover:brightness-125',
+        'data-[state=theirs]:border-(--phase-theirs-border) data-[state=theirs]:shadow-(--phase-theirs-glow)',
         'data-[blocked=true]:cursor-not-allowed',
       ].join(' ')}
     >
@@ -272,7 +272,7 @@ export function UnsuspendAllSlot() {
           onClick={passTurn}
           className={cn(
             PHASE_BOX,
-            'cursor-pointer border-(--pass-turn-border) bg-black/60 bg-(image:--pass-turn-tint) shadow-(--pass-turn-glow) transition-[filter] duration-150 hover:brightness-125',
+            'cursor-pointer border-(--pass-turn-border) bg-(--control-face) bg-(image:--pass-turn-tint) shadow-(--pass-turn-glow) transition-[filter] duration-150 hover:brightness-125',
           )}
         >
           {/* One line, sized like the phase label (fits "UNSUSPEND"), at most 17 px. */}
@@ -296,7 +296,7 @@ export function UnsuspendAllSlot() {
       onClick={unsuspendAll}
       className={cn(
         PHASE_BOX,
-        'cursor-pointer border-(--unsuspend-border) bg-black/60 bg-(image:--unsuspend-tint) shadow-(--unsuspend-glow) transition-[filter] duration-150 hover:brightness-125',
+        'cursor-pointer border-(--unsuspend-border) bg-(--control-face) bg-(image:--unsuspend-tint) shadow-(--unsuspend-glow) transition-[filter] duration-150 hover:brightness-125',
       )}
     >
       {/* Sized so "UNSUSPEND ALL" fits the column, at most the phase label's 17 px. */}
@@ -350,7 +350,7 @@ export function CompactPassButton() {
         data-testid="pass-turn"
         aria-label="Pass turn"
         onClick={passTurn}
-        className="absolute top-3/4 left-[30px] flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-(--pass-round-border) bg-black/60 p-0 font-awsum text-[8px] leading-none text-[ghostwhite] shadow-(--pass-round-glow) transition-[filter] duration-150 [text-shadow:0_0_3px_black] hover:brightness-125"
+        className="absolute top-3/4 left-[30px] flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-(--pass-round-border) bg-(--control-face) p-0 font-awsum text-[8px] leading-none text-[ghostwhite] shadow-(--pass-round-glow) transition-[filter] duration-150 [text-shadow:0_0_3px_black] hover:brightness-125"
       >
         <span data-testid="pass-turn-label" className="whitespace-nowrap">
           PASS

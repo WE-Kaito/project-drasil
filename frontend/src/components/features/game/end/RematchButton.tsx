@@ -63,7 +63,7 @@ export function RematchButton({
         className,
       )}
     >
-      <span className={cn(compactLabel && 'max-sm:hidden')}>
+      <span className={cn('whitespace-nowrap', compactLabel && 'max-sm:hidden')}>
         {label ?? 'Rematch?'}
         {votes !== undefined && <span className="ml-1 tabular-nums">({votes}/2)</span>}
       </span>

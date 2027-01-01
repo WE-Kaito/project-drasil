@@ -209,6 +209,12 @@ export function essRect(
   }
 }
 
+/** Where `card` shows the small art crop, or null when its frame has none. */
+export function artCropOf(card: Card) {
+  const kind = frameKind(card);
+  return essRect(kind, !!card.securityEffect || kind === 'tamer' || kind === 'option');
+}
+
 /** Link layout: plain coloured bar under the window, its dark requirement panel, the DP tab. */
 export const linkBarSrc = (color: FrameColor) => `${DIR}/name-plain-${slug(color)}.webp`;
 export const LINK_BAR: Rect = [164, 3210, (305 * 658) / 76, 305 * 1.5];

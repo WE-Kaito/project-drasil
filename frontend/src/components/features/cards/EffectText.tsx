@@ -1,4 +1,5 @@
 import type { EffectToken } from '@drasil/shared';
+import { emWidthRef } from '@/lib/fitEm';
 import { Tooltip } from '../../molecules/Tooltip';
 
 // Chip styles of the old HighlightedKeyWords.tsx, verbatim.
@@ -20,34 +21,12 @@ const evolution = `${specialBase} bg-[linear-gradient(0deg,rgb(4,76,94)_0%,rgb(6
 /**
  * A keyword pill too long for its line never breaks inside itself: it stays on one line and its
  * font shrinks until it fits (human 2026-12-29, divergence #158; the long "Decode (…)" keywords).
- * The app notices it by measuring: every pill's width in its own em (`--kw-w`; paddings and tips
- * are em-sized, so the number holds at every font size) is written onto the pill, and the rule in
- * `index.css` turns it into a font size against the text's line width (`[data-kw-fit]`, a size
- * container). One shared observer, outside React: it measures a pill when it is laid out and again
- * when its size changes (web font loaded, text shrunk). The tolerance keeps the pixel rounding of
- * a shrunk pill from writing a new value each time; the value is written in the next frame, not
- * inside the observer's delivery (that would resize an observed element: "ResizeObserver loop").
+ * The app notices it by measuring (`lib/fitEm.ts`): every pill's width in its own em (`--kw-w`;
+ * paddings and tips are em-sized, so the number holds at every font size) is written onto the
+ * pill, and the rule in `index.css` turns it into a font size against the text's line width
+ * (`[data-kw-fit]`, a size container).
  */
-const KW_STEP = 0.05;
-const KW_TOLERANCE = 0.15;
-function measurePill(el: HTMLElement) {
-  const fontSize = Number.parseFloat(getComputedStyle(el).fontSize);
-  if (!el.offsetWidth || !fontSize) return;
-  const em = Math.ceil(el.offsetWidth / fontSize / KW_STEP) * KW_STEP;
-  const known = Number.parseFloat(el.style.getPropertyValue('--kw-w'));
-  if (!(Math.abs(em - known) <= KW_TOLERANCE)) el.style.setProperty('--kw-w', em.toFixed(2));
-}
-const pillSizes =
-  typeof ResizeObserver === 'undefined'
-    ? null
-    : new ResizeObserver((entries) => {
-        const pills = entries.map((entry) => entry.target as HTMLElement);
-        requestAnimationFrame(() => pills.forEach(measurePill));
-      });
-function fitPill(el: HTMLSpanElement) {
-  pillSizes?.observe(el);
-  return () => pillSizes?.unobserve(el);
-}
+const fitPill = emWidthRef('--kw-w');
 
 /** Angle-bracket keyword pill with its explanation + Rulings link (old KeywordTooltip). */
 function KeywordChip({ token }: { token: Extract<EffectToken, { type: 'keyword' }> }) {

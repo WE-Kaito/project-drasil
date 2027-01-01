@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { SHOTS, loggedIn, startGame } from './gameFixtures';
 
 /**
- * SFX volume popover and the radio (ADR-077). Playwright never plays audio: `play()` is stubbed
+ * The sound button's popover: SFX volume and, below it, the radio (ADR-077; one button since
+ * human 2027-01-01). Playwright never plays audio: `play()` is stubbed
  * (resolves, records the source) so the radio's state can be driven without sound.
  */
 const stubPlay = (page: Page, { blockAutoplay = false } = {}) =>
@@ -65,10 +66,10 @@ test.describe('SFX volume', () => {
     page,
   }) => {
     await page.goto('/decks');
-    const button = page.getByRole('banner').getByTestId('sfx-button');
+    const button = page.getByRole('banner').getByTestId('sound-button');
     await expect(button).toHaveAttribute('data-level', 'high');
     await button.click();
-    const popover = page.getByTestId('sfx-popover');
+    const popover = page.getByTestId('sound-popover');
     const slider = popover.getByRole('slider', { name: 'Sound effects volume' });
     await expect(slider).toHaveAttribute('aria-valuenow', '80');
     await expect(popover.getByTestId('sfx-volume-value')).toHaveText('80 %');
@@ -89,37 +90,29 @@ test.describe('SFX volume', () => {
     expect(await stored(page, 'drasil.sfxVolume')).toBe('99');
 
     await page.reload();
-    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
-    await page.getByTestId('sfx-button').click();
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-level', 'high');
+    await page.getByTestId('sound-button').click();
     await expect(page.getByRole('slider', { name: 'Sound effects volume' })).toHaveAttribute(
       'aria-valuenow',
       '99',
     );
     await page.getByRole('slider', { name: 'Sound effects volume' }).press('Home');
-    await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'off');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-level', 'off');
     await expect(page.getByTestId('sfx-volume-value')).toHaveText('Muted');
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('sfx-popover')).toHaveCount(0);
+    await expect(page.getByTestId('sound-popover')).toHaveCount(0);
   });
 
   test('the popover clears the header glass and a slider drag leaves the header untouched', async ({
     page,
   }) => {
     await page.goto('/decks');
-    for (const [buttonId, menuId] of [
-      ['sfx-button', 'sfx-popover'],
-      ['radio-button', 'radio-popover'],
-    ] as const) {
-      await page.getByRole('banner').getByTestId(buttonId).click();
-      const menu = page.getByTestId(menuId);
-      await expect(menu).toBeVisible();
-      const header = (await page.getByRole('banner').boundingBox())!;
-      // no glass-on-glass row: the popover starts below the header's bottom edge
-      expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height);
-      await page.keyboard.press('Escape');
-    }
-
-    await page.getByTestId('sfx-button').click();
+    await page.getByTestId('sound-button').click();
+    const header = (await page.getByRole('banner').boundingBox())!;
+    // no glass-on-glass row: the popover starts below the header's bottom edge
+    expect((await page.getByTestId('sound-popover').boundingBox())!.y).toBeGreaterThanOrEqual(
+      header.y + header.height,
+    );
     // let the button's hover / press animation settle first
     await page.mouse.move(0, 600);
     await page.waitForTimeout(500);
@@ -151,7 +144,7 @@ test.describe('SFX volume', () => {
   test('the old "on" flag migrates to 80 %', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('drasil.sfxEnabled', 'true'));
     await page.goto('/decks');
-    await page.getByTestId('sfx-button').click();
+    await page.getByTestId('sound-button').click();
     await expect(page.getByRole('slider', { name: 'Sound effects volume' })).toHaveAttribute(
       'aria-valuenow',
       '80',
@@ -166,18 +159,63 @@ test.describe('radio', () => {
     await stubPlay(page);
   });
 
+  test('no radio button; the section stands below the sound effects; the badge also when muted', async ({
+    page,
+  }) => {
+    await page.goto('/decks');
+    const button = page.getByTestId('sound-button');
+    await expect(page.getByRole('banner').getByRole('button', { name: /radio/i })).toHaveCount(0);
+    await expect(button).toHaveAccessibleName('Sound');
+    await button.click();
+    const popover = page.getByTestId('sound-popover');
+    const section = popover.getByRole('region', { name: 'Radio' });
+    await expect(section.getByRole('heading', { name: 'Radio' }).locator('svg')).toHaveAttribute(
+      'data-icon',
+      'radio',
+    );
+    const sfx = (await popover.getByTestId('sfx-volume').boundingBox())!;
+    const line = (await popover.getByRole('separator').boundingBox())!;
+    expect(line.y).toBeGreaterThanOrEqual(sfx.y + sfx.height);
+    expect((await section.boundingBox())!.y).toBeGreaterThan(line.y);
+
+    await section.getByRole('button', { name: 'Play' }).click();
+    const badge = button.getByTestId('radio-badge');
+    await expect(badge).toHaveAttribute('data-icon', 'radio');
+    await expect(badge).toHaveCSS('color', 'rgb(95, 246, 255)');
+    await expect(button).toHaveAccessibleName(/^Sound, radio playing ./);
+
+    // sound effects muted: the button is red, the badge keeps its own colour
+    await popover.getByRole('slider', { name: 'Sound effects volume' }).press('Home');
+    await expect(button).toHaveAttribute('data-level', 'off');
+    await expect(button).toHaveCSS('color', 'rgb(190, 39, 85)');
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveCSS('color', 'rgb(95, 246, 255)');
+    await expect(button).toHaveAccessibleName(/^Sound, effects muted, radio playing ./);
+
+    // closing the popover does not stop it; pausing removes the badge
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+    await expect(button).toHaveAttribute('data-playing', 'true');
+    await expect(badge).toBeVisible();
+    expect(await plays(page)).toHaveLength(1);
+    await button.click();
+    await section.getByRole('button', { name: 'Pause' }).click();
+    await expect(badge).toHaveCount(0);
+    await expect(button).toHaveAccessibleName('Sound, effects muted');
+  });
+
   test('controls: play / pause, next, playlist select, volume + mute, the music badge', async ({
     page,
   }) => {
     await page.goto('/decks');
-    const button = page.getByRole('banner').getByTestId('radio-button');
+    const button = page.getByRole('banner').getByTestId('sound-button');
     await expect(button).toHaveAttribute('data-playing', 'false');
     await expect(page.getByTestId('radio-badge')).toHaveCount(0);
     // never autoplays
     expect(await plays(page)).toEqual([]);
 
     await button.click();
-    const menu = page.getByTestId('radio-popover');
+    const menu = page.getByTestId('sound-popover');
     await expect(menu.getByTestId('radio-title')).not.toBeEmpty();
     await expect(menu.getByText('1 / 12')).toBeVisible();
 
@@ -221,10 +259,10 @@ test.describe('radio', () => {
 
     // volume / mute / playlist persist; paused before the reload → no resume
     await page.reload();
-    await expect(page.getByTestId('radio-button')).toHaveAttribute('data-playing', 'false');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-playing', 'false');
     await page.waitForTimeout(300);
     expect(await plays(page)).toEqual([]);
-    await page.getByTestId('radio-button').click();
+    await page.getByTestId('sound-button').click();
     await expect(page.getByRole('slider', { name: 'Radio volume' })).toHaveAttribute(
       'aria-valuenow',
       '51',
@@ -235,9 +273,9 @@ test.describe('radio', () => {
     page,
   }) => {
     await page.goto('/decks');
-    await page.getByTestId('radio-button').click();
-    await page.getByTestId('radio-popover').getByRole('button', { name: 'Next track' }).click();
-    await page.getByTestId('radio-popover').getByRole('button', { name: 'Play' }).click();
+    await page.getByTestId('sound-button').click();
+    await page.getByTestId('sound-popover').getByRole('button', { name: 'Next track' }).click();
+    await page.getByTestId('sound-popover').getByRole('button', { name: 'Play' }).click();
     const title = await page.getByTestId('radio-title').textContent();
     const [src] = await plays(page);
     await seekTo(page, 42);
@@ -245,20 +283,20 @@ test.describe('radio', () => {
 
     await page.reload();
     await expect(page.getByTestId('radio-badge')).toBeVisible();
-    await expect(page.getByTestId('radio-button')).toHaveAttribute('data-playing', 'true');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-playing', 'true');
     expect(await plays(page)).toEqual([src]);
     await expect.poll(() => audioTime(page)).toBeCloseTo(42, 0);
-    await page.getByTestId('radio-button').click();
+    await page.getByTestId('sound-button').click();
     await expect(page.getByTestId('radio-title')).toHaveText(title!);
-    await expect(page.getByTestId('radio-popover').getByText('2 / 12')).toBeVisible();
+    await expect(page.getByTestId('sound-popover').getByText('2 / 12')).toBeVisible();
     const saved = JSON.parse((await stored(page, 'drasil.radioResume'))!);
     expect(saved).toMatchObject({ playing: true, pos: 1 });
   });
 
   test('after a reload play() starts at the saved second', async ({ page }) => {
     await page.goto('/decks');
-    await page.getByTestId('radio-button').click();
-    await page.getByTestId('radio-popover').getByRole('button', { name: 'Play' }).click();
+    await page.getByTestId('sound-button').click();
+    await page.getByTestId('sound-popover').getByRole('button', { name: 'Play' }).click();
     await seekTo(page, 17);
     await page.reload();
     await expect(page.getByTestId('radio-badge')).toBeVisible();
@@ -280,12 +318,12 @@ test.describe('radio', () => {
       );
     });
     await page.goto('/decks');
-    await expect(page.getByTestId('radio-button')).toBeVisible();
+    await expect(page.getByTestId('sound-button')).toBeVisible();
     await page.waitForTimeout(500);
     await page.mouse.click(5, 600);
     await page.waitForTimeout(300);
     expect(await plays(page)).toEqual([]);
-    await expect(page.getByTestId('radio-button')).toHaveAttribute('data-playing', 'false');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-playing', 'false');
   });
 
   test('open header menus stay put while the opening button lifts on hover / press', async ({
@@ -294,8 +332,7 @@ test.describe('radio', () => {
     await page.goto('/decks');
     const banner = page.getByRole('banner');
     for (const [buttonId, menuId] of [
-      ['radio-button', 'radio-popover'],
-      ['sfx-button', 'sfx-popover'],
+      ['sound-button', 'sound-popover'],
       ['friends-button', 'friends-panel'],
     ] as const) {
       const button = banner.getByTestId(buttonId);
@@ -317,31 +354,28 @@ test.describe('radio', () => {
 
   test('keeps playing across route changes', async ({ page }) => {
     await page.goto('/decks');
-    await page.getByTestId('radio-button').click();
-    await page.getByTestId('radio-popover').getByRole('button', { name: 'Play' }).click();
+    await page.getByTestId('sound-button').click();
+    await page.getByTestId('sound-popover').getByRole('button', { name: 'Play' }).click();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Back' }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByTestId('radio-button')).toHaveAttribute('data-playing', 'true');
+    await expect(page.getByTestId('sound-button')).toHaveAttribute('data-playing', 'true');
     await expect(page.getByTestId('radio-badge')).toBeVisible();
     expect(await plays(page)).toHaveLength(1);
   });
 
-  test('game shell: both buttons sit in the /playground page bar and work there', async ({
+  test('game shell: the sound button sits in the /playground page bar and works there', async ({
     page,
   }) => {
     await startGame(page, 'own');
-    const sfx = page.getByTestId('sfx-button');
-    const radioButton = page.getByTestId('radio-button');
-    await expect(sfx).toBeVisible();
-    await expect(radioButton).toBeVisible();
+    const button = page.getByRole('navigation', { name: 'Page' }).getByTestId('sound-button');
+    await expect(button).toBeVisible();
+    await expect(page.getByRole('button', { name: /radio/i })).toHaveCount(0);
     await expect(page.getByRole('banner')).toHaveCount(0);
-    await radioButton.click();
-    await page.getByTestId('radio-popover').getByRole('button', { name: 'Play' }).click();
-    await expect(page.getByTestId('radio-badge')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await sfx.click();
+    await button.click();
     await expect(page.getByRole('slider', { name: 'Sound effects volume' })).toBeVisible();
+    await page.getByTestId('radio-section').getByRole('button', { name: 'Play' }).click();
+    await expect(button.getByTestId('radio-badge')).toBeVisible();
   });
 });
 
@@ -353,13 +387,13 @@ test.describe('radio, autoplay blocked', () => {
     await loggedIn(page);
     await stubPlay(page, { blockAutoplay: true });
     await page.goto('/decks');
-    await page.getByTestId('radio-button').click();
-    await page.getByTestId('radio-popover').getByRole('button', { name: 'Play' }).click();
+    await page.getByTestId('sound-button').click();
+    await page.getByTestId('sound-popover').getByRole('button', { name: 'Play' }).click();
     await expect(page.getByTestId('radio-badge')).toBeVisible();
     await seekTo(page, 25);
 
     await page.reload();
-    await expect(page.getByTestId('radio-button')).toBeVisible();
+    await expect(page.getByTestId('sound-button')).toBeVisible();
     await page.waitForTimeout(500);
     await expect(page.getByTestId('radio-badge')).toHaveCount(0);
     expect(await plays(page)).toEqual([]);
@@ -372,36 +406,38 @@ test.describe('radio, autoplay blocked', () => {
 });
 
 test.describe('screenshots', () => {
-  for (const width of [1440, 390]) {
-    test(`header popovers at ${width}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
-      await loggedIn(page);
-      await stubPlay(page);
-      await page.goto('/decks');
+  for (const theme of ['digital', 'nature'])
+    for (const width of [1440, 390])
+      test(`sound popover, ${theme}, ${width}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
+        await page.addInitScript((t) => localStorage.setItem('drasil.theme', t), theme);
+        await loggedIn(page);
+        await stubPlay(page);
+        await page.goto('/decks');
+        const button = page.getByTestId('sound-button');
+        const b = (await button.boundingBox())!;
+        const badgeShot = async (state: string) => {
+          await page.mouse.move(0, 600);
+          await page.waitForTimeout(300);
+          await page.screenshot({
+            path: `${SHOTS}/sound-badge-${state}-${theme}-${width}.png`,
+            clip: { x: b.x - 24, y: b.y - 8, width: b.width + 48, height: b.height + 16 },
+          });
+        };
 
-      await page.getByTestId('sfx-button').click();
-      const sfx = page.getByTestId('sfx-popover');
-      await expect(sfx).toBeVisible();
-      const sfxBox = (await sfx.boundingBox())!;
-      expect(sfxBox.x).toBeGreaterThanOrEqual(0);
-      expect(sfxBox.x + sfxBox.width).toBeLessThanOrEqual(width);
-      await page.screenshot({ path: `${SHOTS}/sound-sfx-popover-${width}.png` });
-      await page.keyboard.press('Escape');
-
-      await page.getByTestId('radio-button').click();
-      const menu = page.getByTestId('radio-popover');
-      await menu.getByRole('button', { name: 'Play' }).click();
-      const box = (await menu.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(width);
-      await page.screenshot({ path: `${SHOTS}/sound-radio-popover-${width}.png` });
-      await page.keyboard.press('Escape');
-      await expect(page.getByTestId('radio-badge')).toBeVisible();
-      const b = (await page.getByTestId('radio-button').boundingBox())!;
-      await page.screenshot({
-        path: `${SHOTS}/sound-radio-badge-${width}.png`,
-        clip: { x: b.x - 24, y: b.y - 12, width: b.width + 48, height: b.height + 24 },
+        await button.click();
+        const menu = page.getByTestId('sound-popover');
+        await menu.getByRole('button', { name: 'Play' }).click();
+        const box = (await menu.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        await page.screenshot({ path: `${SHOTS}/sound-popover-${theme}-${width}.png` });
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('radio-badge')).toBeVisible();
+        await badgeShot('normal');
+        await button.click();
+        await page.getByRole('slider', { name: 'Sound effects volume' }).press('Home');
+        await page.keyboard.press('Escape');
+        await badgeShot('muted');
       });
-    });
-  }
 });

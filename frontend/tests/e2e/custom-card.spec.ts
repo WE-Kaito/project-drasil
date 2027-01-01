@@ -225,6 +225,164 @@ test.describe('custom card creator', () => {
     await expect(details(page)).not.toContainText('ACE-');
   });
 
+  test('DigiXros stands directly above Assembly; one on turns the other off', async ({ page }) => {
+    await open(page);
+    const xros = page.getByRole('switch', { name: 'DigiXros' });
+    const assembly = page.getByRole('switch', { name: 'Assembly' });
+    const names = await page
+      .getByRole('switch')
+      .evaluateAll((els) =>
+        els.map((el) =>
+          (el as unknown as { getAttribute(n: string): string }).getAttribute('aria-label'),
+        ),
+      );
+    expect(names.indexOf('Assembly')).toBe(names.indexOf('DigiXros') + 1);
+
+    await xros.click();
+    await expect(xros).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('custom-card-digixros')).toBeVisible();
+    await assembly.click();
+    await expect(assembly).toHaveAttribute('aria-checked', 'true');
+    await expect(xros).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('custom-card-assembly')).toBeVisible();
+    await expect(page.getByTestId('custom-card-digixros')).toHaveCount(0);
+    await xros.click();
+    await expect(xros).toHaveAttribute('aria-checked', 'true');
+    await expect(assembly).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('custom-card-digixros')).toBeVisible();
+    await expect(page.getByTestId('custom-card-assembly')).toHaveCount(0);
+  });
+
+  test('Link: the art crop shows in the window of the DP tab', async ({ page }) => {
+    await open(page);
+    await page.getByLabel('Art image URL').fill(ART);
+    await page.getByRole('switch', { name: 'Link' }).click();
+    const ess = page.getByTestId('custom-card-ess');
+    await expect(ess).toHaveAttribute('data-rotated', 'true');
+    // Of the frame pictures that cover the crop's centre, the coloured bar is painted before
+    // the crop and only the tab picture (whose window is see-through) after it.
+    const order = await page.evaluate(`(() => {
+      const card = document.querySelector('[data-testid="custom-card"]');
+      const ess = card.querySelector('[data-testid="custom-card-ess"]');
+      const r = ess.getBoundingClientRect();
+      const x = r.x + r.width / 2;
+      const y = r.y + r.height / 2;
+      const covering = [...card.querySelectorAll('img')].filter((img) => {
+        if (ess.contains(img)) return false;
+        const b = img.getBoundingClientRect();
+        return b.left <= x && x <= b.right && b.top <= y && y <= b.bottom;
+      });
+      const name = (img) => img.src.split('/').pop();
+      const later = (img) => !!(ess.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return {
+        under: covering.filter((img) => !later(img)).map(name),
+        over: covering.filter(later).map(name),
+      };
+    })()`);
+    expect(order).toMatchObject({ over: ['link-dp.webp'] });
+    expect((order as { under: string[] }).under).toContain('name-plain-red.webp');
+    if (SHOTS) await preview(page).screenshot({ path: `${SHOTS}/link-thumb.png` });
+  });
+
+  test('the draft has no Rulings link either (its number is still CUSTOM-XXX)', async ({
+    page,
+  }) => {
+    await open(page);
+    await expect(details(page)).toContainText('CUSTOM-XXX');
+    await expect(details(page).getByRole('link', { name: /Rulings/ })).toHaveCount(0);
+  });
+
+  test('Inherited effect and Link exclude each other', async ({ page }) => {
+    await open(page);
+    const inherited = page.getByRole('switch', { name: 'Inherited effect' });
+    const link = page.getByRole('switch', { name: 'Link' });
+    if ((await inherited.getAttribute('aria-checked')) !== 'true') await inherited.click();
+    await expect(inherited).toHaveAttribute('aria-checked', 'true');
+    await link.click();
+    await expect(link).toHaveAttribute('aria-checked', 'true');
+    await expect(inherited).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('custom-card-link-dp')).toBeVisible();
+    await inherited.click();
+    await expect(inherited).toHaveAttribute('aria-checked', 'true');
+    await expect(link).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('custom-card-link-dp')).toHaveCount(0);
+  });
+
+  test('the small art picture is moved left / right and up / down, for inherited and Link', async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByLabel('Art image URL').fill(ART);
+    const x = page.getByRole('slider', { name: 'Art crop horizontal position' });
+    const y = page.getByRole('slider', { name: 'Art crop vertical position' });
+    await expect(x).toHaveAttribute('aria-disabled', 'false');
+    for (const slider of [x, y]) {
+      await expect(slider).toHaveAttribute('aria-valuemin', '-40');
+      await expect(slider).toHaveAttribute('aria-valuemax', '40');
+      await expect(slider).toHaveAttribute('aria-valuenow', '0');
+    }
+    /** The picture's box inside the crop's box, in crop widths / heights from its top-left. */
+    const place = () =>
+      page.evaluate(`(() => {
+        const ess = document.querySelector('[data-testid="custom-card-ess"]');
+        const box = ess.firstElementChild;
+        const img = box.querySelector('img');
+        // untransformed layout boxes (whole pixels): offsets plus the translate of the image
+        const move = new DOMMatrix(getComputedStyle(img).transform);
+        return {
+          left: (img.offsetLeft + move.e) / box.offsetWidth,
+          top: (img.offsetTop + move.f) / box.offsetHeight,
+          rotated: ess.dataset.rotated,
+        };
+      })()`) as Promise<{ left: number; top: number; rotated: string }>;
+    // default: the crop is the image's 40–50 % (the image is ten boxes wide, four to the left)
+    let at = await place();
+    expect(at.left).toBeCloseTo(-4, 1);
+    expect(at.top).toBeCloseTo(-4, 1);
+    expect(at.rotated).toBe('false');
+
+    // half-percent steps; 1 % of the image is a tenth of the box
+    await x.press('ArrowRight');
+    await expect(page.getByTestId('custom-card-crop-x')).toHaveText('0.5%');
+    await x.press('End');
+    await expect(page.getByTestId('custom-card-crop-x')).toHaveText('40%');
+    await y.press('Home');
+    await expect(page.getByTestId('custom-card-crop-y')).toHaveText('-40%');
+    at = await place();
+    expect(at.left).toBeCloseTo(0, 1); // the image's left edge at the box's left edge
+    expect(at.top).toBeCloseTo(-8, 1); // the image's 80–90 %
+    if (SHOTS) await preview(page).screenshot({ path: `${SHOTS}/crop-inherited.png` });
+
+    // the same two values on a Link card's DP tab
+    await page.getByRole('switch', { name: 'Link' }).click();
+    at = await place();
+    expect(at.rotated).toBe('true');
+    expect(at.left).toBeCloseTo(0, 1);
+    expect(at.top).toBeCloseTo(-8, 1);
+    if (SHOTS) await preview(page).screenshot({ path: `${SHOTS}/crop-link.png` });
+
+    // a frame without the picture: the two sliders are off, the art's own stay on
+    await page.getByRole('switch', { name: 'Security effect' }).click();
+    if ((await page.getByTestId('custom-card-ess').count()) === 0) {
+      await expect(page.getByTestId('custom-card-crop-controls')).toHaveAttribute(
+        'data-disabled',
+        'true',
+      );
+      await expect(x).toHaveAttribute('aria-disabled', 'true');
+      await expect(page.getByRole('slider', { name: 'Art zoom' })).toHaveAttribute(
+        'aria-disabled',
+        'false',
+      );
+      await page.getByRole('switch', { name: 'Security effect' }).click();
+    }
+
+    // Reset position brings the picture back
+    await page.getByRole('button', { name: 'Reset position' }).click();
+    await expect(page.getByTestId('custom-card-crop-x')).toHaveText('0%');
+    await expect(page.getByTestId('custom-card-crop-y')).toHaveText('0%');
+    expect((await place()).left).toBeCloseTo(-4, 1);
+  });
+
   test('Reset is an icon in the page bar and restarts the current type', async ({ page }) => {
     await open(page);
     await expect(page.getByRole('button', { name: /^New / })).toHaveCount(0);
@@ -410,8 +568,15 @@ test.describe('custom card creator', () => {
   test('the art controls are off until a valid image URL is entered', async ({ page }) => {
     await open(page);
     const controls = page.getByTestId('custom-card-art-controls');
-    const sliders = ['Art horizontal position', 'Art vertical position', 'Art zoom'];
-    const buttons = ['Rotate art left', 'Rotate art right', 'Reset position'];
+    const sliders = [
+      'Art horizontal position',
+      'Art vertical position',
+      'Art zoom',
+      'Rotate art',
+      'Art crop horizontal position',
+      'Art crop vertical position',
+    ];
+    const buttons = ['Reset position'];
     const expectOff = async () => {
       await expect(controls).toHaveAttribute('data-disabled', 'true');
       for (const name of sliders) {
@@ -432,8 +597,8 @@ test.describe('custom card creator', () => {
     for (const name of sliders)
       await expect(page.getByRole('slider', { name })).toHaveAttribute('aria-disabled', 'false');
     for (const name of buttons) await expect(page.getByRole('button', { name })).toBeEnabled();
-    await page.getByRole('button', { name: 'Rotate art right' }).click();
-    await expect(page.getByTestId('custom-card-art-rotation')).toHaveText('90°');
+    await page.getByRole('slider', { name: 'Rotate art' }).press('ArrowRight');
+    await expect(page.getByTestId('custom-card-art-rotation')).toHaveText('1°');
     // without the URL they are off again
     await page.getByLabel('Art image URL').fill('');
     await expectOff();
@@ -455,45 +620,6 @@ test.describe('custom card creator', () => {
       await page.screenshot({ path: `${SHOTS}/save-and-art-controls.png` });
     }
   });
-
-  test('rotate left / right turns the art, which still covers the card', async ({ page }) => {
-    await open(page);
-    await page.getByLabel('Art image URL').fill(ART);
-    const img = page.getByTestId('custom-card-art').locator('img');
-    const card = (await preview(page).boundingBox())!;
-    const left = page.getByRole('button', { name: 'Rotate art left' });
-    const right = page.getByRole('button', { name: 'Rotate art right' });
-    const degrees = page.getByTestId('custom-card-art-rotation');
-    const expectCovers = async () => {
-      const box = (await img.boundingBox())!;
-      for (const key of ['x', 'y', 'width', 'height'] as const)
-        expect(Math.abs(box[key] - card[key]), key).toBeLessThan(1);
-    };
-    await right.click();
-    await expect(degrees).toHaveText('90°');
-    await expect(img).toHaveCSS('rotate', '90deg');
-    await expectCovers();
-    await right.click();
-    await expect(img).toHaveCSS('rotate', '180deg');
-    await expectCovers();
-    if (SHOTS) await preview(page).screenshot({ path: `${SHOTS}/art-180.png` });
-    await right.click();
-    await expect(img).toHaveCSS('rotate', '270deg');
-    await expectCovers();
-    await right.click();
-    await expect(degrees).toHaveText('0°');
-    await left.click();
-    await expect(degrees).toHaveText('270°');
-    if (SHOTS) await preview(page).screenshot({ path: `${SHOTS}/art-270.png` });
-    // the offset stays in card axes
-    await page.getByRole('slider', { name: 'Art horizontal position' }).focus();
-    await page.keyboard.press('ArrowRight');
-    const moved = (await img.boundingBox())!;
-    expect(moved.x).toBeGreaterThan(card.x);
-    expect(Math.abs(moved.y - card.y)).toBeLessThan(1);
-    await page.getByRole('button', { name: 'Reset position' }).click();
-    await expect(degrees).toHaveText('0°');
-  });
 });
 
 test.describe('list view (human 2026-12-31)', () => {
@@ -506,7 +632,7 @@ test.describe('list view (human 2026-12-31)', () => {
     const cards = page.getByTestId('my-custom-card');
     await expect(cards).toHaveCount(2);
     await expect(page.getByTestId('my-custom-card-status')).toHaveText(['Pending', 'Approved']);
-    await expect(page.getByTestId('my-custom-cards-quota')).toHaveText('2 / 10');
+    await expect(page.getByTestId('new-tile-quota')).toHaveText('2 / 10');
     // no editor, no preview here
     await expect(editorForm(page)).toHaveCount(0);
     await expect(preview(page)).toHaveCount(0);
@@ -584,6 +710,214 @@ test.describe('list view (human 2026-12-31)', () => {
       }
     });
   }
+});
+
+/** The point of the rotate slider (scrolled into view) for `degrees`, in client coordinates. */
+async function rotationPoint(page: Page, degrees: number) {
+  const root = page.getByTestId('custom-card-art-rotate');
+  await root.scrollIntoViewIfNeeded();
+  const track = (await root.boundingBox())!;
+  const x = track.x + ((degrees + 180) / 360) * track.width;
+  return {
+    // inside the track at both ends
+    x: Math.min(Math.max(x, track.x + 1), track.x + track.width - 1),
+    y: track.y + track.height / 2,
+  };
+}
+
+/** Angle and growth of the art image's computed transform. */
+async function artTurn(page: Page) {
+  const transform = await page
+    .getByTestId('custom-card-art')
+    .locator('img')
+    .evaluate(
+      (el) =>
+        (
+          globalThis as unknown as { getComputedStyle: (e: unknown) => { transform: string } }
+        ).getComputedStyle(el).transform,
+    );
+  const [a, b] = transform.replace('matrix(', '').split(',').map(Number) as [number, number];
+  return { degrees: Math.round((Math.atan2(b, a) * 180) / Math.PI), cover: Math.hypot(a, b) };
+}
+
+/** Whether the art image lies under all four corners of the card (no empty corner). */
+const coversCorners = (page: Page) =>
+  page.getByTestId('custom-card-art').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [
+      [r.left + 1, r.top + 1],
+      [r.right - 1, r.top + 1],
+      [r.left + 1, r.bottom - 1],
+      [r.right - 1, r.bottom - 1],
+    ].map(([x, y]) =>
+      el.ownerDocument.elementsFromPoint(x!, y!).includes(el.querySelector('img')!),
+    );
+  });
+
+test.describe('art rotation slider (human 2027-01-01)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  const slider = (page: Page) => page.getByRole('slider', { name: 'Rotate art' });
+  const degrees = (page: Page) => page.getByTestId('custom-card-art-rotation');
+  async function openWithArt(page: Page) {
+    await open(page);
+    await page.getByLabel('Art image URL').fill(ART);
+    await expect(slider(page)).toHaveAttribute('aria-disabled', 'false');
+  }
+
+  test('-180 to 180 with 0 in the middle; keys go in steps of 1 and do not snap', async ({
+    page,
+  }) => {
+    await openWithArt(page);
+    await expect(page.getByRole('button', { name: /^Rotate art/ })).toHaveCount(0);
+    await expect(slider(page)).toHaveAttribute('aria-valuemin', '-180');
+    await expect(slider(page)).toHaveAttribute('aria-valuemax', '180');
+    await expect(slider(page)).toHaveAttribute('aria-valuenow', '0');
+    await expect(degrees(page)).toHaveText('0°');
+    const middle = await rotationPoint(page, 0);
+    const thumb = (await slider(page).boundingBox())!;
+    expect(Math.abs(thumb.x + thumb.width / 2 - middle.x)).toBeLessThan(1.5);
+    expect(await artTurn(page)).toEqual({ degrees: 0, cover: 1 });
+
+    await slider(page).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(degrees(page)).toHaveText('1°');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+    await expect(degrees(page)).toHaveText('-2°');
+    expect((await artTurn(page)).degrees).toBe(-2);
+    await page.keyboard.press('End');
+    await expect(degrees(page)).toHaveText('180°');
+    expect((await artTurn(page)).cover).toBeCloseTo(1, 5);
+    await page.keyboard.press('Home');
+    await expect(degrees(page)).toHaveText('-180°');
+    await page.getByRole('button', { name: 'Reset position' }).click();
+    await expect(degrees(page)).toHaveText('0°');
+    await expect(slider(page)).toHaveAttribute('aria-valuenow', '0');
+  });
+
+  test('dragging catches near 0 and the quarter turns, nowhere else', async ({ page }) => {
+    await openWithArt(page);
+    const dragTo = async (target: number) => {
+      const to = await rotationPoint(page, target);
+      await page.mouse.move(to.x, to.y, { steps: 4 });
+    };
+    const start = await rotationPoint(page, 0);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await dragTo(45);
+    await expect(degrees(page)).toHaveText('45°');
+    for (const [target, caught] of [
+      [92, 90],
+      [88, 90],
+      [94, 94],
+      [178, 180],
+      [-2, 0],
+      [-35, -35],
+      [-88, -90],
+    ] as const) {
+      await dragTo(target);
+      await expect(degrees(page), String(target)).toHaveText(`${caught}°`);
+    }
+    await page.mouse.up();
+    // the thumb stands on the caught value, and the keys go on from there
+    await expect(slider(page)).toHaveAttribute('aria-valuenow', '-90');
+    const at = await rotationPoint(page, -90);
+    await expect
+      .poll(async () => {
+        const box = (await slider(page).boundingBox())!;
+        // the thumb stays flush inside the track: a quarter along, its own quarter is at the value
+        return Math.abs(box.x + box.width * 0.25 - at.x);
+      })
+      .toBeLessThan(1);
+    await slider(page).press('ArrowRight');
+    await expect(degrees(page)).toHaveText('-89°');
+  });
+
+  test('the art covers the card at every angle and moves in screen directions', async ({
+    page,
+  }) => {
+    await openWithArt(page);
+    const img = page.getByTestId('custom-card-art').locator('img');
+    for (const angle of [-35, 45, 90, 135, 180, -90]) {
+      const at = await rotationPoint(page, angle);
+      await page.mouse.click(at.x, at.y);
+      await expect(degrees(page)).toHaveText(`${angle}°`);
+      expect(await coversCorners(page), `${angle}°`).toEqual([true, true, true, true]);
+      const card = (await page.getByTestId('custom-card-art').boundingBox())!;
+      const box = (await img.boundingBox())!;
+      expect(box.x).toBeLessThanOrEqual(card.x + 0.5);
+      expect(box.y).toBeLessThanOrEqual(card.y + 0.5);
+      expect(box.x + box.width).toBeGreaterThanOrEqual(card.x + card.width - 0.5);
+      expect(box.y + box.height).toBeGreaterThanOrEqual(card.y + card.height - 0.5);
+    }
+    const at = await rotationPoint(page, 45);
+    await page.mouse.click(at.x, at.y);
+    const before = (await img.boundingBox())!;
+    await page.getByRole('slider', { name: 'Art horizontal position' }).press('ArrowRight');
+    const right = (await img.boundingBox())!;
+    expect(right.x).toBeGreaterThan(before.x);
+    expect(Math.abs(right.y - before.y)).toBeLessThan(0.1);
+    await page.getByRole('slider', { name: 'Art vertical position' }).press('ArrowRight');
+    const down = (await img.boundingBox())!;
+    expect(down.y).toBeGreaterThan(right.y);
+    expect(Math.abs(down.x - right.x)).toBeLessThan(0.1);
+  });
+
+  for (const [stored, shown] of [
+    [-35, -35],
+    [270, -90],
+  ] as const)
+    test(`a card stored with ${stored}° opens at ${shown}°`, async ({ page }) => {
+      const saved = savedCard('CUSTOM-001');
+      await openList(page, [
+        { ...saved, art: { ...saved.art, rotation: stored } } as ReturnType<typeof savedCard>,
+      ]);
+      await page.getByRole('button', { name: 'Edit CUSTOM-001' }).click();
+      await expect(degrees(page)).toHaveText(`${shown}°`);
+      await expect(slider(page)).toHaveAttribute('aria-valuenow', String(shown));
+      expect((await artTurn(page)).degrees).toBe(shown);
+    });
+
+  test('screenshots: art fields and turned previews', async ({ page }) => {
+    test.skip(!SHOTS, 'E2E_SHOTS not set');
+    const controls = page.getByTestId('custom-card-art-controls');
+    const turnTo = async (angle: number) => {
+      const at = await rotationPoint(page, angle);
+      await page.mouse.click(at.x, at.y);
+      await expect(degrees(page)).toHaveText(`${angle}°`);
+      await page.waitForTimeout(600); // the thumb's glide
+    };
+    for (const [mode, width, height] of [
+      ['dark', 1440, 900],
+      ['dark', 390, 844],
+      ['light', 1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await openWithArt(page);
+      if (mode === 'light') {
+        await page.evaluate("localStorage.setItem('drasil.theme', 'nature')");
+        await openWithArt(page);
+      }
+      await controls.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await controls.screenshot({ path: `${SHOTS}/rotate-${mode}-${width}-0.png` });
+      await turnTo(-35);
+      await controls.screenshot({ path: `${SHOTS}/rotate-${mode}-${width}-m35.png` });
+      await page.screenshot({ path: `${SHOTS}/rotate-${mode}-${width}-page.png` });
+    }
+    await page.evaluate("localStorage.removeItem('drasil.theme')");
+    await openWithArt(page);
+    await page.getByLabel('Art image URL').fill('/cards/token.jpg');
+    await expect(slider(page)).toHaveAttribute('aria-disabled', 'false');
+    for (const frame of ['digimon', 'link']) {
+      if (frame === 'link') await page.getByRole('switch', { name: 'Link' }).click();
+      await expect(preview(page)).toHaveAttribute('data-frame', frame);
+      for (const angle of [-35, 45, 90, 180]) {
+        await turnTo(angle);
+        await preview(page).screenshot({ path: `${SHOTS}/turn-${frame}-${angle}.png` });
+      }
+    }
+  });
 });
 
 /** Computed font family of an element (runs in the page; the specs have no DOM types). */

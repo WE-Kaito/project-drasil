@@ -1,49 +1,50 @@
-import { deckHasCustomCards, deckReadiness } from '@drasil/shared';
+import {
+  deckHasCustomCards,
+  deckReadiness,
+  type DeckDto,
+  type StarterDeckDto,
+} from '@drasil/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { CardsUnavailable, loadCardIndex } from '../../../data/useCards';
 import { useMyDecks } from '../../../data/useMyDecks';
 import { useStarterDecks } from '../../../data/useStarterDecks';
-import { GlassDropdown, type GlassDropdownOption } from '../../molecules/GlassDropdown';
+import { GlassButton } from '../../atoms/GlassButton';
 import { customCardMark } from '../gameLobby/customCardMark';
 import { PageBar } from '../shell/PageBar';
-import { SoundControls } from '../sound/SoundControls';
+import { ThemeButton } from '../shell/ThemeButton';
+import { SoundButton } from '../sound/SoundButton';
 import { boardUi } from './boardUiStore';
 import { RematchButton } from './end/RematchButton';
+import { PlaygroundDeckDialog, type PlaygroundDeck } from './PlaygroundDeckDialog';
 import { useGameRelay, type SessionDeck } from './useGameRelay';
 
-interface DeckOption {
-  /** `mine:<id>` / `starter:<id>`. */
-  value: string;
-  deck: SessionDeck;
-  /** Legacy ready chip: an incomplete deck cannot be played ("Must be full to play"). */
-  playable: boolean;
-}
+const toOption = (kind: 'mine' | 'starter', deck: DeckDto | StarterDeckDto): PlaygroundDeck => ({
+  value: `${kind}:${deck.id}`,
+  deck,
+  playable: deckReadiness(deck.main, deck.egg) !== 'incomplete',
+});
 
-function toOption(kind: 'mine' | 'starter', d: SessionDeck & { id: string }): DeckOption {
-  return {
-    value: `${kind}:${d.id}`,
-    deck: {
-      name: d.name,
-      main: d.main,
-      egg: d.egg,
-      mainSleeveId: d.mainSleeveId,
-      eggSleeveId: d.eggSleeveId,
-    },
-    playable: deckReadiness(d.main, d.egg) !== 'incomplete',
-  };
-}
+const toSessionDeck = (d: DeckDto | StarterDeckDto): SessionDeck => ({
+  name: d.name,
+  main: d.main,
+  egg: d.egg,
+  mainSleeveId: d.mainSleeveId,
+  eggSleeveId: d.eggSleeveId,
+});
 
 /**
  * `/playground` page bar (human 2026-10-24, replaces the start screen): back + title at the left edge,
- * the deck dropdown in the centre (`GlassDropdown`: my decks first, then the starter decks;
- * default = the first playable own deck, else the first starter), "Restart" (the rematch button,
+ * in the centre a button with the current deck's name (human 2027-01-01; before: a dropdown) that
+ * opens `PlaygroundDeckDialog` (my decks, then the starter decks; default = the first playable own
+ * deck, else the first starter), "Restart" (the rematch button,
  * human 2026-11-15; before: "Rematch?", human 2026-11-07, ADR-063: replaces "New game"; no vote
  * in single player, one click restarts the selected deck with the rematch sound) at the right
  * edge. No "Surrender" here (human 2026-11-15).
  * Once both deck lists are known the default deck starts automatically; card data is loaded by a
  * deck choice (that automatic one, a pick, or "Restart"), never by the page before the lists.
- * Picking another deck restarts the game with it at once (silently).
+ * Picking another deck restarts the game with it at once (silently); picking the current one only
+ * closes the dialog.
  */
 export function TestPageBar() {
   const myDecks = useMyDecks();
@@ -54,6 +55,9 @@ export function TestPageBar() {
   const [loading, setLoading] = useState(false);
   /** Why the last start failed: missing card data, or anything else (logged to the console). */
   const [failed, setFailed] = useState<'cards' | 'start' | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
   const autoStarted = useRef(false);
   // A start still loading cards when the page is left must not start a game afterwards.
   const mounted = useRef(true);
@@ -80,7 +84,7 @@ export function TestPageBar() {
       const index = await loadCardIndex(queryClient);
       if (!mounted.current) return;
       boardUi.reset();
-      startGame(option.deck, index, { rematch });
+      startGame(toSessionDeck(option.deck), index, { rematch });
     } catch (error) {
       console.error('[test] starting the game failed', error);
       setFailed(error instanceof CardsUnavailable ? 'cards' : 'start');
@@ -99,37 +103,60 @@ export function TestPageBar() {
   });
 
   const pick = (next: string) => {
+    setChoosing(false);
+    if (next === value) return;
     setChoice(next);
+    refocus.current = true;
     void start(next);
   };
 
-  const toItem = (o: DeckOption): GlassDropdownOption => ({
-    value: o.value,
-    label: o.playable ? o.deck.name : `${o.deck.name} (incomplete)`,
-    disabled: !o.playable,
-    // Custom cards are allowed here (ADR-091); the © marks the deck like everywhere else.
-    ...(deckHasCustomCards(o.deck) && { icon: customCardMark() }),
+  // A pick disables the button while the game starts, so the closing dialog cannot give the focus
+  // back to it: done here once it is enabled again, unless the focus went elsewhere meanwhile.
+  useEffect(() => {
+    if (!refocus.current || loading) return;
+    refocus.current = false;
+    if (document.activeElement === document.body) button.current?.focus({ preventScroll: true });
   });
+
+  const current = all.find((o) => o.value === value)?.deck;
+  const label = decksPending
+    ? 'Loading decks…'
+    : (current?.name ?? (all.length > 0 ? 'Choose a deck' : 'No decks'));
 
   return (
     <PageBar
       title="Playground"
       pinned
       center={
-        <GlassDropdown
-          label="Deck"
-          value={value}
-          onChange={pick}
-          disabled={decksPending || loading || all.length === 0}
-          placeholder={decksPending ? 'Loading decks…' : 'No decks'}
-          groups={[
-            ...(mine.length > 0 ? [{ label: 'My decks', options: mine.map(toItem) }] : []),
-            ...(starter.length > 0
-              ? [{ label: 'Starter decks', options: starter.map(toItem) }]
-              : []),
-          ]}
-          className="w-[7.5rem] sm:w-56"
-        />
+        <>
+          <GlassButton
+            ref={button}
+            blur={false}
+            size="sm"
+            data-testid="deck-button"
+            aria-label={`Deck: ${label}`}
+            aria-haspopup="dialog"
+            aria-expanded={choosing}
+            title={current?.name}
+            disabled={decksPending || loading || all.length === 0}
+            onClick={() => setChoosing(true)}
+            className="h-9 max-w-[7.5rem] min-w-0 text-sm max-sm:min-h-9 max-sm:px-3 sm:max-w-56 [&>span:last-child]:min-w-0"
+          >
+            {/* Custom cards are allowed here (ADR-091); the © marks the deck like everywhere. */}
+            {current && !decksPending && deckHasCustomCards(current) && customCardMark()}
+            <span className="min-w-0 truncate">{label}</span>
+          </GlassButton>
+          <PlaygroundDeckDialog
+            open={choosing}
+            onClose={() => setChoosing(false)}
+            groups={[
+              { label: 'My decks', decks: mine },
+              { label: 'Starter decks', decks: starter },
+            ]}
+            value={value}
+            onChoose={pick}
+          />
+        </>
       }
     >
       {failed && (
@@ -137,7 +164,8 @@ export function TestPageBar() {
           {failed === 'cards' ? 'Card data is unavailable' : 'Could not start the game'}
         </span>
       )}
-      <SoundControls className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
+      <SoundButton className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
+      <ThemeButton className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
       <RematchButton
         compactLabel
         label="Restart"

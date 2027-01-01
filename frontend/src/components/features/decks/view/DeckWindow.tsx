@@ -10,6 +10,7 @@ import {
   type DeckFormat,
 } from '@drasil/shared';
 import { useState } from 'react';
+import { WindowCloseButton } from '../../../molecules/WindowCloseButton';
 import { GlassWindow } from '../../../organisms/GlassWindow';
 import { DeckSortButtons, type DeckSort } from './DeckSortButtons';
 import { DeckStacks, type StacksEditing } from './DeckStacks';
@@ -29,10 +30,15 @@ export interface DeckWindowProps {
   editing?: StacksEditing;
   /** Editor below md: the stacks as one horizontally scrolling row. */
   rowOnMobile?: boolean;
-  /** `false` inside another glass layer (the game lobby's deck dialog). Default `true`. */
+  /** `false` inside another glass layer. Default `true`. */
   blur?: boolean;
   /** Narrow window: the sort buttons wrap under the stats (see `GlassWindow`). Default `false`. */
   wrapControls?: boolean;
+  /**
+   * The window is a dialog of its own (the game lobby's deck list, human 2027-01-01): a red close
+   * button right of the sort buttons, a gap apart.
+   */
+  onClose?: () => void;
   /** Sizes the window (e.g. `min-h-0 flex-1`); the stack area scrolls inside it. */
   className?: string;
 }
@@ -40,7 +46,7 @@ export interface DeckWindowProps {
 /**
  * The deck window of the deck view / editor (old DeckSelection `DeckContainer`): stats bar and
  * sort buttons in the title bar, the stacks below. Sort is window-local and not persisted
- * (neutral = legacy order, divergence #13). Also shown read-only in the game lobby's deck dialog.
+ * (neutral = legacy order, divergence #13). Also, read-only, the game lobby's deck dialog itself.
  */
 export function DeckWindow({
   main: mainIds,
@@ -51,6 +57,7 @@ export function DeckWindow({
   rowOnMobile = false,
   blur = true,
   wrapControls = false,
+  onClose,
   className,
 }: DeckWindowProps) {
   // Deck entry → card as the old deckbuilder loaded decks: exact unique number, else fallback.
@@ -69,7 +76,12 @@ export function DeckWindow({
       wrapControls={wrapControls}
       className={className}
       title={<DeckStatsBar main={main} egg={egg} formats={{ ...lists, allowed }} />}
-      controls={<DeckSortButtons sort={sort} onChange={setSort} />}
+      controls={
+        <>
+          <DeckSortButtons sort={sort} onChange={setSort} />
+          {onClose && <WindowCloseButton onClick={onClose} className="ml-3" />}
+        </>
+      }
     >
       <DeckStacks
         stacks={sortStacks(stacks, sort.key, sort.dir)}

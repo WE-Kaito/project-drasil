@@ -28,6 +28,7 @@ import { GamePage } from './components/features/game/GamePage';
 import { TestPage } from './components/features/game/TestPage';
 import './index.css';
 import { UpdatePrompt } from './pwa/UpdatePrompt';
+import { bindTheme } from './state/themeStore';
 
 const queryClient = new QueryClient();
 
@@ -73,6 +74,8 @@ const router = createBrowserRouter(
     </>,
   ),
 );
+
+bindTheme(document.documentElement, router);
 
 /**
  * The app-wide animated background layer: the login page shows the legacy particle preset as a

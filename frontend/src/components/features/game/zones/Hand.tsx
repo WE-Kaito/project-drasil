@@ -57,7 +57,7 @@ export function Hand() {
   return (
     <GlassTile
       tone="neutral"
-      className="h-full min-w-0 compact:border-0 compact:bg-transparent compact:bg-none compact:shadow-none compact:filter-none"
+      className="hand-pane h-full min-w-0 compact:border-0 compact:bg-transparent compact:bg-none compact:shadow-none compact:filter-none"
     >
       <DropZone
         target={{ kind: 'pile', zone: 'hand', position: 'top' }}
@@ -103,7 +103,7 @@ export function Hand() {
         ))}
         {hand.length === 0 && (
           // Compact: plain text at the bottom edge (no backdrop, human 2026-10-29), still a drop spot.
-          <span className="m-auto text-xs text-white/40 compact:mb-1 compact:px-6 compact:py-2">
+          <span className="m-auto loose-label text-xs text-white/40 nature:text-white/80 compact:mb-1 compact:px-6 compact:py-2">
             Hand
           </span>
         )}

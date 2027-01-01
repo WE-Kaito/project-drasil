@@ -38,22 +38,40 @@ export const CUSTOM_CARD_COLORS = [
 ] as const;
 const CONDITION_COLORS: readonly string[] = [...CUSTOM_CARD_COLORS, 'All'];
 
-/** The art's clockwise turns in degrees (90° steps, human 2026-12-31). */
-export const CUSTOM_CARD_ART_ROTATIONS = [0, 90, 180, 270] as const;
-export type CustomCardArtRotation = (typeof CUSTOM_CARD_ART_ROTATIONS)[number];
-
 /** The creator's art view: offset in % of the card, zoom in % (the editor's slider ranges), turn. */
 export interface CustomCardArt {
   x: number;
   y: number;
   scale: number;
-  /** Missing = 0: unturned art is sent and stored without it, as every art before 2026-12-31. */
-  rotation?: CustomCardArtRotation;
+  /**
+   * Clockwise turn in whole degrees, -180 … 180 (human 2027-01-01; on 2026-12-31 only 90, 180 and
+   * 270, see `customCardArtRotation`). Missing = 0: unturned art is sent and stored without it.
+   */
+  rotation?: number;
+  /**
+   * The small art crop (the picture in the inherited box and in a Link card's DP tab), moved in %
+   * of the image, -40 … 40 (human 2027-01-01). Missing = 0, the default crop; 0 is not stored.
+   */
+  cropX?: number;
+  cropY?: number;
 }
 
 export const CUSTOM_CARD_ART_OFFSET_MAX = 50;
 export const CUSTOM_CARD_ART_SCALE_MIN = 50;
 export const CUSTOM_CARD_ART_SCALE_MAX = 300;
+export const CUSTOM_CARD_ART_ROTATION_MAX = 180;
+/**
+ * The crop is a tenth of the image, by default from 40 % to 50 %: moved by 40 it ends at the
+ * image's edge on one side.
+ */
+export const CUSTOM_CARD_ART_CROP_MAX = 40;
+
+/**
+ * A stored art rotation in today's range: missing = 0, and 270 (the left quarter turn of cards
+ * saved before the slider, 2026-12-31) is -90.
+ */
+export const customCardArtRotation = (rotation: number | undefined) =>
+  rotation === 270 ? -90 : (rotation ?? 0);
 
 /** Every effect text field of a custom card (normalised and length-checked on save). */
 export const CUSTOM_CARD_EFFECT_FIELDS = [
@@ -131,9 +149,11 @@ function parseCondition(value: unknown): DigivolveCondition | null {
   const { color, cost, level } = value;
   if (typeof color !== 'string' || !CONDITION_COLORS.includes(color)) return null;
   const c = optInt(cost, 0, 99);
-  const l = optInt(level, 0, 99);
-  if (c === null || c === undefined || l === undefined) return null;
-  return { color, cost: c, level: l };
+  // A level from 0 to 99 as text; as a number from a client before 2027-01-01.
+  const l = typeof level === 'string' && /^\d{1,2}$/.test(level) ? Number(level) : level;
+  const checked = optInt(l, 0, 99);
+  if (c === null || c === undefined || checked === undefined) return null;
+  return { color, cost: c, level: checked === null ? null : String(checked) };
 }
 
 /**
@@ -242,20 +262,29 @@ export function parseCustomCard(raw: unknown, number = 'CUSTOM-XXX'): Card | nul
 
 /**
  * The art view, or null when a value is missing, not finite or out of the editor's range. The
- * rotation may be missing (= 0) and is only kept when it is not 0; any other value is invalid.
+ * rotation is a whole number of degrees; it may be missing (= 0) and is only kept when it is not 0.
+ * The same for the two crop offsets (any number in their range).
  */
 export function parseCustomCardArt(raw: unknown): CustomCardArt | null {
   if (!isRecord(raw)) return null;
-  const { x, y, scale, rotation = 0 } = raw;
+  const { x, y, scale } = raw;
   const num = (v: unknown, min: number, max: number) =>
     typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
   const o = CUSTOM_CARD_ART_OFFSET_MAX;
   if (!num(x, -o, o) || !num(y, -o, o)) return null;
   if (!num(scale, CUSTOM_CARD_ART_SCALE_MIN, CUSTOM_CARD_ART_SCALE_MAX)) return null;
-  const turn = CUSTOM_CARD_ART_ROTATIONS.find((r) => r === rotation);
-  if (turn === undefined) return null;
-  const art = { x: x as number, y: y as number, scale: scale as number };
-  return turn === 0 ? art : { ...art, rotation: turn };
+  const rotation = customCardArtRotation(raw.rotation as number | undefined);
+  const r = CUSTOM_CARD_ART_ROTATION_MAX;
+  if (raw.rotation === null || !num(rotation, -r, r) || !Number.isInteger(rotation)) return null;
+  const art: CustomCardArt = { x: x as number, y: y as number, scale: scale as number };
+  if (rotation !== 0) art.rotation = rotation;
+  const c = CUSTOM_CARD_ART_CROP_MAX;
+  for (const key of ['cropX', 'cropY'] as const) {
+    const crop = raw[key] ?? 0;
+    if (raw[key] === null || !num(crop, -c, c)) return null;
+    if (crop !== 0) art[key] = crop as number;
+  }
+  return art;
 }
 
 // --- Rendered card image -------------------------------------------------------------------

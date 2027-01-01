@@ -32,7 +32,8 @@ export const AVATAR_SPRITE =
 
 export const AVATAR_ROUND = `absolute inset-0 m-auto block size-[min(128px,100cqw,100cqh)] compact:size-[min(100cqw,100cqh)] ${GLASS_RING}`;
 
-const NAME_SHADOW = 'text-white/80 [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]';
+const NAME_SHADOW =
+  'loose-label text-white/80 nature:text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]';
 
 const NAME = `${PLAYER_NAME_FONT} pointer-events-none block shrink-0 truncate text-center ${NAME_SHADOW}`;
 

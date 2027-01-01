@@ -134,7 +134,7 @@ test.describe('/custom-card: save and my cards', () => {
     });
     await page.goto('/custom-card');
     const mine = page.getByTestId('my-custom-cards');
-    await expect(mine.getByTestId('my-custom-cards-quota')).toHaveText('1 / 10');
+    await expect(mine.getByTestId('new-tile-quota')).toHaveText('1 / 10');
     await expect(mine.getByTestId('my-custom-card')).toHaveCount(1);
     await expect(mine.getByTestId('my-custom-card-status')).toHaveText('Approved');
 
@@ -178,7 +178,7 @@ test.describe('/custom-card: save and my cards', () => {
       .getByRole('button', { name: 'Back' });
     await back.click();
     await expect(page.getByTestId('custom-card-draft')).toHaveCount(0);
-    await expect(mine.getByTestId('my-custom-cards-quota')).toHaveText('2 / 10');
+    await expect(mine.getByTestId('new-tile-quota')).toHaveText('2 / 10');
     const rows = mine.getByTestId('my-custom-card');
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toHaveAttribute('data-number', 'CUSTOM-002');
@@ -227,7 +227,7 @@ test.describe('/custom-card: save and my cards', () => {
       .getByRole('navigation', { name: 'Page' })
       .getByRole('button', { name: 'Back' })
       .click();
-    await expect(page.getByTestId('my-custom-cards-quota')).toHaveText('10 / 10');
+    await expect(page.getByTestId('new-tile-quota')).toHaveText('10 / 10');
     await expect(create).toBeDisabled();
     expect(api.seen.filter((r) => r.method === 'POST')).toHaveLength(1);
   });
@@ -235,7 +235,7 @@ test.describe('/custom-card: save and my cards', () => {
   test('the turned art is in the saved image and comes back on Edit', async ({ page }) => {
     await loggedIn(page);
     const api = await installCustomCardApi(page);
-    // the art must load: the rotate buttons are off without an image (human 2026-12-31)
+    // the art must load: the rotate slider is off without an image (human 2026-12-31)
     await page.route('https://images.example.com/**', (route) =>
       route.fulfill({ contentType: 'image/jpeg', body: TOKEN_JPG }),
     );
@@ -243,9 +243,13 @@ test.describe('/custom-card: save and my cards', () => {
     await page.getByRole('button', { name: 'New custom card' }).click();
     await page.getByLabel('Art image URL').fill(ART_URL);
     const images: string[] = [];
-    for (const turns of [0, 1]) {
-      for (let i = 0; i < turns; i++)
-        await page.getByRole('button', { name: 'Rotate art right' }).click();
+    for (const turned of [false, true]) {
+      if (turned) {
+        const track = page.getByTestId('custom-card-art-rotate');
+        const box = (await track.boundingBox())!;
+        // 90° is three quarters along -180 … 180; a pointer catches at it
+        await track.click({ position: { x: box.width * 0.75, y: box.height / 2 } });
+      }
       const before = api.seen.filter((r) => r.method === 'PUT').length;
       await page.getByRole('button', { name: 'Save' }).click();
       await expect
@@ -271,7 +275,10 @@ test.describe('/custom-card: save and my cards', () => {
     await page.reload();
     await page.getByRole('button', { name: 'Edit CUSTOM-001' }).click();
     await expect(page.getByTestId('custom-card-art-rotation')).toHaveText('90°');
-    await expect(page.getByTestId('custom-card-art').locator('img')).toHaveCSS('rotate', '90deg');
+    await expect(page.getByTestId('custom-card-art').locator('img')).toHaveCSS(
+      'transform',
+      /^matrix\(0, 1\.39/,
+    );
     // saved again untouched: the turn stays
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByTestId('custom-card-save-notice')).toContainText('Saved as CUSTOM-001', {
@@ -297,7 +304,7 @@ test.describe('/custom-card: save and my cards', () => {
     api.state.mine.push(...cards.slice(9));
     await page.getByRole('button', { name: 'Delete CUSTOM-001' }).click();
     await page.getByTestId('my-custom-card-delete-confirm').click();
-    await expect(page.getByTestId('my-custom-cards-quota')).toHaveText('10 / 10');
+    await expect(page.getByTestId('new-tile-quota')).toHaveText('10 / 10');
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByTestId('custom-card-save-notice')).toContainText('already have 10');
@@ -722,7 +729,10 @@ test.describe('/custom-card/review', () => {
       const details = (await review.getByTestId('admin-upload-details').boundingBox())!;
       expect(details.x).toBeGreaterThanOrEqual(image.x + image.width);
       expect(details.width).toBeGreaterThanOrEqual(300);
-      // the details' footer line (number, illustrator, Rulings) is not cut off
+      // a custom card has no Rulings link (human 2027-01-01)
+      await expect(review.getByTestId('admin-upload-details')).toContainText(/CUSTOM-\d{3}/);
+      await expect(review.getByRole('link', { name: /Rulings/ })).toHaveCount(0);
+      // the details' footer line (number, illustrator) is not cut off
       const cut = await review.getByTestId('admin-upload-details').evaluate((el) => {
         const e = el as unknown as { scrollWidth: number; clientWidth: number };
         return e.scrollWidth - e.clientWidth;

@@ -193,9 +193,24 @@ export async function dealSoloSecurity(page: Page) {
   await expect(page.getByTestId('opp-security-count')).toHaveText('5');
 }
 
+/** `/playground` page bar: the button with the current deck's name ("Deck: <name>"). */
+export const deckButton = (page: Page) =>
+  page.getByRole('navigation', { name: 'Page' }).getByRole('button', { name: /^Deck: / });
+/** The dialog it opens, and one deck's card button in there. */
+export const deckDialog = (page: Page) => page.getByRole('dialog', { name: 'Choose a deck' });
+export const deckChoice = (page: Page, name: string) =>
+  deckDialog(page).getByRole('button', { name: `Choose ${name}`, exact: true });
+
+/** Picks another deck in the page bar's dialog; the game restarts with it at once. */
+export async function pickDeck(page: Page, name: string) {
+  await deckButton(page).click();
+  await deckChoice(page, name).click();
+  await expect(deckDialog(page)).toBeHidden();
+}
+
 /**
  * /playground → the default deck (first own deck: "Fixture Deck") starts by itself; the "Gallantmon"
- * starter (`starter-gallantmon`) is picked in the page bar (restarts at once). No mulligan there
+ * starter (`starter-gallantmon`) is picked in the page bar's dialog (restarts at once). No mulligan there
  * (divergence #170): the game runs as soon as the hand is dealt.
  */
 export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter') {
@@ -206,8 +221,7 @@ export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter')
     );
   await expect.poll(async () => (await session()).deckName).toBe('Fixture Deck');
   if (deck === 'starter') {
-    await page.getByRole('combobox', { name: 'Deck' }).click();
-    await page.getByRole('option', { name: GALLANTMON_DECK }).click();
+    await pickDeck(page, GALLANTMON_DECK);
     await expect.poll(async () => (await session()).deckName).toBe(GALLANTMON_DECK);
   }
   await expectPlaygroundRunning(page);

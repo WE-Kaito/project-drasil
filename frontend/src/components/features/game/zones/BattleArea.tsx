@@ -28,7 +28,7 @@ export function BattleArea() {
       : 0;
   });
   return (
-    <GlassTile tone="neutral" className="h-full min-w-0">
+    <GlassTile tone="neutral" className="battle-pane h-full min-w-0">
       <DropZone
         target={{ kind: 'battle' }}
         role="region"
@@ -45,7 +45,7 @@ export function BattleArea() {
           className="battle-fit-row tilt-pad flex size-full min-w-0 flex-nowrap items-end justify-center gap-x-[calc(var(--card-w)*0.3)]"
         >
           {ids.length === 0 && (
-            <p className="pointer-events-none m-auto self-center text-sm text-white/40">
+            <p className="pointer-events-none m-auto self-center loose-label text-sm text-white/40 nature:text-white/80">
               Battle Area
             </p>
           )}

@@ -1,8 +1,45 @@
-/** One digivolve requirement. `level` is null when the upstream value is not a plain number. */
+/**
+ * One digivolve requirement. `level` is the upstream text, handed through as it is (human
+ * 2027-01-01): a level ("5") or a stage's short form ("Ult."); null when the condition names none.
+ * Until then it was a number, and null for every text that was not one.
+ */
 export interface DigivolveCondition {
   color: string;
   cost: number;
-  level: number | null;
+  level: string | null;
+}
+
+/**
+ * A condition level from stored data in today's form: cards mapped and custom cards saved before
+ * 2027-01-01 hold a number.
+ */
+export const digivolveLevelText = (level: unknown): string | null =>
+  typeof level === 'number' ? String(level) : typeof level === 'string' && level ? level : null;
+
+/** How a condition's level reads: "Lv.5" for a number, the text itself for anything else. */
+export const digivolveLevelLabel = (level: string | null): string =>
+  level === null ? '' : /^\d+$/.test(level) ? `Lv.${level}` : level;
+
+/** Digivolve conditions that share cost and level: one group with their colours. */
+export interface DigivolveGroup {
+  cost: number;
+  level: string | null;
+  colors: string[];
+}
+
+/**
+ * A card's digivolve conditions grouped for display, in card order: conditions with the same cost
+ * and level are one group (the usual card: one level and cost from several colours), each colour
+ * once.
+ */
+export function digivolveGroups(conditions: readonly DigivolveCondition[]): DigivolveGroup[] {
+  const groups: DigivolveGroup[] = [];
+  for (const { color, cost, level } of conditions) {
+    const group = groups.find((g) => g.cost === cost && g.level === level);
+    if (!group) groups.push({ cost, level, colors: [color] });
+    else if (!group.colors.includes(color)) group.colors.push(color);
+  }
+  return groups;
 }
 
 /** Card rarities the app knows (upstream `rarity`, human 2026-11-09). */
@@ -87,7 +124,7 @@ export const FALLBACK_CARD: Card = {
   color: ['Unknown'],
   attribute: 'Fallback',
   cardNumber: FALLBACK_CARD_NUMBER,
-  digivolveConditions: [{ color: 'Unknown', cost: 0, level: 0 }],
+  digivolveConditions: [{ color: 'Unknown', cost: 0, level: '0' }],
   specialDigivolve: null,
   stage: 'Rookie',
   digiType: ['Unknown'],

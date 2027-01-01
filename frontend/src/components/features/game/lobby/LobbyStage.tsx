@@ -322,7 +322,7 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
         data-testid="lobby-deck-column"
       >
         {!player ? (
-          <p className="text-center text-sm text-white/70">
+          <p className="loose-label text-center text-sm text-white/70 nature:text-white/95">
             You are watching.
             {players < LOBBY_MAX_PLAYERS ? ' Press Play to take the free seat.' : ''}
           </p>
@@ -340,7 +340,7 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
               onView={() => setViewing(true)}
             />
             {choices.failed && (
-              <p role="alert" className="text-sm text-red-200">
+              <p role="alert" className="loose-label text-sm text-red-200">
                 Decks are unavailable right now.
               </p>
             )}
@@ -348,7 +348,7 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
             {!lobby.customCardsAllowed && choices.mine.some((o) => o.customBlocked) && (
               <p
                 data-testid="lobby-custom-cards-hint"
-                className="max-w-[286px] text-center text-xs text-amber-200/90"
+                className="loose-label max-w-[286px] text-center text-xs text-amber-200/90"
               >
                 {CUSTOM_CARDS_NOT_ALLOWED} Decks with custom cards cannot be picked.
               </p>

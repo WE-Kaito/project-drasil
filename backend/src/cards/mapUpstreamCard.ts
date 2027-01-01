@@ -23,8 +23,9 @@ export const UPSTREAM_EXTRA_CARDS_URLS: readonly string[] = [
  * Version of the mapping below. It is part of the stored source hash (`cardSync`), so a new version
  * re-maps and re-stores an unchanged upstream body. 2: `rarity` (2026-11-09). 3: the extra lists
  * (2026-12-24, ADR-093; same field rules, bumped so the first boot after the deploy syncs at once).
+ * 4: a digivolve condition's level as text (2027-01-01).
  */
-export const CARD_MAPPING_VERSION = 3;
+export const CARD_MAPPING_VERSION = 4;
 
 /** Placeholder entries upstream; never cards. */
 const CATEGORY_PLACEHOLDER = '[[:Category:|]]';
@@ -113,14 +114,13 @@ export function mapUpstreamCard(raw: unknown): Card | null {
     color: split(raw.color),
     attribute: dash(raw.attribute),
     cardNumber: dash(raw.cardNumber),
-    digivolveConditions: conditions.filter(isRecord).map((condition) => {
-      const level = str(condition.level) ?? '';
-      return {
-        color: str(condition.color) ?? '',
-        cost: safeParseInt(str(condition.cost) ?? ''),
-        level: /^\d+$/.test(level) ? safeParseInt(level) : null,
-      };
-    }),
+    // The level as upstream writes it: "5", or a stage's short form such as "Ult." (human
+    // 2027-01-01; until then only a plain number was kept).
+    digivolveConditions: conditions.filter(isRecord).map((condition) => ({
+      color: str(condition.color) ?? '',
+      cost: safeParseInt(str(condition.cost) ?? ''),
+      level: dash(condition.level)?.trim() || null,
+    })),
     specialDigivolve: dash(raw.specialDigivolve),
     stage: dash(raw.form),
     digiType: split(raw.type),

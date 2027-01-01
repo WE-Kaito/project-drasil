@@ -1,4 +1,4 @@
-import { tokenizeEffect, type Card } from '@drasil/shared';
+import { digivolveLevelLabel, tokenizeEffect, type Card } from '@drasil/shared';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faChild, faDragon, faEgg, faImage, faMicrochip } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useCardTraits } from '../../../data/cardTraits';
 import { EffectText } from '../cards/EffectText';
 import {
+  artCropOf,
   ACE_BOX,
   ACE_BOX_ON_ACE_FRAME,
   ACE_BOX_SRC,
@@ -44,7 +45,6 @@ import {
   discTint,
   dnaBoxSrc,
   dualShellSrc,
-  essRect,
   evoArcRect,
   evoArcSrc,
   EVO_DISC_LIFT,
@@ -82,6 +82,7 @@ import {
   type Rect,
 } from './cardFrames';
 import {
+  artCover,
   digivolveCircles,
   frameColors,
   nameSize,
@@ -308,7 +309,7 @@ function CanvasSvg({ children, testId }: { children: ReactNode; testId?: string 
   );
 }
 
-/** Art offset / zoom as CSS variables on the art layer (continuous values, no inline style). */
+/** Art offset / zoom / turn as CSS variables on the art layer (continuous values, no inline style). */
 function useArtVars(art: ArtView) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -317,29 +318,25 @@ function useArtVars(art: ArtView) {
     el.style.setProperty('--art-x', `${art.x}%`);
     el.style.setProperty('--art-y', `${art.y}%`);
     el.style.setProperty('--art-scale', String(art.scale / 100));
-  }, [art.x, art.y, art.scale]);
+    el.style.setProperty('--art-rotation', `${art.rotation}deg`);
+    el.style.setProperty('--art-cover', String(artCover(art.rotation)));
+  }, [art.x, art.y, art.scale, art.rotation]);
   return ref;
 }
-
-/** The art's quarter turns (`ArtView.rotation`), clockwise. */
-const ART_TURN =
-  'data-[rotation=90]:rotate-90 data-[rotation=180]:rotate-180 data-[rotation=270]:rotate-270';
 
 function Art({ src, art, type }: { src: string; art: ArtView; type: string }) {
   const ref = useArtVars(art);
   return (
     <div ref={ref} data-testid="custom-card-art" className="absolute inset-0 overflow-hidden">
       {src ? (
-        // Offset and zoom in card axes outside, the quarter turn inside (human 2026-12-31): turned
-        // sideways the image box is the card's box on its side (880 × 630, centred), so it still
-        // covers the whole card.
+        // Offset and zoom in card axes outside; inside, the turn about the centre with the growth
+        // that keeps the card covered (human 2027-01-01).
         <div className="size-full [transform:translate(var(--art-x),var(--art-y))_scale(var(--art-scale))]">
           <img
             src={src}
             alt=""
             draggable={false}
-            data-rotation={art.rotation}
-            className={`size-full max-w-none object-cover data-[rotation=90]:absolute data-[rotation=90]:top-[125px] data-[rotation=90]:left-[-125px] data-[rotation=90]:h-[630px] data-[rotation=90]:w-[880px] data-[rotation=270]:absolute data-[rotation=270]:top-[125px] data-[rotation=270]:left-[-125px] data-[rotation=270]:h-[630px] data-[rotation=270]:w-[880px] ${ART_TURN}`}
+            className="size-full object-cover [transform:rotate(var(--art-rotation))_scale(var(--art-cover))]"
           />
         </div>
       ) : (
@@ -360,29 +357,44 @@ function Art({ src, art, type }: { src: string; art: ArtView; type: string }) {
  * Crop of the art in the inherited box's square ("digivolution source"): card-creator's default
  * crop, x and y 40–50 % of the image, stretched into the box. Link: drawn into a 350 × 150 box
  * turned 90° clockwise (the inner box is that unrotated box, centred and rotated). The image turns with
- * the art's own rotation about its centre.
+ * the art's own rotation about its centre; the crop touches that centre and the image is ten times
+ * the box, so the box stays filled at every angle. The creator may move the picture in the box
+ * (`cropX` / `cropY`, % of the image, human 2027-01-01): right / down for positive values, as the
+ * box stands (on a Link card: as the turned box stands); turned art can then leave a corner empty.
  */
 function EssThumb({
   src,
   at,
   rotated,
-  rotation,
+  art,
 }: {
   src: string;
   at: Rect;
   rotated: boolean;
-  rotation: ArtView['rotation'];
+  art: ArtView;
 }) {
   const ref = usePlace<HTMLDivElement>(at);
+  const { rotation, cropX, cropY } = art;
+  useLayoutEffect(() => {
+    const style = ref.current?.style;
+    style?.setProperty('--art-rotation', `${rotation}deg`);
+    // % of the image (translate percentages are the image's own size)
+    style?.setProperty('--crop-x', `${cropX}%`);
+    style?.setProperty('--crop-y', `${cropY}%`);
+  }, [ref, rotation, cropX, cropY]);
   return (
-    <div ref={ref} data-rotated={rotated} className={`${PLACED} group overflow-hidden`}>
+    <div
+      ref={ref}
+      data-testid="custom-card-ess"
+      data-rotated={rotated}
+      className={`${PLACED} group overflow-hidden`}
+    >
       <div className="absolute inset-0 overflow-hidden group-data-[rotated=true]:inset-auto group-data-[rotated=true]:top-[28.571%] group-data-[rotated=true]:left-[-66.667%] group-data-[rotated=true]:h-[42.857%] group-data-[rotated=true]:w-[233.333%] group-data-[rotated=true]:rotate-90">
         <img
           src={src}
           alt=""
           draggable={false}
-          data-rotation={rotation}
-          className={`absolute top-[-400%] left-[-400%] size-[1000%] max-w-none object-fill ${ART_TURN}`}
+          className="absolute top-[-400%] left-[-400%] size-[1000%] max-w-none object-fill [transform:translate(var(--crop-x),var(--crop-y))_rotate(var(--art-rotation))]"
         />
       </div>
     </div>
@@ -518,7 +530,7 @@ function DigivolveCircle({ circle, j }: { circle: DigivolveCircle; j: number }) 
           data-tone={nameTone(colors)}
           className={`font-sans text-[15.9px] font-bold ${NAME_TONES}`}
         >
-          Lv.{circle.level}
+          {digivolveLevelLabel(circle.level)}
         </TextAt>
       )}
       <TextAt
@@ -767,8 +779,19 @@ function RuleLine({ text, option }: { text: string; option: boolean }) {
   );
 }
 
-/** Link: coloured bar, dark requirement panel, DP tab with the vertical "+DP" and the texts. */
-function LinkSection({ card, colors }: { card: Card; colors: FrameColor[] }) {
+/**
+ * Link: coloured bar, dark requirement panel, DP tab with the vertical "+DP" and the texts. The
+ * art crop (`thumb`) lies over the bar and under the tab: it shows through the tab's window.
+ */
+function LinkSection({
+  card,
+  colors,
+  thumb,
+}: {
+  card: Card;
+  colors: FrameColor[];
+  thumb: ReactNode;
+}) {
   return (
     <>
       <Slices colors={colors}>{(c) => <Layer src={linkBarSrc(c)} at={LINK_BAR} />}</Slices>
@@ -784,6 +807,7 @@ function LinkSection({ card, colors }: { card: Card; colors: FrameColor[] }) {
           strokeWidth={20}
         />
       </CanvasSvg>
+      {thumb}
       <Layer src={LINK_DP_SRC} at={LINK_DP_TAB} />
       {/*
         Always light digits: card-creator switches black cards to a white tab (with black digits),
@@ -1152,9 +1176,8 @@ export function CustomCardPreview({
       ? null
       : (card.inheritedEffect ?? card.securityEffect);
   const securityBox = !card.inheritedEffect && !!card.securityEffect;
-  const ess = src
-    ? essRect(kind, !!card.securityEffect || kind === 'tamer' || kind === 'option')
-    : null;
+  const ess = src ? artCropOf(card) : null;
+  const thumb = ess && <EssThumb src={src} at={ess.rect} rotated={ess.rotated} art={art} />;
   const anchor = bottomTextAnchor(kind, withTraits);
   const bottomTop = cousineTop(blockTop(anchor.y, 90.5), 19.2, 17);
   // A security effect beside an inherited effect has no frame box; it joins the main text.
@@ -1266,8 +1289,7 @@ export function CustomCardPreview({
           </Slices>
         )}
         {overflow !== null && isAce(kind) && <AceSection kind={kind} overflow={overflow} />}
-        {ess && <EssThumb src={src} at={ess.rect} rotated={ess.rotated} rotation={art.rotation} />}
-        {kind === 'link' && <LinkSection card={card} colors={colors} />}
+        {kind === 'link' ? <LinkSection card={card} colors={colors} thumb={thumb} /> : thumb}
         <div data-testid="custom-card-band" data-colors={colors.length}>
           {dual ? (
             <DualBoxes card={card} colors={colors} options={options} />

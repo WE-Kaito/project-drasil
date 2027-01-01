@@ -1,5 +1,5 @@
 /*
- * Deck-pick stage (Starter Quick Play, ADR-066): the glow colour of a deck card follows its primary
+ * Deck-pick stage (Starter Quick Play, ADR-066) and the playground's deck dialog: the glow colour of a deck card follows its primary
  * card colour (`data-deck-color`, the lower-case stripe colour); tokens in tokens.css.
  */
 [data-deck-color='red'] {
@@ -29,6 +29,12 @@
   text-shadow:
     0 0 6px var(--vs-glow),
     0 0 18px var(--vs-glow-far);
+}
+/* Light mode: the same dark shadow as the loose labels, under the glow. */
+html[data-theme='nature'] .deck-pick-vs {
+  text-shadow:
+    0 0 6px var(--vs-glow),
+    var(--loose-shadow);
 }
 
 /*

@@ -17,7 +17,7 @@ const smallButton = 'h-[27px] min-h-0 rounded-[4px] px-2 text-xs max-sm:min-h-9'
 
 /** The deck tiles' size and surface, so the page reads like the decks list. */
 const TILE =
-  'box-content flex h-[180px] w-[280px] shrink-0 gap-3 rounded-[12px] border border-transparent p-[2px] bg-[linear-gradient(20deg,rgba(87,171,255,0.12)_0%,rgba(93,159,236,0.12)_70%,rgba(94,187,245,0.22)_100%)] shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4)]';
+  'box-content flex h-[180px] w-[280px] shrink-0 gap-3 rounded-[12px] border border-transparent p-[2px] bg-[image:var(--glass-gradient-deck)] shadow-[inset_0_0_3px_0_var(--glass-edge)]';
 
 /** One saved card: image, number, status, name; "Edit" opens it, delete asks first. */
 function SavedCardTile({
@@ -130,7 +130,7 @@ function DraftRow({ onOpen }: { onOpen: () => void }) {
   return (
     <div
       data-testid="custom-card-draft"
-      className="mx-auto flex max-w-full items-center gap-3 rounded-[12px] bg-black/40 px-4 py-2 text-sm text-neutral-200"
+      className="mx-auto flex max-w-full items-center gap-3 rounded-[12px] bg-black/40 nature:bg-black/75 px-4 py-2 text-sm text-neutral-200"
     >
       <span className="min-w-0 truncate">
         Unsaved changes: <span className="font-semibold text-white">{name || 'unnamed card'}</span>{' '}
@@ -146,7 +146,7 @@ function DraftRow({ onOpen }: { onOpen: () => void }) {
 /**
  * The list view of /custom-card (ADR-091; built like the decks list, human 2026-12-31): the own
  * cards with their status (pending until an admin approves; every edit makes it pending again),
- * the quota and, last, the tile that starts a new card. `onOpen` shows the editor.
+ * and, last, the tile that starts a new card (it shows the quota). `onOpen` shows the editor.
  */
 export function MyCustomCards({ onOpen }: { onOpen: () => void }) {
   const mine = useMyCustomCards();
@@ -159,15 +159,7 @@ export function MyCustomCards({ onOpen }: { onOpen: () => void }) {
       data-testid="my-custom-cards"
       className="flex flex-col gap-4"
     >
-      <div className="flex flex-col items-center gap-1 text-center text-xs text-neutral-300">
-        {data && (
-          <p>
-            <span data-testid="my-custom-cards-quota" className="tabular-nums">
-              {data.count} / {data.max}
-            </span>{' '}
-            cards
-          </p>
-        )}
+      <div className="loose-label flex flex-col items-center gap-1 text-center text-xs text-neutral-300 nature:text-neutral-100">
         <p>Saved cards can be used in decks and games once an admin approved them.</p>
         {mine.isError && (
           <p role="alert" className="text-rose-300">

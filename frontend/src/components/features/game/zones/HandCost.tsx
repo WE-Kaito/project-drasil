@@ -1,4 +1,4 @@
-import { resolveGameCard, type Card } from '@drasil/shared';
+import { digivolveLevelLabel, resolveGameCard, type Card } from '@drasil/shared';
 import { useGameStore } from '../../../../state/gameStore';
 import { cn } from '@/lib/utils';
 import { CardColorFill } from '../../cards/CardColorFill';
@@ -98,7 +98,11 @@ export function HandCost({ cardId }: { cardId: string }) {
             )}
           >
             {evoColors && <ColorDisc colors={evoColors} />}
-            {level && <span className="relative text-[7px] leading-[7px]">Lv.{level}</span>}
+            {level && (
+              <span className="relative text-[7px] leading-[7px]">
+                {digivolveLevelLabel(level)}
+              </span>
+            )}
             <span className="relative text-[11px] leading-[10px]">{evoCost}</span>
           </span>
         );

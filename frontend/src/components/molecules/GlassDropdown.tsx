@@ -58,7 +58,7 @@ export interface GlassDropdownProps {
   variant?: 'pill' | 'bare' | 'sheen';
   /**
    * `false`: the popover list has no backdrop blur and the dark tone, for a dropdown inside a glass
-   * popover (the radio menu), whose list would otherwise be a second glass layer. Default `true`.
+   * popover (the radio in the sound menu), whose list would otherwise be a second glass layer. Default `true`.
    */
   popoverBlur?: boolean;
 }

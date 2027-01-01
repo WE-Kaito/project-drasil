@@ -761,6 +761,8 @@ for (const [w, h] of [
       await page.mouse.up();
       await expect(tab).toHaveAttribute('aria-expanded', 'false');
       await expect.poll(async () => (await nav.boundingBox())!.x).toBeGreaterThanOrEqual(w);
+      // the swipe began on the deck button: it does not press it
+      await expect(page.getByRole('dialog', { name: 'Choose a deck' })).toHaveCount(0);
       const t = (await tab.boundingBox())!;
       await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2);
       await page.mouse.down();

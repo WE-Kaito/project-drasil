@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { resolveGameCard, type Card } from '@drasil/shared';
 import { useGameStore } from '../../../../state/gameStore';
+import { emWidthRef } from '@/lib/fitEm';
 import { cn } from '@/lib/utils';
 import { CardColorFill } from '../../cards/CardColorFill';
 import { colorKey, textOnColors } from '../../cards/cardColors';
@@ -32,11 +33,19 @@ function bandsKey(card: Card | undefined): string {
 }
 
 /**
+ * The name's width in its own em on its clip box (`--name-w`), measured outside React
+ * (`lib/fitEm.ts`); `.name-fit` in game.css turns it into the font size.
+ */
+const fitName = emWidthRef('--name-w', (el) => el.parentElement);
+
+/**
  * Compact only (human 2026-12-25; the desktop was tried and dropped the same day): a card's name
  * on a 13 px banner in the card's colours, white or black text by contrast (`textOnColors`). Two bands, one below
  * the other, for a dual card (`bandsKey`). The caller places it (`className`) inside the card's
  * positioned box. Nothing for cards without a known colour (unknown ids). Pure presentation: a
- * primitive selector, no pointer events.
+ * primitive selector, no pointer events. A name too long for the band shrinks from 10 px down to
+ * 7 px (`.name-fit`); what still does not fit is cut off at the right, without an ellipsis (human
+ * 2027-01-01).
  */
 export function NameBanner({
   cardId,
@@ -57,15 +66,21 @@ export function NameBanner({
       {...props}
     >
       {bands.map(([name, colors], i) => (
-        <span key={i} data-band className="relative flex h-[13px] items-center px-[3px]">
+        <span
+          key={i}
+          data-band
+          className="name-band relative flex h-[13px] items-center pr-[3px] pl-[2px]"
+        >
           <CardColorFill colors={colors} />
           <span
             className={cn(
-              'relative w-full truncate text-center text-[10px] leading-[13px] font-semibold',
+              'name-fit relative w-full overflow-hidden text-center leading-[13px] font-semibold whitespace-nowrap',
               textOnColors(colors),
             )}
           >
-            {name}
+            <span ref={fitName} className="inline-block align-top">
+              {name}
+            </span>
           </span>
         </span>
       ))}

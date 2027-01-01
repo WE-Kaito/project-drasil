@@ -30,7 +30,7 @@ export function LoadingView({ label, size = 'md', fill = true, className }: Load
     >
       <div className="flex flex-col items-center gap-4">
         <MagicLoader size={size} />
-        {label && <span className="text-base text-neutral-200">{label}</span>}
+        {label && <span className="loose-label text-base text-neutral-200">{label}</span>}
       </div>
     </div>
   );

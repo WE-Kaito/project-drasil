@@ -136,7 +136,11 @@ for (const [width, height] of [
       // see-through blue-grey glass without a backdrop blur
       const glass = page.getByTestId('memory-knob-glass');
       await expect(glass).toHaveCSS('background-color', 'rgba(30, 80, 140, 0.4)');
-      await expect(glass).toHaveCSS('background-image', /^linear-gradient\(135deg, rgba\(87, 171/);
+      // `none`: the light mode's shade layer (`--glass-shade`), empty in dark mode
+      await expect(glass).toHaveCSS(
+        'background-image',
+        /^none, linear-gradient\(135deg, rgba\(87, 171/,
+      );
       await expect(glass).toHaveCSS('backdrop-filter', 'none');
       // a card in the trash: at the own 9 the knob lies over its art (screenshot)
       await page.evaluate(() => {

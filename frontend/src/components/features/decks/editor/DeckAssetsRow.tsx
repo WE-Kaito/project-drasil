@@ -31,7 +31,7 @@ function AssetButton({
       type="button"
       aria-label={`Choose ${label.toLowerCase()}`}
       onClick={onClick}
-      className="group flex h-[116px] min-w-0 cursor-pointer flex-row items-stretch justify-between gap-1 rounded-lg border border-transparent bg-[image:var(--glass-gradient)] py-1.5 pr-0.5 pl-1.5 text-[22px] leading-none text-neutral-200 shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4),inset_0_0_12px_rgba(148,224,255,0.12)] transition-colors hover:bg-[image:var(--glass-gradient-hover)] focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none"
+      className="group flex h-[116px] min-w-0 cursor-pointer flex-row items-stretch justify-between gap-1 rounded-lg border border-transparent bg-[image:var(--glass-gradient)] py-1.5 pr-0.5 pl-1.5 text-[22px] leading-none text-neutral-200 shadow-[inset_0_0_3px_0_var(--glass-edge),inset_0_0_12px_rgba(148,224,255,0.12)] transition-colors hover:bg-[image:var(--glass-gradient-hover)] focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none"
     >
       <img
         src={src}

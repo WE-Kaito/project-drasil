@@ -2,7 +2,8 @@ import { LOBBY_TITLE_MAX, normalizeLobbyTitle } from '@drasil/shared';
 import { useState } from 'react';
 import { GlassInput } from '../../../atoms/GlassInput';
 import { PageBar } from '../../shell/PageBar';
-import { SoundControls } from '../../sound/SoundControls';
+import { ThemeButton } from '../../shell/ThemeButton';
+import { SoundButton } from '../../sound/SoundButton';
 import { useGameRelay } from '../useGameRelay';
 
 /**
@@ -63,7 +64,8 @@ export function LobbyPageBar({ title, leader }: { title: string; leader: boolean
         )
       }
     >
-      <SoundControls className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
+      <SoundButton className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
+      <ThemeButton className="size-9 max-sm:min-h-9 max-sm:min-w-9" />
     </PageBar>
   );
 }

@@ -207,7 +207,7 @@ export function CompactMemoryBar() {
     >
       <div
         aria-hidden="true"
-        className="grid h-full w-6 grid-rows-[repeat(21,minmax(0,1fr))] bg-[linear-gradient(to_right,rgba(0,0,0,0)_0%,rgba(0,0,0,0.6)_15%,rgba(0,0,0,0.6)_85%,rgba(0,0,0,0)_100%)]"
+        className="grid h-full w-6 grid-rows-[repeat(21,minmax(0,1fr))] bg-[linear-gradient(to_right,rgba(0,0,0,0)_0%,var(--mem-column)_15%,var(--mem-column)_85%,rgba(0,0,0,0)_100%)]"
       >
         {VALUES.map((v) => (
           <span

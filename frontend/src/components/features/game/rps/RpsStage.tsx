@@ -74,7 +74,7 @@ export function RpsStage() {
 
   if (!rps) {
     return (
-      <p role="status" className="m-auto text-sm text-neutral-200">
+      <p role="status" className="loose-label m-auto text-sm text-neutral-200">
         Joining the game…
       </p>
     );
@@ -119,11 +119,13 @@ export function RpsStage() {
       <p
         data-testid="rps-status"
         role="status"
-        className="min-h-7 text-center text-lg font-semibold text-neutral-100 [text-shadow:0_1px_6px_rgb(0_0_0/0.8)]"
+        className="loose-label min-h-7 text-center text-lg font-semibold text-neutral-100 [text-shadow:0_1px_6px_rgb(0_0_0/0.8)]"
       >
         {status}
         {!reveal && rps.round > 1 && (
-          <span className="ml-2 text-sm font-normal text-white/60">Round {rps.round}</span>
+          <span className="ml-2 text-sm font-normal text-white/60 nature:text-white/90">
+            Round {rps.round}
+          </span>
         )}
       </p>
       {spectator ? (
@@ -219,12 +221,12 @@ function SeatDummy({
           />
         )}
       </div>
-      <p className="flex min-h-6 items-center gap-2 text-sm text-neutral-200">
+      <p className="loose-label flex min-h-6 items-center gap-2 text-sm text-neutral-200">
         <span className="max-w-48 truncate">{name}</span>
         {locked && (
           <span
             data-testid={`${testId}-locked`}
-            className="flex items-center gap-1 rounded-full bg-emerald-400/15 px-2 py-0.5 text-xs text-emerald-200"
+            className="flex items-center gap-1 rounded-full bg-emerald-400/15 px-2 nature:bg-emerald-950/85 py-0.5 text-xs text-emerald-200"
           >
             <FontAwesomeIcon icon={faCheck} aria-hidden />
             Locked in

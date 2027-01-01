@@ -20,7 +20,7 @@ const pwa = VitePWA({
   manifest: webManifest,
   workbox: {
     // App shell only: the Vite build output, the self-hosted fonts and the PWA icons.
-    globPatterns: ['**/*.{js,css,html}', 'fonts/*.{ttf,otf}', 'pwa/*.{png,svg}'],
+    globPatterns: ['**/*.{js,css,html}', 'fonts/*.{ttf,otf}', 'pwa/*.png'],
     navigateFallback: '/index.html',
     // REST and the OAuth redirects (/api/auth/...) always reach the network, never the shell.
     navigateFallbackDenylist: [/^\/api\//, /^\/matchmake\//],

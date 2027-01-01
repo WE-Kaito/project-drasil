@@ -46,6 +46,7 @@ import { playSfx, silenced } from '../../../sound/sfx';
 import { soundForAction } from '../../../sound/soundForAction';
 import { boardUi, type BoardUi } from './boardUiStore';
 import { cancelCardFlights, captureCardFlights } from './cardFlights';
+import { captureStackSheen } from './stackSheen';
 import { captureSecuritySlide } from './zones/securitySlide';
 import { takeRoomPassword } from '../../../state/roomPasswords';
 
@@ -341,6 +342,7 @@ function afterIncoming(prevGame: GameState, action: ServerAction) {
   // Before React commits the change (a microtask later): the old security positions to slide from.
   captureSecuritySlide(prevGame, nextGame, seat);
   captureCardFlights(prevGame, nextGame, seat);
+  captureStackSheen(prevGame, nextGame);
   // Sounds (ADR-051): the one place game sounds come from, per applied action.
   const sound = soundForAction(prevGame, action, nextGame, seat);
   if (sound) playSfx(sound);

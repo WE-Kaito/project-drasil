@@ -69,7 +69,7 @@ function useOpponent<K extends keyof PlayerState>(key: K): PlayerState[K] {
 }
 
 const empty =
-  'grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed border-white/15 text-[10px] text-white/30 compact:text-[8px] compact:[writing-mode:vertical-rl]';
+  'grid h-(--card-h) w-(--card-w) place-items-center rounded-[5px] border border-dashed loose-label border-white/15 nature:border-white/35 text-[10px] text-white/30 nature:text-white/80 compact:text-[8px] compact:[writing-mode:vertical-rl]';
 
 /**
  * Count badge; compact: smaller (small piles), `above` the egg deck / deck as a plain centred
@@ -80,7 +80,7 @@ function Badge({ testId, count }: { testId: string; count: number }) {
     <span
       data-testid={testId}
       className={cn(
-        'pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-rose-300/40 bg-black/75 px-1 font-awsum text-xs leading-5 text-[ghostwhite]',
+        'pointer-events-none absolute right-0.5 bottom-0.5 z-10 grid min-w-6 place-items-center rounded-full border border-rose-300/40 bg-(--badge-face) px-1 font-awsum text-xs leading-5 text-[ghostwhite]',
         COUNT_BADGE_COMPACT,
       )}
     >
@@ -268,7 +268,7 @@ export function OpponentHand() {
   return (
     <GlassTile
       tone="neutral"
-      className="h-full min-w-0 compact:border-0 compact:bg-transparent compact:bg-none compact:shadow-none compact:filter-none"
+      className="hand-pane h-full min-w-0 compact:border-0 compact:bg-transparent compact:bg-none compact:shadow-none compact:filter-none"
     >
       <div
         data-testid={`${halfPrefix(side)}-hand`}
@@ -291,7 +291,9 @@ export function OpponentHand() {
           </div>
         ))}
         {hand.length === 0 && (
-          <span className="m-auto text-xs text-white/30 compact:hidden">Hand</span>
+          <span className="loose-label m-auto text-xs text-white/30 nature:text-white/80 compact:hidden">
+            Hand
+          </span>
         )}
       </div>
     </GlassTile>
@@ -522,7 +524,7 @@ export function OpponentBattle() {
       : 0;
   });
   return (
-    <GlassTile tone="neutral" className="h-full min-w-0">
+    <GlassTile tone="neutral" className="battle-pane h-full min-w-0">
       <div
         data-testid={`${prefix}-battle`}
         className="battle-fit flex h-full min-h-0 overflow-clip rounded-lg compact:overflow-visible"
@@ -536,7 +538,7 @@ export function OpponentBattle() {
             <ReadonlyStack key={id} stackId={id} zone="battleArea" />
           ))}
           {ids.length === 0 && (
-            <span className="m-auto text-xs text-white/25">
+            <span className="loose-label m-auto text-xs text-white/25 nature:text-white/80">
               {bottom ? 'Battle area' : 'Opponent battle area'}
             </span>
           )}

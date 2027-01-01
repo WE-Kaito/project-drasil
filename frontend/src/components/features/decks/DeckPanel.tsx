@@ -142,7 +142,7 @@ const PANEL_BOX =
 
 /** The panel's frame surface (gradient, inset luminous edge, 12 px corners). */
 export const DECK_PANEL_FRAME =
-  'rounded-[12px] bg-[linear-gradient(20deg,rgba(87,171,255,0.12)_0%,rgba(93,159,236,0.12)_70%,rgba(94,187,245,0.22)_100%)] shadow-[inset_0_0_3px_0_rgba(148,224,255,0.4)]';
+  'rounded-[12px] bg-[image:var(--glass-gradient-deck)] shadow-[inset_0_0_3px_0_var(--glass-edge)]';
 
 function TypeCount({
   area,

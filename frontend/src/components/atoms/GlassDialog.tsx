@@ -14,11 +14,22 @@ export interface GlassDialogProps {
   onClose: () => void;
   /** Id of the element that names the dialog. */
   labelledBy?: string;
+  /** The dialog's name when nothing visible names it (`bare` windows). */
+  label?: string;
+  /**
+   * `true`: no panel, no top row, no close button: the child is the dialog's own surface (its one
+   * glass layer) and brings its close button, e.g. a `GlassWindow` (the lobby's deck list, human
+   * 2027-01-01). Escape and a backdrop press still close. Default `false`.
+   */
+  bare?: boolean;
   className?: string;
   /** Left side of the top row, on the same row as the close button (which stays right). */
   header?: ReactNode;
-  /** Maximum width: `md` 28rem (default), `wide` 42rem for two columns or `lg` 56rem for picker grids. */
-  size?: 'md' | 'wide' | 'lg';
+  /**
+   * Maximum width: `md` 28rem (default), `wide` 42rem for two columns, `lg` 56rem for picker
+   * grids or `xl` 64rem (three deck cards in a row).
+   */
+  size?: 'md' | 'wide' | 'lg' | 'xl';
   /**
    * `false` for a required decision: no close button, Escape and backdrop clicks do nothing
    * (`onClose` is never called; the owner closes it by setting `open` to false). Default `true`.
@@ -41,7 +52,12 @@ export interface GlassDialogProps {
   children: ReactNode;
 }
 
-const MAX_WIDTH = { md: 'max-w-md', wide: 'max-w-2xl', lg: 'max-w-4xl' } as const;
+const MAX_WIDTH = {
+  md: 'max-w-md',
+  wide: 'max-w-2xl',
+  lg: 'max-w-4xl',
+  xl: 'max-w-5xl',
+} as const;
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -55,12 +71,14 @@ const openOverlays = new WeakMap<HTMLElement, number>();
  * element — backdrop, pointer blocking, `inert` and the focus trap end at its box (in-game
  * dialogs: header and card-details column stay usable). The backdrop only dims (`bg-black/50`,
  * no blur), so the panel is the single glass layer. Top row: optional `header` left, close button
- * right; the content below scrolls inside the panel.
+ * right; the content below scrolls inside the panel. `bare`: the child alone, as the surface.
  */
 export function GlassDialog({
   open,
   onClose,
   labelledBy,
+  label,
+  bare = false,
   tone = 'blue',
   className,
   header,
@@ -110,7 +128,9 @@ export function GlassDialog({
     };
   }, [scoped, open, container]);
 
-  const panel = (
+  const panel = bare ? (
+    children
+  ) : (
     <GlassPanel glare={false} tone={tone} className={cn('rounded-2xl', className)}>
       {/*
         The height cap must be definite for the content to scroll: the panel's own wrappers only
@@ -175,6 +195,7 @@ export function GlassDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
+        aria-label={label}
         data-dialog-overlay=""
         data-testid="board-dialog-backdrop"
         onKeyDown={onKeyDown}
@@ -195,6 +216,7 @@ export function GlassDialog({
     <dialog
       ref={ref}
       aria-labelledby={labelledBy}
+      aria-label={label}
       // The native `close` event is queued: after a quick close → reopen it arrives while the dialog
       // is open again and must not close the new one.
       onClose={(event) => {

@@ -13,8 +13,9 @@ import { GlassNav } from '../../atoms/GlassNav';
 import { AdminButton } from '../admin/AdminButton';
 import { FriendsButton } from '../friends/FriendsButton';
 import { FILLED } from '../game/end/RematchButton';
-import { SoundControls } from '../sound/SoundControls';
+import { SoundButton } from '../sound/SoundButton';
 import { PresenceIndicator } from './PresenceIndicator';
+import { ThemeButton } from './ThemeButton';
 
 /**
  * Layout for the protected pages: full-width glass header and page outlet (presence lives in the
@@ -83,9 +84,10 @@ export function AppShell({ variant = 'default' }: AppShellProps) {
             {/* Admins only (ADR-083): bans and reports; first button after the presence indicator
                 (human 2026-11-14). */}
             <AdminButton />
-            <SoundControls />
+            <SoundButton />
             {/* Friends (ADR-075) replaced the inert notifications bell. */}
             <FriendsButton />
+            <ThemeButton />
             {/* Icon only, the dialogs' red filled button (human 2026-11-12; before: red icon). */}
             <GlassButton
               blur={false}

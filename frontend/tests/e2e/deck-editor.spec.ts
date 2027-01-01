@@ -442,6 +442,17 @@ test('quota 32 / 32: plus tile and Save are disabled', async ({ page }) => {
   await backend(page, { quotaFull: true });
   await page.goto('/decks');
   await expect(page.getByRole('button', { name: 'New deck' })).toBeDisabled();
+  // the quota stands under the plus (human 2027-01-01)
+  await expect(page.getByTestId('new-tile-quota')).toHaveText('32 / 32');
+  const quotaBox = (await page.getByTestId('new-tile-quota').boundingBox())!;
+  const plusBox = (await page
+    .getByRole('button', { name: 'New deck' })
+    .locator('svg')
+    .boundingBox())!;
+  expect(quotaBox.y).toBeGreaterThanOrEqual(plusBox.y + plusBox.height);
+  expect(
+    Math.abs(quotaBox.x + quotaBox.width / 2 - (plusBox.x + plusBox.width / 2)),
+  ).toBeLessThanOrEqual(1);
   await page.goto('/decks/new');
   await searchName(page, 'agumon');
   await results(page).getByAltText('Agumon BT1-009', { exact: true }).click();

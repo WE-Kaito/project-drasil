@@ -1,10 +1,10 @@
 import {
   CUSTOM_CARD_COLORS_MAX,
+  customCardArtRotation,
   normalizeEffectText,
   normalizeEffectTexts,
   type Card,
   type CustomCardArt,
-  type CustomCardArtRotation,
   type CustomCardDto,
 } from '@drasil/shared';
 import { create } from 'zustand';
@@ -19,7 +19,7 @@ import {
 
 /**
  * Creator-only view state next to the `Card` (no field for it in the card data): art position /
- * zoom / rotation. The art itself is `card.imgUrl` only (no local files, human 2026-11-16).
+ * zoom / rotation and the place of the small art crop. The art itself is `card.imgUrl` only (no local files, human 2026-11-16).
  */
 export interface ArtView {
   /** Art offset in % of the card size. */
@@ -27,10 +27,14 @@ export interface ArtView {
   y: number;
   /** Art zoom in %. */
   scale: number;
-  rotation: CustomCardArtRotation;
+  /** Clockwise turn in whole degrees, -180 … 180. */
+  rotation: number;
+  /** The small art crop (inherited box, Link DP tab), moved in % of the image, -40 … 40. */
+  cropX: number;
+  cropY: number;
 }
 
-export const DEFAULT_ART: ArtView = { x: 0, y: 0, scale: 100, rotation: 0 };
+export const DEFAULT_ART: ArtView = { x: 0, y: 0, scale: 100, rotation: 0, cropX: 0, cropY: 0 };
 
 /** One draft: what a new card, "Edit" and Undo swap as a whole. */
 interface Draft {
@@ -71,8 +75,6 @@ interface CustomCardState extends Draft {
   setOverflow: (fields: readonly TextField[]) => void;
   setSection: (id: SectionId, on: boolean) => void;
   setArt: (patch: Partial<ArtView>) => void;
-  /** Turns the art by a quarter: 1 = right (clockwise), -1 = left. */
-  rotateArt: (direction: 1 | -1) => void;
   /**
    * Back to the sample card of `type` (the Reset button and every type change, human 2026-12-31).
    * An opened saved card stays the one being edited: Save still replaces it.
@@ -93,9 +95,17 @@ interface CustomCardState extends Draft {
   forget: (number: string) => void;
 }
 
-/** The art view as a save sends it: unturned art without a rotation (`CustomCardArt`). */
-export const savedArt = ({ rotation, ...art }: ArtView): CustomCardArt =>
-  rotation === 0 ? art : { ...art, rotation };
+/**
+ * The art view as a save sends it (`CustomCardArt`): unturned art without a rotation, an unmoved
+ * crop without its offsets.
+ */
+export const savedArt = ({ rotation, cropX, cropY, ...view }: ArtView): CustomCardArt => {
+  const art: CustomCardArt = view;
+  if (rotation !== 0) art.rotation = rotation;
+  if (cropX !== 0) art.cropX = cropX;
+  if (cropY !== 0) art.cropY = cropY;
+  return art;
+};
 
 /** `card` under the card number `number`. */
 export const withNumber = (card: Card, number: string): Card => ({
@@ -147,10 +157,6 @@ export const useCustomCardStore = create<CustomCardState>()((set, get) => {
     setOverflow: (overflow) => set({ overflow }),
     setSection: (id, on) => edit({ card: setSection(get().card, id, on) }),
     setArt: (patch) => edit({ art: { ...get().art, ...patch } }),
-    rotateArt: (direction) => {
-      const rotation = ((get().art.rotation + direction * 90 + 360) % 360) as CustomCardArtRotation;
-      edit({ art: { ...get().art, rotation } });
-    },
     reset: (type) => {
       const { number } = get();
       const card = sampleCard(type);
@@ -166,7 +172,11 @@ export const useCustomCardStore = create<CustomCardState>()((set, get) => {
       set({
         discarded: discardedBy(get()),
         card: withNumber({ ...saved.card, imgUrl: saved.artUrl ?? '' }, saved.number),
-        art: { ...DEFAULT_ART, ...saved.art },
+        art: {
+          ...DEFAULT_ART,
+          ...saved.art,
+          rotation: customCardArtRotation(saved.art.rotation),
+        },
         number: saved.number,
         id: ++lastId,
         edits: 0,

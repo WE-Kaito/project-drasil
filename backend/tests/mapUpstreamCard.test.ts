@@ -12,7 +12,7 @@ describe('mapUpstreamCard', () => {
       color: ['Red', 'Yellow'],
       attribute: 'Vaccine',
       cardNumber: 'BT1-010',
-      digivolveConditions: [{ color: 'Red', cost: 0, level: 2 }],
+      digivolveConditions: [{ color: 'Red', cost: 0, level: '2' }],
       specialDigivolve: null,
       stage: 'Rookie',
       digiType: ['Reptile', 'Dinosaur'],
@@ -63,7 +63,8 @@ describe('mapUpstreamCard', () => {
     expect(card.mainEffect).toBeNull();
     expect(card.linkDP).toBeNull();
     expect(card.digiType).toEqual(['-']);
-    expect(card.digivolveConditions).toEqual([{ color: 'Red', cost: 0, level: null }]);
+    // the level is text, handed through as upstream writes it
+    expect(card.digivolveConditions).toEqual([{ color: 'Red', cost: 0, level: 'Lv.6' }]);
     expect(card.optionCardEffect).toBe('Delete 1 Digimon.');
   });
 
@@ -73,6 +74,16 @@ describe('mapUpstreamCard', () => {
     expect(mapUpstreamCard({ ...agumon, id: '' })).toBeNull();
     expect(mapUpstreamCard({ ...agumon, name: { english: '[[:Category:|]]' } })).toBeNull();
     expect(mapUpstreamCard('nope')).toBeNull();
+  });
+
+  it('a digivolve condition keeps its level text: a number or a stage; none is null', () => {
+    const levels = (...raw: unknown[]) =>
+      mapUpstreamCard({
+        ...agumon,
+        digivolveCondition: raw.map((level) => ({ color: 'Red', cost: '4', level })),
+      })!.digivolveConditions.map((condition) => condition.level);
+    expect(levels('5', 'Ult.', ' 4 ')).toEqual(['5', 'Ult.', '4']);
+    expect(levels('-', '', '  ', undefined, 5)).toEqual([null, null, null, null, null]);
   });
 
   it('a malformed level throws (the sync skips that card)', () => {

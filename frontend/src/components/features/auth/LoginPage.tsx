@@ -39,7 +39,7 @@ export function LoginPage() {
         {/* Legacy Header on /login: "Project" (orange) / line break / "Drasil" (blue). Synthetic
             bold italic as in legacy (the font has one face). "Drasil" stays 60 px on phones
             (legacy inline style beats its media query). Centred (human 2026-11-16). */}
-        <h1 className="text-center font-pixel text-[45px] font-bold tracking-[2px] text-(--headline-project) italic [-webkit-text-stroke:2px_var(--headline-stroke)] [text-shadow:2px_4px_1px_var(--headline-shadow-project)] md:text-[60px]">
+        <h1 className="nature:[filter:drop-shadow(0_1px_3px_rgb(0_0_0/0.9))_drop-shadow(0_4px_12px_rgb(0_0_0/0.75))] text-center font-pixel text-[45px] font-bold tracking-[2px] text-(--headline-project) italic [-webkit-text-stroke:2px_var(--headline-stroke)] [text-shadow:2px_4px_1px_var(--headline-shadow-project)] md:text-[60px]">
           Project <br />
           <span className="relative text-[60px] text-(--headline-drasil) [text-shadow:1.5px_3px_1px_var(--headline-shadow-drasil)]">
             Drasil
@@ -48,13 +48,13 @@ export function LoginPage() {
         {/* No panel around the button (human 2026-11-16). */}
         <div className="flex w-full flex-col items-center gap-6">
           {me?.banned ? (
-            <p role="alert" className="text-center text-sm text-red-300">
+            <p role="alert" className="loose-label text-center text-sm text-red-300">
               This account is banned{me.reason ? `: ${me.reason}` : '.'}
             </p>
           ) : (
             <>
               {oauthFailed && (
-                <p role="alert" className="text-center text-sm text-red-300">
+                <p role="alert" className="loose-label text-center text-sm text-red-300">
                   Login failed, try again.
                 </p>
               )}

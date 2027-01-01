@@ -1,6 +1,14 @@
 import { faArrowLeft, faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import { useNavigate } from 'react-router';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
@@ -18,7 +26,7 @@ export interface PageBarProps {
   /**
    * Replaces the decoded title in the centre column (e.g. the deck editor's name input); the page
    * then renders its own (visually hidden) `h1`. Pinned bars keep the title at the left edge and
-   * put `center` in the middle (the training board's deck select).
+   * put `center` in the middle (the training board's deck button).
    */
   center?: ReactNode;
   /** Page-specific controls, right-aligned. */
@@ -84,17 +92,18 @@ export function PageBar({
     if (!collapsible || !revealed) return;
     const onDown = (event: globalThis.PointerEvent) => {
       const target = event.target as Element | null;
-      // Inside the bar or one of its popovers (deck dropdown) counts as "inside".
-      if (target?.closest('nav[aria-label="Page"], [data-floating-ui-portal]')) return;
+      // Inside the bar, one of its popovers or a dialog over the page (the playground's deck
+      // dialog, backdrop included) counts as "inside".
+      if (target?.closest('nav[aria-label="Page"], [data-floating-ui-portal], dialog')) return;
       setRevealed(false);
     };
     document.addEventListener('pointerdown', onDown, true);
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [collapsible, revealed]);
-  // React bubbles portal events through the React tree: the deck dropdown's list (a Floating UI
-  // portal rendered from `center`) would otherwise count as a swipe on the bar — scrolling the
+  // React bubbles portal events through the React tree: a popover's list (a Floating UI
+  // portal rendered from the bar) would otherwise count as a swipe on the bar — scrolling the
   // list by touch hid the bar (and captured the pointer). Only the bar's own DOM swipes.
-  const ownTarget = (event: PointerEvent<HTMLElement>) =>
+  const ownTarget = (event: SyntheticEvent<HTMLElement>) =>
     event.target instanceof Node && event.currentTarget.contains(event.target);
   const swipe = {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
@@ -114,6 +123,14 @@ export function PageBar({
     },
     onPointerUp: () => {
       swipeStart.current = null;
+    },
+    // A swipe that started on a control of the bar (or on the tab) ends with a click on it, as the
+    // pointer is captured: not a press. Keyboard clicks (`detail` 0) always count.
+    onClickCapture: (event: MouseEvent<HTMLElement>) => {
+      if (!swiped.current || event.detail === 0 || !ownTarget(event)) return;
+      swiped.current = false;
+      event.stopPropagation();
+      event.preventDefault();
     },
   };
 
@@ -165,10 +182,7 @@ export function PageBar({
               aria-label={revealed ? 'Hide page bar' : 'Show page bar'}
               aria-expanded={revealed}
               data-testid="page-bar-handle"
-              onClick={() => {
-                if (!swiped.current) setRevealed(!revealed);
-                swiped.current = false;
-              }}
+              onClick={() => setRevealed(!revealed)}
               className="grid size-full cursor-pointer touch-none place-items-center text-sky-100 outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-inset"
             >
               <FontAwesomeIcon
@@ -184,13 +198,19 @@ export function PageBar({
             className={[
               // Floating pill: the outer controls sit 3px inside the rounded edge (human 2026-11-08);
               // pinned / scrolled (full-bleed) keep 16px.
-              `mx-auto grid h-full w-full grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 px-[3px] transition-[padding] group-data-[scrolled=true]:px-4 ${morph}`,
+              `mx-auto grid h-full w-full grid-cols-[minmax(2.25rem,1fr)_minmax(0,auto)_1fr] items-center gap-3 px-[3px] transition-[padding] group-data-[scrolled=true]:px-4 ${morph}`,
               // Pinned (game shell, human 2026-10-24): full width — back + title at the left edge,
               // `center` in the middle, the actions at the right edge.
-              pinned ? 'max-w-none' : 'max-w-screen-md',
+              // Phones: tighter, so that back button, `center` and every action still fit (human
+              // 2027-01-01: the theme button).
+              pinned
+                ? 'max-w-none max-sm:gap-1.5 max-sm:group-data-[scrolled=true]:px-2'
+                : 'max-w-screen-md',
             ].join(' ')}
           >
-            <div className="flex min-w-0 items-center gap-3 justify-self-start">
+            <div
+              className={`flex max-w-full min-w-0 items-center gap-3 justify-self-start ${pinned ? 'max-sm:gap-1.5' : ''}`}
+            >
               <GlassButton
                 blur={false}
                 size="icon"
@@ -218,7 +238,9 @@ export function PageBar({
             ) : (
               <span />
             )}
-            <div className="flex items-center gap-2 justify-self-end">
+            <div
+              className={`flex items-center gap-2 justify-self-end ${pinned ? 'max-sm:gap-1' : ''}`}
+            >
               {/* No admin gavel in the game shell (/playground, /game): admin tools stay in the app
                   header only (human 2026-11-15; before: leftmost here, ADR-083). */}
               {children}

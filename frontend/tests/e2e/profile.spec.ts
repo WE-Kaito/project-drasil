@@ -187,7 +187,8 @@ test('the avatar grid sits on the neutral (anthracite) glass pane', async ({ pag
     ['DIV', '1'],
   ]);
   expect(image).toBe(
-    'linear-gradient(135deg, rgba(18, 20, 24, 0.28) 0%, rgba(14, 16, 20, 0.28) 70%, rgba(20, 22, 26, 0.24) 100%)',
+    // `none`: the light mode's shade layer (`--glass-shade`), empty in dark mode
+    'none, linear-gradient(135deg, rgba(18, 20, 24, 0.28) 0%, rgba(14, 16, 20, 0.28) 70%, rgba(20, 22, 26, 0.24) 100%)',
   );
 });
 

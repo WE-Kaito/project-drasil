@@ -1,9 +1,7 @@
 import {
   STARTER_DECKS,
-  colorStripeFromCounts,
   deckStatistics,
   expandDeck,
-  statisticsColors,
   type CardIndex,
   type DeckStatistics,
   type Seat,
@@ -15,7 +13,8 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { cn } from '@/lib/utils';
 import { useCards } from '../../../../data/useCards';
 import { GlassButton } from '../../../atoms/GlassButton';
-import { DECK_PANEL_FRAME, DeckPanel } from '../../decks/DeckPanel';
+import { DECK_TAG, DeckChoiceCard } from '../../decks/DeckChoiceCard';
+import { deckGlowColor } from '../../decks/deckGlowColor';
 import { FILLED } from '../end/RematchButton';
 import { useGameRelay, useGameSession } from '../useGameRelay';
 
@@ -45,16 +44,13 @@ function panelDeck(index: CardIndex, id: StarterDeckId): PanelDeck | null {
   const main = expandDeck(deck.main);
   const egg = expandDeck(deck.egg);
   const statistics = deckStatistics(main, egg, index);
-  const primary = colorStripeFromCounts(statisticsColors(statistics))[0]?.color ?? null;
-  const entry = { deck, main, egg, statistics, color: primary?.toLowerCase() ?? null };
+  const entry = { deck, main, egg, statistics, color: deckGlowColor(statistics) };
   byId.set(id, entry);
   return entry;
 }
 
-/** Same look as the chat's sender labels (`ChatList`): bold, upper case, seat colour. */
-const TAG = 'rounded-full bg-black/45 px-2 py-0.5 text-[10px] leading-none font-bold uppercase';
-const TAG_OWN = `${TAG} text-sky-300`;
-const TAG_OPP = `${TAG} text-pink-300`;
+const TAG_OWN = `${DECK_TAG} text-sky-300`;
+const TAG_OPP = `${DECK_TAG} text-pink-300`;
 
 /**
  * Starter Quick Play (human 2026-11-07, ADR-066): before rock-paper-scissors each seat logs in one
@@ -78,7 +74,7 @@ export function DeckPickStage() {
 
   if (!pick) {
     return (
-      <p role="status" className="m-auto text-sm text-neutral-200">
+      <p role="status" className="loose-label m-auto text-sm text-neutral-200">
         Joining the game…
       </p>
     );
@@ -99,7 +95,7 @@ export function DeckPickStage() {
       data-forced={resolved?.forced ?? false}
       className="m-auto flex w-full flex-col items-center gap-3 py-2 compact:gap-1.5 compact:py-0"
     >
-      <h2 className="text-center font-pixel text-2xl text-neutral-50 [text-shadow:0_1px_6px_rgb(0_0_0/0.8)] sm:text-3xl compact:text-xl">
+      <h2 className="loose-label text-center font-pixel text-2xl text-neutral-50 [text-shadow:0_1px_6px_rgb(0_0_0/0.8)] sm:text-3xl compact:text-xl">
         Choose your deck
       </h2>
       {/* 48 px between the cards and the buttons (human 2026-11-07): this margin + the gap. */}
@@ -201,7 +197,6 @@ function DeckChoice({
   /** Draw the "VS" after this card (between the two). */
   vs: boolean;
 }) {
-  const name = entry?.deck.name ?? id;
   return (
     <>
       <div className="flex flex-col items-center gap-1">
@@ -219,43 +214,29 @@ function DeckChoice({
             </span>
           ))}
         </div>
-        <div
-          data-testid={`deck-pick-card-${slot}`}
-          data-deck-id={id}
-          data-chosen={mine}
-          data-dim={dim}
-          data-deck-color={entry?.color ?? undefined}
-          data-interactive={!disabled}
-          className={cn(
-            'deck-choice relative w-[286px] max-w-full rounded-[12px] brightness-100',
-            'data-[dim=true]:brightness-[0.85]',
-            'data-[chosen=true]:shadow-[0_0_18px_3px_var(--deck-glow,var(--glass-glow))]',
-          )}
-        >
-          {entry ? (
-            <DeckPanel
-              name={entry.deck.name}
-              main={entry.main}
-              egg={entry.egg}
-              coverCardNumber={entry.deck.coverCardNumber}
-              mainSleeveId={entry.deck.mainSleeveId}
-              eggSleeveId={entry.deck.eggSleeveId}
-              statistics={entry.statistics}
-            />
-          ) : (
-            <div className={cn('box-content h-[180px] w-[280px] p-[3px]', DECK_PANEL_FRAME)} />
-          )}
-          {/* The whole card is the button (over the panel: a button may not hold an article). */}
-          <button
-            type="button"
-            data-testid={`deck-pick-choose-${slot}`}
-            aria-label={`Choose ${name}`}
-            aria-pressed={spectator ? undefined : mine}
-            disabled={disabled}
-            onClick={onChoose}
-            className="absolute inset-0 z-[5] cursor-pointer rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 disabled:cursor-default"
-          />
-        </div>
+        <DeckChoiceCard
+          cardTestId={`deck-pick-card-${slot}`}
+          buttonTestId={`deck-pick-choose-${slot}`}
+          deckId={id}
+          deck={
+            entry && {
+              name: entry.deck.name,
+              main: entry.main,
+              egg: entry.egg,
+              coverCardNumber: entry.deck.coverCardNumber,
+              mainSleeveId: entry.deck.mainSleeveId,
+              eggSleeveId: entry.deck.eggSleeveId,
+              statistics: entry.statistics,
+            }
+          }
+          color={entry?.color ?? null}
+          label={`Choose ${entry?.deck.name ?? id}`}
+          chosen={mine}
+          pressed={spectator ? undefined : mine}
+          dim={dim}
+          disabled={disabled}
+          onChoose={onChoose}
+        />
       </div>
       {vs && (
         <span

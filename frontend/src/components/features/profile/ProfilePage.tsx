@@ -100,7 +100,7 @@ function DiscordAvatarOption({ me }: { me: MeUser }) {
   const locked = !me.discordAvatarUnlocked;
   const error = errorOf(update.error);
   return (
-    <div className="flex flex-col gap-1 px-2">
+    <div className="loose-label flex flex-col gap-1 px-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <GlassCheckbox
           label="Use Discord avatar"
@@ -108,11 +108,11 @@ function DiscordAvatarOption({ me }: { me: MeUser }) {
           disabled={locked || update.isPending}
           aria-describedby={locked ? hintId : undefined}
           onChange={(event) => update.mutate({ useDiscordAvatar: event.target.checked })}
-          className="has-disabled:cursor-not-allowed has-disabled:opacity-60"
+          className="has-disabled:cursor-not-allowed has-disabled:opacity-60 nature:has-disabled:opacity-90"
           labelClassName="text-sm"
         />
         {locked && (
-          <span id={hintId} className="text-sm text-neutral-400">
+          <span id={hintId} className="text-sm text-neutral-400 nature:text-neutral-200">
             Unlocks at {DISCORD_AVATAR_UNLOCK_WINS} wins
           </span>
         )}

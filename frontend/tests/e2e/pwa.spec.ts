@@ -15,7 +15,12 @@ function pngSize(buf: Buffer) {
 test('index.html carries the install and icon tags', async ({ request }) => {
   const html = await (await request.get('/')).text();
   expect(html).toContain(`<meta name="theme-color" content="${APP_BACKGROUND}" />`);
-  expect(html).toContain('<link rel="icon" href="/pwa/favicon.svg" type="image/svg+xml" />');
+  // tabs: the small hand-drawn tab icon only (installs use the manifest / apple-touch icons)
+  expect(html).toContain(
+    '<link rel="icon" href="/pwa/favicon-32.png" type="image/png" sizes="32x32" />',
+  );
+  expect(html.match(/rel="icon"/g)).toHaveLength(1);
+  expect(html).not.toContain('favicon.svg');
   expect(html).toContain('<link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png" />');
   expect(html).toContain('<meta name="mobile-web-app-capable" content="yes" />');
   expect(html).toContain('<meta name="apple-mobile-web-app-capable" content="yes" />');
@@ -41,6 +46,7 @@ test('every icon file exists with its declared size', async ({ request }) => {
   const icons = [
     ...webManifest.icons.map((i) => ({ src: i.src, size: Number(i.sizes.split('x')[0]) })),
     { src: '/pwa/apple-touch-icon.png', size: 180 },
+    { src: '/pwa/favicon-32.png', size: 32 },
   ];
   for (const { src, size } of icons) {
     const res = await request.get(src);
@@ -48,9 +54,11 @@ test('every icon file exists with its declared size', async ({ request }) => {
     expect(res.headers()['content-type'], src).toContain('image/png');
     expect(pngSize(await res.body()), src).toEqual({ width: size, height: size });
   }
-  const favicon = await request.get('/pwa/favicon.svg');
-  expect(favicon.status()).toBe(200);
-  expect(await favicon.text()).toContain('<svg');
+  // the source pictures are not shipped (dev answers an unknown path with the app shell)
+  for (const gone of ['project-drasil-icon.png', 'project-drasil-tabicon.png', 'favicon.svg']) {
+    const res = await request.get(`/pwa/${gone}`);
+    expect(res.headers()['content-type'] ?? '', gone).not.toContain('image/');
+  }
 });
 
 test('vite dev registers no service worker and shows no update toast', async ({ page }) => {

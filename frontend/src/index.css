@@ -10,6 +10,23 @@
 /* The app is always dark: Lightswind `dark:` variants follow the `.dark` class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Light mode (`state/themeStore.ts`), for the few colours that are not tokens. */
+@custom-variant nature (html[data-theme='nature'] &);
+
+/*
+ * Text and icons straight on the page background, without glass or a button under them (human
+ * 2027-01-01): in light mode a very strong dark shadow, readable over the brightest parts of both
+ * nature images. Nothing in dark mode. `html[...]` outweighs a label's own `text-shadow` utility.
+ */
+@utility loose-label {
+  html[data-theme='nature'] & {
+    text-shadow: var(--loose-shadow);
+  }
+  html[data-theme='nature'] & svg {
+    filter: var(--loose-shadow-icon);
+  }
+}
+
 /* Compact landscape mode (ADR-041): small phones in landscape, viewport height below 600 px.
    Same query as `COMPACT_QUERY` in state/compact.ts. */
 @custom-variant compact (@media (max-height: 599px));
@@ -77,7 +94,7 @@
   }
 
   /*
-   * Menu background image, back-most layer: image → ASCII wave canvas (z-0) → app (z-10). A fixed
+   * Page background image, back-most layer: image → ASCII wave canvas (z-0) → app (z-10). A fixed
    * pseudo-element instead of `background-attachment: fixed`, which iOS ignores. The body colour
    * stays as the fallback while the image loads.
    */
@@ -101,8 +118,25 @@
   }
 
   body::before {
-    @apply pointer-events-none fixed inset-0 -z-10 bg-[url('/backgrounds/digital-bg.jpg')] bg-cover bg-center bg-no-repeat;
+    @apply pointer-events-none fixed inset-0 -z-10 bg-cover bg-center bg-no-repeat;
     content: '';
+  }
+  /*
+   * One image per theme and scene (human 2027-01-01): the playmat variants only behind a board.
+   * `state/themeStore.ts` sets both attributes before the first render; without them no rule
+   * matches, so only the image that is shown is ever requested.
+   */
+  html[data-theme='digital'][data-scene='menu'] body::before {
+    background-image: url('/backgrounds/digital-bg.jpg');
+  }
+  html[data-theme='digital'][data-scene='game'] body::before {
+    background-image: url('/backgrounds/digital-bg-playmat.jpg');
+  }
+  html[data-theme='nature'][data-scene='menu'] body::before {
+    background-image: url('/backgrounds/nature-bg.jpg');
+  }
+  html[data-theme='nature'][data-scene='game'] body::before {
+    background-image: url('/backgrounds/nature-bg-playmat.jpg');
   }
 }
 

@@ -31,11 +31,15 @@ export function GlassButton({
         // `!`: tailwind-merge keeps the legacy `bg-gradient-to-b` and the `dark:` shadows, so the
         // tokens must win by importance
         variant === 'glass' && [
-          'saturate-[var(--glass-saturate)] bg-[image:var(--glass-gradient)]! hover:bg-[image:var(--glass-gradient-hover)]!',
+          'bg-[color:var(--glass-button-base)] saturate-[var(--glass-saturate)] bg-[image:var(--glass-gradient)]! hover:bg-[image:var(--glass-gradient-hover)]!',
           // the Lightswind dark border is already white/25 = --glass-border; FILLED edges override it
           '[&>span:nth-child(-n+2)]:hidden',
           'shadow-(--glass-button-shadow)! hover:shadow-(--glass-button-shadow-hover)! active:shadow-(--glass-button-shadow-active)!',
         ],
+        // the other see-through variant; the coloured ones are solid fills without the light shade
+        variant === 'outline' && 'bg-[image:var(--glass-shade)]',
+        // light mode: a disabled button stays readable over the bright image
+        'nature:disabled:opacity-75',
         size === 'sm' && 'max-sm:min-h-11',
         size === 'icon' && 'max-sm:min-h-11 max-sm:min-w-11',
         className,

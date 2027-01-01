@@ -1192,3 +1192,89 @@
 - Frontend: `styles/game.css` (`--mem-h`, `--mem-full`, `--mem-shift-max` on `.game-board`), `game/zones/Controls.tsx` (`MemoryBar`: `padding-left: clamp(0px, 100% − --mem-full, --mem-shift-max)` instead of the 1600 px rule; `data-memory-axis`), `game/zones/RevealOverlay.tsx` (the same padding), `game/zones/RevealFlight.tsx` (centres on the bar's box; `WIDE_BAR_QUERY` removed).
 - Tests: e2e `game-test.spec.ts` (the padding follows the clamp at 1920 / 1600 / 1440 / 1366 px; centred on the battle area with the full difference; hexagons keep their size).
 - Assets copied: none. No shared or backend change. Divergence: #172.
+
+## 2027-01-01 — Dark and light mode, playmat backgrounds (human request)
+
+- Old code provided: none.
+- Theme: new `state/themeStore.ts` (store, `boardScene`, `sceneOf`, `bindTheme`: `data-theme` / `data-scene` on `<html>` before the first render), `game/useBoardScene.ts` (`GamePage` reports that the board is shown) and `shell/ThemeButton.tsx`; `main.tsx`.
+- Button: `shell/AppShell.tsx` (left of logout), `game/GamePage.tsx`, `game/TestPageBar.tsx`, `game/lobby/LobbyPageBar.tsx`; `shell/PageBar.tsx` (narrower gaps on phones, the title truncates), `game/end/RematchButton.tsx` (the label never wraps).
+- Styles: `index.css` (one background rule per theme and scene, the `nature:` variant, the `loose-label` utility), `styles/tokens.css` (`--glass-shade` as the first layer of every `--glass-gradient*`; new `--glass-gradient-deck`, `--glass-button-base`, `--glass-edge`, `--control-face`, `--mem-face`, `--mem-face-current`, `--mem-column`, `--badge-face`, `--phase-mine-*`, `--phase-theirs-*`; the light-mode block, also with its own zone, PASS and UNSUSPEND ALL edges), `styles/game.css` (the memory hexagons' colours in light mode; `.battle-pane` and `.hand-pane`, the battle areas' nearly see-through and the hands' lighter surface from `--battle-pane-shade` / `--hand-pane-shade`), `styles/rps.css`, `styles/deckPick.css`. The glass atoms, deck frames and board controls read these tokens instead of literal colours.
+- `loose-label` on the texts that stand on the background: rock-paper-scissors, deck pick, lobby stage, avatar names, zone placeholders, rotate screen, loading views, login messages, custom cards intro, profile option, pagination.
+- Tests: `frontend/tests/unit/themeStore.test.ts`; e2e `theme.spec.ts`; `compact-memory.spec.ts` and `profile.spec.ts` (the computed gradient starts with the `none` shade layer).
+- Assets: the human added `digital-bg-playmat`, `nature-bg` and `nature-bg-playmat` as PNG; converted to JPEG (1.7 / 2.3 / 2.5 MB → 0.49 / 0.72 / 0.98 MB), the PNGs removed (human 2027-01-01). No shared or backend change, no migration, no env. Divergence: #173. ADR-094.
+
+## 2027-01-01 — The radio in the sound button's menu (human request)
+
+- Old code provided: none.
+- Frontend: new `sound/SoundButton.tsx` (replaces `SfxVolumeButton`, `RadioButton` and `SoundControls`, all removed; also resumes the radio after a reload) and `sound/RadioPanel.tsx` (the former radio popover's content); used in `shell/AppShell.tsx`, `game/GamePage.tsx`, `game/TestPageBar.tsx`, `game/lobby/LobbyPageBar.tsx`. `sound/radio.ts` is unchanged.
+- Tests: e2e `sound-controls.spec.ts` (one popover, the icon while playing and muted, playback survives closing), `sound.spec.ts` and `theme.spec.ts` (test ids `sound-button`, `sound-popover`).
+- Assets copied: none. No shared or backend change. Divergence: #174. ADR-077 revision.
+
+## 2027-01-01 — Playground: deck button and dialog (human request)
+
+- Old code provided: none.
+- Frontend: new `game/PlaygroundDeckDialog.tsx`, `decks/DeckChoiceCard.tsx` (the card-as-button of `DeckPickStage`, now shared) and `decks/deckGlowColor.ts`; `game/TestPageBar.tsx` (button instead of `GlassDropdown`), `game/deckPick/DeckPickStage.tsx`, `atoms/GlassDialog.tsx` (size `xl`, 64rem), `shell/PageBar.tsx` (a press in a dialog keeps the compact bar open; a swipe is not a click).
+- Tests: e2e `game-test.spec.ts` (button, dialog, keyboard, focus, incomplete and custom-card decks, both themes, 1440 / 844 / 390), `game-log-chat.spec.ts`, `theme.spec.ts`, `sound.spec.ts`; helpers `deckButton`, `deckDialog`, `deckChoice`, `pickDeck` in `gameFixtures.ts`.
+- Assets copied: none. No shared or backend change. Divergence: #175.
+
+## 2027-01-01 — Custom card art: rotation slider (human request)
+
+- Old code provided: none.
+- Shared: `customCards/cards.ts` (`CustomCardArt.rotation`: whole degrees from -180 to 180, `CUSTOM_CARD_ART_ROTATION_MAX`, `customCardArtRotation` reads the former 270 as -90; `CUSTOM_CARD_ART_ROTATIONS` removed).
+- Frontend: `customCard/ArtFields.tsx` (slider), `customCardStore.ts` (`rotateArt` removed), `customCardModel.ts` (`artCover`), `CustomCardPreview.tsx` (`--art-rotation`, `--art-cover`), `atoms/GlassRangeSlider.tsx` (optional `snapPoints` / `snapWithin`).
+- Tests: `shared/tests/customCardRules.test.ts`, `backend/tests/customCardSave.test.ts`, `frontend/tests/unit/customCardStore.test.ts`, `customCardModel.test.ts`, e2e `custom-card.spec.ts`, `custom-cards-flow.spec.ts`.
+- Assets copied: none. No migration, no env. Divergence: #176; ADR-088 / ADR-091 revisions. 🛑 Human step: redeploy the backend (Railway), before or together with the frontend: an older backend refuses to save any angle but 0 / 90 / 180 / 270.
+
+## 2027-01-01 — Rulings link, quota on the "New" tile, name banners (human requests)
+
+- Old code provided: none.
+- Rulings: `cards/CardDetails.tsx` leaves the footer's Rulings link out for `isCustomCardId` numbers. Test: `custom-cards-flow.spec.ts` (admin review). Divergence #177.
+- Quota: `molecules/NewTile.tsx` shows "n / max" under the plus (`new-tile-quota`); `customCard/MyCustomCards.tsx` loses its quota line. Tests: `deck-editor.spec.ts`, `custom-card.spec.ts`, `custom-cards-flow.spec.ts`. Divergence #178.
+- Name banners: new `lib/fitEm.ts` (`emWidthRef`: an element's width in its own em as a CSS variable, measured by one `ResizeObserver` outside React; taken out of `cards/EffectText.tsx`, which uses it for the keyword pills as before). `game/zones/NameBanner.tsx` measures the name (`--name-w`), `styles/game.css` (`.name-band` as a size container, `.name-fit` with `clamp(7px, 100cqw / --name-w, 10px)`). Test: `compact-hand.spec.ts`. Divergence #179.
+- Assets copied: none. No shared or backend change.
+
+## 2027-01-01 — App icons from the logo (human request)
+
+- Old code provided: none. The human added two pictures to `frontend/public/pwa/`: the logo (512 × 512) and a hand-drawn tab icon (32 × 32), and asked for both source files to be removed once used.
+- Assets: from the logo, with sharp, under the placeholders' file names: `icon-512.png` (the logo itself, without its unused alpha channel), `icon-192.png`, `apple-touch-icon.png` (180), `maskable-512.png` (the whole picture at 84 % with a soft edge on a blurred, darker copy of itself: the motif stays inside the maskable safe zone). `favicon-32.png` is the tab icon, byte for byte; it replaces `favicon.svg` (removed). The two source files are removed.
+- Frontend: `index.html` (one `rel="icon"`: the 32 px PNG), `src/pwa/manifest.ts` (comment), `vite.config.ts` (precache glob `pwa/*.png`). Test: `pwa.spec.ts`.
+- No shared or backend change.
+
+## 2027-01-01 — Stack sheen (human request)
+
+- Old code provided: none.
+- Frontend: new `game/stackSheenModel.ts` (pure `placedOnTop(prev, next)`: the new top card of a stack that already held a card and did not hold this one) and `game/stackSheen.ts` (`captureStackSheen`, called from `useGameRelay.applyIncoming` beside the card flights: appends a `.stack-sheen` element to the card's box and removes it after its animation); `styles/game.css` (`.stack-sheen`, keyframes `stack-sheen`, 250 ms). An element of its own because the box's pseudo-elements belong to the effect beam.
+- Tests: `frontend/tests/unit/stackSheen.test.ts`, e2e `stack-sheen.spec.ts`.
+- Assets copied: none. No shared or backend change. Divergence: #180.
+
+## 2027-01-01 — Custom card creator: Link art crop, DigiXros / Assembly (human request)
+
+- Old code provided: none.
+- Frontend: `customCard/CustomCardPreview.tsx` (the art crop of a Link card is drawn inside `LinkSection`, over the coloured bar and under the DP tab picture, whose window is transparent; before, the bar covered it; `data-testid="custom-card-ess"`), `customCard/customCardModel.ts` (section order: DigiXros directly above Assembly; `EXCLUDES`: `setSection` turns the excluded section off when one is turned on).
+- Tests: `frontend/tests/unit/customCardModel.test.ts`, e2e `custom-card.spec.ts`.
+- Assets copied: none. No shared or backend change. Divergence: #181.
+
+## 2027-01-01 — Custom card creator: movable small art picture, Inherited / Link (human request)
+
+- Old code provided: none.
+- Shared: `customCards/cards.ts` (`CustomCardArt.cropX` / `cropY`, optional, -40 … 40, `CUSTOM_CARD_ART_CROP_MAX`; `parseCustomCardArt` checks them and drops zeros). The art view is a jsonb column: no migration.
+- Backend: no code change (`parseCustomCardArt` is the check); a backend from before this change stores the art view without the two values.
+- Frontend: `customCard/customCardStore.ts` (`ArtView.cropX` / `cropY`, `savedArt`, `load`), `ArtFields.tsx` (two sliders), `cardFrames.ts` (`artCropOf`), `CustomCardPreview.tsx` (`EssThumb` moves the image by `--crop-x` / `--crop-y`), `customCardModel.ts` (`EXCLUDES`: inherited ↔ link), `cards/CardDetails.tsx` (no Rulings link for any `CUSTOM-` number).
+- Tests: `shared/tests/customCardRules.test.ts`, `backend/tests/customCardSave.test.ts`, `frontend/tests/unit/customCardModel.test.ts`, `customCardStore.test.ts`, e2e `custom-card.spec.ts`.
+- Assets copied: none. Divergence: #182.
+
+## 2027-01-01 — Digivolve condition level as text (human request)
+
+- Old code provided: none (the human pasted one card's upstream `digivolveCondition`: red / 4 / "5" and All / 4 / "Ult."). What it told us: upstream writes stage conditions as a short text in `level`; the ported mapping dropped it and the ported details line named only the first condition's level.
+- Shared: `types/card.ts` (`DigivolveCondition.level: string | null`, `digivolveLevelText`, `digivolveLevelLabel`, `digivolveGroups`, fallback card level "0"), `customCards/cards.ts` (`parseCondition`: "0" … "99" as text, a number from an older client accepted).
+- Backend: `cards/mapUpstreamCard.ts` (level handed through, `CARD_MAPPING_VERSION` 4), `customCards/customCardDto.ts` (stored numeric levels served as text).
+- Frontend: `cards/CardDetails.tsx` (grouped digivolve line, `details-digivolve`), `game/zones/HandCost.tsx`, `customCard/CustomCardPreview.tsx`, `customCardModel.ts` (`digivolveCircles` = the shared grouping), `CustomCardEditor.tsx` (level select writes text).
+- Tests: `shared/tests/digivolveLevel.test.ts`, `customCardRules.test.ts`; `backend/tests/mapUpstreamCard.test.ts`, `cardSync.test.ts`, `customCardSave.test.ts`; e2e `hand-evo-cost.spec.ts`.
+- Assets copied: none. Divergence: #183. ADR-095.
+
+## 2027-01-01 — Lobby deck list as its own window (human request)
+
+- Old code provided: none.
+- Frontend: `atoms/GlassDialog.tsx` (`bare`, `label`), new `molecules/WindowCloseButton.tsx`, `decks/view/DeckWindow.tsx` (`onClose`), `gameLobby/LobbyDeckDialog.tsx` (the window as the dialog; loading and error in the same frame).
+- Tests: e2e `game-lobby.spec.ts`.
+- Assets copied: none. No shared or backend change. Divergence: #184.

@@ -706,7 +706,9 @@ test.describe('desktop 1440x900', () => {
     await expect(modeSelect(page)).toBeEnabled();
   });
 
-  test('View deck opens the deck window read-only in a dialog', async ({ page }) => {
+  test('View deck: the read-only deck window is the dialog, with its red close button', async ({
+    page,
+  }) => {
     await loggedIn(page);
     await page.goto('/game');
     await page.getByRole('button', { name: 'View deck' }).click();
@@ -718,9 +720,24 @@ test.describe('desktop 1440x900', () => {
     await expect(win.getByTestId('deck-stack')).toHaveCount(2);
     await expect(win.getByTestId('stack-count')).toHaveText(['4', '50']);
     await expect(win.getByRole('button', { name: /^(Add|Remove) / })).toHaveCount(0);
-    // the dialog panel is the only glass layer: the window inside has no backdrop blur
-    const blur = await cssOf(win, 'backdropFilter');
-    expect(blur === 'none' || blur === '').toBe(true);
+    // The window is the dialog (human 2027-01-01): no panel around it, it is the one glass layer
+    // and fills the dialog's box; the deck's name only names the dialog.
+    expect(await cssOf(win, 'backdropFilter')).toContain('blur(');
+    const outer = (await dialog.boundingBox())!;
+    const inner = (await win.boundingBox())!;
+    expect(Math.abs(outer.width - inner.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(outer.height - inner.height)).toBeLessThanOrEqual(1);
+    await expect(dialog.getByRole('heading')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(1);
+    // the red close button: right of the sort buttons, a gap apart, in their build
+    const close = win.getByTestId('window-close');
+    const sortBox = (await win.getByRole('group', { name: 'Sort stacks' }).boundingBox())!;
+    const closeBox = (await close.boundingBox())!;
+    expect(Math.round(closeBox.x - (sortBox.x + sortBox.width))).toBe(12);
+    expect(closeBox.height).toBe(sortBox.height);
+    expect(Math.abs(closeBox.y - sortBox.y)).toBeLessThanOrEqual(0.5);
+    expect(await cssOf(close, 'backgroundImage')).toContain('rgba(248, 113, 113');
+    expect(await cssOf(close, 'borderRadius')).toBe('4px');
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/game-lobby-1440-view-deck.png` });
 
@@ -919,8 +936,14 @@ test.describe('mobile 390x844', () => {
     const sort = (await dialog.getByRole('group', { name: 'Sort stacks' }).boundingBox())!;
     expect(sort.y).toBeGreaterThanOrEqual(stats.y + stats.height - 1);
     expect(sort.x + sort.width).toBeLessThanOrEqual(box.x + box.width);
+    // the close button stays beside them, inside the window
+    const close = (await dialog.getByTestId('window-close').boundingBox())!;
+    expect(close.x).toBeGreaterThan(sort.x + sort.width);
+    expect(close.x + close.width).toBeLessThanOrEqual(box.x + box.width);
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/game-lobby-390-view-deck.png` });
+    await dialog.getByTestId('window-close').click();
+    await expect(dialog).toBeHidden();
   });
 });
 

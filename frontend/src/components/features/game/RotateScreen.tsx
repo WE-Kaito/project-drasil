@@ -15,11 +15,13 @@ export function RotateScreen() {
         alt=""
         width={160}
         height={160}
-        className="size-40 select-none"
+        className="size-40 select-none nature:[filter:brightness(0)_invert(1)_var(--loose-shadow-icon)]"
         draggable={false}
       />
-      <p className="text-lg font-semibold">Rotate your device</p>
-      <p className="max-w-64 text-sm text-white/60">The board needs landscape on phones.</p>
+      <p className="loose-label text-lg font-semibold">Rotate your device</p>
+      <p className="loose-label max-w-64 text-sm text-white/60 nature:text-white/90">
+        The board needs landscape on phones.
+      </p>
     </div>
   );
 }

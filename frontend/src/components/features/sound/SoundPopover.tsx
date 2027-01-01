@@ -39,7 +39,7 @@ const clearBar: Parameters<typeof offset>[0] = ({ elements, placement }) => {
 };
 
 /**
- * Open state + Floating UI wiring for the header sound buttons (SFX volume, radio): a click
+ * Open state + Floating UI wiring for the sound button: a click
  * toggles, Escape / outside press closes, placed below-right of the button and shifted into the
  * viewport (8 px padding; compact phones included).
  */
