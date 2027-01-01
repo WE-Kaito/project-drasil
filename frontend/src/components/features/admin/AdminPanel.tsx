@@ -21,15 +21,14 @@ import { IconButton } from '../../atoms/IconButton';
 import { SectionTitle, UserRow } from '../../molecules/UserRow';
 import type { ConfirmUserAction } from '../friends/ConfirmUserDialog';
 import { FriendAvatar } from '../friends/FriendAvatar';
-import { AdminUploadsTab } from './AdminUploadsTab';
 import { AdminUserList } from './AdminUserList';
 
 /** Search debounce (ms). */
 const SEARCH_DELAY_MS = 300;
 
-type Tab = 'bans' | 'reports' | 'uploads';
+type Tab = 'bans' | 'reports';
 
-const TAB_LABEL: Record<Tab, string> = { bans: 'Bans', reports: 'Reports', uploads: 'Uploads' };
+const TAB_LABEL: Record<Tab, string> = { bans: 'Bans', reports: 'Reports' };
 
 /**
  * The gavel of a row: Ban (red) / Unban (green) after a confirmation; admins cannot be banned
@@ -285,9 +284,9 @@ function ReportsTab({ onConfirm }: { onConfirm: (action: ConfirmUserAction) => v
 }
 
 /**
- * The admin panel (ADR-083) inside the gavel popover's glass: tabs "Bans", "Reports" and
- * "Uploads" (custom cards, ADR-091). Ban / unban ask first (`onConfirm`, owned by the button so
- * the dialog outlives the panel).
+ * The admin panel (ADR-083) inside the gavel popover's glass: tabs "Bans" and "Reports" (the
+ * custom card uploads have their own page, `/custom-card/review`, human 2026-12-31). Ban / unban
+ * ask first (`onConfirm`, owned by the button so the dialog outlives the panel).
  */
 export function AdminPanel({
   onConfirm,
@@ -297,14 +296,13 @@ export function AdminPanel({
   status: string | null;
 }) {
   const [tab, setTab] = useState<Tab>('bans');
-  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const tabsId = useId();
   const tabClass =
     'flex-1 cursor-pointer rounded-md px-2 py-1.5 text-sm font-semibold text-white/60 outline-none hover:text-white focus-visible:ring-1 focus-visible:ring-sky-300 aria-selected:bg-white/10 aria-selected:text-amber-200';
   return (
     <div data-testid="admin-panel" className="flex min-h-0 flex-col gap-1">
       <div role="tablist" aria-label="Admin" className="flex gap-1 p-1">
-        {(['bans', 'reports', 'uploads'] as const).map((value) => (
+        {(['bans', 'reports'] as const).map((value) => (
           <button
             key={value}
             type="button"
@@ -325,20 +323,14 @@ export function AdminPanel({
         aria-labelledby={`${tabsId}-${tab}`}
         className="flex min-h-0 flex-col"
       >
-        {tab === 'bans' ? (
-          <BansTab onConfirm={onConfirm} />
-        ) : tab === 'reports' ? (
-          <ReportsTab onConfirm={onConfirm} />
-        ) : (
-          <AdminUploadsTab onStatus={setUploadStatus} />
-        )}
+        {tab === 'bans' ? <BansTab onConfirm={onConfirm} /> : <ReportsTab onConfirm={onConfirm} />}
       </div>
       <p
         role="status"
         data-testid="admin-status"
         className="px-2 pb-1 text-xs text-rose-300 empty:hidden"
       >
-        {status ?? (tab === 'uploads' ? uploadStatus : null)}
+        {status}
       </p>
     </div>
   );

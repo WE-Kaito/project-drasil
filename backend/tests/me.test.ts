@@ -131,9 +131,9 @@ describe('/api/me', () => {
   });
 
   it.each([
-    ['99 wins: locked', { winsStandard: 60, winsStarter: 39 }, false],
-    ['100 wins across both formats: unlocked', { winsStandard: 60, winsStarter: 40 }, true],
-    ['100 standard wins: unlocked', { winsStandard: 100, winsStarter: 0 }, true],
+    ['24 wins: locked', { winsStandard: 15, winsStarter: 9 }, false],
+    ['25 wins across both formats: unlocked', { winsStandard: 15, winsStarter: 10 }, true],
+    ['25 standard wins: unlocked', { winsStandard: 25, winsStarter: 0 }, true],
     [
       'an admin with no wins: unlocked',
       { discordId: '222222', winsStandard: 0, winsStarter: 0 },
@@ -188,7 +188,7 @@ describe('/api/me', () => {
     expect(set).not.toHaveBeenCalled();
   });
 
-  it('PATCH useDiscordAvatar: true with 100 wins → 200 and saved', async () => {
+  it('PATCH useDiscordAvatar: true with enough wins → 200 and saved', async () => {
     Object.assign(user, { winsStandard: 100 });
     const res = await patch({ useDiscordAvatar: true });
     expect(res.status).toBe(200);

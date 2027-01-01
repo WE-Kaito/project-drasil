@@ -20,6 +20,7 @@ import type { ReactNode } from 'react';
 import { Tooltip } from '../../molecules/Tooltip';
 import { CARD_COLORS, colorKey, textOnColors } from './cardColors';
 import { dualNames, isDualCard, optionSideColors } from './dualCard';
+import { useCardTraits } from '../../../data/cardTraits';
 import { EffectText } from './EffectText';
 import { effectTokens, type EffectField } from './effectTokens';
 
@@ -148,10 +149,11 @@ function EffectBox({
 }
 
 function Effect({ card, field }: { card: Card; field: EffectField }) {
+  const traits = useCardTraits();
   // `data-kw-fit`: the line width a too long keyword pill shrinks to (`index.css`, #158)
   return (
     <div data-kw-fit>
-      <EffectText tokens={effectTokens(card, field)} />
+      <EffectText tokens={effectTokens(card, field, traits)} />
     </div>
   );
 }
@@ -183,14 +185,17 @@ function DigivolutionCards({ sources }: { sources: readonly InheritedSource[] })
 }
 
 /** Tokens of a linked-cards text, once per precomputed info object (stack content). */
-const linkedTokens = new WeakMap<LinkedCardsInfo, EffectToken[]>();
-function tokensOf(info: LinkedCardsInfo): EffectToken[] {
-  let tokens = linkedTokens.get(info);
-  if (!tokens) {
-    tokens = tokenizeEffect(info.effect);
-    linkedTokens.set(info, tokens);
+const linkedTokens = new WeakMap<
+  LinkedCardsInfo,
+  { traits: ReadonlySet<string> | undefined; tokens: EffectToken[] }
+>();
+function tokensOf(info: LinkedCardsInfo, traits: ReadonlySet<string> | undefined): EffectToken[] {
+  let entry = linkedTokens.get(info);
+  if (!entry || entry.traits !== traits) {
+    entry = { traits, tokens: tokenizeEffect(info.effect, traits) };
+    linkedTokens.set(info, entry);
   }
-  return tokens;
+  return entry.tokens;
 }
 
 /**
@@ -198,6 +203,7 @@ function tokensOf(info: LinkedCardsInfo): EffectToken[] {
  * the linked cards' link effects (last attached first) in one text.
  */
 function LinkedCards({ info }: { info: LinkedCardsInfo }) {
+  const traits = useCardTraits();
   return (
     <div
       data-effect-box="linked"
@@ -216,7 +222,7 @@ function LinkedCards({ info }: { info: LinkedCardsInfo }) {
         </div>
         <hr className="my-2 translate-y-[2px] scale-x-[1.025] border-t border-current opacity-40" />
         <div data-kw-fit className="[text-shadow:0_0_3px_#000000]">
-          <EffectText tokens={tokensOf(info)} />
+          <EffectText tokens={tokensOf(info, traits)} />
         </div>
       </div>
     </div>

@@ -117,12 +117,15 @@ for (const { w, h, top } of [
         // inside the strip: below the battle area, between the trash and the deck
         expect(strip.y).toBeGreaterThanOrEqual(bottom(battle) - 0.5);
         for (const c of peek) {
-          expect(c.y).toBeGreaterThanOrEqual(strip.y);
+          // 7 px above the strip's top by default (human 2026-12-31), never more
+          expect(c.y).toBeGreaterThanOrEqual(strip.y - 7 - 0.5);
+          expect(c.y).toBeLessThanOrEqual(strip.y + 36 - 28 - 7 + 0.5);
           expect(c.x).toBeGreaterThanOrEqual(strip.x - 0.5);
           expect(right(c)).toBeLessThanOrEqual(right(strip) + 0.5);
           // only the top is visible, the cost circle (2 + 24 px) whole
-          expect(h - c.y).toBeGreaterThanOrEqual(26);
-          expect(h - c.y).toBeLessThanOrEqual(c.height * 0.5);
+          expect(h - c.y).toBeGreaterThanOrEqual(33);
+          // (half the card before the 7 px)
+          expect(h - c.y).toBeLessThanOrEqual(c.height * 0.5 + 7);
         }
         const cost = (await page.getByTestId('hand-cost').first().boundingBox())!;
         expect(bottom(cost)).toBeLessThanOrEqual(h);

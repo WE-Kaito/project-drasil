@@ -87,7 +87,7 @@ export function useSetBanned() {
   });
 }
 
-/** Custom cards (ADR-091), the Uploads tab: pending first, then approved. */
+/** Custom cards (ADR-091) for `/custom-card/review`: pending first, then approved. */
 export const useAdminCustomCards = (filter: AdminCustomCardFilter) =>
   useInfiniteQuery(
     infinite<AdminCustomCardPage>(
@@ -95,6 +95,13 @@ export const useAdminCustomCards = (filter: AdminCustomCardFilter) =>
       `/custom-cards?status=${filter}`,
     ),
   );
+
+/**
+ * Whether a custom card waits for approval (the home page's gear, human 2026-12-31): the first
+ * page of the review page's own "pending" list, so a moderation there updates it too.
+ */
+export const usePendingUploads = (): boolean =>
+  (useAdminCustomCards('pending').data?.pages[0]?.cards.length ?? 0) > 0;
 
 /**
  * Approves / revokes (`approved`) or deletes (`approved: null`) a custom card; refetches the admin

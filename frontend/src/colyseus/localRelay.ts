@@ -6,8 +6,10 @@
  * every game timer: phase automations (`suggestedAutomation` + `automationDelayMs`), the timed
  * clears from shared `timedClearFor` (indicator 3.5 s, effect highlight 2.6 s; keyed,
  * so a re-trigger cancels the pending clear and restarts the full duration), and the solo
- * opponent on seat 1 (it passes straight back, see ADR-037). At every start the solo opponent gets
- * the player's deck, set up like a normal start (own shuffle, 5 hand cards, egg deck; no mulligan)
+ * opponent on seat 1 (it passes straight back, see ADR-037). Nobody is asked for a mulligan here
+ * (human 2027-01-01, divergence #170): the start burst deals the hands and the game is in progress at
+ * once (boot stage GAME_IN_PROGRESS, MULLIGAN is skipped). At every start the solo opponent gets
+ * the player's deck, set up like a normal start (own shuffle, 5 hand cards, egg deck)
  * but without security (human 2026-11-07: its empty security makes the finishing blow reachable),
  * plus one blank token in its battle area (human 2026-10-25, divergence #60). Chat
  * (ADR-045) is echoed back like the room's broadcast. A finishing blow (ADR-063) is admitted by the
@@ -92,11 +94,10 @@ export class LocalRelay implements GameRelay {
       eggOrder: shuffledOrder(egg.length),
     });
     this.commit(setup(seat));
-    // Security first (human 2026-11-11, divergence #124): set before the starting hand, untouched
-    // by the mulligan.
+    // Security first (human 2026-11-11, divergence #124): set before the starting hand.
     this.commit({ type: 'dealSecurity', seat });
-    // The solo opponent: the same deck, its own shuffle and uids, the hand dealt at once (it never
-    // mulligans), no security (human 2026-11-07, #60: the finishing blow is reachable), a blank
+    // The solo opponent: the same deck, its own shuffle and uids, the hand dealt at once,
+    // no security (human 2026-11-07, #60: the finishing blow is reachable), a blank
     // token on its battle area. Its cards stay seat-1 owned.
     this.commit(setup(opponent));
     this.commit({ type: 'dealStartingHand', seat: opponent });
@@ -104,18 +105,12 @@ export class LocalRelay implements GameRelay {
     // Single player: the local seat always starts (no coin flip to show).
     this.commit({ type: 'setStartingPlayer', seat, startingPlayer: seat });
     this.commit({ type: 'dealStartingHand', seat });
-    this.commit({ type: 'setBootStage', seat, stage: 2 });
-  }
-
-  decideMulligan(wanted: boolean) {
-    if (this.state.bootStage !== 2) return;
-    const seat = this.seat;
-    if (wanted) {
-      const p = this.state.players[seat];
-      this.commit({ type: 'mulligan', seat, order: shuffledOrder(p.hand.length + p.deck.length) });
-    }
+    // No mulligan in the playground (human 2027-01-01, divergence #170): straight into the game.
     this.commit({ type: 'setBootStage', seat, stage: 3 });
   }
+
+  /** Online only (`GameRelay`): the playground never asks for a mulligan, so nothing to decide. */
+  decideMulligan() {}
 
   sendAction(action: ClientAction) {
     // Authority: the only human seat is the local one.

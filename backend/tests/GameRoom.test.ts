@@ -21,6 +21,7 @@ import {
   GAME_RPS,
   GAME_SNAPSHOT,
   GAME_SPECTATE,
+  INACTIVITY_CLAIMS_BEFORE_LOSS,
   INACTIVITY_COUNTDOWN_MS,
   INACTIVITY_NOTICE_MS,
   STARTER_DECKS,
@@ -98,6 +99,7 @@ afterEach(async () => {
   GameRoom.reconnectSeconds = GAME_RECONNECT_SECONDS;
   GameRoom.inactivityNoticeMs = INACTIVITY_NOTICE_MS;
   GameRoom.inactivityCountdownMs = INACTIVITY_COUNTDOWN_MS;
+  GameRoom.inactivityClaimsBeforeLoss = INACTIVITY_CLAIMS_BEFORE_LOSS;
   offset = 0;
   recordResultMock.mockReset();
   recordResultMock.mockImplementation(async () => {});
@@ -1590,7 +1592,62 @@ describe('GameRoom inactivity timer (ADR-067)', () => {
     await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
   });
 
-  it('expiry: the inactive seat loses (timeout), logged, counted after the grace window', async () => {
+  it('expiry: the opponent takes over the turn; the game goes on (human 2026-12-31)', async () => {
+    expect(INACTIVITY_CLAIMS_BEFORE_LOSS).toBe(2);
+    const { gameId, a, b, seatA, seatB } = await idle(200, 300);
+    const claims = (n: number) => (seatA === 0 ? [n, 0] : [0, n]);
+    expect(localRoom(gameId).inactivityStatus().claims).toEqual([0, 0]);
+    await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
+    b.room.send(GAME_INACTIVITY);
+    await until(() => expect(b.inactivity.at(-1)?.deadline).not.toBeNull());
+    await until(() =>
+      expect(a.actions.some((x) => x.type === 'claimTurn' && x.seat === seatA)).toBe(true),
+    );
+    const snap = localRoom(gameId).snapshot();
+    expect(snap.state.result).toBeNull();
+    expect(snap.state.turn).toBe(seatB);
+    // memory was 0: the claiming seat gets 3, like a passed turn
+    expect(seatB === 0 ? snap.state.memory : -snap.state.memory).toBe(3);
+    expect(snap.log.find((l) => l.entry.kind === 'turnClaimed')?.entry).toMatchObject({
+      kind: 'turnClaimed',
+      seat: seatA,
+    });
+    // the status is reset and carries the count; the claiming seat is measured now
+    await until(() => expect(b.inactivity.at(-1)).toMatchObject({ ...NONE, claims: claims(1) }));
+    expect(localRoom(gameId).inactivityMeasure()?.seat).toBe(seatB);
+    expect(recordResultMock).not.toHaveBeenCalled();
+  });
+
+  it('once the turn was claimed as often as allowed, the next expiry is the loss; a rematch resets the count', async () => {
+    GameRoom.inactivityClaimsBeforeLoss = 1;
+    const { gameId, a, b, seatA, seatB } = await idle(150, 200);
+    // 1st expiry: claimed
+    await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
+    b.room.send(GAME_INACTIVITY);
+    await until(() => expect(localRoom(gameId).snapshot().state.turn).toBe(seatB));
+    // Bob passes the turn back (his UNSUSPEND was left automatically: nothing suspended)
+    await until(() => expect(localRoom(gameId).snapshot().state.phase).not.toBe('UNSUSPEND'));
+    b.room.send(GAME_ACTION, { type: 'passTurn', seat: seatB });
+    await until(() => expect(localRoom(gameId).snapshot().state.turn).toBe(seatA));
+    // 2nd expiry: Amy's turn was claimed once already → she loses
+    await until(() =>
+      expect(b.inactivity.at(-1)).toMatchObject({ inactiveSeat: seatA, noticeAvailable: true }),
+    );
+    b.room.send(GAME_INACTIVITY);
+    await until(() =>
+      expect(a.actions.at(-1)).toMatchObject({ type: 'forfeit', seat: seatA, reason: 'timeout' }),
+    );
+    expect(localRoom(gameId).snapshot().state.result).toEqual({ winner: seatB, reason: 'timeout' });
+    expect(a.actions.filter((x) => x.type === 'claimTurn')).toHaveLength(1);
+    // a rematch starts the count anew
+    a.room.send(GAME_REMATCH, { vote: true });
+    b.room.send(GAME_REMATCH, { vote: true });
+    await until(() => expect(a.actions.some((x) => x.type === 'resetGame')).toBe(true));
+    expect(localRoom(gameId).inactivityStatus().claims).toEqual([0, 0]);
+  });
+
+  it('no claim left: the inactive seat loses (timeout), logged, counted after the grace window', async () => {
+    GameRoom.inactivityClaimsBeforeLoss = 0;
     const { gameId, a, b, seatA, seatB } = await idle(200, 300);
     await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
     b.room.send(GAME_INACTIVITY);
@@ -1613,6 +1670,7 @@ describe('GameRoom inactivity timer (ADR-067)', () => {
   });
 
   it('a timeout inside the grace window is not counted', async () => {
+    GameRoom.inactivityClaimsBeforeLoss = 0;
     const { gameId, b } = await idle(100, 100);
     await until(() => expect(b.inactivity.at(-1)?.noticeAvailable).toBe(true));
     b.room.send(GAME_INACTIVITY);

@@ -48,7 +48,8 @@ export const HAND_STACK_SLOT = 'w-[calc(var(--card-w)+6px)] min-w-0 shrink';
  */
 export function Hand() {
   const hand = useGameStore((s) => s.hand);
-  // While the mulligan dialog shows the dealt hand, the board's hand stays hidden (zone-level CSS).
+  // While the mulligan dialog (online only) shows the dealt hand, the board's hand stays hidden
+  // (zone-level CSS).
   const mulligan = useMulliganPrompt().open;
   // A spectator sees the bottom seat's hand like the opponent would: only cards shown to it.
   const spectator = useGameSession((s) => s.spectator);
@@ -68,7 +69,7 @@ export function Hand() {
         {...handlers}
         className={cn(
           'group/hand drop-hint hand-row flex h-full flex-row min-h-0 flex-nowrap items-end justify-center overflow-hidden rounded-lg p-1.5 data-[mulligan=true]:*:invisible',
-          'compact:pointer-events-auto compact:items-start compact:overflow-visible compact:p-0 compact:pt-[calc(var(--pivot-bottom)-var(--hand-peek))] compact:transition-transform compact:duration-200 compact:ease-out compact:motion-reduce:transition-none',
+          'compact:pointer-events-auto compact:items-start compact:overflow-visible compact:p-0 compact:pt-[calc(var(--pivot-bottom)-var(--hand-peek))] compact:-translate-y-(--hand-up) compact:transition-transform compact:duration-200 compact:ease-out compact:motion-reduce:transition-none',
           "compact:data-[extended=true]:pointer-events-none compact:data-[extended=true]:-translate-y-(--hand-rise) compact:data-[extended=true]:after:w-[calc(var(--table-side-r)-var(--table-side))] compact:data-[extended=true]:after:shrink-[9999] compact:data-[extended=true]:after:content-['']",
         )}
       >

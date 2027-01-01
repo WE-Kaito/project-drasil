@@ -24,6 +24,7 @@ import { GlassInput } from '../../../atoms/GlassInput';
 import { GlassSelect } from '../../../atoms/GlassSelect';
 import { GlassButton } from '../../../atoms/GlassButton';
 import { EyeSwitch } from '../../../molecules/EyeSwitch';
+import { SearchCombobox } from '../../../molecules/SearchCombobox';
 
 // Old option backgrounds of the appmon / special groups.
 const GROUP_CLASS: Record<OptionGroup, string | undefined> = {
@@ -53,9 +54,16 @@ const narrow = 'max-w-[10.8125ch] flex-1';
  * Deckbuilder search form (old SearchForm): five rows of fields. Text fields and DP apply 1400ms
  * after the last change, selects, checkboxes and the trait at once (`createSearchScheduler`); a
  * pending text run always applies the latest filter (divergence #23). CLEAR resets everything but
- * the "Alt. Art" and "Custom" switches (ADR-091) and keeps their current settings.
+ * the "Alt. Art" and "Custom" switches (ADR-091) and keeps their current settings. The trait is
+ * picked from `traits` (the card list's own, human 2026-12-31): typing narrows the suggestions.
  */
-export function CardSearchForm({ onApply }: { onApply: (filter: CardFilter) => void }) {
+export function CardSearchForm({
+  traits,
+  onApply,
+}: {
+  traits: readonly string[];
+  onApply: (filter: CardFilter) => void;
+}) {
   const [filter, setFilter] = useState<CardFilter>(EMPTY_FILTER);
   const current = useRef(filter);
   const scheduler = useRef<SearchScheduler | null>(null);
@@ -208,13 +216,16 @@ export function CardSearchForm({ onApply }: { onApply: (filter: CardFilter) => v
             </option>
           ))}
         </GlassSelect>
-        <GlassInput
-          compact
-          aria-label="Trait"
+        {/* An autocomplete over the cards' traits instead of a free text field (human
+            2026-12-31); in the look of the form's compact inputs. */}
+        <SearchCombobox
+          label="Trait"
           placeholder="Trait"
+          options={traits}
           value={filter.trait}
-          onChange={(e) => set('trait', e.target.value)}
-          className="flex-1"
+          onChange={(trait) => set('trait', trait)}
+          className="h-[25px] flex-1 rounded-[4px] pr-0.5 pl-1.5"
+          inputClassName="text-center max-[499px]:text-[11px]"
         />
         <GlassInput
           compact

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CARD_TYPES,
   CUSTOM_CARDS_NOT_ALLOWED,
   CUSTOM_CARD_NAME_MAX,
   CUSTOM_CARD_TEXT_MAX,
@@ -128,7 +129,7 @@ describe('parseCustomCard', () => {
       draft({ cardType: 'Boss' }),
       draft({ color: [] }),
       draft({ color: ['Pink'] }),
-      draft({ color: ['Red', 'Blue', 'Green', 'Black', 'White'] }),
+      draft({ color: ['Red', 'Blue', 'Green', 'Black'] }),
       draft({ dp: 1.5 }),
       draft({ dp: -1 }),
       draft({ level: '4' as unknown as number }),
@@ -151,12 +152,30 @@ describe('parseCustomCard', () => {
     expect(card?.name).toHaveLength(CUSTOM_CARD_NAME_MAX);
   });
 
+  it('takes up to three colours, for every card type (human 2026-12-31)', () => {
+    const color = ['Red', 'Blue', 'Green'];
+    for (const cardType of CARD_TYPES) {
+      expect(parseCustomCard(draft({ cardType, color }))?.color, cardType).toEqual(color);
+      expect(parseCustomCard(draft({ cardType, color: [...color, 'Black'] })), cardType).toBeNull();
+    }
+  });
+
   it('art view within the editor ranges', () => {
     expect(parseCustomCardArt({ x: 0, y: -50, scale: 300 })).toEqual({ x: 0, y: -50, scale: 300 });
     expect(parseCustomCardArt({ x: 51, y: 0, scale: 100 })).toBeNull();
     expect(parseCustomCardArt({ x: 0, y: 0, scale: 49 })).toBeNull();
     expect(parseCustomCardArt({ x: Number.NaN, y: 0, scale: 100 })).toBeNull();
     expect(parseCustomCardArt(null)).toBeNull();
+  });
+
+  it('art rotation: quarter turns only, missing = 0, 0 is not kept', () => {
+    const art = { x: 1, y: 2, scale: 100 };
+    expect(parseCustomCardArt(art)).toEqual(art);
+    expect(parseCustomCardArt({ ...art, rotation: 0 })).toStrictEqual(art);
+    for (const rotation of [90, 180, 270])
+      expect(parseCustomCardArt({ ...art, rotation })).toEqual({ ...art, rotation });
+    for (const rotation of [45, 360, -90, '90', null, Number.NaN])
+      expect(parseCustomCardArt({ ...art, rotation }), String(rotation)).toBeNull();
   });
 
   it('image size check', () => {

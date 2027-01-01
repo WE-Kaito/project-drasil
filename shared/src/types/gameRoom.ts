@@ -55,15 +55,23 @@ export const GAME_DECK_PICK = 'deckPick';
  * Inactivity timer (human 2026-11-07, ADR-067), both directions. Room → clients:
  * `InactivityStatus` (the same for everyone), on join / reconnect / snapshot request and on every
  * change. Client → room: no payload — the opponent of the inactive seat starts the countdown
- * (only while `noticeAvailable`; anyone else is ignored).
+ * (only while `noticeAvailable`; anyone else is ignored). When it expires the opponent takes over
+ * the turn; the third time in a game the inactive seat loses (human 2026-12-31).
  */
 export const GAME_INACTIVITY = 'inactivity';
 
 /** Without a game action of the seat whose turn it is for this long, its opponent is told (ms). */
 export const INACTIVITY_NOTICE_MS = 120_000;
 
-/** The countdown the opponent can start; at zero the inactive seat loses (`timeout`, ms). */
+/**
+ * The countdown the opponent can start (ms). At zero the opponent takes over the turn
+ * (`claimTurn`); once a seat's turn was claimed `INACTIVITY_CLAIMS_BEFORE_LOSS` times in a game,
+ * its next expired countdown loses the game (`timeout`; human 2026-12-31, ADR-067 revision).
+ */
 export const INACTIVITY_COUNTDOWN_MS = 60_000;
+
+/** A seat's turn can be claimed this often per game; the next expired countdown is its loss. */
+export const INACTIVITY_CLAIMS_BEFORE_LOSS = 2;
 
 /** Payload of the room's `GAME_INACTIVITY`. Times are the room's clock (epoch ms). */
 export interface InactivityStatus {
@@ -73,6 +81,11 @@ export interface InactivityStatus {
   noticeAvailable: boolean;
   /** When the running countdown ends; null: none running. */
   deadline: number | null;
+  /**
+   * How often each seat's turn was claimed in this game (index = seat; a rematch resets it). At
+   * `INACTIVITY_CLAIMS_BEFORE_LOSS` the seat's next expired countdown ends the game.
+   */
+  claims: [number, number];
   /** The room's clock when this status was sent (clients derive their offset from it). */
   serverNow: number;
 }

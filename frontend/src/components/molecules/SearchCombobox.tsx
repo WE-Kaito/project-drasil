@@ -15,9 +15,6 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/utils';
 import { GlassPanel } from '../atoms/GlassPanel';
 
-/** At most this many matches are listed (type more to narrow). */
-const MAX_SHOWN = 80;
-
 export interface SearchComboboxProps {
   options: readonly string[];
   /** The chosen option, `''` = none. */
@@ -28,14 +25,16 @@ export interface SearchComboboxProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  /** Extra classes of the `<input>` itself (text size / alignment of the form it sits in). */
+  inputClassName?: string;
 }
 
 /**
  * A text input that searches a long option list (case-insensitive substring) and picks one option:
  * a click, or Arrow keys + Enter, chooses; leaving the field takes an exact (case-insensitive)
  * match, an empty field clears the choice, anything else falls back to the current choice. The ×
- * button clears it. The list is a glass popover in a portal (Floating UI), at most `MAX_SHOWN`
- * rows. The input has no blur of its own (it sits on a glass bar). Dumb: value in, `onChange` out.
+ * button clears it. The list is a glass popover in a portal (Floating UI) that scrolls; it
+ * holds every match (no row limit, human 2026-12-31: a cut list looked incomplete). The input has no blur of its own (it sits on a glass bar). Dumb: value in, `onChange` out.
  */
 export function SearchCombobox({
   options,
@@ -45,6 +44,7 @@ export function SearchCombobox({
   placeholder = '',
   disabled = false,
   className,
+  inputClassName,
 }: SearchComboboxProps) {
   const [text, setText] = useState(value);
   const [shownValue, setShownValue] = useState(value);
@@ -60,9 +60,7 @@ export function SearchCombobox({
   }
 
   const needle = text.trim().toLowerCase();
-  const matches = (
-    needle ? options.filter((o) => o.toLowerCase().includes(needle)) : options
-  ).slice(0, MAX_SHOWN);
+  const matches = needle ? options.filter((o) => o.toLowerCase().includes(needle)) : options;
 
   const { refs, floatingStyles, context } = useFloating({
     open,
@@ -138,7 +136,10 @@ export function SearchCombobox({
         value={text}
         autoComplete="off"
         spellCheck={false}
-        className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-[ghostwhite] outline-none placeholder:text-neutral-400"
+        className={cn(
+          'h-full min-w-0 flex-1 bg-transparent text-[13px] text-[ghostwhite] outline-none placeholder:text-neutral-400',
+          inputClassName,
+        )}
         {...getReferenceProps({
           onChange: (event) => {
             setText((event.target as HTMLInputElement).value);

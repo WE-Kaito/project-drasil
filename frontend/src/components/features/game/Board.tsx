@@ -24,7 +24,13 @@ import { PlayerHalf } from './PlayerHalf';
 import { usePilePeekGuard } from './pilePeek';
 import { useTableTilt } from './tableTilt';
 import { CompactMemoryBar } from './zones/CompactMemoryBar';
-import { MemoryBar, PhaseIndicator, UnsuspendAllButton, UnsuspendAllSlot } from './zones/Controls';
+import {
+  CompactPassButton,
+  MemoryBar,
+  PhaseIndicator,
+  UnsuspendAllButton,
+  UnsuspendAllSlot,
+} from './zones/Controls';
 import { useGameSession } from './useGameRelay';
 import { RevealFlight } from './zones/RevealFlight';
 import { RevealOverlay } from './zones/RevealOverlay';
@@ -169,14 +175,16 @@ export function Board() {
                   // the board by the difference of the side columns), so the buttons at its right
                   // end lie on the table along its slanted right edge (human 2026-10-25). Only the
                   // buttons take pointers. Above the log / chat tabs (`z-50`, #139): where those
-                  // reach the PASS TURN button's outer edge, the button stays whole.
+                  // reach the UNSUSPEND ALL / PASS button's outer edge, the button stays whole.
                   className="contents compact:pointer-events-none compact:absolute compact:z-50 compact:right-0 compact:left-[calc(var(--table-side)-var(--table-side-r))] compact:bottom-(--pivot-bottom) compact:flex compact:h-[calc(var(--field-h)*2+var(--plane-gap))] compact:origin-bottom compact:items-center compact:justify-end compact:[transform:var(--table-transform)] compact:[backface-visibility:hidden]"
                 >
                   {/* The right side column: the phase button at its inner edge (it never moves),
-                      UNSUSPEND ALL / PASS TURN anchored right of it (#136), the pair centred on
-                      the middle line. */}
+                      UNSUSPEND ALL anchored right of it (#136), the pair centred on the middle
+                      line; otherwise on my turn the round PASS button right of its lower half
+                      (human 2027-01-01). */}
                   <div className="contents compact:pointer-events-auto compact:relative compact:flex compact:w-(--table-side-r) compact:justify-start">
                     {compact && <UnsuspendAllButton />}
+                    {compact && <CompactPassButton />}
                     {compact && <PhaseIndicator />}
                   </div>
                 </div>

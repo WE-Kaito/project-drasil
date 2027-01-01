@@ -24,6 +24,7 @@ import {
   GAME_SNAPSHOT,
   GAME_SPECTATE,
   GAME_SPECTATOR_CHAT,
+  INACTIVITY_CLAIMS_BEFORE_LOSS,
   INACTIVITY_COUNTDOWN_MS,
   INACTIVITY_NOTICE_MS,
   STARTER_DECKS,
@@ -256,7 +257,9 @@ function pushCapped<T>(list: T[], value: T, cap: number) {
  *   turn start or its last applied client action, whichever is later (chat does not count). After
  *   `INACTIVITY_NOTICE_MS` the status (`GAME_INACTIVITY`) offers the opponent the countdown; once
  *   it starts it (`GAME_INACTIVITY`, once per episode), `INACTIVITY_COUNTDOWN_MS` later the room
- *   commits `forfeit` (`timeout`). Any applied action of the inactive seat, a turn change, a
+ *   commits `claimTurn` (the opponent takes over the turn; human 2026-12-31) and, once that
+ *   seat's turn was claimed `INACTIVITY_CLAIMS_BEFORE_LOSS` times in the game, `forfeit`
+ *   (`timeout`) instead. Any applied action of the inactive seat, a turn change, a
  *   result, a rematch or the dispose clears it. Timers run on the room clock.
  * - A dropped seat may reconnect for `GAME_RECONNECT_SECONDS` (120 s); once no seated user is
  *   connected for that long, the room disconnects everyone and disposes.
@@ -291,6 +294,8 @@ export class GameRoom extends Room {
   /** Inactivity notice / countdown (ms; tests shorten them, ADR-067). */
   static inactivityNoticeMs = INACTIVITY_NOTICE_MS;
   static inactivityCountdownMs = INACTIVITY_COUNTDOWN_MS;
+  /** Turn claims per seat and game before an expired countdown is a loss (tests change it). */
+  static inactivityClaimsBeforeLoss = INACTIVITY_CLAIMS_BEFORE_LOSS;
   /** The room's wall clock (epoch ms); tests move it. Never used in shared code. */
   static now: () => number = () => Date.now();
 
@@ -331,6 +336,8 @@ export class GameRoom extends Room {
   private inactivity: Inactivity | null = null;
   /** Each seat's last applied client action (room clock, ADR-067). */
   private readonly lastActivity: [number, number] = [0, 0];
+  /** How often each seat's turn was claimed in this game (ADR-067 revision); a rematch resets it. */
+  private turnClaims: [number, number] = [0, 0];
   /** Custom rooms (ADR-078): the lobby; null in a Quick Play room. */
   private lobby: Lobby | null = null;
   /** sessionId → userId of every connection (dropped ones included until they leave). */
@@ -871,6 +878,7 @@ export class GameRoom extends Room {
       inactiveSeat: i && i.notice ? i.seat : null,
       noticeAvailable: !!i && i.notice && i.deadline === null,
       deadline: i?.deadline ?? null,
+      claims: [this.turnClaims[0], this.turnClaims[1]],
       serverNow: GameRoom.now(),
     };
   }
@@ -1534,7 +1542,10 @@ export class GameRoom extends Room {
     // After the action, so every client has applied it when its look disappears.
     this.closePeeks(endedPeeks(this.peeks, prev, next));
     if (prev.bootStage !== 3 && next.bootStage === 3) this.startedAt = GameRoom.now();
-    if (action.type === 'resetGame') this.startedAt = null;
+    if (action.type === 'resetGame') {
+      this.startedAt = null;
+      this.turnClaims = [0, 0];
+    }
     if (prev.result === null && next.result !== null) this.countResult(next.result);
     this.afterCommit(action, prev, next);
     this.syncInactivity(null);
@@ -1717,8 +1728,23 @@ export class GameRoom extends Room {
       this.guard('inactivity timeout', () => {
         if (this.inactivity !== i) return;
         i.timer = null;
-        // The commit's sync stops the measurement (result set) and broadcasts the reset.
-        this.commit({ type: 'forfeit', seat: i.seat, reason: 'timeout' });
+        // The opponent takes over the turn; once the seat's turn was claimed
+        // `inactivityClaimsBeforeLoss` times in this game, the expiry is its loss (human
+        // 2026-12-31). Either commit's sync ends this measurement (a new turn seat, or the result)
+        // and broadcasts the reset with the new count.
+        if (this.turnClaims[i.seat] >= GameRoom.inactivityClaimsBeforeLoss) {
+          this.commit({ type: 'forfeit', seat: i.seat, reason: 'timeout' });
+          return;
+        }
+        this.turnClaims[i.seat] += 1;
+        // (never rejected here: the game runs and `i.seat` is the turn seat; if it were, the
+        // count is taken back and the measurement starts anew)
+        if (!this.commit({ type: 'claimTurn', seat: i.seat })) {
+          this.turnClaims[i.seat] -= 1;
+          this.inactivity = null;
+          this.syncInactivity(null);
+          this.broadcast(GAME_INACTIVITY, this.inactivityStatus());
+        }
       });
     }, GameRoom.inactivityCountdownMs);
     this.broadcast(GAME_INACTIVITY, this.inactivityStatus());

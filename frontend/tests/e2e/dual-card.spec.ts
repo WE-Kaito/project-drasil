@@ -221,8 +221,9 @@ test("every card: the name stands on the header's colours, the colour word tiny 
   await withCards(page, {
     'BT1-009': {
       color: ['Red', 'Yellow'],
-      digiType: ['Reptile', 'Dragon'],
-      mainEffect: '{Hand} [Counter] (Once Per Turn) Draw 1. (Reminder.)',
+      digiType: ['Reptile', 'Bagra Army'],
+      mainEffect:
+        '{Hand} [Counter] (Once Per Turn) Draw 1 [Bagra Army] or [Royal Knight] card, not [Agumon]. (Reminder.)',
     },
   });
   await startGame(page, 'own');
@@ -269,6 +270,10 @@ test("every card: the name stands on the header's colours, the colour word tiny 
   await expect(box).not.toContainText('{');
   await expect(box).not.toContainText('(Once');
   await expect(box).toContainText('(Reminder.)');
+  // a trait the card list declares is a trait chip like one of the fixed list; other words are
+  // names (human 2026-12-31, #159)
+  await expect(box.locator('[data-chip="trait"]')).toHaveText(['Bagra Army', 'Royal Knight']);
+  await expect(box.locator('[data-chip="name"]')).toHaveText(['Agumon']);
   await details.screenshot({ path: `${SHOTS}/card-details-name-header.png` });
 });
 

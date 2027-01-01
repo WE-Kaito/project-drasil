@@ -97,6 +97,7 @@ export {
   GAME_SNAPSHOT,
   GAME_SPECTATE,
   GAME_SPECTATOR_CHAT,
+  INACTIVITY_CLAIMS_BEFORE_LOSS,
   INACTIVITY_COUNTDOWN_MS,
   INACTIVITY_NOTICE_MS,
   RPS_CHOICES,
@@ -272,7 +273,7 @@ export {
   isSleeveId,
 } from './data/sleeves';
 export type { SleeveMeta } from './data/sleeves';
-export { STARTER_DECKS, expandDeck } from './data/starterDecks';
+export { STARTER_DECKS, expandDeck, starterDeckBySlug, starterDeckSlug } from './data/starterDecks';
 export type { CardCount, StarterDeck, StarterDeckId } from './data/starterDecks';
 export * from './decks/index';
 export { STARTER_ID_PREFIX, isStarterDeckId } from './types/deck';

@@ -12,7 +12,8 @@ export const UPSTREAM_CARDS_URL =
 
 /**
  * Further upstream lists of the same shape, merged after the main list (human 2026-12-24, ADR-093):
- * the Digimon Alysion cards (BD / SD / ED numbers) the ST-25 / ST-26 starter decks hold.
+ * the Digimon Alysion cards (BD / SD / ED numbers) the ST-25 / ST-26 starter decks hold. Of this
+ * list only the cards a starter deck holds are kept (`isOfferedCard`, human 2026-12-31).
  */
 export const UPSTREAM_EXTRA_CARDS_URLS: readonly string[] = [
   'https://raw.githubusercontent.com/TakaOtaku/Digimon-Card-App/main/src/assets/cardlists/PreparedAlysionCardsENG.json',

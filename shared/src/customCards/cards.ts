@@ -22,7 +22,8 @@ export const CUSTOM_CARD_TEXT_MAX = 1000;
 /** Longest short text (attribute, stage, trait, illustrator, colour names). */
 export const CUSTOM_CARD_SHORT_MAX = 40;
 export const CUSTOM_CARD_TRAITS_MAX = 6;
-export const CUSTOM_CARD_COLORS_MAX = 4;
+/** Colours per card: no real card of any type has more than three (human 2026-12-31; before: 4). */
+export const CUSTOM_CARD_COLORS_MAX = 3;
 export const CUSTOM_CARD_CONDITIONS_MAX = 4;
 
 /** Colours a custom card (and a digivolve condition, plus "All") may have. */
@@ -37,11 +38,17 @@ export const CUSTOM_CARD_COLORS = [
 ] as const;
 const CONDITION_COLORS: readonly string[] = [...CUSTOM_CARD_COLORS, 'All'];
 
-/** The creator's art position: offset in % of the card, zoom in % (the editor's slider ranges). */
+/** The art's clockwise turns in degrees (90° steps, human 2026-12-31). */
+export const CUSTOM_CARD_ART_ROTATIONS = [0, 90, 180, 270] as const;
+export type CustomCardArtRotation = (typeof CUSTOM_CARD_ART_ROTATIONS)[number];
+
+/** The creator's art view: offset in % of the card, zoom in % (the editor's slider ranges), turn. */
 export interface CustomCardArt {
   x: number;
   y: number;
   scale: number;
+  /** Missing = 0: unturned art is sent and stored without it, as every art before 2026-12-31. */
+  rotation?: CustomCardArtRotation;
 }
 
 export const CUSTOM_CARD_ART_OFFSET_MAX = 50;
@@ -233,16 +240,22 @@ export function parseCustomCard(raw: unknown, number = 'CUSTOM-XXX'): Card | nul
   };
 }
 
-/** The art view, or null when a value is missing, not finite or out of the editor's range. */
+/**
+ * The art view, or null when a value is missing, not finite or out of the editor's range. The
+ * rotation may be missing (= 0) and is only kept when it is not 0; any other value is invalid.
+ */
 export function parseCustomCardArt(raw: unknown): CustomCardArt | null {
   if (!isRecord(raw)) return null;
-  const { x, y, scale } = raw;
+  const { x, y, scale, rotation = 0 } = raw;
   const num = (v: unknown, min: number, max: number) =>
     typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
   const o = CUSTOM_CARD_ART_OFFSET_MAX;
   if (!num(x, -o, o) || !num(y, -o, o)) return null;
   if (!num(scale, CUSTOM_CARD_ART_SCALE_MIN, CUSTOM_CARD_ART_SCALE_MAX)) return null;
-  return { x: x as number, y: y as number, scale: scale as number };
+  const turn = CUSTOM_CARD_ART_ROTATIONS.find((r) => r === rotation);
+  if (turn === undefined) return null;
+  const art = { x: x as number, y: y as number, scale: scale as number };
+  return turn === 0 ? art : { ...art, rotation: turn };
 }
 
 // --- Rendered card image -------------------------------------------------------------------

@@ -2,6 +2,7 @@ import {
   ATTRIBUTES,
   CARD_RARITIES,
   CARD_TYPES,
+  CUSTOM_CARD_COLORS_MAX,
   CUSTOM_CARD_CONDITIONS_MAX,
   CUSTOM_CARD_NAME_MAX,
   CUSTOM_CARD_SHORT_MAX,
@@ -13,13 +14,13 @@ import {
 } from '@drasil/shared';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
+  faArrowRotateLeft,
   faChild,
   faDragon,
   faEgg,
   faLayerGroup,
   faMicrochip,
   faPlus,
-  faRotateLeft,
   faTrash,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -34,7 +35,6 @@ import { SegmentedControl, type SegmentedOption } from '../../molecules/Segmente
 import {
   CONDITION_COLORS,
   FRAME_COLORS,
-  MAX_COLORS,
   OVERFLOW_VALUES,
   overflowMessage,
   overflowText,
@@ -47,7 +47,10 @@ import {
   type TextField,
 } from './customCardModel';
 import { useCustomCardStore } from './customCardStore';
+import { ArtFields } from './ArtFields';
+import { CustomCardSaveButton } from './CustomCardSave';
 import { TraitInput } from './TraitInput';
+import type { CustomCardSave } from './useCustomCardSave';
 
 const TYPE_ICONS: Record<CreatorCardType, IconDefinition> = {
   Digimon: faDragon,
@@ -69,16 +72,24 @@ const toInt = (value: string): number | null => {
   return Number.isNaN(parsed) ? null : parsed;
 };
 
-const panel = 'flex flex-col gap-3 p-4 max-sm:p-3';
-const heading = 'text-sm font-semibold tracking-[1px] text-neutral-200 uppercase';
 const grid = 'grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3';
 
 /** Small caption above a control. */
-function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
+function Field({
+  label,
+  children,
+  wide,
+  className = '',
+}: {
+  label: string;
+  children: ReactNode;
+  wide?: boolean;
+  className?: string;
+}) {
   return (
     <label
       data-wide={wide || undefined}
-      className="flex min-w-0 flex-col gap-1 text-xs text-neutral-300 data-[wide=true]:col-span-full"
+      className={`flex min-w-0 flex-col gap-1 text-xs text-neutral-300 data-[wide=true]:col-span-full ${className}`}
     >
       <span>{label}</span>
       {children}
@@ -158,15 +169,15 @@ function EffectArea({
 function ColorSlots({ colors }: { colors: readonly string[] }) {
   const update = useCustomCardStore((s) => s.update);
   const setSlot = (slot: number, value: string) => {
-    const next = Array.from({ length: MAX_COLORS }, (_, i) => colors[i] ?? NONE);
+    const next = Array.from({ length: CUSTOM_CARD_COLORS_MAX }, (_, i) => colors[i] ?? NONE);
     next[slot] = value;
     const filtered = next.filter((c) => c !== NONE);
     update({ color: filtered.length > 0 ? filtered : ['Red'] });
   };
   return (
     <Field label="Colours" wide>
-      <div className="grid grid-cols-4 gap-2">
-        {Array.from({ length: MAX_COLORS }, (_, slot) => (
+      <div className="grid grid-cols-3 gap-2">
+        {Array.from({ length: CUSTOM_CARD_COLORS_MAX }, (_, slot) => (
           <GlassSelect
             key={slot}
             aria-label={`Colour ${slot + 1}`}
@@ -184,41 +195,22 @@ function ColorSlots({ colors }: { colors: readonly string[] }) {
           </GlassSelect>
         ))}
       </div>
+      {/* A card saved while four colours were allowed (before 2026-12-31). */}
+      {colors.length > CUSTOM_CARD_COLORS_MAX && (
+        <span data-testid="custom-card-colors-hint" className="text-amber-200">
+          This card has {colors.length} colours. Saving keeps the first {CUSTOM_CARD_COLORS_MAX}.
+        </span>
+      )}
     </Field>
   );
 }
 
-function BasicsPanel({ card }: { card: Card }) {
+/** Name, colours, traits, rarity, illustrator and the type's stats, in one grid. */
+function CardFields({ card }: { card: Card }) {
   const update = useCustomCardStore((s) => s.update);
-  const setType = useCustomCardStore((s) => s.setType);
-  const reset = useCustomCardStore((s) => s.reset);
-  const type = card.cardType as CreatorCardType;
+  const traits = typeTraits(card.cardType);
   return (
-    <GlassPanel glare={false} className={panel} aria-labelledby="cc-basics">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="cc-basics" className={heading}>
-          Card
-        </h2>
-        {/* Starts over with the sample card of the current type. */}
-        <GlassButton
-          type="button"
-          size="sm"
-          blur={false}
-          onClick={() => reset(type)}
-          className="h-[27px] min-h-0 rounded-[4px] px-2 text-xs max-sm:min-h-0"
-        >
-          <FontAwesomeIcon icon={faRotateLeft} className="mr-1" />
-          New {type === 'Digimon/Option' ? 'dual card' : type}
-        </GlassButton>
-      </div>
-      <SegmentedControl
-        label="Card type"
-        options={TYPE_OPTIONS}
-        value={card.cardType as CreatorCardType}
-        onChange={setType}
-        compact
-        className="max-w-full self-start overflow-x-auto compact:[&_button>span]:hidden"
-      />
+    <>
       <div className={grid}>
         <Field label="Name" wide>
           <GlassInput
@@ -231,6 +223,15 @@ function BasicsPanel({ card }: { card: Card }) {
           />
         </Field>
         <ColorSlots colors={card.color} />
+        {/* Between the colours and the rarity (human 2026-12-31). */}
+        <div className="col-span-full flex flex-col gap-1 text-xs text-neutral-300">
+          <span>Traits</span>
+          <TraitInput
+            label="Traits"
+            value={card.digiType}
+            onChange={(digiType) => update({ digiType })}
+          />
+        </div>
         <Field label="Rarity">
           <GlassSelect
             aria-label="Rarity"
@@ -246,7 +247,7 @@ function BasicsPanel({ card }: { card: Card }) {
             ))}
           </GlassSelect>
         </Field>
-        <Field label="Illustrator">
+        <Field label="Illustrator" className="sm:col-span-2">
           <GlassInput
             compact
             aria-label="Illustrator"
@@ -256,20 +257,6 @@ function BasicsPanel({ card }: { card: Card }) {
             className="h-[27px] w-full"
           />
         </Field>
-      </div>
-    </GlassPanel>
-  );
-}
-
-function StatsPanel({ card }: { card: Card }) {
-  const update = useCustomCardStore((s) => s.update);
-  const traits = typeTraits(card.cardType);
-  return (
-    <GlassPanel glare={false} className={panel} aria-labelledby="cc-stats">
-      <h2 id="cc-stats" className={heading}>
-        Stats
-      </h2>
-      <div className={grid}>
         {traits.playCost && (
           <NumberInput
             label={card.cardType === 'Option' ? 'Use cost' : 'Play cost'}
@@ -327,17 +314,9 @@ function StatsPanel({ card }: { card: Card }) {
             </GlassSelect>
           </Field>
         )}
-        <div className="col-span-full flex flex-col gap-1 text-xs text-neutral-300">
-          <span>Traits</span>
-          <TraitInput
-            label="Traits"
-            value={card.digiType}
-            onChange={(digiType) => update({ digiType })}
-          />
-        </div>
       </div>
       {traits.digivolve && <DigivolveRows card={card} />}
-    </GlassPanel>
+    </>
   );
 }
 
@@ -349,37 +328,20 @@ function DigivolveRows({ card }: { card: Card }) {
       digivolveConditions: rows.map((row, i) => (i === index ? { ...row, ...patch } : row)),
     });
   return (
-    <div className="flex flex-col gap-2" data-testid="digivolve-rows">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-neutral-300">
-          Digivolve conditions (same cost + level share one circle)
-        </span>
-        <GlassButton
-          type="button"
-          size="sm"
-          blur={false}
-          aria-label="Add digivolve condition"
-          // the server's limit (ADR-091)
-          disabled={rows.length >= CUSTOM_CARD_CONDITIONS_MAX}
-          onClick={() =>
-            update({
-              digivolveConditions: [
-                ...rows,
-                rows.at(-1) ?? { color: card.color[0] ?? 'Red', cost: 1, level: 2 },
-              ],
-            })
-          }
-          className="h-[27px] min-h-0 rounded-[4px] px-2 text-xs"
-        >
-          <FontAwesomeIcon icon={faPlus} className="mr-1" />
-          Condition
-        </GlassButton>
-      </div>
+    // Narrower than the form (human 2026-12-31): the colour select is at most half as wide as a
+    // field of the form's three-column grid ((100% − 2 × 0.75rem gap) / 3, so a sixth here; never
+    // under 6rem, so "Purple" still fits on a phone), then the two 5rem fields, the remove button
+    // and the row's three 0.5rem gaps.
+    <div
+      className="flex max-w-[calc(max((100%-1.5rem)/6,6rem)+10rem+27px+1.5rem)] flex-col gap-2"
+      data-testid="digivolve-rows"
+    >
+      <span className="text-xs text-neutral-300">Digivolve conditions</span>
       {rows.map((row, i) => (
         <div
           key={i}
           data-testid="digivolve-row"
-          className="grid grid-cols-[minmax(0,1fr)_minmax(0,5rem)_minmax(0,5rem)_auto] items-center gap-2"
+          className="grid grid-cols-[minmax(0,1fr)_5rem_5rem_auto] items-center gap-2"
         >
           <GlassSelect
             aria-label={`Condition ${i + 1} colour`}
@@ -425,6 +387,41 @@ function DigivolveRows({ card }: { card: Card }) {
           </GlassButton>
         </div>
       ))}
+      {/* One button over the whole row: a square with the plus, framed like the rows' remove buttons
+          (`GlassButton`), between two faint lines (human 2026-12-31). */}
+      <button
+        type="button"
+        aria-label="Add digivolve condition"
+        title="Add digivolve condition"
+        // the server's limit (ADR-091)
+        disabled={rows.length >= CUSTOM_CARD_CONDITIONS_MAX}
+        onClick={() =>
+          update({
+            digivolveConditions: [
+              ...rows,
+              rows.at(-1) ?? { color: card.color[0] ?? 'Red', cost: 1, level: 2 },
+            ],
+          })
+        }
+        className="group flex h-[27px] w-full cursor-pointer items-center gap-3 text-white outline-none disabled:cursor-not-allowed disabled:opacity-40 max-sm:h-11"
+      >
+        <span
+          aria-hidden
+          data-line
+          className="h-px flex-1 bg-white/25 transition-colors group-enabled:group-hover:bg-white/45 group-focus-visible:bg-white/45 motion-reduce:transition-none"
+        />
+        <span
+          data-frame
+          className="flex size-[27px] shrink-0 items-center justify-center rounded-[4px] border border-white/25 bg-[image:var(--glass-gradient)] shadow-(--glass-button-shadow) transition-shadow group-enabled:group-hover:bg-[image:var(--glass-gradient-hover)] group-enabled:group-hover:shadow-(--glass-button-shadow-hover) group-enabled:group-active:shadow-(--glass-button-shadow-active) group-focus-visible:ring-2 group-focus-visible:ring-sky-300 motion-reduce:transition-none"
+        >
+          <FontAwesomeIcon icon={faPlus} className="text-xs" />
+        </span>
+        <span
+          aria-hidden
+          data-line
+          className="h-px flex-1 bg-white/25 transition-colors group-enabled:group-hover:bg-white/45 group-focus-visible:bg-white/45 motion-reduce:transition-none"
+        />
+      </button>
     </div>
   );
 }
@@ -511,14 +508,11 @@ function SectionToggle({ section, card }: { section: SectionDef; card: Card }) {
   );
 }
 
-function EffectsPanel({ card }: { card: Card }) {
+function EffectFields({ card }: { card: Card }) {
   const type = card.cardType as CreatorCardType;
   const sections = sectionsFor(type);
   return (
-    <GlassPanel glare={false} className={panel} aria-labelledby="cc-effects">
-      <h2 id="cc-effects" className={heading}>
-        Effects
-      </h2>
+    <>
       <p className="text-xs leading-relaxed text-neutral-400">
         Markup as everywhere in Drasil: <code>[On Play]</code> timing chips, <code>[Name]</code>{' '}
         name chips, <code>&lt;Blocker&gt;</code> keyword pills (typed <code>&lt; &gt;</code> become
@@ -533,18 +527,70 @@ function EffectsPanel({ card }: { card: Card }) {
           <SectionToggle key={section.id} section={section} card={card} />
         ))}
       </div>
-    </GlassPanel>
+    </>
   );
 }
 
-/** All inputs of the creator, adapted to the card type. */
-export function CustomCardEditor() {
-  const card = useCustomCardStore((s) => s.card);
+/**
+ * Page bar of the editor (human 2026-12-31): the card type in its middle, centred between Back
+ * and Reset (human 2027-01-01; first both at the right). A type change starts over with the sample
+ * card of the type; the page offers Undo when edits were lost.
+ */
+export function CustomCardTypeSelect() {
+  const type = useCustomCardStore((s) => s.card.cardType) as CreatorCardType;
+  const reset = useCustomCardStore((s) => s.reset);
   return (
-    <>
-      <BasicsPanel card={card} />
-      <StatsPanel card={card} />
-      <EffectsPanel card={card} />
-    </>
+    <SegmentedControl
+      label="Card type"
+      options={TYPE_OPTIONS}
+      value={type}
+      onChange={reset}
+      compact
+      className="whitespace-nowrap compact:[&_button>span]:hidden"
+    />
+  );
+}
+
+/** Reset at the page bar's right end: the sample card of the current type again (Undo offered). */
+export function CustomCardResetButton() {
+  const type = useCustomCardStore((s) => s.card.cardType) as CreatorCardType;
+  const reset = useCustomCardStore((s) => s.reset);
+  return (
+    <GlassButton
+      type="button"
+      size="icon"
+      blur={false}
+      aria-label="Reset"
+      title="Reset"
+      onClick={() => reset(type)}
+      className="size-9 shrink-0 max-sm:min-h-9 max-sm:min-w-9"
+    >
+      <FontAwesomeIcon icon={faArrowRotateLeft} />
+    </GlassButton>
+  );
+}
+
+/** One form with all inputs of the card type, Save at its end (no sections, human 2026-12-31). */
+export function CustomCardEditor({ saving }: { saving: CustomCardSave }) {
+  const card = useCustomCardStore((s) => s.card);
+  const number = useCustomCardStore((s) => s.number);
+  return (
+    <GlassPanel glare={false} role="form" aria-label="Card editor">
+      {/* The panel wraps its children in one div: the spacing needs its own. */}
+      <div className="flex flex-col gap-3 p-4 max-sm:p-3">
+        <CardFields card={card} />
+        <EffectFields card={card} />
+        <ArtFields />
+        <div className="flex items-center justify-end gap-3 max-sm:flex-col max-sm:items-stretch">
+          {number && (
+            <p data-testid="custom-card-editing" className="mr-auto text-xs text-neutral-300">
+              Editing <span className="font-semibold text-white">{number}</span>. Saving replaces it
+              and it needs an admin&apos;s approval again.
+            </p>
+          )}
+          <CustomCardSaveButton saving={saving} />
+        </div>
+      </div>
+    </GlassPanel>
   );
 }

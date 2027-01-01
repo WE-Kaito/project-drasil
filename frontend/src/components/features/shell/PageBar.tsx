@@ -13,6 +13,8 @@ export interface PageBarProps {
   title?: string;
   /** Back target; first-level pages go home. */
   to?: string;
+  /** Replaces the back navigation (a view switch on the same route: the custom card editor). */
+  onBack?: () => void;
   /**
    * Replaces the decoded title in the centre column (e.g. the deck editor's name input); the page
    * then renders its own (visually hidden) `h1`. Pinned bars keep the title at the left edge and
@@ -47,7 +49,14 @@ const TAB_EDGE =
  * oscillate. The wrapper is click-through; the 12px under the stuck bar is transparent. ADR-021 notes this
  * sticky bar as the one accepted glass overlap.
  */
-export function PageBar({ title, to = '/', center, children, pinned = false }: PageBarProps) {
+export function PageBar({
+  title,
+  to = '/',
+  onBack,
+  center,
+  children,
+  pinned = false,
+}: PageBarProps) {
   const navigate = useNavigate();
   const sentinel = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -187,7 +196,7 @@ export function PageBar({ title, to = '/', center, children, pinned = false }: P
                 size="icon"
                 aria-label="Back"
                 className="size-9 shrink-0 max-sm:min-h-9 max-sm:min-w-9"
-                onClick={() => void navigate(to)}
+                onClick={() => (onBack ? onBack() : void navigate(to))}
               >
                 <FontAwesomeIcon icon={faArrowLeft} />
               </GlassButton>

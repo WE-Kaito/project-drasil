@@ -1,10 +1,45 @@
+import { FALLBACK_CARD } from '@drasil/shared';
 import { expect, test, type Page } from '@playwright/test';
 
 const SHOTS = process.env.E2E_SHOTS;
 const ART = '/backgrounds/digital-bg.jpg';
 const tamer = { id: 'u1', discordId: '1', displayName: 'Tamer', avatarId: 'pteromon' };
 
-async function open(page: Page) {
+const json = (body: unknown, status = 200) => ({
+  status,
+  contentType: 'application/json',
+  body: JSON.stringify(body),
+});
+
+/** A saved Tamer card as `GET /mine` lists it. */
+const savedCard = (number: string, over: Record<string, unknown> = {}, approved = false) => ({
+  number,
+  card: {
+    ...FALLBACK_CARD,
+    uniqueCardNumber: number,
+    cardNumber: number,
+    name: `Saved ${number}`,
+    cardType: 'Tamer',
+    color: ['Blue'],
+    playCost: 3,
+    imgUrl: `/api/custom-cards/image/${number}?v=1`,
+    ...over,
+  },
+  art: { x: 0, y: 0, scale: 100 },
+  artUrl: ART,
+  approved,
+  createdAt: '2026-12-31T10:00:00.000Z',
+  updatedAt: '2026-12-31T10:00:00.000Z',
+});
+
+/** The page's list view with the own cards `cards`. */
+async function openList(page: Page, cards: ReturnType<typeof savedCard>[] = [], max = 10) {
+  await page.route('**/api/custom-cards/image/**', (route) =>
+    route.fulfill({ path: 'public/cards/token.jpg' }),
+  );
+  await page.route('**/api/custom-cards/mine', (route) =>
+    route.fulfill(json({ cards, count: cards.length, max })),
+  );
   await page.route('**/api/me', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tamer) }),
   );
@@ -14,6 +49,17 @@ async function open(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Custom Card' })).toBeVisible();
 }
 
+const newCard = (page: Page) => page.getByRole('button', { name: 'New custom card' });
+const pageBar = (page: Page) => page.getByRole('navigation', { name: 'Page' });
+const editorForm = (page: Page) => page.getByRole('form', { name: 'Card editor' });
+
+/** The editor with a new card (list view, then the plus tile). */
+async function open(page: Page) {
+  await openList(page);
+  await newCard(page).click();
+  await expect(editorForm(page)).toBeVisible();
+}
+
 const preview = (page: Page) => page.getByTestId('custom-card');
 const tab = (page: Page, name: string) =>
   page.getByRole('tablist', { name: 'Card type' }).getByRole('tab', { name });
@@ -21,10 +67,10 @@ const tab = (page: Page, name: string) =>
 /** The details pane under the preview (the app's `CardDetails` for the draft). */
 const details = (page: Page) => page.getByTestId('custom-card-details');
 
-/** Restarts with the sample card of `type` (tab + the Card panel's "New …" button). */
+/** Restarts with the sample card of `type` (tab + Reset). */
 async function sample(page: Page, type: string) {
   await tab(page, type).click();
-  await page.getByRole('button', { name: /^New / }).click();
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
 }
 
 test.describe('custom card creator', () => {
@@ -66,12 +112,13 @@ test.describe('custom card creator', () => {
     await expect(page.getByTestId('custom-card-dp')).toHaveCount(0);
     await expect(page.getByTestId('custom-card-level')).toHaveCount(0);
     await expect(page.getByTestId('custom-card-type-label')).toHaveText('TAMER');
-    // the Digimon's inherited effect does not carry over: plain Tamer frame (human 2026-11-16)
+    // the Tamer sample has no inherited effect: plain Tamer frame
     await expect(preview(page)).toHaveAttribute('data-frame', 'tamer');
     await expect(details(page)).not.toContainText('DP:');
     await expect(details(page)).not.toContainText('This Digimon gets +1000 DP');
 
     await tab(page, 'Digi-Egg').click();
+    await expect(page.getByTestId('custom-card-type-label')).toHaveText('DIGI-EGG');
     await expect(page.getByTestId('custom-card-cost')).toHaveCount(0);
     await expect(page.getByTestId('custom-card-cost-egg')).toHaveCount(1);
     await expect(preview(page)).toHaveAttribute('data-frame', 'egg');
@@ -178,15 +225,155 @@ test.describe('custom card creator', () => {
     await expect(details(page)).not.toContainText('ACE-');
   });
 
-  test('"New" restarts with the sample of the current type', async ({ page }) => {
+  test('Reset is an icon in the page bar and restarts the current type', async ({ page }) => {
     await open(page);
+    await expect(page.getByRole('button', { name: /^New / })).toHaveCount(0);
+    const reset = pageBar(page).getByRole('button', { name: 'Reset', exact: true });
+    await expect(reset).toHaveText('');
+    await expect(reset).toHaveAttribute('title', 'Reset');
+    await expect(reset.locator('svg')).toHaveAttribute('data-icon', 'arrow-rotate-left');
     await page.getByLabel('Name', { exact: true }).fill('Changed');
-    await page.getByRole('button', { name: 'New Digimon' }).click();
+    await reset.click();
     await expect(page.getByTestId('custom-card-name')).toHaveText('Greymon');
+    // nothing was asked, but the edits can be brought back
+    await page.getByTestId('custom-card-discarded').getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByTestId('custom-card-name')).toHaveText('Changed');
+    await expect(page.getByTestId('custom-card-discarded')).toHaveCount(0);
+  });
+
+  test('a type change resets the draft for that type', async ({ page }) => {
+    await open(page);
+    // an untouched draft: no Undo
     await tab(page, 'Tamer').click();
-    await page.getByRole('button', { name: 'New Tamer' }).click();
     await expect(page.getByTestId('custom-card-name')).toHaveText('Tai Kamiya');
-    await expect(details(page)).toContainText('Tai Kamiya');
+    await expect(page.getByTestId('custom-card-discarded')).toHaveCount(0);
+    await page.getByLabel('Name', { exact: true }).fill('Changed');
+    await page.getByLabel('Colour 1').selectOption('Blue');
+    await page.getByLabel('Art image URL').fill(ART);
+    await tab(page, 'Option').click();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Giga Destroyer');
+    await expect(page.getByLabel('Colour 1')).toHaveValue('Red');
+    await expect(page.getByLabel('Art image URL')).toHaveValue('');
+    await expect(page.getByTestId('custom-card-discarded')).toBeVisible();
+  });
+
+  test('page bar of the editor: Back left, the type centred, Reset right; no title', async ({
+    page,
+  }) => {
+    await open(page);
+    const bar = pageBar(page);
+    await expect(bar.getByRole('heading')).toHaveCount(0);
+    await expect(bar.getByRole('button', { name: 'Save' })).toHaveCount(0);
+    // every label on one line
+    const heights = await bar
+      .getByRole('tab')
+      .locator('span')
+      .evaluateAll((spans) =>
+        spans.map((el) => (el as unknown as { offsetHeight: number }).offsetHeight),
+      );
+    expect(new Set(heights).size).toBe(1);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      const types = (await bar.getByRole('tablist', { name: 'Card type' }).boundingBox())!;
+      const back = (await bar.getByRole('button', { name: 'Back' }).boundingBox())!;
+      const reset = (await bar.getByRole('button', { name: 'Reset' }).boundingBox())!;
+      // the pill moves in by a transform: its settled place
+      const pill = (await bar.locator('> div').last().boundingBox())!;
+      const middle = pill.y + pill.height / 2;
+      expect(Math.abs(types.y + types.height / 2 - middle)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(reset.y + reset.height / 2 - middle)).toBeLessThanOrEqual(1.5);
+      // space-between: Back at the left end, Reset at the right end, the type in the middle
+      expect(back.x - pill.x).toBeLessThan(24);
+      expect(pill.x + pill.width - (reset.x + reset.width)).toBeLessThan(24);
+      expect(
+        Math.abs(types.x + types.width / 2 - (pill.x + pill.width / 2)),
+        `type centred at ${width}`,
+      ).toBeLessThanOrEqual(1.5);
+      expect(types.x).toBeGreaterThanOrEqual(back.x + back.width);
+      expect(types.x + types.width).toBeLessThanOrEqual(reset.x);
+    }
+  });
+
+  test('one form: no section headings, traits between colours and rarity', async ({ page }) => {
+    await open(page);
+    const form = editorForm(page);
+    await expect(form.getByRole('heading')).toHaveCount(0);
+    for (const text of ['Card', 'Stats', 'Effects', 'Art'])
+      await expect(form.getByText(text, { exact: true })).toHaveCount(0);
+    const top = async (label: string) =>
+      (await page.getByLabel(label, { exact: true }).boundingBox())!.y;
+    expect(await top('Traits')).toBeGreaterThan(await top('Colour 1'));
+    expect(await top('Rarity')).toBeGreaterThan(await top('Traits'));
+    // stats, effects and art sit in the same form
+    for (const label of ['DP', 'Main effect', 'Art image URL'])
+      await expect(form.getByLabel(label, { exact: true })).toBeVisible();
+  });
+
+  test('three colour slots for every card type', async ({ page }) => {
+    await open(page);
+    for (const type of ['Digimon', 'Dual', 'Digi-Egg', 'Tamer', 'Option']) {
+      await tab(page, type).click();
+      await expect(page.getByLabel(/^Colour \d$/)).toHaveCount(3);
+    }
+  });
+
+  test('the add button: a framed plus between two lines, the whole row clickable', async ({
+    page,
+  }) => {
+    await open(page);
+    await expect(page.getByText('Digivolve conditions', { exact: true })).toBeVisible();
+    await expect(page.getByText('share one circle')).toHaveCount(0);
+    const add = page.getByRole('button', { name: 'Add digivolve condition' });
+    const rows = page.getByTestId('digivolve-row');
+    const row = (await rows.last().boundingBox())!;
+    const box = (await add.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(row.y + row.height);
+    expect(Math.abs(box.x - row.x)).toBeLessThan(1);
+    expect(Math.abs(box.width - row.width)).toBeLessThan(1);
+    const plus = (await add.locator('svg').boundingBox())!;
+    expect(Math.abs(plus.x + plus.width / 2 - (box.x + box.width / 2))).toBeLessThan(1);
+    // the block is narrower than the form; its colour select is at most half as wide as a
+    // full-size select of the form (human 2026-12-31)
+    const stage = (await page.getByLabel('Stage').boundingBox())!;
+    const colour = (await page.getByLabel('Condition 1 colour').boundingBox())!;
+    expect(colour.width).toBeLessThanOrEqual(stage.width / 2 + 1);
+    expect(colour.width).toBeGreaterThan(90);
+    expect(row.width).toBeLessThan(stage.width * 2);
+    // the plus sits in a square framed like the row's remove button
+    const frame = add.locator('[data-frame]');
+    const square = (await frame.boundingBox())!;
+    const remove = (await page.getByRole('button', { name: 'Remove condition 1' }).boundingBox())!;
+    expect(square.width).toBe(square.height);
+    expect(square.width).toBe(remove.width);
+    expect(Math.abs(square.x + square.width / 2 - (box.x + box.width / 2))).toBeLessThan(1);
+    await expect(frame).toHaveCSS('border-top-width', '1px');
+    await expect(frame).toHaveCSS('border-top-style', 'solid');
+    await expect(frame).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+    // one button, no nested one
+    await expect(add.locator('button')).toHaveCount(0);
+    const lines = add.locator('[data-line]');
+    await expect(lines).toHaveCount(2);
+    const left = (await lines.first().boundingBox())!;
+    const right = (await lines.last().boundingBox())!;
+    for (const line of [left, right]) {
+      expect(line.height).toBe(1);
+      expect(Math.abs(line.y + 0.5 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
+    }
+    expect(left.x + left.width).toBeLessThan(square.x);
+    expect(right.x).toBeGreaterThan(square.x + square.width);
+    expect(Math.abs(left.x - box.x)).toBeLessThan(1);
+    expect(Math.abs(right.x + right.width - (box.x + box.width))).toBeLessThan(1);
+    // clicks at both line ends count
+    await add.click({ position: { x: 3, y: box.height / 2 } });
+    await expect(rows).toHaveCount(2);
+    if (SHOTS)
+      await page.getByTestId('digivolve-rows').screenshot({ path: `${SHOTS}/add-condition.png` });
+    await add.click({ position: { x: box.width - 3, y: box.height / 2 } });
+    await expect(rows).toHaveCount(3);
+    await add.click();
+    // the server's limit
+    await expect(rows).toHaveCount(4);
+    await expect(add).toBeDisabled();
   });
 
   test('the special digivolve bubble is painted above the art', async ({ page }) => {
@@ -219,6 +406,184 @@ test.describe('custom card creator', () => {
     await page.keyboard.press('ArrowRight');
     await expect(page.getByTestId('custom-card-art')).toHaveCSS('--art-scale', '1.05');
   });
+
+  test('the art controls are off until a valid image URL is entered', async ({ page }) => {
+    await open(page);
+    const controls = page.getByTestId('custom-card-art-controls');
+    const sliders = ['Art horizontal position', 'Art vertical position', 'Art zoom'];
+    const buttons = ['Rotate art left', 'Rotate art right', 'Reset position'];
+    const expectOff = async () => {
+      await expect(controls).toHaveAttribute('data-disabled', 'true');
+      for (const name of sliders) {
+        const slider = page.getByRole('slider', { name });
+        await expect(slider).toHaveAttribute('aria-disabled', 'true');
+        await expect(slider).toHaveAttribute('tabindex', '-1');
+      }
+      for (const name of buttons) await expect(page.getByRole('button', { name })).toBeDisabled();
+    };
+    await expectOff();
+    // text that is no URL, and a URL that is no image
+    await page.getByLabel('Art image URL').fill('greymon');
+    await expectOff();
+    await page.getByLabel('Art image URL').fill('/no-such-image.jpg');
+    await expectOff();
+    await page.getByLabel('Art image URL').fill(ART);
+    await expect(controls).toHaveAttribute('data-disabled', 'false');
+    for (const name of sliders)
+      await expect(page.getByRole('slider', { name })).toHaveAttribute('aria-disabled', 'false');
+    for (const name of buttons) await expect(page.getByRole('button', { name })).toBeEnabled();
+    await page.getByRole('button', { name: 'Rotate art right' }).click();
+    await expect(page.getByTestId('custom-card-art-rotation')).toHaveText('90°');
+    // without the URL they are off again
+    await page.getByLabel('Art image URL').fill('');
+    await expectOff();
+  });
+
+  test("Save is the form's main button: aquamarine and larger than the others", async ({
+    page,
+  }) => {
+    await open(page);
+    const save = page.getByTestId('custom-card-save');
+    await expect(save).toHaveCSS('border-top-color', 'rgba(127, 255, 212, 0.7)');
+    await expect(save).toHaveCSS('background-image', /127, 255, 212/);
+    const box = (await save.boundingBox())!;
+    const reset = (await page.getByRole('button', { name: 'Reset position' }).boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThan(reset.height);
+    if (SHOTS) {
+      await save.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${SHOTS}/save-and-art-controls.png` });
+    }
+  });
+
+  test('rotate left / right turns the art, which still covers the card', async ({ page }) => {
+    await open(page);
+    await page.getByLabel('Art image URL').fill(ART);
+    const img = page.getByTestId('custom-card-art').locator('img');
+    const card = (await preview(page).boundingBox())!;
+    const left = page.getByRole('button', { name: 'Rotate art left' });
+    const right = page.getByRole('button', { name: 'Rotate art right' });
+    const degrees = page.getByTestId('custom-card-art-rotation');
+    const expectCovers = async () => {
+      const box = (await img.boundingBox())!;
+      for (const key of ['x', 'y', 'width', 'height'] as const)
+        expect(Math.abs(box[key] - card[key]), key).toBeLessThan(1);
+    };
+    await right.click();
+    await expect(degrees).toHaveText('90°');
+    await expect(img).toHaveCSS('rotate', '90deg');
+    await expectCovers();
+    await right.click();
+    await expect(img).toHaveCSS('rotate', '180deg');
+    await expectCovers();
+    if (SHOTS) await preview(page).screenshot({ path: `${SHOTS}/art-180.png` });
+    await right.click();
+    await expect(img).toHaveCSS('rotate', '270deg');
+    await expectCovers();
+    await right.click();
+    await expect(degrees).toHaveText('0°');
+    await left.click();
+    await expect(degrees).toHaveText('270°');
+    if (SHOTS) await preview(page).screenshot({ path: `${SHOTS}/art-270.png` });
+    // the offset stays in card axes
+    await page.getByRole('slider', { name: 'Art horizontal position' }).focus();
+    await page.keyboard.press('ArrowRight');
+    const moved = (await img.boundingBox())!;
+    expect(moved.x).toBeGreaterThan(card.x);
+    expect(Math.abs(moved.y - card.y)).toBeLessThan(1);
+    await page.getByRole('button', { name: 'Reset position' }).click();
+    await expect(degrees).toHaveText('0°');
+  });
+});
+
+test.describe('list view (human 2026-12-31)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('lists the own cards; Edit opens the editor on the same route, Back returns', async ({
+    page,
+  }) => {
+    await openList(page, [savedCard('CUSTOM-002'), savedCard('CUSTOM-001', {}, true)]);
+    const cards = page.getByTestId('my-custom-card');
+    await expect(cards).toHaveCount(2);
+    await expect(page.getByTestId('my-custom-card-status')).toHaveText(['Pending', 'Approved']);
+    await expect(page.getByTestId('my-custom-cards-quota')).toHaveText('2 / 10');
+    // no editor, no preview here
+    await expect(editorForm(page)).toHaveCount(0);
+    await expect(preview(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit CUSTOM-001' }).click();
+    await expect(page).toHaveURL(/\/custom-card$/);
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Saved CUSTOM-001');
+    await expect(page.getByTestId('custom-card-editing')).toContainText('Editing CUSTOM-001');
+    await expect(page.getByTestId('my-custom-cards')).toHaveCount(0);
+    await pageBar(page).getByRole('button', { name: 'Back' }).click();
+    await expect(cards).toHaveCount(2);
+    await expect(page).toHaveURL(/\/custom-card$/);
+    // nothing was edited: no draft to continue; Back from the list goes home
+    await expect(page.getByTestId('custom-card-draft')).toHaveCount(0);
+    await pageBar(page).getByRole('button', { name: 'Back' }).click();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test('an edited draft survives Back; New replaces it with Undo', async ({ page }) => {
+    await open(page);
+    await page.getByLabel('Name', { exact: true }).fill('Half done');
+    await pageBar(page).getByRole('button', { name: 'Back' }).click();
+    const draft = page.getByTestId('custom-card-draft');
+    await expect(draft).toContainText('Half done');
+    await draft.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Half done');
+    await pageBar(page).getByRole('button', { name: 'Back' }).click();
+    await newCard(page).click();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Greymon');
+    await page.getByTestId('custom-card-discarded').getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Half done');
+  });
+
+  test('at the limit the new-card tile is disabled', async ({ page }) => {
+    await openList(page, [savedCard('CUSTOM-001')], 1);
+    await expect(newCard(page)).toBeDisabled();
+  });
+
+  test('a saved card with four colours loads and renders, three slots', async ({ page }) => {
+    await openList(page, [savedCard('CUSTOM-001', { color: ['Red', 'Blue', 'Green', 'Black'] })]);
+    await page.getByRole('button', { name: 'Edit CUSTOM-001' }).click();
+    await expect(page.getByTestId('custom-card-band')).toHaveAttribute('data-colors', '4');
+    await expect(page.getByLabel(/^Colour \d$/)).toHaveCount(3);
+    await expect(page.getByTestId('custom-card-colors-hint')).toContainText('keeps the first 3');
+  });
+
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
+    test(`list and editor fit ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openList(page, [
+        savedCard('CUSTOM-003', { name: 'A Custom Card With A Very Long Name Indeed' }),
+        savedCard('CUSTOM-001', {}, true),
+      ]);
+      const overflow = () =>
+        page.evaluate<number>(
+          'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+        );
+      await expect(newCard(page)).toBeVisible();
+      expect(await overflow()).toBeLessThanOrEqual(0);
+      await page.waitForTimeout(800); // the title's decode animation
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/list-${width}.png`, fullPage: true });
+      await page.getByRole('button', { name: 'Edit CUSTOM-003' }).click();
+      await page.getByRole('button', { name: 'Reset', exact: true }).click();
+      await tab(page, 'Digimon').click();
+      expect(await overflow()).toBeLessThanOrEqual(0);
+      // the bar's controls stay inside the bar
+      const reset = (await page.getByRole('button', { name: 'Reset', exact: true }).boundingBox())!;
+      expect(reset.x + reset.width).toBeLessThanOrEqual(width);
+      await page.waitForTimeout(300);
+      if (SHOTS) {
+        await page.screenshot({ path: `${SHOTS}/editor-${width}.png` });
+        await page.screenshot({ path: `${SHOTS}/editor-${width}-full.png`, fullPage: true });
+      }
+    });
+  }
 });
 
 /** Computed font family of an element (runs in the page; the specs have no DOM types). */
@@ -360,12 +725,6 @@ test.describe('number, credit and Save (ADR-090)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   const ART_URL = 'https://images.example.com/art.png';
-  const json = (body: unknown, status = 200) => ({
-    status,
-    contentType: 'application/json',
-    body: JSON.stringify(body),
-  });
-
   /** Mocks the art check; returns the request bodies it saw. */
   async function mockVerify(page: Page, answer: { status?: number; body: unknown }) {
     const seen: unknown[] = [];
@@ -411,7 +770,7 @@ test.describe('number, credit and Save (ADR-090)', () => {
     await expect(page.getByLabel('Card number')).toHaveCount(0);
     await expect(page.getByTestId('custom-card-number')).toHaveText('CUSTOM-XXX');
     await expect(details(page)).toContainText('CUSTOM-XXX');
-    // the number survives a type switch and "New"
+    // the number survives a type switch and Reset
     await sample(page, 'Tamer');
     await expect(page.getByTestId('custom-card-number')).toHaveText('CUSTOM-XXX');
   });
@@ -435,17 +794,14 @@ test.describe('number, credit and Save (ADR-090)', () => {
     await expect(page.getByLabel('Illustrator', { exact: true })).toHaveValue('Kenji');
   });
 
-  test('Save sits on the right inside the page bar', async ({ page }) => {
+  test('Save sits under the whole form', async ({ page }) => {
     await open(page);
-    const bar = page.getByRole('navigation', { name: 'Page' });
-    const save = bar.getByRole('button', { name: 'Save' });
-    await expect(save).toBeVisible();
-    const barBox = (await bar.locator('> div').last().boundingBox())!;
-    const saveBox = (await save.boundingBox())!;
-    const title = (await bar.getByRole('heading', { level: 1 }).boundingBox())!;
-    expect(saveBox.x).toBeGreaterThan(title.x + title.width);
-    expect(barBox.x + barBox.width - (saveBox.x + saveBox.width)).toBeLessThan(24);
-    if (SHOTS) await bar.screenshot({ path: `${SHOTS}/save-page-bar.png` });
+    const save = page.getByRole('button', { name: 'Save' });
+    const box = (await save.boundingBox())!;
+    const last = (await page.getByRole('button', { name: 'Reset position' }).boundingBox())!;
+    const effect = (await page.getByLabel('Main effect', { exact: true }).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(last.y + last.height);
+    expect(box.y).toBeGreaterThan(effect.y + effect.height);
   });
 
   test('Save without an image URL: no check, saved as CUSTOM-001 (ADR-091)', async ({ page }) => {
@@ -540,7 +896,7 @@ test.describe('layouts', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
     const column = (await page.getByTestId('custom-card-window').boundingBox())!;
-    const editor = (await page.getByRole('heading', { name: 'Card', exact: true }).boundingBox())!;
+    const editor = (await editorForm(page).boundingBox())!;
     expect(editor.y).toBeGreaterThan(column.y + column.height);
     await expect(details(page)).toContainText('Greymon');
     const scrollWidth = await page.evaluate(
@@ -556,7 +912,7 @@ test.describe('layouts', () => {
     await page.setViewportSize({ width: 844, height: 390 });
     await open(page);
     const column = (await page.getByTestId('custom-card-window').boundingBox())!;
-    const editor = (await page.getByRole('heading', { name: 'Card', exact: true }).boundingBox())!;
+    const editor = (await editorForm(page).boundingBox())!;
     expect(editor.x).toBeGreaterThan(column.x + column.width);
     expect(column.y + column.height).toBeLessThanOrEqual(390);
     const scrollWidth = await page.evaluate(
@@ -612,8 +968,9 @@ test.describe('screenshots', () => {
     await preview(page).screenshot({ path: `${SHOTS}/card-three-colours.png` });
     // dual card (Digimon/Option) with its Option side and a rule text
     await tab(page, 'Dual').click();
+    await page.getByLabel('Colour 2').selectOption('Blue');
+    await page.getByLabel('Colour 3').selectOption('Yellow');
     await page.getByRole('switch', { name: 'Rule text' }).click();
-    await page.getByRole('switch', { name: 'Dual (Option side)' }).click();
     await expect(page.getByTestId('custom-card-dual')).toBeVisible();
     await expect(page.getByTestId('custom-card-arts')).toContainText('Arts Digivolve');
     await preview(page).screenshot({ path: `${SHOTS}/card-dual.png` });
@@ -632,7 +989,7 @@ test.describe('screenshots', () => {
       ['Dual', 'sample-dual'],
     ] as const) {
       await tab(page, type).click();
-      await page.getByRole('button', { name: /^New / }).click();
+      await page.getByRole('button', { name: 'Reset', exact: true }).click();
       await page.waitForTimeout(100);
       await preview(page).screenshot({ path: `${SHOTS}/card-${file}.png` });
     }
@@ -648,7 +1005,7 @@ test.describe('corner crops', () => {
     await open(page);
     for (const type of ['Digimon', 'Option', 'Tamer', 'Digi-Egg', 'Dual'] as const) {
       await tab(page, type).click();
-      await page.getByRole('button', { name: /^New / }).click();
+      await page.getByRole('button', { name: 'Reset', exact: true }).click();
       await page.waitForTimeout(150);
       const box = (await preview(page).boundingBox())!;
       const name = type.toLowerCase().replace(/[^a-z]/g, '');

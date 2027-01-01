@@ -20,3 +20,9 @@ async function fetchMe(): Promise<Me> {
 export function useMe() {
   return useQuery({ queryKey: meQueryKey, queryFn: fetchMe, retry: false, staleTime: 30_000 });
 }
+
+/** The current user is an admin and not banned (ADR-083); false while the session is loading. */
+export function useIsAdmin(): boolean {
+  const { data: me } = useMe();
+  return !!me && !me.banned && me.isAdmin;
+}

@@ -170,7 +170,7 @@ const detailsSwitch = (scope: Page | ReturnType<Page['getByRole']>) =>
 test.describe('desktop', () => {
   test('starter deck: name pill, stats, sorted stacks with counts', async ({ page }) => {
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     await expect(page.getByRole('heading', { level: 1, name: 'Gallantmon' })).toBeVisible();
     await expect(page.getByTestId('deck-name')).toHaveCount(0);
     await expect(page.getByTestId('stat-main')).toHaveText('50 / 50');
@@ -231,7 +231,7 @@ test.describe('desktop', () => {
 
   test('empty frame without a card; image and details side by side', async ({ page }) => {
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     const panel = details(page);
     const stacksBefore = await page.getByTestId('deck-stacks').boundingBox();
     // Nothing hovered or selected: frame and separator only, both boxes empty.
@@ -262,7 +262,7 @@ test.describe('desktop', () => {
 
   test('separator drag persists the split', async ({ page }) => {
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     await page.getByAltText('Gallantmon ST7-09').first().click();
     const handle = separator(page);
     await expect(handle).toHaveAttribute('aria-valuenow', '50');
@@ -300,7 +300,7 @@ test.describe('desktop', () => {
 
   test('hover shows a card in the details panel, click keeps it', async ({ page }) => {
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     const panel = details(page);
     const gallantmon = page.getByAltText('Gallantmon ST7-09').first();
     const agumon = page.getByAltText('Card BT1-009 BT1-009').first();
@@ -339,7 +339,7 @@ test.describe('desktop', () => {
     page,
   }) => {
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     const stack = page.getByTestId('deck-stack').first();
     const copies = stack.locator('[data-copy]');
     await expect(copies).toHaveCount(4);
@@ -386,7 +386,7 @@ test.describe('desktop', () => {
 
   test('keyword pill tooltip on hover and focus, with Rulings link', async ({ page }) => {
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     await page.getByAltText('Gallantmon ST7-09').first().click();
     await page.mouse.move(5, 5);
 
@@ -417,7 +417,7 @@ test.describe('desktop', () => {
 
   test('view only: no editing controls', async ({ page }) => {
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     await expect(page.getByTestId('deck-stack')).toHaveCount(16);
     for (const name of [/save/i, /delete/i, /^\+$/, /^−$/, /search/i]) {
       await expect(page.getByRole('button', { name })).toHaveCount(0);
@@ -447,20 +447,16 @@ test.describe('desktop', () => {
     await loggedIn(page);
     await page.goto('/decks/someone-elses');
     await expect(page.getByRole('alert')).toHaveText('Deck not found');
-    await page.goto('/decks/starter-nope');
-    await expect(page.getByRole('alert')).toHaveText('Deck not found');
   });
 
   test('deck panel actions open the deck view; back returns to the list', async ({ page }) => {
     await loggedIn(page);
-    // the starter decks sit one slide right of My Decks on /decks (human 2026-11-11)
-    await page.goto('/decks');
-    await page.getByRole('button', { name: 'Show starter decks' }).click();
+    await page.goto('/starter-decks');
     await page.getByRole('button', { name: `See ${GALLANTMON_DECK}` }).click();
-    await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
+    await expect(page).toHaveURL(/\/starter-decks\/gallantmon$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Gallantmon' })).toBeVisible();
     await page.getByRole('button', { name: 'Back' }).click();
-    await expect(page).toHaveURL(/\/decks$/);
+    await expect(page).toHaveURL(/\/starter-decks$/);
 
     await page.goto('/decks');
     await page.getByRole('button', { name: 'Open Own Deck' }).click();
@@ -470,7 +466,7 @@ test.describe('desktop', () => {
 
 test.describe('page bar title', () => {
   // /playground (pinned game shell) keeps its title at the left edge: covered in game-test.spec.ts.
-  for (const path of ['/profile', '/game', '/decks', '/decks/starter-gallantmon']) {
+  for (const path of ['/profile', '/game', '/decks', '/starter-decks/gallantmon']) {
     test(`centred on ${path}`, async ({ page }) => {
       await loggedIn(page);
       await page.goto(path);
@@ -496,7 +492,7 @@ test.describe('page bar title', () => {
       // Home first so Digicode is loaded and the decode runs on the client-side navigation.
       await page.goto('/');
       await page.waitForFunction(`document.fonts.check("16px 'Digicode'")`);
-      await page.evaluate(`history.pushState({}, '', '/decks/starter-gallantmon');
+      await page.evaluate(`history.pushState({}, '', '/starter-decks/gallantmon');
         dispatchEvent(new PopStateEvent('popstate'))`);
       const title = page.getByRole('heading', { level: 1, name: GALLANTMON_DECK });
       await expect(title).toBeVisible();
@@ -545,7 +541,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     await expect(page.getByTestId('deck-stack')).toHaveCount(16);
     const area = page.getByTestId('deck-stacks');
     const box = await page.getByTestId('deck-window').boundingBox();
@@ -564,7 +560,7 @@ for (const viewport of [
 
 test('desktop: deck window fills its column, no fixed max height', async ({ page }) => {
   await loggedIn(page);
-  await page.goto('/decks/starter-gallantmon');
+  await page.goto('/starter-decks/gallantmon');
   await expect(page.getByTestId('deck-stack')).toHaveCount(16);
   const window = page.getByTestId('deck-window');
   await expect(window).toHaveCSS('max-height', 'none');
@@ -582,7 +578,7 @@ test('1920×1080: eight stack columns fit at max width, window inside its column
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await loggedIn(page);
-  await page.goto('/decks/starter-gallantmon');
+  await page.goto('/starter-decks/gallantmon');
   const stacks = page.getByTestId('deck-stack');
   await expect(stacks).toHaveCount(16);
   const tops = await stacks.evaluateAll((els) =>
@@ -605,7 +601,7 @@ test('1280×800: fewer columns, the window stays inside its column, no overflow'
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await loggedIn(page);
-  await page.goto('/decks/starter-gallantmon');
+  await page.goto('/starter-decks/gallantmon');
   await expect(page.getByTestId('deck-stack')).toHaveCount(16);
   const section = (await page.getByRole('region', { name: 'Deck' }).boundingBox())!;
   const window = (await page.getByTestId('deck-window').boundingBox())!;
@@ -622,7 +618,7 @@ test('1280×800: fewer columns, the window stays inside its column, no overflow'
 
 test('deck window: title-bar stats and frame, unblurred content area', async ({ page }) => {
   await loggedIn(page);
-  await page.goto('/decks/starter-gallantmon');
+  await page.goto('/starter-decks/gallantmon');
   const window = page.getByTestId('deck-window');
   const stats = window.getByTestId('deck-stats');
   await expect(stats).toBeVisible();
@@ -650,7 +646,7 @@ test('deck window: title-bar stats and frame, unblurred content area', async ({ 
 
 test('sort buttons cycle neutral → desc → asc → neutral; one key at a time', async ({ page }) => {
   await loggedIn(page);
-  await page.goto('/decks/starter-gallantmon');
+  await page.goto('/starter-decks/gallantmon');
   const stacks = page.getByTestId('deck-stack');
   await expect(stacks).toHaveCount(16);
   const order = () => stacks.evaluateAll((els) => els.map((el) => el.getAttribute('data-card')));
@@ -703,7 +699,7 @@ test('desktop: details column reaches the screen bottom, page does not scroll, i
   page,
 }) => {
   await loggedIn(page);
-  await page.goto('/decks/starter-gallantmon');
+  await page.goto('/starter-decks/gallantmon');
   await expect(page.getByTestId('deck-stack')).toHaveCount(16);
   const viewport = page.viewportSize()!;
   const column = await details(page).boundingBox();
@@ -741,7 +737,7 @@ test.describe('phone', () => {
 
   test('full-width stacks box, compact one-row stats bar without level chart', async ({ page }) => {
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     await expect(page.getByTestId('deck-stack')).toHaveCount(16);
     const bar = page.getByTestId('deck-stats');
     await expect(bar.getByRole('img', { name: 'Level distribution' })).toHaveCount(0);
@@ -775,7 +771,7 @@ test.describe('phone', () => {
 
   test('no details column; tapping a card opens the details dialog', async ({ page }) => {
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     await expect(page.getByTestId('deck-stack')).toHaveCount(16);
     await expect(details(page)).toBeHidden();
 
@@ -843,7 +839,7 @@ test.describe('landscape phone 667×375', () => {
     page,
   }) => {
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     await expect(page.getByTestId('deck-stack')).toHaveCount(16);
     await page.getByAltText('Gallantmon ST7-09').first().click();
     const dialog = page.getByRole('dialog', { name: 'Gallantmon' });
@@ -925,7 +921,7 @@ test.describe('deck window title bar: format icons and marquee', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     await expect(page.getByTestId('deck-stack')).toHaveCount(16);
     const allowed = GALLANTMON_STARTER.allowedFormats as string[];
     const icons = formatIcons(page);
@@ -1040,7 +1036,7 @@ test.describe('deck window title bar: format icons and marquee', () => {
     }) => {
       await page.setViewportSize({ width, height: 800 });
       await loggedIn(page);
-      await page.goto('/decks/starter-gallantmon');
+      await page.goto('/starter-decks/gallantmon');
       await expect(page.getByTestId('deck-stack')).toHaveCount(16);
       const stats = page.getByTestId('deck-stats');
       await expect(stats).toHaveAttribute('data-overflow', 'true');
@@ -1084,7 +1080,7 @@ test.describe('deck window title bar: format icons and marquee', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 390, height: 800 });
     await loggedIn(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     await expect(page.getByTestId('deck-stack')).toHaveCount(16);
     const stats = page.getByTestId('deck-stats');
     await expect(stats).toHaveAttribute('data-overflow', 'true');

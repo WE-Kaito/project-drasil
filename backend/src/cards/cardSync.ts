@@ -8,6 +8,7 @@ import {
   UPSTREAM_EXTRA_CARDS_URLS,
   mapUpstreamCard,
 } from './mapUpstreamCard';
+import { isOfferedCard } from './offeredCards';
 
 export const SYNC_TIMEOUT_MS = 30_000;
 /** A card list older than this is refetched. */
@@ -164,7 +165,8 @@ export async function syncCards(deps: SyncDeps): Promise<SyncResult> {
       deps.log.info('cards: upstream unchanged');
       return 'unchanged';
     }
-    const mapped = mapAll(bodies.flatMap(parseList), deps.log);
+    // only the cards we serve: of the Alysion list the starter decks' cards (`isOfferedCard`)
+    const mapped = mapAll(bodies.flatMap(parseList), deps.log).filter(isOfferedCard);
     if (mapped.length === 0) throw new Error('upstream list has no valid cards');
     await deps.db.saveCards(mapped, { fetchedAt: now, sourceHash, count: mapped.length });
     setCards([...(getCards() ?? []), ...mapped]);
@@ -201,7 +203,8 @@ export function syncIfStale(deps: SyncDeps): Promise<unknown> {
  */
 export function startCardSync(deps: SyncDeps): void {
   const boot = async () => {
-    const stored = await deps.db.loadCards();
+    // rows stored before the Alysion rule stay in the table; they are left out here
+    const stored = (await deps.db.loadCards()).filter(isOfferedCard);
     if (stored.length > 0) setCards(stored.map(withCurrentFields));
     deps.log.info(`cards: loaded ${stored.length} cards from the database`);
     if (stored.length > 0 && predatesMapping(await deps.db.getSyncState())) {

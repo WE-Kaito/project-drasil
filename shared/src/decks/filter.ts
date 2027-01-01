@@ -84,26 +84,35 @@ export interface GroupedOption {
   group: OptionGroup;
 }
 
+/**
+ * Every attribute of the card list (old select, plus what newer sets brought; checked against
+ * upstream 2026-12-31, human request: "NO DATA" and the appmon "Entertainment" added). Upstream's
+ * one "Ultimate" (BT24-075) is a data slip there, no attribute.
+ */
 export const ATTRIBUTES: readonly GroupedOption[] = [
-  ...['Data', 'Free', 'Unknown', 'Variable', 'Vaccine', 'Virus'].map((value) => ({
+  ...['Data', 'Free', 'NO DATA', 'Unknown', 'Variable', 'Vaccine', 'Virus'].map((value) => ({
     value,
     group: 'default' as const,
   })),
-  ...['Game', 'God', 'Life', 'Navi', 'Social', 'System', 'Tool'].map((value) => ({
+  ...['Entertainment', 'Game', 'God', 'Life', 'Navi', 'Social', 'System', 'Tool'].map((value) => ({
     value,
     group: 'appmon' as const,
   })),
 ];
 
+/**
+ * Every stage (upstream `form`) of the card list (old select, plus what newer sets brought;
+ * checked against upstream 2026-12-31, human request: "Unknown" and "Unknown/Appmon" added).
+ * Upstream's one "Virus" (EX3-011) is a data slip there, no stage.
+ */
 export const STAGES: readonly GroupedOption[] = [
   ...['In-Training', 'Rookie', 'Champion', 'Ultimate', 'Mega', 'Armor Form', 'Hybrid'].map(
     (value) => ({ value, group: 'default' as const }),
   ),
-  ...['Appmon', 'Stnd./Appmon', 'Sup./Appmon', 'Ult./Appmon', 'God/Appmon'].map((value) => ({
-    value,
-    group: 'appmon' as const,
-  })),
-  ...['D-Reaper', 'Eater'].map((value) => ({ value, group: 'other' as const })),
+  ...['Appmon', 'Stnd./Appmon', 'Sup./Appmon', 'Ult./Appmon', 'God/Appmon', 'Unknown/Appmon'].map(
+    (value) => ({ value, group: 'appmon' as const }),
+  ),
+  ...['D-Reaper', 'Eater', 'Unknown'].map((value) => ({ value, group: 'other' as const })),
 ];
 
 export const PLAY_COSTS: readonly number[] = [...Array.from({ length: 17 }, (_, i) => i), 20];
@@ -177,6 +186,23 @@ export function buildSearchIndex(cards: readonly Card[]): SearchIndex {
     alt: card.uniqueCardNumber.includes('_P') || card.uniqueCardNumber.includes('-E'),
     custom: isCustomCardId(card.uniqueCardNumber),
   }));
+}
+
+/**
+ * The traits the indexed cards declare, each once, A–Z: the options of the deckbuilder's trait
+ * search (human 2026-12-31). Compared like the filter (trimmed, case-insensitive); the first
+ * spelling in list order is the one offered.
+ */
+export function searchTraits(index: SearchIndex): string[] {
+  const byKey = new Map<string, string>();
+  for (const { card } of index) {
+    for (const raw of card.digiType) {
+      const trait = raw.trim();
+      const key = trait.toUpperCase();
+      if (trait !== '' && !byKey.has(key)) byKey.set(key, trait);
+    }
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
 }
 
 /** True when nothing narrows the list (alt arts on, custom cards off, everything else unset). */

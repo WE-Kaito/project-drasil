@@ -1,35 +1,20 @@
 import { faFloppyDisk, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  CUSTOM_CARD_ERROR_TEXT,
   NSFW_CLASSES,
   NSFW_REJECT_THRESHOLD,
   PROHIBITED_NSFW_CLASSES,
   type NsfwPrediction,
 } from '@drasil/shared';
-import { useEffect, useId, useState } from 'react';
-import {
-  CustomCardRequestFailed,
-  customCardErrorText,
-  useMyCustomCards,
-  useSaveCustomCard,
-  useVerifyCustomCardImage,
-  verifyImageErrorText,
-} from '../../../data/customCards';
-import { useMe } from '../../../data/useMe';
+import { useEffect, useId } from 'react';
+import { cn } from '@/lib/utils';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassDialog } from '../../atoms/GlassDialog';
 import { GlassPanel } from '../../atoms/GlassPanel';
-import { renderCardImage } from './cardImageRender';
+import { FILLED } from '../game/end/RematchButton';
 import { overflowMessage } from './customCardModel';
 import { useCustomCardStore } from './customCardStore';
-
-/** Feedback after a Save press that did not end in the warning dialog. */
-type Notice = { tone: 'ok' | 'error'; text: string; scores?: NsfwPrediction[] } | null;
-
-const NOTICE_MS = 5000;
-/** Longer when the scores are shown, so they can be read (tuning readout, human 2026-11-16). */
-const SCORES_NOTICE_MS = 15000;
+import type { CustomCardSave } from './useCustomCardSave';
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
@@ -52,134 +37,92 @@ function NsfwScores({ scores }: { scores: readonly NsfwPrediction[] }) {
   );
 }
 
-/** Shown while the Save button works. */
-type Phase = 'checking' | 'saving' | null;
-
-/**
- * "Save" in the /custom-card page bar (ADR-090 / ADR-091). With an art URL the server's art check
- * runs first: rejected → the warning dialog (the server has filed a SYSTEM report); a failed
- * check → its error text; accepted → the checked art comes back as a data URL. Then the card is
- * rendered to an image (`renderCardImage`) and saved: a new card is created (and, now that its
- * number is known, rendered with it and saved once more), an opened one replaced (which resets
- * its approval). The notice names the number; the NSFW score readout stays (tuning, human
- * 2026-11-16). A rejection of the rendered image by the server also opens the warning dialog.
- */
-export function CustomCardSaveButton() {
-  const verify = useVerifyCustomCardImage();
-  const saveCard = useSaveCustomCard();
-  const mine = useMyCustomCards();
-  const me = useMe().data;
-  const creator = me && !me.banned ? me.displayName : null;
-  const [phase, setPhase] = useState<Phase>(null);
-  const [rejected, setRejected] = useState(false);
-  const [rejectedScores, setRejectedScores] = useState<NsfwPrediction[]>([]);
-  const [notice, setNotice] = useState<Notice>(null);
-  const titleId = useId();
+/** "Save" under the form (human 2026-12-31; before: in the page bar). */
+export function CustomCardSaveButton({ saving: { phase, save } }: { saving: CustomCardSave }) {
   // A text that does not fit the card blocks saving (ADR-092); the hint sits at its field.
   const tooLong = useCustomCardStore((s) => s.overflow[0] ?? null);
+  return (
+    <GlassButton
+      type="button"
+      blur={false}
+      data-testid="custom-card-save"
+      aria-busy={phase !== null}
+      disabled={phase !== null || tooLong !== null}
+      title={tooLong ? overflowMessage(tooLong) : undefined}
+      icon={
+        <FontAwesomeIcon
+          icon={faFloppyDisk}
+          className={phase !== null ? 'animate-pulse' : undefined}
+        />
+      }
+      onClick={save}
+      // The form's one main action (human 2026-12-31): aquamarine on the button itself and a size
+      // above the form's other buttons. The edge with `!`: the Lightswind `dark:` border would
+      // otherwise keep it white.
+      className={cn(
+        FILLED.aquamarine,
+        'h-11 shrink-0 border-[rgb(127_255_212/0.7)]! px-7 text-base font-bold max-sm:w-full',
+      )}
+    >
+      {phase === 'checking' ? 'Checking…' : phase === 'saving' ? 'Saving…' : 'Save'}
+    </GlassButton>
+  );
+}
 
+/** How long a replaced draft can be brought back. */
+const UNDO_MS = 8000;
+
+/** "Undo" after a reset, type change, "New" or "Edit" that replaced unsaved edits. */
+function DiscardedNotice({ onUndo }: { onUndo: () => void }) {
+  const discarded = useCustomCardStore((s) => s.discarded);
+  const undoDiscard = useCustomCardStore((s) => s.undoDiscard);
+  const clearDiscarded = useCustomCardStore((s) => s.clearDiscarded);
   useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), notice.scores ? SCORES_NOTICE_MS : NOTICE_MS);
+    if (!discarded) return;
+    const timer = setTimeout(clearDiscarded, UNDO_MS);
     return () => clearTimeout(timer);
-  }, [notice]);
+  }, [discarded, clearDiscarded]);
+  if (!discarded) return null;
+  return (
+    <GlassPanel
+      blur={false}
+      tone="dark"
+      role="status"
+      data-testid="custom-card-discarded"
+      className="pointer-events-auto w-auto max-w-full rounded-2xl text-sm"
+    >
+      <div className="flex items-center gap-3 px-4 py-2 text-neutral-100">
+        <p>Your unsaved changes were discarded.</p>
+        <button
+          type="button"
+          onClick={() => {
+            undoDiscard();
+            onUndo();
+          }}
+          className="shrink-0 cursor-pointer rounded-[4px] px-1 font-semibold text-sky-200 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-sky-300 max-sm:min-h-11"
+        >
+          Undo
+        </button>
+      </div>
+    </GlassPanel>
+  );
+}
 
-  async function save() {
-    if (phase !== null) return;
-    setNotice(null);
-    // Stored text is tidy (trimmed, no empty lines) even when a field still has focus.
-    useCustomCardStore.getState().tidyTexts();
-    const { card, art, number, overflow } = useCustomCardStore.getState();
-    if (overflow.length > 0) {
-      setNotice({ tone: 'error', text: overflowMessage(overflow[0]!) });
-      return;
-    }
-    if (number === null && mine.data && mine.data.count >= mine.data.max) {
-      setNotice({ tone: 'error', text: CUSTOM_CARD_ERROR_TEXT.card_limit });
-      return;
-    }
-    if (card.name.trim() === '') {
-      setNotice({ tone: 'error', text: 'Give the card a name first.' });
-      return;
-    }
-    const url = card.imgUrl.trim();
-    let artSrc = '';
-    let scores: NsfwPrediction[] | undefined;
-    if (url) {
-      setPhase('checking');
-      let result;
-      try {
-        result = await verify.mutateAsync(url);
-      } catch (error) {
-        setNotice({ tone: 'error', text: verifyImageErrorText(error) });
-        setPhase(null);
-        return;
-      }
-      if (!result.accepted) {
-        setRejectedScores(result.predictions);
-        setRejected(true);
-        setPhase(null);
-        return;
-      }
-      artSrc = result.artDataUrl ?? '';
-      scores = result.predictions;
-    }
-    setPhase('saving');
-    try {
-      const body = async (draft: typeof card) => ({
-        card: draft,
-        art,
-        artUrl: url || null,
-        image: await renderCardImage({ card: draft, art, artSrc, creator }),
-      });
-      let saved = await saveCard.mutateAsync({ number, body: await body(card) });
-      if (number === null) {
-        // The first image shows the placeholder number: render once more with the real one.
-        useCustomCardStore.getState().setNumber(saved.number);
-        const numbered = useCustomCardStore.getState().card;
-        saved = await saveCard.mutateAsync({ number: saved.number, body: await body(numbered) });
-      }
-      setNotice({
-        tone: 'ok',
-        text: `Saved as ${saved.number}. An admin has to approve it before it can be used.`,
-        scores,
-      });
-    } catch (error) {
-      if (error instanceof CustomCardRequestFailed && error.code === 'nsfw') {
-        // The rendered card was rejected (its scores are the server's; the art passed).
-        setRejectedScores([]);
-        setRejected(true);
-      } else {
-        setNotice({ tone: 'error', text: customCardErrorText(error) });
-      }
-    } finally {
-      setPhase(null);
-    }
-  }
-
+/** The creator's toasts (save result, Undo) and the warning dialog, in the list and the editor. */
+export function CustomCardFeedback({
+  saving: { notice, rejected, rejectedScores, dismissRejected },
+  onUndo,
+}: {
+  saving: CustomCardSave;
+  onUndo: () => void;
+}) {
+  const titleId = useId();
   return (
     <>
-      <GlassButton
-        blur={false}
-        size="sm"
-        data-testid="custom-card-save"
-        aria-busy={phase !== null}
-        disabled={phase !== null || tooLong !== null}
-        title={tooLong ? overflowMessage(tooLong) : undefined}
-        icon={
-          <FontAwesomeIcon
-            icon={faFloppyDisk}
-            className={phase !== null ? 'animate-pulse' : undefined}
-          />
-        }
-        onClick={() => void save()}
-        className="h-9 shrink-0 max-sm:min-h-9"
-      >
-        {phase === 'checking' ? 'Checking…' : phase === 'saving' ? 'Saving…' : 'Save'}
-      </GlassButton>
-      {notice && (
-        // Bottom-centred like the update toast: dark glass without blur (one glass layer).
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex justify-center px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      {/* Bottom-centred like the update toast: dark glass without blur (one glass layer). */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex flex-col items-center gap-2 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <DiscardedNotice onUndo={onUndo} />
+        {notice && (
           <GlassPanel
             blur={false}
             tone="dark"
@@ -195,11 +138,11 @@ export function CustomCardSaveButton() {
               {notice.scores && <NsfwScores scores={notice.scores} />}
             </div>
           </GlassPanel>
-        </div>
-      )}
+        )}
+      </div>
       <GlassDialog
         open={rejected}
-        onClose={() => setRejected(false)}
+        onClose={dismissRejected}
         labelledBy={titleId}
         header={
           <h2 id={titleId} className="flex items-center gap-2 pl-2 text-base font-semibold">
@@ -220,7 +163,7 @@ export function CustomCardSaveButton() {
             </p>
             {rejectedScores.length > 0 && <NsfwScores scores={rejectedScores} />}
             <div className="flex justify-center">
-              <GlassButton blur={false} size="sm" onClick={() => setRejected(false)}>
+              <GlassButton blur={false} size="sm" onClick={dismissRejected}>
                 Understood
               </GlassButton>
             </div>

@@ -91,7 +91,7 @@ function DisplayNameForm({ current }: { current: string }) {
 }
 
 /**
- * "Use Discord avatar" (ADR-065): locked (disabled, with the unlock hint) below 100 wins unless
+ * "Use Discord avatar" (ADR-065): locked (disabled, with the unlock hint) below 25 wins unless
  * an admin; saves at once through the same mutation as the other profile fields.
  */
 function DiscordAvatarOption({ me }: { me: MeUser }) {

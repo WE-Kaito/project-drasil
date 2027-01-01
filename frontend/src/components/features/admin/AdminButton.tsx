@@ -16,7 +16,7 @@ import { faGavel } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useState } from 'react';
 import { useSetBanned } from '../../../data/admin';
-import { useMe } from '../../../data/useMe';
+import { useIsAdmin } from '../../../data/useMe';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassPanel } from '../../atoms/GlassPanel';
 import { ConfirmUserDialog, type ConfirmUserAction } from '../friends/ConfirmUserDialog';
@@ -33,8 +33,7 @@ const outsidePress = (event: MouseEvent) =>
  * layer over the page there).
  */
 export function AdminButton({ className }: { className?: string }) {
-  const { data: me } = useMe();
-  const isAdmin = !!me && !me.banned && me.isAdmin;
+  const isAdmin = useIsAdmin();
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmUserAction | null>(null);
   const [status, setStatus] = useState<string | null>(null);

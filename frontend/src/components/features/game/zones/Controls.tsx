@@ -34,8 +34,10 @@ const HEX = '[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]';
  *   unclipped wrapper `span` (a filter on the clipped element would be clipped with it).
  * Widths compress with the bar's container width (floor 14 px), so 390 px still is one row.
  *
- * From 1600 px wide (outside compact) the bar keeps a right padding of card height − card width
- * (human 2026-10-26: 36 px at 90×126, 32 px at 81×113); narrower desktops get none.
+ * The bar keeps a left padding of up to the difference between the board's left and right columns
+ * beside the battle area (`--mem-shift-max`, game.css), so it is centred on the battle area; the
+ * padding only takes room the hexagons do not need at full size, down to 0 (human 2027-01-01;
+ * before: card height − card width from 1600 px wide, none below).
  *
  * Not in compact landscape: the board shows `CompactMemoryBar` there.
  */
@@ -46,11 +48,12 @@ export function MemoryBar() {
   const spectator = useGameSession((s) => s.spectator);
   const { sendAction } = useGameRelay();
   return (
-    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] order-1 flex-1 self-stretch [@media(min-width:1600px)_and_(min-height:600px)]:pl-[calc(var(--card-h)-var(--card-w))]">
+    <div className="@container flex h-10 min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] order-1 flex-1 self-stretch pl-[clamp(0px,calc(100%-var(--mem-full)),var(--mem-shift-max))]">
       <div
         role="group"
         aria-label="Memory"
-        className="mx-auto flex shrink-0 flex-nowrap items-center justify-center gap-px [--mem-h:38px] [--mem-w:max(14px,min(calc(var(--mem-h)*1.155),calc((100cqw-20px)/21)))] [--mem-f:calc(min(calc(var(--mem-h)*0.74),calc(var(--mem-w)*0.8))-2px)]"
+        data-memory-axis
+        className="mx-auto flex shrink-0 flex-nowrap items-center justify-center gap-px [--mem-w:max(14px,min(calc(var(--mem-h)*1.155),calc((100cqw-20px)/21)))] [--mem-f:calc(min(calc(var(--mem-h)*0.74),calc(var(--mem-w)*0.8))-2px)]"
       >
         {MEMORY_VALUES.map((v) => {
           const side = v > 0 ? 'mine' : v === 0 ? 'zero' : 'theirs';
@@ -241,7 +244,7 @@ function PassTurnConfirm({
   );
 }
 
-/** PASS TURN's label: one line (human 2026-11-12); compact turns it vertical. */
+/** PASS TURN's label: one line (human 2026-11-12). Compact has its own button (`CompactPassButton`). */
 function PassTurnLabel({ className }: { className: string }) {
   return (
     <span data-testid="pass-turn-label" className={cn('whitespace-nowrap', className)}>
@@ -254,8 +257,8 @@ function PassTurnLabel({ className }: { className: string }) {
  * UNSUSPEND ALL outside compact (human 2026-11-06, divergence #96): on top of the own breeding
  * column, where the phase button was — its box exactly (height, width, radius, border, font), in a
  * mint tone (`--unsuspend-*`, tokens.css). In every other phase on my turn the same box holds PASS
- * TURN in goldenrod (`--pass-turn-*`, #126). Otherwise an invisible placeholder of the same box
- * keeps the column's layout from shifting.
+ * TURN in a dim grey-blue (`--pass-turn-*`, #126; goldenrod until human 2027-01-01). Otherwise an
+ * invisible placeholder of the same box keeps the column's layout from shifting.
  */
 export function UnsuspendAllSlot() {
   const { mode, unsuspendAll, passTurn, confirm } = useTurnSlot();
@@ -306,27 +309,12 @@ export function UnsuspendAllSlot() {
  * Compact landscape only: the legacy UnsuspendAllButton, vertical, anchored right of the phase
  * button on the table plane (human 2026-11-15, #136; before: above it), both centred on the same
  * line, 0.5 px apart since the side column lost half a card (#139; first 4 px; absolute, so the
- * phase button never moves). Unchanged by #96. In every other
- * phase on my turn PASS TURN takes the same place (#126): the phase button's compact shape in
- * goldenrod, its one line vertical.
+ * phase button never moves). Unchanged by #96. PASS TURN stood in the same place (#126) until it
+ * became a small round button beside the phase button's lower half (`CompactPassButton`, human
+ * 2027-01-01).
  */
 export function UnsuspendAllButton() {
-  const { mode, unsuspendAll, passTurn, confirm } = useTurnSlot();
-  if (mode === 'pass')
-    return (
-      <>
-        <button
-          type="button"
-          data-testid="pass-turn"
-          aria-label="Pass turn"
-          onClick={passTurn}
-          className="absolute top-1/2 left-[28.5px] flex min-h-32 w-[28px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-2 border-(--pass-turn-border) bg-black/60 bg-(image:--pass-turn-tint) px-0 py-2 font-awsum leading-none text-[ghostwhite] shadow-(--pass-turn-glow) transition-[filter] duration-150 [text-shadow:0_0_3px_black] hover:brightness-125"
-        >
-          <PassTurnLabel className="text-[12px] [writing-mode:vertical-rl]" />
-        </button>
-        <PassTurnConfirm {...confirm} />
-      </>
-    );
+  const { mode, unsuspendAll } = useTurnSlot();
   if (mode !== 'unsuspend') return null;
   return (
     <GlassButton
@@ -338,5 +326,37 @@ export function UnsuspendAllButton() {
     >
       UNSUSPEND ALL
     </GlassButton>
+  );
+}
+
+/**
+ * Compact landscape only: PASS TURN as a small round button on the table plane, right of the
+ * phase button in its lower half (towards the player), absolute like UNSUSPEND ALL, so the phase
+ * button never moves (human 2027-01-01: "a regular circular round button aligned absolute and also
+ * skewed with the rest right from the phase button but on the lower half towards the player … normal
+ * horizontal label … 8px … about 32 px wide"; "and not yellow font"). 32 px, the label "PASS" in one
+ * horizontal 8 px line, white; the edge and glow a dim grey-blue like the breeding pane
+ * (`--pass-round-*`). Before: a vertical goldenrod button in UNSUSPEND ALL's place (#126 / #136),
+ * then for a day a pull tab below the chat tab. Shown like before: on my turn outside the
+ * unsuspend prompt, once the game runs; with memory left it asks first.
+ */
+export function CompactPassButton() {
+  const { mode, passTurn, confirm } = useTurnSlot();
+  if (mode !== 'pass') return null;
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="pass-turn"
+        aria-label="Pass turn"
+        onClick={passTurn}
+        className="absolute top-3/4 left-[30px] flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-(--pass-round-border) bg-black/60 p-0 font-awsum text-[8px] leading-none text-[ghostwhite] shadow-(--pass-round-glow) transition-[filter] duration-150 [text-shadow:0_0_3px_black] hover:brightness-125"
+      >
+        <span data-testid="pass-turn-label" className="whitespace-nowrap">
+          PASS
+        </span>
+      </button>
+      <PassTurnConfirm {...confirm} />
+    </>
   );
 }

@@ -12,6 +12,7 @@ import {
   TARGET_HIGHLIGHT_CLEAR_MS,
   shuffledOrder,
 } from '../../src/colyseus/localRelay';
+import type { GameRelay } from '../../src/colyseus/relayTypes';
 import { CATALOG, setupAction } from './helpers';
 
 const catalog = (id: string) => CATALOG.get(id);
@@ -34,11 +35,11 @@ describe('LocalRelay', () => {
     expect([...o].sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, i) => i));
   });
 
-  it('boots: setup → security → solo opponent set up → starting player → hand → mulligan prompt, sequenced from 1', () => {
+  it('boots: setup → security → solo opponent set up → starting player → hand → game in progress, sequenced from 1', () => {
     const { relay, log } = started();
     expect(log.map((a) => [a.type, a.seat])).toEqual([
       ['setup', 0],
-      // security first, before the hand and the mulligan (divergence #124)
+      // security first, before the hand (divergence #124)
       ['dealSecurity', 0],
       ['setup', 1],
       ['dealStartingHand', 1],
@@ -49,7 +50,8 @@ describe('LocalRelay', () => {
     ]);
     expect(log.map((a) => a.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     const s = relay.getSnapshot().state;
-    expect(s.bootStage).toBe(2);
+    expect(log.at(-1)).toMatchObject({ type: 'setBootStage', stage: 3 });
+    expect(s.bootStage).toBe(3);
     expect(s.turn).toBe(0);
     expect(s.players[0].hand).toHaveLength(5);
     expect(s.players[0].security).toHaveLength(5);
@@ -70,28 +72,27 @@ describe('LocalRelay', () => {
     expect(p1.eggDeck).toHaveLength(own.egg.length);
     expect(p1.deck).toHaveLength(own.deck.length - 5);
     expect(p1.battleArea.map((st) => st.cards[0]!.cardId)).toEqual([BLANK_TOKEN_ID]);
-    // the opponent never mulligans and never gets security, also not by the own decision
-    relay.decideMulligan(false);
-    const after = relay.getSnapshot().state;
-    expect(after.players[0].security).toHaveLength(5);
-    expect(after.players[1].security).toHaveLength(0);
+    expect(relay.getSnapshot().state.players[0].security).toHaveLength(5);
   });
 
-  it('mulligan NO only starts; YES reshuffles hand + deck first; security stays (divergence #124)', () => {
-    const a = started();
-    a.relay.decideMulligan(false);
-    expect(a.log.slice(8).map((x) => x.type)).toEqual(['setBootStage']);
-    expect(a.relay.getSnapshot().state).toMatchObject({ bootStage: 3, phase: 'BREEDING', turn: 0 });
-    const b = started();
-    const security = b.relay.getSnapshot().state.players[0].security;
-    b.relay.decideMulligan(true);
-    expect(b.log.slice(8).map((x) => x.type)).toEqual(['mulligan', 'setBootStage']);
-    expect(b.relay.getSnapshot().state.players[0].security).toBe(security);
+  it('never asks for a mulligan (#170): in progress after the start, a decision changes nothing', () => {
+    const { relay, log } = started();
+    const before = relay.getSnapshot();
+    expect(before.state).toMatchObject({ bootStage: 3, phase: 'BREEDING', turn: 0 });
+    // `GameRelay.decideMulligan` is the online room's business
+    const asRelay: GameRelay = relay;
+    asRelay.decideMulligan(true);
+    asRelay.decideMulligan(false);
+    expect(log).toHaveLength(8);
+    expect(relay.getSnapshot().seq).toBe(before.seq);
+    expect(relay.getSnapshot().state).toBe(before.state);
+    // playable right away
+    relay.sendAction({ type: 'nextPhase', seat: 0 });
+    expect(relay.getSnapshot().state.phase).toBe('MAIN');
   });
 
   it('resolves randomness and ids into client actions; drops rejected and foreign-seat actions', () => {
     const { relay, log } = started();
-    relay.decideMulligan(false);
     relay.sendAction({ type: 'shuffle', seat: 0, zone: 'deck' });
     const shuffle = log.at(-1) as Extract<ServerAction, { type: 'shuffle' }>;
     expect(shuffle.order).toHaveLength(10);
@@ -107,7 +108,6 @@ describe('LocalRelay', () => {
 
   it('a choose-mode batch is one sequenced broadcast; a bad batch none', () => {
     const { relay, log } = started();
-    relay.decideMulligan(false);
     const hand = relay.getSnapshot().state.players[0].hand.map((c) => c.uid);
     const n = log.length;
     const lastSeq = log.at(-1)!.seq;
@@ -126,7 +126,6 @@ describe('LocalRelay', () => {
 
   it('draw in DRAW → nextPhase after 920 ms', () => {
     const { relay, log } = started();
-    relay.decideMulligan(false);
     relay.sendAction({ type: 'nextPhase', seat: 0 }); // BREEDING → MAIN
     relay.sendAction({ type: 'setMemory', seat: 0, value: -1 });
     relay.sendAction({ type: 'nextPhase', seat: 0 }); // pass → solo opponent
@@ -143,7 +142,6 @@ describe('LocalRelay', () => {
 
   it('passTurn (#126): the opponent gets 3 memory, the solo opponent plays and passes back', () => {
     const { relay, log } = started();
-    relay.decideMulligan(false);
     relay.sendAction({ type: 'passTurn', seat: 0 }); // from BREEDING, memory 0
     expect(log.at(-1)).toMatchObject({ type: 'passTurn', seat: 0 });
     expect(relay.getSnapshot().state).toMatchObject({ turn: 1, memory: -3 });
@@ -153,7 +151,6 @@ describe('LocalRelay', () => {
 
   it('clears indicators after 3.5 s and effect highlights after 2.6 s', () => {
     const { relay } = started();
-    relay.decideMulligan(false);
     const [a, b] = relay.getSnapshot().state.players[0].hand;
     relay.sendAction({
       type: 'addIndicator',
@@ -172,7 +169,6 @@ describe('LocalRelay', () => {
 
   it('a target highlight ("Target Card", #77) clears after 3.5 s, the effect one keeps its own timer', () => {
     const { relay } = started();
-    relay.decideMulligan(false);
     const [a, b] = relay.getSnapshot().state.players[0].hand;
     relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'target' });
     relay.sendAction({ type: 'addHighlight', seat: 0, cardId: b!.uid, kind: 'effect' });
@@ -184,7 +180,6 @@ describe('LocalRelay', () => {
 
   it('re-triggering an effect at 1.5 s restarts its full 2.6 s; the first timer clears nothing', () => {
     const { relay } = started();
-    relay.decideMulligan(false);
     const [a] = relay.getSnapshot().state.players[0].hand;
     const add = { type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' } as const;
     relay.sendAction(add);
@@ -200,7 +195,6 @@ describe('LocalRelay', () => {
 
   it('a new effect on another card gets its own full timer; the old one clears nothing', () => {
     const { relay, log } = started();
-    relay.decideMulligan(false);
     const [a, b] = relay.getSnapshot().state.players[0].hand;
     relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' });
     vi.advanceTimersByTime(1000);
@@ -216,12 +210,10 @@ describe('LocalRelay', () => {
 
   it('a new game cancels the pending clears of the old one', () => {
     const { relay, log } = started();
-    relay.decideMulligan(false);
     const [a] = relay.getSnapshot().state.players[0].hand;
     relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' });
     const { deck, egg } = setupAction();
     relay.start({ seat: 0, deck, egg, catalog });
-    relay.decideMulligan(false);
     // the new game's highlight on the same uid would be cut by a leaked timer of the old one
     relay.sendAction({ type: 'addHighlight', seat: 0, cardId: a!.uid, kind: 'effect' });
     vi.advanceTimersByTime(EFFECT_HIGHLIGHT_CLEAR_MS - 1);
@@ -235,7 +227,6 @@ describe('LocalRelay', () => {
 
   it('stop cancels pending timers', () => {
     const { relay } = started();
-    relay.decideMulligan(false);
     const [a, b] = relay.getSnapshot().state.players[0].hand;
     relay.sendAction({
       type: 'addIndicator',

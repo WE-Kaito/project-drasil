@@ -18,10 +18,10 @@ import { HAND_SLOT } from './zones/Hand';
  * Legacy Mulligan prompt as a required decision (human 2026-10-24): during boot stage MULLIGAN a
  * modal shows the dealt starting hand face up ("Keep this hand?"); "Keep" = no mulligan,
  * "Mulligan" = reshuffle and redeal (existing relay flow, one decision per player). It cannot be
- * dismissed (Escape / backdrop). Local (`/playground`) it closes once the own decision dealt the
- * security; online (human 2026-11-04) it stays open after the own decision with "Waiting for
- * opponent…" instead of the buttons until both seats decided (`useMulliganPrompt`, from the
- * room's seat info). Spectators never see it. Rendered inside
+ * dismissed (Escape / backdrop). It stays open after the own decision (human 2026-11-04) with
+ * "Waiting for opponent…" instead of the buttons until both seats decided (`useMulliganPrompt`,
+ * from the room's seat info). Spectators never see it, and the playground never asks (human
+ * 2027-01-01, divergence #170). Rendered inside
  * `.game-board`, so the cards take the board's card size; they overlap like the hand when the
  * dialog is narrower than five cards. Clones (`register={false}`): the hand keeps the registry.
  */

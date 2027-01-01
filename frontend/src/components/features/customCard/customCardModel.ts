@@ -2,7 +2,7 @@ import { CARD_TYPES, type Card, type DigivolveCondition, type EffectToken } from
 
 /**
  * Pure helpers of the custom card creator (/custom-card): the editor state *is* a `Card`; these
- * build defaults per card type, switch types, normalise effect markup and derive what the
+ * build defaults per card type, normalise effect markup and derive what the
  * renderer needs. No React, no DOM.
  */
 
@@ -12,8 +12,12 @@ export type CreatorCardType = (typeof CARD_TYPES)[number];
 export const FRAME_COLORS = ['Red', 'Yellow', 'Green', 'Blue', 'Purple', 'Black', 'White'] as const;
 export type FrameColor = (typeof FRAME_COLORS)[number];
 
-/** Most colours one card can have (real cards: three; a fourth slot for customs). */
-export const MAX_COLORS = 4;
+/**
+ * Most colours the renderer paints. More than a card may have (`CUSTOM_CARD_COLORS_MAX`): four
+ * digivolve conditions can share one circle, and cards saved while four colours were allowed
+ * (before 2026-12-31) still render as they were.
+ */
+export const MAX_PAINTED_COLORS = 4;
 
 /** Digivolve condition colours: the card colours plus "All" (any colour). */
 export const CONDITION_COLORS = [...FRAME_COLORS, 'All'] as const;
@@ -250,7 +254,7 @@ export const BLANK_CARD: Card = {
   rarity: null,
 };
 
-/** A filled sample card per type: what the creator shows first and after "New". */
+/** A filled sample card per type: what a new card, Reset and a type change start from. */
 export function sampleCard(type: CreatorCardType): Card {
   const base = { ...BLANK_CARD, rarity: 'R' as const, illustrator: 'Your Name' };
   switch (type) {
@@ -315,42 +319,6 @@ export function sampleCard(type: CreatorCardType): Card {
   }
 }
 
-/**
- * Switches the card type: fields the new type cannot show are cleared (sections the type does not
- * offer, stats it has no input for), newly shown stats get a plausible default.
- */
-export function withCardType(card: Card, type: CreatorCardType): Card {
-  const traits = typeTraits(type);
-  const next: Card = { ...card, cardType: type };
-  const offered = new Set(sectionsFor(type).map((section) => section.id));
-  for (const section of SECTIONS) {
-    if (!offered.has(section.id) && sectionEnabled(next, section.id)) {
-      Object.assign(next, setSection(next, section.id, false));
-    }
-  }
-  // A Digimon's inherited effect is no Tamer/Option inherit (hybrid / X-Antibody): switching to
-  // Tamer or Option drops it, so the card gets the plain frame with the security box (human
-  // 2026-11-16). Switching between Tamer and Option keeps it.
-  const fromTamerOrOption = card.cardType === 'Tamer' || card.cardType === 'Option';
-  if ((type === 'Tamer' || type === 'Option') && !fromTamerOrOption) next.inheritedEffect = null;
-  next.optionCardEffect = offered.has('dual') || type === 'Option' ? card.optionCardEffect : null;
-  next.level = traits.level ? (card.level ?? (type === 'Digi-Egg' ? 2 : 3)) : null;
-  next.stage = traits.stage
-    ? (card.stage ?? (type === 'Digi-Egg' ? 'In-Training' : 'Rookie'))
-    : null;
-  // Digimon default to an attribute; eggs keep theirs (many have none).
-  const defaultAttribute = type === 'Digi-Egg' ? null : 'Vaccine';
-  next.attribute = traits.attribute ? (card.attribute ?? defaultAttribute) : null;
-  next.dp = traits.dp ? (card.dp ?? 3000) : null;
-  next.playCost = traits.playCost ? (card.playCost ?? 3) : null;
-  next.digivolveConditions = traits.digivolve
-    ? card.digivolveConditions.length > 0
-      ? card.digivolveConditions
-      : [{ color: card.color[0] ?? 'Red', cost: 1, level: Math.max(2, (next.level ?? 3) - 1) }]
-    : [];
-  return next;
-}
-
 /** ASCII `<Keyword>` becomes the data's full-width `＜Keyword＞`, so the keyword pills render. */
 export const normalizeMarkup = (text: string) => text.replace(/<([^<>\n]+)>/g, '＜$1＞');
 
@@ -384,12 +352,12 @@ export function digivolveCircles(conditions: readonly DigivolveCondition[]): Dig
   return circles;
 }
 
-/** Colours the frame can paint, in card order, at most `MAX_COLORS` (unknown names dropped). */
+/** Colours the frame can paint, in card order, at most `MAX_PAINTED_COLORS` (unknown names dropped). */
 export function frameColors(colors: readonly string[]): FrameColor[] {
   const known = colors.filter((c): c is FrameColor =>
     (FRAME_COLORS as readonly string[]).includes(c),
   );
-  return known.length > 0 ? known.slice(0, MAX_COLORS) : ['White'];
+  return known.length > 0 ? known.slice(0, MAX_PAINTED_COLORS) : ['White'];
 }
 
 /** Name size class of the band: long names shrink. */

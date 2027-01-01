@@ -6,6 +6,7 @@ import {
   DISCORD_AVATAR_URL,
   FIXTURE_DECK,
   SHOTS,
+  expectPlaygroundRunning,
   loggedIn,
   startGame,
   type DevGame,
@@ -102,13 +103,11 @@ test.describe('game end in /playground', () => {
     expect(kinds).toEqual(expect.arrayContaining(['indicator', 'finishingBlow', 'admitDefeat']));
     await page.screenshot({ path: `${SHOTS}/game-end-win-1440.png` });
 
-    // Rematch? restarts with the selected deck: fresh game, mulligan again, the rematch sound.
+    // Rematch? restarts with the selected deck: fresh game, no mulligan (#170), the rematch sound.
     await end.getByRole('button', { name: 'Rematch' }).click();
     await expect(end).toHaveCount(0);
-    const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
-    await expect(keep).toBeVisible();
+    await expectPlaygroundRunning(page);
     await expect.poll(() => played(page)).toContain('rematch');
-    await keep.getByRole('button', { name: 'Keep' }).click();
     await expect(page.getByTestId('opp-security-count')).toHaveText('0');
 
     // Surrender → Game Over (no fireball wait needed for the headline at the end). /playground has no
@@ -175,10 +174,7 @@ test.describe('game end in /playground', () => {
 
     // Rematch: a fresh game without a result, the marker is back.
     await page.getByRole('navigation', { name: 'Page' }).getByTestId('rematch-button').click();
-    await page
-      .getByRole('dialog', { name: 'Keep this hand?' })
-      .getByRole('button', { name: 'Keep' })
-      .click();
+    await expectPlaygroundRunning(page);
     const again = (await game(page)).hand[0]!.uid;
     await send(page, { type: 'moveCard', seat: 0, uid: again, to: { kind: 'newStack' } });
     await attack(again);

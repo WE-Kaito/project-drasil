@@ -1,6 +1,7 @@
 /**
  * Square-bracket words rendered as trait chips (old `HighlightedKeyWords.tsx` `isTrait`),
- * transcribed verbatim in the old order.
+ * transcribed verbatim in the old order. The highlighter also takes the card list's own traits
+ * (`cardTraits` below); this list stays for the words no card declares (the forms, "Aqua", …).
  */
 export const TRAITS: readonly string[] = [
   'Rookie',
@@ -230,3 +231,19 @@ export const TRAITS: readonly string[] = [
 const TRAIT_SET: ReadonlySet<string> = new Set(TRAITS);
 
 export const isTrait = (word: string) => TRAIT_SET.has(word);
+
+/**
+ * The traits a card list declares (upstream `type`, our `digiType`), exactly as spelled: the
+ * effect highlighter takes them besides the fixed list above, so the traits of newer sets are
+ * chips without the list being kept by hand (human 2026-12-31, divergence #159).
+ */
+export function cardTraits(cards: Iterable<{ digiType: readonly string[] }>): Set<string> {
+  const traits = new Set<string>();
+  for (const card of cards) {
+    for (const trait of card.digiType) {
+      const label = trait.trim();
+      if (label) traits.add(label);
+    }
+  }
+  return traits;
+}

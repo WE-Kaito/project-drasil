@@ -3,7 +3,8 @@
  * call `setHovered`/`setSelected` from their event handlers and never subscribe; only the details
  * panel and the mobile details dialog read it (plus the dialog's image/details toggle, kept per
  * session, not per card) with `useSyncExternalStore`. Like the old
- * `useGeneralStates` hover/selected pair, it is global and survives navigation.
+ * `useGeneralStates` hover/selected pair, it is global and survives navigation; a new game or
+ * the playground starts without a card, though (`clear`, human 2026-12-31).
  */
 export interface CardSelection {
   hoveredId: string | null;
@@ -50,6 +51,11 @@ export const cardSelectionStore = {
   setSelected(selectedId: string | null, selectedUid: string | null = null) {
     if (state.selectedId !== selectedId || state.selectedUid !== selectedUid)
       update({ ...state, selectedId, selectedUid });
+  },
+  /** No hovered and no selected card (a new game starts); the dialog's view choice stays. */
+  clear() {
+    if (state.hoveredId !== null || state.selectedId !== null)
+      update({ ...state, hoveredId: null, selectedId: null, hoveredUid: null, selectedUid: null });
   },
   setDetailsView(detailsView: CardSelection['detailsView']) {
     if (state.detailsView !== detailsView) update({ ...state, detailsView });

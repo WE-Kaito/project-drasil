@@ -23,7 +23,10 @@ export interface RelayStartOptions {
 export interface GameRelay {
   start(options: RelayStartOptions): void;
   sendAction(action: ClientAction): void;
-  /** Legacy `/mulligan:<bool>`: YES reshuffles hand + deck and redeals, then security is dealt. */
+  /**
+   * Legacy `/mulligan:<bool>`: YES reshuffles hand + deck and redeals. Online only: the local relay
+   * never asks (divergence #170) and ignores it.
+   */
   decideMulligan(wanted: boolean): void;
   onAction(listener: (action: ServerAction) => void): () => void;
   /**

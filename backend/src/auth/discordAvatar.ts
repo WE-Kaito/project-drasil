@@ -7,7 +7,7 @@ type AvatarUser = Pick<
   'discordId' | 'discordAvatar' | 'winsStandard' | 'winsStarter' | 'useDiscordAvatar'
 >;
 
-/** 100 wins (standard + starter) or an admin (`ADMIN_DISCORD_IDS`) unlock the option (ADR-065). */
+/** 25 wins (standard + starter) or an admin (`ADMIN_DISCORD_IDS`) unlock the option (ADR-065). */
 export const discordAvatarUnlocked = (user: AvatarUser) =>
   user.winsStandard + user.winsStarter >= DISCORD_AVATAR_UNLOCK_WINS ||
   isAdminDiscordId(user.discordId);

@@ -1,3 +1,5 @@
+import { STARTER_ID_PREFIX } from '../types/deck';
+
 /** One card id with its copy count. */
 export interface CardCount {
   card: string;
@@ -663,3 +665,11 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
     egg: [{ card: 'ST7-01', count: 4 }],
   },
 ];
+
+/** Route slug of a starter deck id (`starter-yukinamon` → `yukinamon`). */
+export const starterDeckSlug = (id: string): string =>
+  id.startsWith(STARTER_ID_PREFIX) ? id.slice(STARTER_ID_PREFIX.length) : id;
+
+/** The starter deck behind a route slug (`yukinamon`); `undefined` = no such deck. */
+export const starterDeckBySlug = (slug: string): StarterDeck | undefined =>
+  STARTER_DECKS.find((deck) => starterDeckSlug(deck.id) === slug);

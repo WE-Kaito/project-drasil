@@ -3,6 +3,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faChild, faDragon, faEgg, faImage, faMicrochip } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useCardTraits } from '../../../data/cardTraits';
 import { EffectText } from '../cards/EffectText';
 import {
   ACE_BOX,
@@ -127,7 +128,8 @@ const BOTTOM_TONES = `text-white data-[tone=dark]:text-black data-[tone=outlined
  * ordinary parentheses is set in italics (human 2026-12-07).
  */
 function Effect({ text }: { text: string }) {
-  return parenRuns(tokenizeEffect(text)).map((run, i) =>
+  const traits = useCardTraits();
+  return parenRuns(tokenizeEffect(text, traits)).map((run, i) =>
     run.italic ? (
       <span key={i} data-reminder className="italic">
         <EffectText tokens={run.tokens} />
@@ -319,17 +321,27 @@ function useArtVars(art: ArtView) {
   return ref;
 }
 
+/** The art's quarter turns (`ArtView.rotation`), clockwise. */
+const ART_TURN =
+  'data-[rotation=90]:rotate-90 data-[rotation=180]:rotate-180 data-[rotation=270]:rotate-270';
+
 function Art({ src, art, type }: { src: string; art: ArtView; type: string }) {
   const ref = useArtVars(art);
   return (
     <div ref={ref} data-testid="custom-card-art" className="absolute inset-0 overflow-hidden">
       {src ? (
-        <img
-          src={src}
-          alt=""
-          draggable={false}
-          className="size-full object-cover [transform:translate(var(--art-x),var(--art-y))_scale(var(--art-scale))]"
-        />
+        // Offset and zoom in card axes outside, the quarter turn inside (human 2026-12-31): turned
+        // sideways the image box is the card's box on its side (880 × 630, centred), so it still
+        // covers the whole card.
+        <div className="size-full [transform:translate(var(--art-x),var(--art-y))_scale(var(--art-scale))]">
+          <img
+            src={src}
+            alt=""
+            draggable={false}
+            data-rotation={art.rotation}
+            className={`size-full max-w-none object-cover data-[rotation=90]:absolute data-[rotation=90]:top-[125px] data-[rotation=90]:left-[-125px] data-[rotation=90]:h-[630px] data-[rotation=90]:w-[880px] data-[rotation=270]:absolute data-[rotation=270]:top-[125px] data-[rotation=270]:left-[-125px] data-[rotation=270]:h-[630px] data-[rotation=270]:w-[880px] ${ART_TURN}`}
+          />
+        </div>
       ) : (
         // Placeholder: the first colour fading into the dark, a large faint type icon.
         <div
@@ -347,9 +359,20 @@ function Art({ src, art, type }: { src: string; art: ArtView; type: string }) {
 /**
  * Crop of the art in the inherited box's square ("digivolution source"): card-creator's default
  * crop, x and y 40–50 % of the image, stretched into the box. Link: drawn into a 350 × 150 box
- * turned 90° clockwise (the inner box is that unrotated box, centred and rotated).
+ * turned 90° clockwise (the inner box is that unrotated box, centred and rotated). The image turns with
+ * the art's own rotation about its centre.
  */
-function EssThumb({ src, at, rotated }: { src: string; at: Rect; rotated: boolean }) {
+function EssThumb({
+  src,
+  at,
+  rotated,
+  rotation,
+}: {
+  src: string;
+  at: Rect;
+  rotated: boolean;
+  rotation: ArtView['rotation'];
+}) {
   const ref = usePlace<HTMLDivElement>(at);
   return (
     <div ref={ref} data-rotated={rotated} className={`${PLACED} group overflow-hidden`}>
@@ -358,7 +381,8 @@ function EssThumb({ src, at, rotated }: { src: string; at: Rect; rotated: boolea
           src={src}
           alt=""
           draggable={false}
-          className="absolute top-[-400%] left-[-400%] size-[1000%] max-w-none object-fill"
+          data-rotation={rotation}
+          className={`absolute top-[-400%] left-[-400%] size-[1000%] max-w-none object-fill ${ART_TURN}`}
         />
       </div>
     </div>
@@ -1142,11 +1166,7 @@ export function CustomCardPreview({
   const footer = footerBaseline(kind);
   const [rarityX, rarityY] = rarityCenter(kind, withTraits, card.rarity ?? '');
   const typeLabel =
-    card.cardType === 'Digimon/Option'
-      ? 'DIGIMON / OPTION'
-      : card.cardType === 'Digi-Egg'
-        ? null
-        : card.cardType.toUpperCase();
+    card.cardType === 'Digimon/Option' ? 'DIGIMON / OPTION' : card.cardType.toUpperCase();
   const specials = (
     [
       // Nearest to the main text first (column-reverse): DNA, special digivolve, burst.
@@ -1207,21 +1227,19 @@ export function CustomCardPreview({
           </>
         )}
 
-        {/* Card type in the top notch (no label on eggs). */}
-        {typeLabel && (
-          <TextAt
-            x={1480}
-            y={170}
-            size={75}
-            base="bottom"
-            width={1000}
-            testId="custom-card-type-label"
-            data-ink={card.cardType === 'Option' ? 'light' : 'dark'}
-            className="font-sans text-[15.9px] font-semibold tracking-[1px] [paint-order:stroke_fill] data-[ink=dark]:text-[#2a2a2a] data-[ink=dark]:[-webkit-text-stroke:3px_#fff] data-[ink=light]:text-white"
-          >
-            {typeLabel}
-          </TextAt>
-        )}
+        {/* Card type in the top notch, eggs too (human 2026-12-31). */}
+        <TextAt
+          x={1480}
+          y={170}
+          size={75}
+          base="bottom"
+          width={1000}
+          testId="custom-card-type-label"
+          data-ink={card.cardType === 'Option' ? 'light' : 'dark'}
+          className="font-sans text-[15.9px] font-semibold tracking-[1px] [paint-order:stroke_fill] data-[ink=dark]:text-[#2a2a2a] data-[ink=dark]:[-webkit-text-stroke:3px_#fff] data-[ink=light]:text-white"
+        >
+          {typeLabel}
+        </TextAt>
 
         {/* Pen and credits along the right edge, reading upwards (mark low, illustrator high). */}
         <Layer src={PEN_SRC} at={PEN} />
@@ -1248,7 +1266,7 @@ export function CustomCardPreview({
           </Slices>
         )}
         {overflow !== null && isAce(kind) && <AceSection kind={kind} overflow={overflow} />}
-        {ess && <EssThumb src={src} at={ess.rect} rotated={ess.rotated} />}
+        {ess && <EssThumb src={src} at={ess.rect} rotated={ess.rotated} rotation={art.rotation} />}
         {kind === 'link' && <LinkSection card={card} colors={colors} />}
         <div data-testid="custom-card-band" data-colors={colors.length}>
           {dual ? (

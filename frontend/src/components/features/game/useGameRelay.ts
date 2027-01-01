@@ -38,6 +38,7 @@ import { create } from 'zustand';
 import { RoomJoinError, isRoomGone, joinGame, type OnlineGame } from '../../../colyseus/adapter';
 import { LocalRelay } from '../../../colyseus/localRelay';
 import type { ClientAction } from '../../../colyseus/relayTypes';
+import { cardSelectionStore } from '../../../state/cardSelectionStore';
 import { chatRead } from '../../../state/chatReadStore';
 import { useChatStore } from '../../../state/chatStore';
 import { useGameStore } from '../../../state/gameStore';
@@ -299,6 +300,8 @@ function gameEndUi(prev: GameState, action: ServerAction, next: GameState, viewe
     case 'resetGame':
       boardUi.set(GAME_UI_RESET);
       cancelCardFlights();
+      // the old game's selected card is gone with it (human 2026-12-31)
+      cardSelectionStore.clear();
       useGameSession.setState({ mulliganSent: false, rpsSent: null });
       return;
   }
@@ -381,6 +384,9 @@ let lastLocal: { deck: SessionDeck; index: CardIndex } | null = null;
  */
 function startGame(deck: SessionDeck, index: CardIndex, options: { rematch?: boolean } = {}) {
   endGame();
+  // A new game starts without a selected card (human 2026-12-31): not the one picked in the
+  // deckbuilder or in the game before.
+  cardSelectionStore.clear();
   lastLocal = { deck, index };
   const catalog = (id: string) => resolveCard(index, id);
   const ctx: ReducerContext = { catalog };
@@ -390,7 +396,7 @@ function startGame(deck: SessionDeck, index: CardIndex, options: { rematch?: boo
   const unsubscribeChat = relay.onChat(addChat);
   active = {
     sendAction: (action) => relay.sendAction(action),
-    decideMulligan: (wanted) => relay.decideMulligan(wanted),
+    decideMulligan: () => undefined,
     pickRps: () => undefined,
     deckPick: () => undefined,
     startInactivityTimer: () => undefined,
@@ -465,6 +471,8 @@ function sessionFromInfo(
  */
 function joinOnlineGame(gameId: string, index: CardIndex, userId: string) {
   endGame();
+  // Entering a game starts without a selected card (human 2026-12-31).
+  cardSelectionStore.clear();
   // Unread chat: this game's stored read mark (the local game keeps one in memory only).
   chatRead.begin(gameId);
   const mine = attempt;
@@ -741,11 +749,9 @@ function sendAction(action: ClientAction) {
   active?.sendAction(action);
 }
 
+/** The own mulligan decision (online seats only; the playground never asks, divergence #170). */
 function decideMulligan(wanted: boolean) {
-  if (!active) return;
-  if (useGameSession.getState().mode === 'local' && !wanted)
-    useGameStore.getState().appendLog({ kind: 'mulligan', taken: false });
-  active.decideMulligan(wanted);
+  active?.decideMulligan(wanted);
 }
 
 /** Locks the own rock-paper-scissors move of the open round (online seats only). */

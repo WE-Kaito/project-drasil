@@ -20,11 +20,12 @@ export const REVEAL_TIMING: Record<RevealSource, { flip: number; linger: number 
 export const REVEAL_FLIGHT_MS = 450;
 
 /**
- * From 1600 px wide (outside compact) the memory bar and the reveal overlay keep a left padding
- * of card height − card width (human 2026-10-26; left since the desktop side swap, 2026-11-06);
- * the flip centres on their axis, i.e. half that padding right of the board centre.
+ * Outside compact the memory bar is shifted right of the board's centre, onto the battle area's
+ * axis, as far as there is room (`--mem-shift-max`, game.css; human 2027-01-01, before: a fixed
+ * padding from 1600 px wide); the flip centres on the bar itself. Compact has no such bar: the
+ * board's centre.
  */
-export const WIDE_BAR_QUERY = '(min-width: 1600px) and (min-height: 600px)';
+const MEMORY_AXIS = '[data-memory-axis]';
 
 /** Ends reveal `id` only: a later reveal (also of the same card) keeps flying. */
 function finish(id: number) {
@@ -48,20 +49,15 @@ function Flight({
   const timing = REVEAL_TIMING[source];
 
   // Centre on the board (both halves), not the viewport: the card details column is ignored.
-  // From 1600 px wide on the memory bar's axis (`WIDE_BAR_QUERY`).
+  // Outside compact on the memory bar's axis (`MEMORY_AXIS`).
   useLayoutEffect(() => {
     const el = ref.current;
     const board = document.querySelector('[data-testid="game-board"]');
     if (!el || !board) return;
     const r = board.getBoundingClientRect();
-    let shift = 0;
-    if (window.matchMedia(WIDE_BAR_QUERY).matches) {
-      const css = getComputedStyle(board);
-      const h = parseFloat(css.getPropertyValue('--card-h'));
-      const w = parseFloat(css.getPropertyValue('--card-w'));
-      if (h > w) shift = (h - w) / 2;
-    }
-    el.style.left = `${r.left + r.width / 2 + shift}px`;
+    const bar = board.querySelector(MEMORY_AXIS)?.getBoundingClientRect();
+    const axis = bar && bar.width > 0 ? bar.left + bar.width / 2 : r.left + r.width / 2;
+    el.style.left = `${axis}px`;
     el.style.top = `${r.top + r.height / 2}px`;
   }, []);
 

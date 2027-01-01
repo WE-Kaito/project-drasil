@@ -12,7 +12,7 @@ test('ascii wave canvas is a fixed, click-through layer and Digicode loads', asy
   // the menu stays clickable above the canvas (trial: hit test without the click)
   await page
     .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Decks' })
+    .getByRole('link', { name: 'Decks', exact: true })
     .click({ trial: true });
 
   // test tsconfig has no DOM lib: reach `document` through globalThis

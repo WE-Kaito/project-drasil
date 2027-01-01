@@ -120,6 +120,8 @@ export function soundForAction(
       return prev.phase === 'MAIN' ? 'pass-turn' : 'next-phase';
     // PASS TURN (#126): always a turn handover.
     case 'passTurn':
+    // … and so is a turn claimed from an inactive seat (ADR-067 revision).
+    case 'claimTurn':
       return 'pass-turn';
     case 'setAttackPhase':
       return own ? 'next-attack-phase' : null;

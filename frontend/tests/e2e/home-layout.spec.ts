@@ -101,7 +101,14 @@ test.describe('desktop 1440x900', () => {
     await page.goto('/');
     const nav = page.getByRole('navigation', { name: 'Main' });
     const bar = page.getByTestId('discord-bar');
-    await expect(nav.getByRole('link')).toHaveText(['Game', 'Decks', 'Playground', 'Custom Cards']);
+    // the empty one: the icon-only starter decks link beside Decks (human 2027-01-01)
+    await expect(nav.getByRole('link')).toHaveText([
+      'Game',
+      'Decks',
+      '',
+      'Playground',
+      'Custom Cards',
+    ]);
     await expect(page.locator('iframe')).toHaveCount(0);
     await expect(page.getByTestId('home-divider')).toHaveCount(0);
     const join = bar.getByRole('link', { name: 'Join Discord' });
@@ -152,7 +159,7 @@ test.describe('desktop 1440x900', () => {
     await page.goto('/');
     const link = page
       .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Decks' });
+      .getByRole('link', { name: 'Decks', exact: true });
     const pane = link.locator('> div');
     const before = (await pane.boundingBox())!;
     expect(before.height).toBeLessThanOrEqual(56);
@@ -175,7 +182,7 @@ test.describe('desktop 1440x900', () => {
     await page.goto('/');
     const link = page
       .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Decks' });
+      .getByRole('link', { name: 'Decks', exact: true });
     const rest = await link.locator('> div').evaluate(computed);
     await link.focus();
     await page.keyboard.press('Shift+Tab');

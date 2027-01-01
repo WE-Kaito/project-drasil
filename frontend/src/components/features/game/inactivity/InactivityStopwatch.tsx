@@ -1,3 +1,4 @@
+import { INACTIVITY_CLAIMS_BEFORE_LOSS } from '@drasil/shared';
 import { faStopwatch } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useState } from 'react';
@@ -16,7 +17,7 @@ export function formatCountdown(ms: number): string {
  * landscape only (the page bar hides behind its tab there), at the left end of the opponent's
  * hand strip, right of their trash (`--far-battle-edge`): their trash and deck fill the strip's
  * ends since #135 / #139, their name the hand cell's right end (#138; before: top left next to
- * the memory column). With a full opponent hand it may lie over their leftmost hand cards. Display only — the room is authoritative and ends the game at the deadline.
+ * the memory column). With a full opponent hand it may lie over their leftmost hand cards. Display only — the room is authoritative: at the deadline it hands the turn to the opponent, or ends the game once the seat's turn was claimed `INACTIVITY_CLAIMS_BEFORE_LOSS` times (human 2026-12-31, ADR-067 revision); the title says which.
  * Outside the Card tree; its one 1 s timer re-renders only this component.
  */
 export function InactivityStopwatch({ placement }: { placement: 'bar' | 'board' }) {
@@ -30,10 +31,23 @@ export function InactivityStopwatch({ placement }: { placement: 'bar' | 'board' 
         ? 'You'
         : ((s.inactivity.inactiveSeat === s.bottomSeat ? s.bottomName : s.topName) ?? 'Opponent'),
   );
+  // What the deadline brings (an older room sends no counts).
+  const loses = useGameSession(
+    (s) =>
+      s.inactivity?.inactiveSeat != null &&
+      (s.inactivity.claims?.[s.inactivity.inactiveSeat] ?? 0) >= INACTIVITY_CLAIMS_BEFORE_LOSS,
+  );
   if (deadline === null || inactiveSeat === null) return null;
   // A new deadline (another episode) starts a fresh countdown.
   return (
-    <Countdown key={deadline} deadline={deadline} offset={offset} who={who} placement={placement} />
+    <Countdown
+      key={deadline}
+      deadline={deadline}
+      offset={offset}
+      who={who}
+      outcome={loses ? 'the game ends at 0:00' : 'the turn is claimed at 0:00'}
+      placement={placement}
+    />
   );
 }
 
@@ -41,11 +55,13 @@ function Countdown({
   deadline,
   offset,
   who,
+  outcome,
   placement,
 }: {
   deadline: number;
   offset: number;
   who: string;
+  outcome: string;
   placement: 'bar' | 'board';
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -58,7 +74,7 @@ function Countdown({
     <span
       role="timer"
       data-testid={`inactivity-stopwatch-${placement}`}
-      title={`Inactivity timer: ${who}`}
+      title={`Inactivity timer: ${who} (${outcome})`}
       aria-label={`Inactivity timer ${who}: ${text}`}
       className={cn(
         'flex items-center gap-1.5 font-mono text-sm font-semibold text-red-400 tabular-nums',

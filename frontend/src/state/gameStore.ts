@@ -30,7 +30,7 @@ import { topCardInfo, type TopCardInfo } from './topCardInfo';
 export interface LogItem {
   /** Running number, unique per game (React key). */
   id: number;
-  /** `seq` of the action the line describes (0 for client-only lines such as the mulligan "no"). */
+  /** `seq` of the action the line describes (0 for client-only lines such as "Look at stack"). */
   seq: number;
   entry: LogEntry;
   /**
@@ -108,7 +108,7 @@ export interface GameStore extends GameSlices {
    * the log is kept.
    */
   loadSnapshot(snapshot: Snapshot, log?: readonly RoomLogItem[]): void;
-  /** Client-only log line (e.g. "mulligan: no", which sends no action); default seat: local. */
+  /** Client-only log line (e.g. the security "Look at stack", which sends no action); default seat: local. */
   appendLog(event: LogEvent, seat?: Seat): void;
   /** A room-made log line (online, `GAME_LOG`), as the room recorded it. */
   appendRoomLog(item: RoomLogItem): void;

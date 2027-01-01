@@ -41,8 +41,8 @@ export const fakeUsers: Record<
     avatarId: 'gabumon',
     banned: false,
     discordAvatar: null,
-    winsStandard: 50,
-    winsStarter: 49,
+    winsStandard: 12,
+    winsStarter: 12,
     useDiscordAvatar: true,
   },
   'tok-cat': {

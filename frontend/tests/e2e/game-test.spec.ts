@@ -5,6 +5,7 @@ import {
   FIRST_STARTER_DECK,
   GALLANTMON_DECK,
   SHOTS,
+  expectPlaygroundRunning,
   extendHand,
   loggedIn,
   startGame,
@@ -355,11 +356,8 @@ async function expectPhaseOnPlane(page: Page) {
   // same pivot line: both origins at their box bottom, both boxes end on it
   const [colBox, ownBox] = [(await column.boundingBox())!, (await own.boundingBox())!];
   expect(Math.abs(bottom(colBox) - bottom(ownBox))).toBeLessThanOrEqual(1);
-  for (const sel of [
-    '[data-testid="phase"]',
-    '[data-testid="unsuspend-all"]',
-    '[data-testid="pass-turn"]',
-  ]) {
+  // (PASS is a small round button since 2027-01-01: its own checks in the PASS TURN case)
+  for (const sel of ['[data-testid="phase"]', '[data-testid="unsuspend-all"]']) {
     const btn = page.locator(sel);
     if ((await btn.count()) === 0) continue;
     const b = (await btn.boundingBox())!;
@@ -1644,7 +1642,7 @@ test.describe('revision 2', () => {
     await expect(flight).toHaveAttribute('data-source', 'deck');
     await expect(flight.getByTestId('security-animation')).toHaveCount(0);
     const b = (await flight.boundingBox())!;
-    // from 1600 px wide on the memory bar's axis (human 2026-10-26), right of the board centre (#96)
+    // on the memory bar's axis (human 2026-10-26), right of the board centre (#96)
     const memBar = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
     expect(Math.abs(b.x + b.width / 2 - (memBar.x + memBar.width / 2))).toBeLessThanOrEqual(2);
     expect(b.x + b.width / 2).toBeGreaterThan(boardCx + 10);
@@ -1670,7 +1668,7 @@ test.describe('revision 2', () => {
       );
     expect(Math.abs(r0!.y - r1!.y)).toBeLessThanOrEqual(1);
     expect(r1!.x).toBeGreaterThanOrEqual(r0!.x + r0!.w);
-    // from 1600 px wide centred on the memory bar's axis (both padded left, #96)
+    // centred on the memory bar's axis (both padded left, #96)
     const mem = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
     expect(Math.abs((r0!.x + r1!.x + r1!.w) / 2 - (mem.x + mem.width / 2))).toBeLessThanOrEqual(2);
     expect((r0!.x + r1!.x + r1!.w) / 2).toBeGreaterThan(boardCx + 10);
@@ -1901,7 +1899,7 @@ test.describe('security reveal button (human 2026-10-26)', () => {
       await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 5000 });
       await page.getByRole('button', { name: 'Reveal top deck card' }).click();
       await expect(page.getByTestId('reveal-flight')).toHaveCount(0, { timeout: 5000 });
-      // the revealed cards centre on the memory bar's axis (both padded right from 1600 px)
+      // the revealed cards centre on the memory bar's axis (both padded left alike)
       const imgs = await page
         .getByTestId('reveal')
         .locator('img')
@@ -2142,6 +2140,23 @@ test.describe('draw and hatch flights (human 2026-11-05)', () => {
       await loggedIn(page);
       await startGame(page, 'own');
       await expect(page.getByTestId('card-flight')).toHaveCount(0, { timeout: 3000 });
+      // Every frame from here on: while a card is hidden for its flight, everything drawn over it
+      // (cost, level, name, badges: its later siblings) is hidden too (human 2027-01-01).
+      await page.evaluate(`(() => {
+        const t = (window.__flightOverlays = { frames: 0, overlays: 0, shown: [] });
+        const tick = () => {
+          for (const img of document.querySelectorAll('[data-flight-hidden]')) {
+            t.frames++;
+            for (let el = img.nextElementSibling; el; el = el.nextElementSibling) {
+              t.overlays++;
+              if (getComputedStyle(el).visibility !== 'hidden')
+                t.shown.push(el.dataset.testid || el.className);
+            }
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      })()`);
       await send(page, { type: 'draw', seat: 0 });
       await expect.poll(() => page.evaluate<Flight[]>(FLIGHTS)).toHaveLength(1);
       const [draw] = await page.evaluate<Flight[]>(FLIGHTS);
@@ -2213,6 +2228,18 @@ test.describe('draw and hatch flights (human 2026-11-05)', () => {
       const breeding = (await page.getByTestId('breeding-area').boundingBox())!;
       expect(breeding.y).toBeLessThan(egg.y);
       await expect(page.getByTestId('card-flight')).toHaveCount(0, { timeout: 2000 });
+      // no overlay ever showed over a card still in flight; they were there, and show once landed
+      const seen = await page.evaluate<{ frames: number; overlays: number; shown: string[] }>(
+        'window.__flightOverlays',
+      );
+      expect(seen.frames).toBeGreaterThan(0);
+      expect(seen.overlays).toBeGreaterThan(0);
+      expect(seen.shown).toEqual([]);
+      await expect(page.locator('[data-flight-hidden]')).toHaveCount(0);
+      await expect(handCards(page).getByTestId('hand-cost').last()).toBeVisible();
+      await expect(
+        page.getByTestId('breeding-area').getByTestId('badge-level').first(),
+      ).toBeVisible();
     });
   }
 
@@ -2426,18 +2453,13 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
     await expect(trigger).toHaveText('Fixture Deck');
     await expect(trigger.getByTestId('chevron-down')).toHaveCount(1);
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByRole('dialog', { name: 'Keep this hand?' })).toBeVisible();
+    await expectPlaygroundRunning(page);
     expect(await session(page)).toMatchObject({ status: 'playing', deckName: 'Fixture Deck' });
     // the cards were requested by the deck choice, i.e. after both deck lists had arrived
     const cardsAt = events.indexOf('cards-request');
     expect(events.indexOf('decks')).toBeGreaterThanOrEqual(0);
     expect(cardsAt).toBeGreaterThan(events.indexOf('decks'));
     expect(cardsAt).toBeGreaterThan(events.indexOf('starters'));
-    await page
-      .getByRole('dialog', { name: 'Keep this hand?' })
-      .getByRole('button', { name: 'Keep' })
-      .click();
-    await expect(handCards(page)).toHaveCount(5);
 
     // layout: back + title at the left edge, the dropdown centred, "Restart" (#143) and the friends
     // button (ADR-075) at the right edge
@@ -2491,23 +2513,18 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
     await page.keyboard.press('ArrowDown');
     await expect(list.getByRole('option', { name: FIRST_STARTER_DECK })).toBeFocused();
     await page.keyboard.press('Enter');
-    const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
     await expect(page.getByRole('dialog', { name: 'Start a new game?' })).toHaveCount(0);
     await expect(trigger).toHaveText(FIRST_STARTER_DECK);
     await expect.poll(async () => (await session(page)).deckName).toBe(FIRST_STARTER_DECK);
-    // the new game asks for the mulligan (modal: the header waits for the decision)
-    await expect(keep).toBeVisible();
-    await keep.getByRole('button', { name: 'Keep' }).click();
-    await expect(keep).toHaveCount(0);
+    // the new game runs at once, no mulligan (#170)
+    await expectPlaygroundRunning(page);
     // … mouse: back to the own deck, again a direct restart
     await trigger.click();
     await list.getByRole('option', { name: 'Fixture Deck' }).click();
     await expect(page.getByRole('dialog', { name: 'Start a new game?' })).toHaveCount(0);
     await expect(trigger).toHaveText('Fixture Deck');
     await expect.poll(async () => (await session(page)).deckName).toBe('Fixture Deck');
-    await expect(keep).toBeVisible();
-    await keep.getByRole('button', { name: 'Keep' }).click();
-    await expect(keep).toHaveCount(0);
+    await expectPlaygroundRunning(page);
     // outside click closes without choosing
     await trigger.click();
     await expect(list).toBeVisible();
@@ -2516,7 +2533,8 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
     await expect(trigger).toHaveText('Fixture Deck');
     // "Rematch?" (formerly "New game", ADR-063) restarts with the current selection
     await page.getByRole('button', { name: 'Restart' }).click();
-    await expect(keep).toBeVisible();
+    await expectPlaygroundRunning(page);
+    await expect(trigger).toHaveText('Fixture Deck');
   });
 
   test('no own decks: the first starter is the default and starts', async ({ page }) => {
@@ -2528,10 +2546,7 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
     const trigger = page.getByRole('combobox', { name: 'Deck' });
     await expect(trigger).toHaveText(FIRST_STARTER_DECK);
     await expect.poll(async () => (await session(page)).deckName).toBe(FIRST_STARTER_DECK);
-    await page
-      .getByRole('dialog', { name: 'Keep this hand?' })
-      .getByRole('button', { name: 'Keep' })
-      .click();
+    await expectPlaygroundRunning(page);
     await trigger.click();
     await expect(page.getByRole('listbox').getByRole('group')).toHaveCount(1);
   });
@@ -2545,7 +2560,7 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
     const bar = page.getByRole('navigation', { name: 'Page' });
     const trigger = page.getByRole('combobox', { name: 'Deck' });
     await expect.poll(async () => (await session(page)).status).toBe('playing');
-    // portrait phone: the rotate screen instead of the board (and its mulligan dialog)
+    // portrait phone: the rotate screen instead of the board
     await expect(page.getByTestId('rotate-screen')).toBeVisible();
     await expect(page.getByTestId('game-board')).toHaveCount(0);
     await expect(trigger).toBeEnabled();
@@ -2576,129 +2591,76 @@ test.describe('/playground entry: deck dropdown in the page bar', () => {
   });
 });
 
-test.describe('mulligan dialog', () => {
-  const keepDialog = (page: Page) => page.getByRole('dialog', { name: 'Keep this hand?' });
+/* The mulligan dialog itself is online only now: `online-game.spec.ts`, "mulligan dialog". */
+test.describe('no mulligan in the playground (human 2027-01-01, divergence #170)', () => {
+  const logKinds = async (page: Page) => (await dev(page)).log.map((l) => l.entry.kind);
 
-  async function openGame(page: Page, viewport: { width: number; height: number }) {
-    await page.setViewportSize(viewport);
-    await loggedIn(page);
-    await page.goto('/playground');
-    await expect(keepDialog(page)).toBeVisible();
-    const imgs = keepDialog(page).getByTestId('mulligan-hand').locator('img');
-    await expect(imgs).toHaveCount(5);
-    for (const img of await imgs.all()) await expect(img).toHaveAttribute('data-face-up', 'true');
-    return imgs;
+  /** Running, nothing asked, and no mulligan line in the log. */
+  async function expectStarted(page: Page) {
+    await expectPlaygroundRunning(page);
+    expect((await dev(page)).hand).toHaveLength(5);
+    const kinds = await logKinds(page);
+    expect(kinds).not.toContain('mulligan');
+    // one boot stage line: "Game Start", no "Mulligan Phase"
+    expect(kinds.filter((k) => k === 'bootStage')).toHaveLength(1);
   }
 
-  test('required decision with the dealt hand face up; Keep keeps those 5 cards', async ({
-    page,
-  }) => {
-    const imgs = await openGame(page, { width: 1920, height: 1080 });
-    const dealt = (await dev(page)).hand.map((c) => c.uid);
-    expect(dealt).toHaveLength(5);
-    // the board's hand stays hidden while the dialog shows it
-    await expect(page.getByTestId('hand')).toHaveAttribute('data-mulligan', 'true');
-    await expect(page.getByTestId('hand').locator('img:visible')).toHaveCount(0);
-    // no close button; Escape (twice) and a backdrop click do not close it
-    await expect(keepDialog(page).getByRole('button', { name: 'Close' })).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
-    await page.mouse.click(5, 300);
-    await expect(keepDialog(page)).toBeVisible();
-    // the cards have the board's card size
-    const w = (await imgs.first().boundingBox())!.width;
-    expect(Math.abs(w - 90)).toBeLessThanOrEqual(1);
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `${SHOTS}/mulligan-1920.png` });
-    await keepDialog(page).getByRole('button', { name: 'Keep' }).click();
-    await expect(keepDialog(page)).toHaveCount(0);
-    expect((await dev(page)).hand.map((c) => c.uid)).toEqual(dealt);
-    await expect(page.getByTestId('hand').locator('img:visible')).toHaveCount(5);
-    await expect(handCards(page)).toHaveCount(5);
-  });
+  for (const [w, h] of [
+    [1920, 1080],
+    [667, 375],
+  ] as const)
+    test(`${w}×${h}: entry, Restart and a deck change start at once with the 5 dealt cards`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await loggedIn(page);
+      await page.goto('/playground');
+      await expectStarted(page);
+      await page.screenshot({ path: `${SHOTS}/playground-start-${w}x${h}.png` });
+      const reveal = async () => {
+        if (h >= 600) return;
+        const handle = page.getByTestId('page-bar-handle');
+        if ((await handle.getAttribute('aria-expanded')) !== 'true') await handle.click();
+        await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      };
+      // playable right away: the phase button
+      await page.getByTestId('phase').click();
+      await expect(page.getByTestId('phase')).toContainText('MAIN');
 
-  test('scoped to the board: header and details column stay usable, the board beneath does not', async ({
-    page,
-  }) => {
-    const imgs = await openGame(page, { width: 1920, height: 1080 });
-    // the backdrop covers exactly the board container
-    const backdrop = (await page.getByTestId('board-dialog-backdrop').boundingBox())!;
-    const board = (await page.getByTestId('game-board').boundingBox())!;
-    for (const k of ['x', 'y', 'width', 'height'] as const)
-      expect(Math.abs(backdrop[k] - board[k])).toBeLessThanOrEqual(1);
-    await expect(keepDialog(page)).toHaveAttribute('aria-modal', 'true');
-    // the board beneath is inert and covered: the pointer hits the overlay, not the hand card
-    expect(
-      await page
-        .getByTestId('board-controls')
-        .evaluate((el) => (el as unknown as { inert: boolean }).inert),
-    ).toBe(true);
-    const handCard = (await handCards(page).first().boundingBox())!;
-    expect(
-      await page.evaluate<boolean>(
-        `!!document.elementFromPoint(${handCard.x + handCard.width / 2}, ${handCard.y + handCard.height / 2})?.closest('[data-dialog-overlay]')`,
-      ),
-    ).toBe(true);
-    // hovering a dialog card fills the card details column (outside the overlay)
-    const name = await imgs.first().getAttribute('alt');
-    await imgs.first().hover();
-    const details = page.getByRole('complementary', { name: 'Card details' });
-    await expect(details.getByRole('img', { name: name! })).toBeVisible();
-    await details.click({ position: { x: 20, y: 20 } }); // not covered: Playwright would refuse
-    // a click selects the card: the details stay after the pointer leaves
-    await imgs.nth(1).click();
-    await page.mouse.move(5, 1070);
-    await expect(
-      details.getByRole('img', { name: (await imgs.nth(1).getAttribute('alt'))! }),
-    ).toBeVisible();
-    // the card row has 8 px padding
-    await expect(keepDialog(page).getByTestId('mulligan-hand')).toHaveCSS('padding', '8px');
-    await page.screenshot({ path: `${SHOTS}/mulligan-scoped-1920.png` });
-    // the pinned header stays clickable: "Rematch?" restarts (a new mulligan asks again)
-    await page.getByRole('button', { name: 'Restart' }).click();
-    await expect(keepDialog(page)).toBeVisible();
-    await keepDialog(page).getByRole('button', { name: 'Keep' }).click();
-    await expect(keepDialog(page)).toHaveCount(0);
-    expect(
-      await page
-        .getByTestId('board-controls')
-        .evaluate((el) => (el as unknown as { inert: boolean }).inert),
-    ).toBe(false);
-    // another board dialog (token picker) is scoped the same way and closes with Escape
-    const area = (await page.getByTestId('battle-area').boundingBox())!;
-    await page.mouse.click(area.x + 12, area.y + 12, { button: 'right' });
-    await page.getByRole('menuitem', { name: 'Place Token' }).click();
-    const token = page.getByRole('dialog', { name: 'Choose a token to place' });
-    await expect(token).toBeVisible();
-    expect(await token.evaluate((el) => !!el.closest('[data-testid="game-board"]'))).toBe(true);
-    await page.keyboard.press('Escape');
-    await expect(token).toHaveCount(0);
-  });
+      const first = (await dev(page)).hand.map((c) => c.uid);
+      await reveal();
+      await page.getByRole('button', { name: 'Restart' }).click();
+      await expect.poll(async () => (await dev(page)).hand[0]?.uid).not.toBe(first[0]);
+      await expectStarted(page);
+      // … and PASS TURN (memory left: it asks first)
+      await page.getByRole('button', { name: 'Pass turn' }).click();
+      await page.getByTestId('pass-turn-confirm').click();
+      await expect.poll(() => logKinds(page)).toContain('phase');
 
-  test('Mulligan reshuffles and deals a new hand of 5; asked only once', async ({ page }) => {
-    await openGame(page, { width: 1920, height: 1080 });
-    await keepDialog(page).getByRole('button', { name: 'Mulligan' }).click();
-    await expect(keepDialog(page)).toHaveCount(0);
-    await expect(handCards(page)).toHaveCount(5);
-    expect((await dev(page)).hand).toHaveLength(5);
-    await page.waitForTimeout(300);
-    await expect(keepDialog(page)).toHaveCount(0);
-  });
+      await reveal();
+      await page.getByRole('combobox', { name: 'Deck' }).click();
+      await page.getByRole('option', { name: GALLANTMON_DECK }).click();
+      await expect.poll(async () => (await session(page)).deckName).toBe(GALLANTMON_DECK);
+      await expectStarted(page);
+    });
+});
 
-  test('600 (narrowest board): the dialog fits, the five cards inside it', async ({ page }) => {
-    const imgs = await openGame(page, { width: 600, height: 900 });
-    const box = (await keepDialog(page).boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(600);
-    const row = (await keepDialog(page).getByTestId('mulligan-hand').boundingBox())!;
-    for (const img of await imgs.all()) {
-      const r = (await img.boundingBox())!;
-      expect(r.x).toBeGreaterThanOrEqual(row.x - 0.5);
-      expect(r.x + r.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
-    }
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `${SHOTS}/mulligan-600.png` });
-  });
+test('a board dialog (token picker) is scoped to the board and closes with Escape', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await loggedIn(page);
+  await startGame(page, 'own');
+  const area = (await page.getByTestId('battle-area').boundingBox())!;
+  await page.mouse.click(area.x + 12, area.y + 12, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Place Token' }).click();
+  const token = page.getByRole('dialog', { name: 'Choose a token to place' });
+  await expect(token).toBeVisible();
+  expect(await token.evaluate((el) => !!el.closest('[data-testid="game-board"]'))).toBe(true);
+  // the page bar stays clickable: Restart works with the dialog open
+  await page.getByRole('button', { name: 'Restart' }).click({ trial: true });
+  await page.keyboard.press('Escape');
+  await expect(token).toHaveCount(0);
 });
 
 test('battle area menu: Place Token only on own empty battle space, stacks keep their menu', async ({
@@ -2801,9 +2763,13 @@ test.describe('reveal overlay', () => {
     await expect(overlay).toBeVisible();
     await expect(overlay).toHaveCSS('pointer-events', 'none');
     await expect(page.getByTestId('reveal')).toHaveCount(0);
+    // the same place as an own reveal: on the memory bar's axis (since 2027-01-01 shifted onto
+    // the battle area's centre at this width too, right of the board's)
     const board = (await page.getByTestId('game-board').boundingBox())!;
+    const mem = (await page.getByRole('group', { name: 'Memory' }).boundingBox())!;
     const img = (await overlay.locator('img').boundingBox())!;
-    expect(Math.abs(img.x + img.width / 2 - (board.x + board.width / 2))).toBeLessThanOrEqual(2);
+    expect(Math.abs(img.x + img.width / 2 - (mem.x + mem.width / 2))).toBeLessThanOrEqual(2);
+    expect(img.x + img.width / 2).toBeGreaterThan(board.x + board.width / 2 + 5);
   });
 });
 
@@ -3245,7 +3211,7 @@ test.describe('compact landscape 667×375', () => {
     await expect(unsuspend).toHaveCount(0);
   });
 
-  test('PASS TURN (#126): vertical, one line, right of the phase button on the table plane (#136); passes', async ({
+  test('PASS TURN (#126): a small round "PASS" button on the table plane, right of the phase button\'s lower half; passes', async ({
     page,
   }) => {
     const phase = page.getByTestId('phase');
@@ -3254,39 +3220,90 @@ test.describe('compact landscape 667×375', () => {
     await expect(pass).toBeVisible();
     await expect(pass).toHaveAccessibleName('Pass turn');
     const before = (await phase.boundingBox())!;
-    const u = (await pass.boundingBox())!;
-    expect(u.height).toBeGreaterThan(u.width * 2);
-    expect(u.y).toBeGreaterThanOrEqual(0);
-    // one vertical line (human 2026-11-12), inside the button (layout boxes: the plane's own
-    // coordinates; on screen the tilt skews them)
-    const btnW = await pass.evaluate(
-      (el) => (el as unknown as { offsetWidth: number }).offsetWidth,
-    );
-    const line = await pass.getByTestId('pass-turn-label').evaluate((e) => {
-      const r = e as unknown as {
-        textContent: string;
-        offsetLeft: number;
-        offsetWidth: number;
-        offsetHeight: number;
-      };
-      return { text: r.textContent.trim(), l: r.offsetLeft, w: r.offsetWidth, h: r.offsetHeight };
-    });
-    expect(line.text).toBe('PASS TURN');
-    expect(line.h).toBeGreaterThan(line.w * 4);
-    expect(line.l).toBeGreaterThanOrEqual(0);
-    expect(line.l + line.w).toBeLessThanOrEqual(btnW);
+    const layout = (l: Locator) =>
+      l.evaluate((el) => {
+        const r = el as unknown as {
+          offsetParent: { offsetWidth: number };
+          offsetLeft: number;
+          offsetTop: number;
+          offsetWidth: number;
+          offsetHeight: number;
+        };
+        return {
+          x: r.offsetLeft,
+          y: r.offsetTop,
+          width: r.offsetWidth,
+          height: r.offsetHeight,
+          parentW: r.offsetParent.offsetWidth,
+        };
+      });
+    const expectRound = async () => {
+      // layout boxes (the plane's own coordinates; on screen the tilt skews them): a 32 px
+      // circle, 2 px right of the phase button, centred in its lower half (its top offset is its
+      // centre: offsets ignore `-translate-y-1/2`)
+      const [pl, bl] = [await layout(phase), await layout(pass)];
+      expect(bl.width).toBe(32);
+      expect(bl.height).toBe(32);
+      expect(bl.x - (pl.x + pl.width)).toBe(2);
+      expect(Math.abs(bl.y - (pl.y + pl.height * 0.75))).toBeLessThanOrEqual(1);
+      expect(bl.y + bl.height / 2).toBeLessThanOrEqual(pl.y + pl.height);
+      // on screen: right of the phase button, towards the player (below the middle line between
+      // the two fields), inside the viewport, clear of the own breeding column below
+      const [p, u] = [(await phase.boundingBox())!, (await pass.boundingBox())!];
+      const ownTop = (await page.getByTestId('own-field').boundingBox())!.y;
+      expect(centre(u).x - centre(p).x).toBeGreaterThan(24);
+      expect(u.y).toBeGreaterThan(ownTop);
+      expect(bottom(u)).toBeLessThanOrEqual(bottom(p) + 1);
+      expect(right(u)).toBeLessThanOrEqual(page.viewportSize()!.width);
+      // nothing covers it (log / chat tabs, avatars, piles): centre and four points near the rim
+      for (const [fx, fy] of [
+        [0.5, 0.5],
+        [0.5, 0.2],
+        [0.5, 0.8],
+        [0.2, 0.5],
+        [0.8, 0.5],
+      ] as const) {
+        expect(
+          await page.evaluate<boolean>(
+            `!!document.elementFromPoint(${u.x + u.width * fx}, ${u.y + u.height * fy})?.closest('[data-testid="pass-turn"]')`,
+          ),
+          `pass-turn hit at ${fx} / ${fy}`,
+        ).toBe(true);
+      }
+    };
+    await expectRound();
+    // round; a white label, the edge and glow a dim grey-blue, nothing goldenrod
+    expect(
+      parseFloat(
+        await page.evaluate<string>(
+          `getComputedStyle(document.querySelector('[data-testid="pass-turn"]')).borderTopLeftRadius`,
+        ),
+      ),
+    ).toBeGreaterThanOrEqual(16);
+    await expect(pass).toHaveCSS('color', 'rgb(248, 248, 255)');
+    await expect(pass).toHaveCSS('border-top-color', 'rgba(170, 190, 215, 0.55)');
+    await expect(pass).toHaveCSS('box-shadow', /140, 170, 210/);
+    await expect(pass).not.toHaveCSS('box-shadow', /218, 165, 32/);
+    await expect(pass).toHaveCSS('background-image', 'none');
+    // just "PASS": one horizontal 8 px line inside the circle
+    const label = pass.getByTestId('pass-turn-label');
+    await expect(label).toHaveText('PASS');
+    await expect(label).toHaveCSS('writing-mode', 'horizontal-tb');
+    await expect(label).toHaveCSS('font-size', '8px');
+    const ll = await layout(label);
+    expect(ll.width).toBeGreaterThan(ll.height);
+    expect(ll.x).toBeGreaterThanOrEqual(0);
+    expect(ll.x + ll.width).toBeLessThanOrEqual(32);
     await expectPhaseOnPlane(page);
-    // right of the phase button, clear of the edge handles (page bar, log, chat) and avatars
-    await expectBesidePhase(page, pass);
     await page.screenshot({ path: `${SHOTS}/compact-667x375-pass-turn.png` });
     // the same in MAIN (the phase label is longer)
     await phase.click();
     await expect(phase).toContainText('MAIN');
-    await expectBesidePhase(page, pass);
+    await expectRound();
     await page.screenshot({ path: `${SHOTS}/compact-667x375-pass-turn-main.png` });
     await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForTimeout(300);
-    await expectBesidePhase(page, pass);
+    await expectRound();
     await expectPhaseOnPlane(page);
     await page.screenshot({ path: `${SHOTS}/compact-844x390-pass-turn-main.png` });
     await page.setViewportSize({ width: 667, height: 375 });
@@ -3444,34 +3461,21 @@ test.describe('page bar stays usable while dialogs are open', () => {
     [667, 375],
     [600, 960],
   ] as const) {
-    test(`${w}×${h}: mulligan and card-details dialogs leave the header (and its handle) usable`, async ({
+    test(`${w}×${h}: the card-details dialog leaves the header (and its handle) usable`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: w, height: h });
       await loggedIn(page);
       await page.goto('/playground');
       const compact = h < 600;
-      const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
       const handle = page.getByTestId('page-bar-handle');
       const reveal = async () => {
         if (!compact) return;
         if ((await handle.getAttribute('aria-expanded')) !== 'true') await handle.click();
         await expect(handle).toHaveAttribute('aria-expanded', 'true');
       };
-      await expect(keep).toBeVisible();
-      // mulligan open: the handle reveals the bar; "Rematch?" and the deck dropdown work
-      await reveal();
-      await page.getByRole('button', { name: 'Restart' }).click();
-      await expect(keep).toBeVisible();
-      await reveal();
-      await page.getByRole('combobox', { name: 'Deck' }).click();
-      await page.getByRole('option', { name: GALLANTMON_DECK }).click();
-      await expect.poll(async () => (await session(page)).deckName).toBe(GALLANTMON_DECK);
-      await expect(keep).toBeVisible();
-      await keep.getByRole('button', { name: 'Keep' }).click();
-      await expect(keep).toHaveCount(0);
+      await expectPlaygroundRunning(page);
       // card-details dialog (tap a hand card): still a usable header
-      if (compact && (await handle.getAttribute('aria-expanded')) === 'true') await handle.click();
       const card = handCards(page).first();
       const b = (await card.boundingBox())!;
       await page.mouse.click(b.x + b.width / 2, Math.min(b.y + 12, h - 4));
@@ -3486,8 +3490,10 @@ test.describe('page bar stays usable while dialogs are open', () => {
         ),
       ).toBe(false);
       await reveal();
+      const before = (await dev(page)).hand[0]!.uid;
       await page.getByRole('button', { name: 'Restart' }).click();
-      await expect(keep).toBeVisible();
+      await expect.poll(async () => (await dev(page)).hand[0]?.uid).not.toBe(before);
+      await expectPlaygroundRunning(page);
     });
   }
 });
@@ -3882,10 +3888,7 @@ test('insecure context (no crypto.randomUUID, as on http://<LAN-IP>): /playgroun
   await loggedIn(page);
   await page.goto('/playground');
   expect(await page.evaluate<string>('typeof crypto.randomUUID')).toBe('undefined');
-  const keep = page.getByRole('dialog', { name: 'Keep this hand?' });
-  await expect(keep).toBeVisible();
-  await keep.getByRole('button', { name: 'Keep' }).click();
-  await expect(handCards(page)).toHaveCount(5);
+  await expectPlaygroundRunning(page);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
@@ -3984,13 +3987,43 @@ test.describe('phase button below the opponent breeding column, UNSUSPEND ALL on
       // the visible button and the placeholder take the same box: nothing else moved
       const shown = await layoutBoxes(page);
       expect(shown).toEqual(hidden);
-      // from 1600 px wide the bar keeps a left padding of card height − card width (human
-      // 2026-10-26; left since the desktop side swap, 2026-11-06)
-      const padding = { 1920: 36, 1600: 32, 1440: 0, 1366: 0 }[w];
-      await expect(page.getByRole('group', { name: 'Memory' }).locator('xpath=..')).toHaveCSS(
-        'padding-left',
-        `${padding}px`,
-      );
+      // The memory bar's left padding (human 2027-01-01; before: card height − card width from
+      // 1600 px wide): up to the width the security column has more than the breeding column, but
+      // only from room the 21 hexagons do not need at full size — clamp(0, row − full bar, max).
+      const axis = await page.evaluate<{
+        pad: number;
+        row: number;
+        max: number;
+        bar: number;
+        battle: number;
+        hex: number;
+      }>(`(() => {
+        const group = document.querySelector('[role="group"][aria-label="Memory"]');
+        const box = group.parentElement;
+        const rowCs = getComputedStyle(box.parentElement);
+        const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
+        const [sec, breed, battle, g] = [rect('[data-cell="security"]'), rect('[data-cell="breeding"]'), rect('[data-testid="battle-area"]'), group.getBoundingClientRect()];
+        return {
+          pad: parseFloat(getComputedStyle(box).paddingLeft),
+          row: box.parentElement.clientWidth - parseFloat(rowCs.paddingLeft) - parseFloat(rowCs.paddingRight),
+          max: sec.width - breed.width,
+          bar: g.left + g.width / 2,
+          battle: battle.left + battle.width / 2,
+          hex: group.querySelector('button').getBoundingClientRect().width,
+        };
+      })()`);
+      const full = 38 * 1.155 * 21 + 20;
+      console.log(`[memory axis ${w}×${h}]`, JSON.stringify(axis));
+      expect(axis.max).toBeGreaterThan(20);
+      expect(
+        Math.abs(axis.pad - Math.min(axis.max, Math.max(0, axis.row - full))),
+      ).toBeLessThanOrEqual(0.6);
+      // the padding never costs the hexagons their size
+      if (axis.row >= full) expect(Math.abs(axis.hex - 38 * 1.155)).toBeLessThanOrEqual(0.6);
+      // with the whole difference the bar is centred on the battle area
+      if (axis.row - full >= axis.max)
+        expect(Math.abs(axis.bar - axis.battle)).toBeLessThanOrEqual(1);
+      else expect(axis.bar).toBeLessThanOrEqual(axis.battle + 1);
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${SHOTS}/v-phase-${w}x${h}-unsuspend.png` });
       await page.screenshot({ path: `${SHOTS}/phase-${w}x${h}-unsuspend.png` });

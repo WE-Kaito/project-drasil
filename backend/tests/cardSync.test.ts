@@ -12,6 +12,7 @@ import {
   type SyncDeps,
 } from '../src/cards/cardSync';
 import { UPSTREAM_CARDS_URL } from '../src/cards/mapUpstreamCard';
+import { isOfferedCard } from '../src/cards/offeredCards';
 import * as upstreamFixture from './fixtures/upstreamCards';
 
 const body = JSON.stringify([
@@ -147,6 +148,11 @@ describe('extra upstream lists (Alysion cards, human 2026-12-24, ADR-093)', () =
   const alysion = JSON.stringify([
     { ...upstreamFixture.agumon, id: 'BD01-02', name: { english: 'Gemmon' } },
     { ...upstreamFixture.agumon, name: { english: 'Agumon (extra)' } },
+    // Alysion cards no starter deck holds are not served (human 2026-12-31)
+    { ...upstreamFixture.agumon, id: 'BD01-01', name: { english: 'Not offered' } },
+    { ...upstreamFixture.agumon, id: 'BD01-02_P1', name: { english: 'Alt art, not offered' } },
+    { ...upstreamFixture.agumon, id: 'SD01-01', name: { english: 'Not offered' } },
+    { ...upstreamFixture.agumon, id: 'ED02-03', name: { english: 'Not offered' } },
   ]);
 
   it('merges the extra list after the main list; the main list wins a shared id', async () => {
@@ -161,6 +167,35 @@ describe('extra upstream lists (Alysion cards, human 2026-12-24, ADR-093)', () =
     ]);
     expect(state).toMatchObject({ count: 3, sourceHash: sourceHashOf(body, alysion) });
     expect(state.sourceHash).not.toBe(sourceHashOf(body));
+  });
+
+  it("of the Alysion cards only the starter decks' ones are served; other numbers always", () => {
+    const offered = (id: string) => isOfferedCard({ uniqueCardNumber: id });
+    // ST-25 / ST-26 hold these (main deck, alt art cover)
+    for (const id of ['BD01-02', 'BD02-08', 'SD01-04', 'ED01-01', 'ED01-09', 'ED01-10_P2'])
+      expect(offered(id)).toBe(true);
+    for (const id of ['BD01-01', 'BD01-02_P1', 'BD05-10', 'SD02-01', 'ED02-01', 'ED01-09_P1'])
+      expect(offered(id)).toBe(false);
+    for (const id of ['BT1-010', 'ST25-02', 'EX12-032', 'P-035', 'LM-027', 'AD1-005', 'CUSTOM-1'])
+      expect(offered(id)).toBe(true);
+  });
+
+  it('boot: Alysion rows stored before the rule are left out of the served set', async () => {
+    const card = await mapped();
+    const db = fakeDb({ fetchedAt: now, sourceHash: sourceHashOf('x'), count: 3 });
+    db.loadCards.mockResolvedValue([
+      card,
+      { ...card, uniqueCardNumber: 'BD01-02' },
+      { ...card, uniqueCardNumber: 'BD01-01' },
+    ]);
+    const onCardsChanged = vi.fn(async () => {});
+    startCardSync(deps({ db, onCardsChanged }));
+    await vi.waitFor(() => expect(onCardsChanged).toHaveBeenCalledTimes(1));
+    expect(
+      getCards()
+        ?.map((c) => c.uniqueCardNumber)
+        .sort(),
+    ).toEqual(['BD01-02', 'BT1-010']);
   });
 
   it('an extra list that fails or is no array is skipped: the main list still syncs', async () => {

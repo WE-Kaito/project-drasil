@@ -335,8 +335,8 @@ test('Discord avatar option locked: disabled with the unlock hint, the accordion
   const option = page.getByRole('checkbox', { name: 'Use Discord avatar' });
   await expect(option).toBeDisabled();
   await expect(option).not.toBeChecked();
-  await expect(page.getByText('Unlocks at 100 wins')).toBeVisible();
-  await expect(option).toHaveAccessibleDescription('Unlocks at 100 wins');
+  await expect(page.getByText('Unlocks at 25 wins')).toBeVisible();
+  await expect(option).toHaveAccessibleDescription('Unlocks at 25 wins');
   // above the avatar selection
   const optionBox = (await page.getByText('Use Discord avatar').boundingBox())!;
   const accordion = page.getByRole('button', { name: 'Avatar selection' });
@@ -352,7 +352,7 @@ test('Discord avatar option unlocked: checking saves it, disables the accordion 
   await page.goto('/profile');
   const option = page.getByRole('checkbox', { name: 'Use Discord avatar' });
   await expect(option).toBeEnabled();
-  await expect(page.getByText('Unlocks at 100 wins')).toHaveCount(0);
+  await expect(page.getByText('Unlocks at 25 wins')).toHaveCount(0);
   const accordion = page.getByRole('button', { name: 'Avatar selection' });
   await accordion.click();
   await expect(page.getByRole('group', { name: 'Avatar selection' })).toBeVisible();

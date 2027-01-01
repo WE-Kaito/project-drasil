@@ -3,6 +3,7 @@ import {
   RESULT_LIMIT,
   filterCards,
   isFilterEmpty,
+  searchTraits,
   type CardFilter,
   type CardIndex,
 } from '@drasil/shared';
@@ -49,6 +50,8 @@ function NothingToShow({ nothingFound }: { nothingFound: boolean }) {
   );
 }
 
+const NO_TRAITS: readonly string[] = [];
+
 /**
  * Card search and results of the editor column. The filter applied by the form lives here; the
  * results are filtered from the shared search index in one pass (ADR-035). No results are shown
@@ -57,13 +60,14 @@ function NothingToShow({ nothingFound }: { nothingFound: boolean }) {
 export function CardSearchPanel({ index }: { index: CardIndex }) {
   const search = useSearchIndex();
   const [filter, setFilter] = useState<CardFilter>(EMPTY_FILTER);
+  const traits = search.data ? searchTraits(search.data) : NO_TRAITS;
   const results = search.data && !isFilterEmpty(filter) ? filterCards(search.data, filter) : null;
   const shown = results && results.length > 0 && results.length < RESULT_LIMIT ? results : null;
 
   return (
     <>
       <GlassWindow data-testid="search-window" className="shrink-0">
-        <CardSearchForm onApply={setFilter} />
+        <CardSearchForm traits={traits} onApply={setFilter} />
       </GlassWindow>
       {/* Padding-free flex item, so it shares the height evenly with the deck section (md..xl). */}
       <div className="flex min-h-0 flex-1 flex-col max-xl:order-2 max-md:flex-none">

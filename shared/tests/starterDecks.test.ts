@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { STARTER_DECKS, deckReadiness, expandDeck, isEggSleeveId, isSleeveId } from '../src';
+import {
+  STARTER_DECKS,
+  deckReadiness,
+  expandDeck,
+  isEggSleeveId,
+  isSleeveId,
+  starterDeckBySlug,
+  starterDeckSlug,
+} from '../src';
 
 describe('STARTER_DECKS', () => {
   it('contains the legacy starter decks and has unique ids', () => {
@@ -147,5 +155,21 @@ describe('expandDeck', () => {
       ]),
     ).toEqual(['A', 'A', 'B']);
     expect(expandDeck([])).toEqual([]);
+  });
+});
+
+describe('starter deck slugs (`/starter-decks/:slug`)', () => {
+  it('drop the id prefix, and lead back to the deck', () => {
+    expect(starterDeckSlug('starter-yukinamon')).toBe('yukinamon');
+    for (const deck of STARTER_DECKS) {
+      const slug = starterDeckSlug(deck.id);
+      expect(slug).toMatch(/^[a-z0-9-]+$/);
+      expect(starterDeckBySlug(slug)).toBe(deck);
+    }
+  });
+
+  it('unknown, empty and prefixed slugs are no deck', () => {
+    for (const slug of ['nope', '', 'starter-yukinamon'])
+      expect(starterDeckBySlug(slug)).toBeUndefined();
   });
 });

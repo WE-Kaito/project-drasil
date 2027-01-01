@@ -22,6 +22,7 @@ const RELAY_ONLY: ReadonlySet<string> = new Set<RelayOnlyActionType>([
   'setStartingPlayer',
   'resetGame',
   'forfeit',
+  'claimTurn',
 ]);
 
 /**

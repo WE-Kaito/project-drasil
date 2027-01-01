@@ -726,7 +726,10 @@ test.describe('desktop 1440x900', () => {
 
     // a tapped card opens its details on top; closing returns to the deck
     await win.getByTestId('deck-stack').nth(1).locator('img').first().click();
-    const details = page.getByRole('dialog').filter({ has: page.getByRole('switch') });
+    // (at this width image and details stand side by side, without the Details switch; #151)
+    const details = page
+      .getByRole('dialog')
+      .filter({ has: page.getByTestId('dialog-details-box') });
     await expect(details).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(details).toBeHidden();

@@ -9,6 +9,7 @@ import {
   type SearchIndex,
 } from '@drasil/shared';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { setCardTraits } from './cardTraits';
 
 export const cardsQueryKey = ['cards'] as const;
 
@@ -54,6 +55,8 @@ async function fetchCards(): Promise<Card[]> {
   if (!res.ok) throw new CardsUnavailable(`/api/cards failed with ${res.status}`);
   const cards = (await res.json()) as Card[];
   if (cards.length === 0) throw new CardsUnavailable('/api/cards returned no cards');
+  // the highlighter's trait words: what the original cards declare (human 2026-12-31, #159)
+  setCardTraits(cards);
   return custom.length > 0 ? [...cards, ...custom] : cards;
 }
 

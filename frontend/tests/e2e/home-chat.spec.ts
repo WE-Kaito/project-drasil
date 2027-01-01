@@ -445,7 +445,7 @@ test.describe('desktop 1440x900', () => {
     await setup(page);
     await page.goto('/');
     await expect(page.getByTestId('chat-status')).toHaveText('Live');
-    await page.getByRole('link', { name: 'Decks' }).click();
+    await page.getByRole('link', { name: 'Decks', exact: true }).click();
     await expect(page).toHaveURL(/\/decks$/);
     const chat = () =>
       page.evaluate(

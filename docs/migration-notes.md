@@ -1089,3 +1089,106 @@
 - Card details: a keyword pill too long for its line shrinks (#158): `cards/EffectText.tsx` (measurement), `cards/CardDetails.tsx` (`data-kw-fit`), `index.css`.
 - Tests: `shared/tests/effects.test.ts` (12 new cases), e2e `dual-card.spec.ts`.
 - Assets copied: none. Divergences: #157, #158.
+
+## 2026-12-31 — Effect texts: traits from the card list (human request)
+
+- Old code provided: none. The public upstream card list was read to compare its `type` values with the fixed list (#159).
+- `shared/src/effects/traits.ts` (`cardTraits`), `tokenize.ts` (`traits` argument); `frontend/src/data/cardTraits.ts` (new, external store), `data/useCards.ts` (sets it per fetch), `cards/effectTokens.ts`, `cards/CardDetails.tsx`, `customCard/CustomCardPreview.tsx`.
+- Tests: `shared/tests/effects.test.ts` (4 new cases), e2e `dual-card.spec.ts`.
+- Assets copied: none. Divergence: #159.
+
+## 2026-12-31 — Card set: only the starter decks' Alysion cards (human request)
+
+- Old code provided: none.
+- `backend/src/cards/offeredCards.ts` (new, `isOfferedCard`), `cardSync.ts` (filter on sync and on the boot load). No migration, no env; stored rows of the other Alysion cards stay in the table and are not served.
+- Tests: `backend/tests/cardSync.test.ts` (2 new cases, the merge case extended).
+- Assets copied: none. ADR-093 revision. 🛑 Human step: redeploy the backend (Railway).
+
+## 2026-12-31 — Inactivity timer: claim the turn, loss only the third time (human request)
+
+- Old code provided: none.
+- Shared: action `claimTurn` (relay-only; `types/actions.ts`, `reducers/applyAction.ts`, `reducers/relay.ts`), `automations/suggested.ts`, log `turnClaimed` (`log/describeAction.ts`, `log/logText.ts`), `INACTIVITY_CLAIMS_BEFORE_LOSS` and `InactivityStatus.claims` (`types/gameRoom.ts`). Backend: `rooms/GameRoom.ts` (claim count, expiry). Frontend: `game/inactivity/InactivityNotice.tsx`, `InactivityStopwatch.tsx`, `sound/soundForAction.ts`.
+- Tests: `shared/tests/reducer/claimTurn.test.ts` (new), `shared/tests/log.test.ts`, `backend/tests/GameRoom.test.ts`, e2e `inactivity.spec.ts`.
+- Assets copied: none. ADR-067 revision. 🛑 Human step: redeploy the backend (Railway); frontend and backend should go out together (an older room sends no `claims`, the client then shows no count).
+
+## 2026-12-31 — Stage and attribute lists checked against upstream (human request)
+
+- Old code provided: none. The public upstream card lists were read to count their `form` and `attribute` values (#160).
+- `shared/src/decks/filter.ts`: `STAGES` + "Unknown", "Unknown/Appmon"; `ATTRIBUTES` + "NO DATA", "Entertainment".
+- Tests: `shared/tests/cardFilter.test.ts`.
+- Assets copied: none. Divergence: #160.
+
+## 2026-12-31 — Card details dialog: side by side on wide windows (human request)
+
+- Old code provided: none.
+- `frontend/src/components/features/cards/CardDetailsDialog.tsx` (`ROOMY_QUERY`, the capped box). Tests: e2e `inherited-effects.spec.ts` (the desktop dialog case). Divergence: #151 revision.
+
+## 2026-12-31 — Custom card creator: list view, one-form editor (human request)
+
+- Old code provided: none.
+- Shared: `customCards/cards.ts` (`CUSTOM_CARD_COLORS_MAX` 4 → 3; `CustomCardArt.rotation`, optional, checked by `parseCustomCardArt`).
+- Frontend, `features/customCard/`: `CustomCardPage.tsx` (list / editor switch), `MyCustomCards.tsx` (list view with tiles), `CustomCardEditor.tsx` (one form, `CustomCardTypeControls` for the page bar), `ArtFields.tsx` (new, replaces `CustomCardSidePanels.tsx`), `useCustomCardSave.ts` (new, the save flow out of `CustomCardSave.tsx`), `CustomCardSave.tsx` (button, toasts, dialog), `customCardStore.ts` (rotation, edit count, Undo), `customCardModel.ts` (`withCardType` removed, `MAX_PAINTED_COLORS`), `CustomCardPreview.tsx` (rotation, Digi-Egg label). `molecules/NewTile.tsx` (new, out of `decks/NewDeckTile.tsx`), `shell/PageBar.tsx` (`onBack`).
+- Tests: `shared/tests/customCardRules.test.ts`, `backend/tests/customCardSave.test.ts`, `frontend/tests/unit/customCardStore.test.ts` (new), `customCardModel.test.ts`, e2e `custom-card.spec.ts`, `custom-cards-flow.spec.ts`.
+- Assets copied: none. No migration, no env. Divergence: #161; ADR-088 / ADR-090 / ADR-091 revisions. 🛑 Human step: redeploy the backend (Railway), before or together with the frontend: an older backend drops the rotation silently (the saved image is turned, Edit starts at 0°) and still accepts four colours.
+- 2027-01-01 (human request): the page bar's type control moved into the bar's `center`, Reset stays at the right with `faArrowRotateLeft` (`CustomCardTypeSelect`, `CustomCardResetButton` in `CustomCardEditor.tsx`, replacing `CustomCardTypeControls`; `CustomCardPage.tsx`).
+
+## 2026-12-31 — Admin page for custom card uploads (human request)
+
+- Old code provided: none.
+- New: `frontend/src/components/features/admin/UploadReviewPage.tsx` (page, filter, list beside review / dialog), `UploadList.tsx`, `UploadReview.tsx` (image, facts, `CardDetails`, actions), `UploadStatus.tsx`; `features/auth/RequireAdmin.tsx` (route guard). Removed: `AdminUploadsTab.tsx`.
+- Changed: `main.tsx` (route `/custom-card/review`), `home/HomePage.tsx` (`MenuTile`, `AdminCustomCardsSlot`), `AdminPanel.tsx` (two tabs), `AdminButton.tsx`, `data/useMe.ts` (`useIsAdmin`), `data/admin.ts` (`usePendingUploads` for the gear's blinking frame). No shared or backend change, no migration, no env.
+- Tests: e2e `custom-cards-flow.spec.ts` (the Uploads tab case replaced by the gear, popover, guard and review page cases).
+- Assets copied: none. Divergence: #162. ADR-083 and ADR-091 revisions.
+
+## 2026-12-31 — Deckbuilder: trait autocomplete (human request)
+
+- Old code provided: none.
+- Shared: `decks/filter.ts` (`searchTraits(index)`: the traits of the search index, each once, A–Z).
+- Frontend: `decks/editor/CardSearchPanel.tsx` (passes the traits), `decks/editor/CardSearchForm.tsx` (`SearchCombobox` instead of the text input), `molecules/SearchCombobox.tsx` (`inputClassName`; no row limit any more).
+- Tests: `shared/tests/cardFilter.test.ts` (`searchTraits`), e2e `deck-editor.spec.ts` (the autocomplete; two fixture cards got traits).
+- Assets copied: none. No backend change, no migration, no env. Divergence: #163.
+
+## 2026-12-31 — Selection cleared at a new game; compact hand offset and PASS tab (human requests)
+
+- Old code provided: none.
+- Frontend: `state/cardSelectionStore.ts` (`clear`), `game/useGameRelay.ts` (clears at `startGame`, `joinOnlineGame`, `resetGame`); `styles/game.css` (`--hand-up`), `game/zones/Hand.tsx` (collapsed offset); `game/zones/Controls.tsx` (`UnsuspendAllButton` without the pass branch; first `CompactPassTab`, since 2027-01-01 `CompactPassButton`, the round button with its grey-blue tokens `--pass-round-*` in `styles/tokens.css`; the desktop button's `--pass-turn-*` tokens grey-blue instead of goldenrod), `game/Board.tsx` (mounts it in the phase column), `game/side/CompactComms.tsx` (comment).
+- Tests: e2e `card-selection-reset.spec.ts` (new), `compact-hand.spec.ts` (peek bounds), `game-test.spec.ts` (the compact PASS TURN case rewritten for the tab).
+- Assets copied: none. No shared or backend change. Divergences: #164, #165, #166.
+
+## 2027-01-01 — Starter decks on their own pages (human request)
+
+- Old code provided: none.
+- Shared: `data/starterDecks.ts` (`starterDeckSlug`, `starterDeckBySlug`), exported from `index.ts`.
+- New, frontend: `features/starterDecks/StarterDecksPage.tsx` (list), `StarterDeckPage.tsx` (one deck, view-only); `features/decks/DeckListParts.tsx` (tile grid, list error; out of `DecksPage.tsx`), `features/decks/view/DeckPageParts.tsx` (loading, error, not found; out of `DeckDetailPage.tsx`).
+- Changed: `main.tsx` (two routes), `decks/DecksPage.tsx` (no starter pane), `decks/view/DeckDetailPage.tsx` (redirect of `starter-…` ids), `data/useDeck.ts` (API decks only), `data/useStarterDecks.ts` (`starterViewDeck`), `home/HomePage.tsx` (`MenuSlot`, `MenuSideLink`, `DecksSlot`; the admin gear uses the same pieces). Removed: `decks/OwnDecksSlider.tsx`, `molecules/SlideHandle.tsx`.
+- Tests: `shared/tests/starterDecks.test.ts` (slugs), e2e `starter-decks.spec.ts` (new); the slider cases removed from `decks-browse.spec.ts`; `decks`, `decks-view`, `decks-order`, `deck-editor` moved to the new routes; `home-layout`, `home-chat`, `background`, `sound`, `shell`, `side-widths-mobile-glass`, `custom-cards-flow` adapted to the fifth menu link.
+- Assets copied: none. No backend change, no migration, no env. Divergence: #167. ADR-082 revision.
+
+## 2027-01-01 — Deck editor column widths; Discord avatar at 25 wins (human requests)
+
+- Old code provided: none.
+- Frontend: `features/decks/view/DeckView.tsx` (editor: `xl:grid-cols-[380px_1fr_502px]`, maximum 1880 px, `data-editor` + `group/deckview`), `view/StackCard.tsx` (110×154 in the editor from xl); `features/profile/ProfilePage.tsx` (comment).
+- Shared: `data/discordAvatar.ts` (`DISCORD_AVATAR_UNLOCK_WINS` 100 → 25). Backend: `auth/discordAvatar.ts` (comment only; the check reads the constant).
+- Tests: e2e `deck-editor.spec.ts` (1920: 7 stacks / 4 result cards per row, exact widths), `profile.spec.ts` (hint text); `shared/tests/discordAvatar.test.ts`, `backend/tests/me.test.ts`, `backend/tests/roomHarness.ts` (the locked fixture user has 24 wins).
+- Assets copied: none. No migration, no env. Divergences: #168, #169; ADR-065 revision. 🛑 Human step: redeploy the backend (Railway) together with the frontend, so the server's unlock check uses 25 too.
+
+## 2027-01-01 — Playground without the mulligan question (human request)
+
+- Old code provided: none.
+- Frontend: `colyseus/localRelay.ts` (the start burst ends in boot stage 3, `decideMulligan` is a no-op), `game/useGameRelay.ts` (no client-side "mulligan: no" line any more), `game/mulliganPrompt.ts` (online only); comments in `colyseus/relayTypes.ts`, `game/MulliganDialog.tsx`, `game/zones/Hand.tsx`, `state/gameStore.ts`.
+- Tests: `frontend/tests/unit/localRelay.test.ts`; e2e `gameFixtures.ts` (`startGame` without "Keep", new `expectPlaygroundRunning`), `game-test.spec.ts` (new playground start cases), `online-game.spec.ts` (the dialog's look and behaviour moved here from `game-test.spec.ts`), `game-end.spec.ts`, `sound.spec.ts`, `card-selection-reset.spec.ts`.
+- Assets copied: none. No shared or backend change, no migration, no env. Divergence: #170. ADR-037 revision.
+
+## 2027-01-01 — Card overlays wait for the draw / hatch flight (human request)
+
+- Old code provided: none.
+- Frontend: `styles/game.css` (`[data-flight-hidden] ~ *` hidden as well; before only `.under-edge` and `.hand-name`).
+- Tests: e2e `game-test.spec.ts` (the draw / hatch flight case samples every frame: no overlay visible over a card in flight; cost and level show once landed).
+- Assets copied: none. No shared or backend change. Divergence: #171.
+
+## 2027-01-01 — Desktop memory bar: flexible left margin (human request)
+
+- Old code provided: none.
+- Frontend: `styles/game.css` (`--mem-h`, `--mem-full`, `--mem-shift-max` on `.game-board`), `game/zones/Controls.tsx` (`MemoryBar`: `padding-left: clamp(0px, 100% − --mem-full, --mem-shift-max)` instead of the 1600 px rule; `data-memory-axis`), `game/zones/RevealOverlay.tsx` (the same padding), `game/zones/RevealFlight.tsx` (centres on the bar's box; `WIDE_BAR_QUERY` removed).
+- Tests: e2e `game-test.spec.ts` (the padding follows the clamp at 1920 / 1600 / 1440 / 1366 px; centred on the battle area with the full difference; hexagons keep their size).
+- Assets copied: none. No shared or backend change. Divergence: #172.

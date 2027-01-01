@@ -19,7 +19,7 @@ const openChat = () => boardUi.set({ sheet: 'chat' });
  * Compact landscape (human 2026-10-30): the log tab at the screen's right edge, directly below the
  * page bar's side tab (`PageBar`, top `0.25rem`, 3 rem high); it opens the log bottom sheet.
  * 50 px high like the chat tab below it (human 2026-11-15, #139; before 40 px). Where the two
- * reach the PASS TURN / UNSUSPEND ALL button's outer edge, that button paints over them.
+ * reach the UNSUSPEND ALL / PASS button's outer edge, that button paints over them.
  */
 export function CompactLogTab() {
   const open = useBoardUi((s) => s.sheet === 'log');

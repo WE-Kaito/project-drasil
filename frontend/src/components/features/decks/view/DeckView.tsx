@@ -33,17 +33,22 @@ export function DeckView({ main, egg, index, allowedFormats, editing, aside }: D
   return (
     // View: max width 1412px = 8 desktop stack columns in the deck window: tiles 8·110 (100px card +
     // 2·4px padding + 2·1px border) + 7·10 gaps + 12 left padding + 8 scrollbar = 970 content, +
-    // 2·6 frame + 2·1 border = 984 window; + 380 details + 16 gap + 2·16 padding = 1412. The editor
-    // adds its 440px column and a 16px gap (1868px).
+    // 2·6 frame + 2·1 border = 984 window; + 380 details + 16 gap + 2·16 padding = 1412.
+    // Editor from xl (human 2027-01-01): the search column holds exactly 4 result cards — 4·105 +
+    // 3·16 gaps + 12 left padding + 8 scrollbar = 488 content, + 14 frame = 502 — and the deck
+    // window exactly 7 stack columns of the larger editor card (110×154, `StackCard`): tiles 7·120
+    // + 6·10 gaps + 12 + 8 = 920 content, + 14 = 934; + 380 details + 502 + 2·16 gaps + 2·16
+    // padding = 1880 (before: a 440px column with 3 result cards, 8 columns of 100px cards, 1868).
     // The page itself never scrolls in the view: in the shell's flex column (min-h-dvh) this main
     // takes exactly the remaining height (basis 0, min-h 0); the deck window fills its column down
     // to the bottom and its stack area scrolls inside; from md the details column fills the same
     // height. The editor does the same from xl.
     <main
+      data-editor={editor}
       className={cn(
-        'mx-auto flex w-full flex-1 flex-col gap-4 pt-4',
+        'group/deckview mx-auto flex w-full flex-1 flex-col gap-4 pt-4',
         editor
-          ? 'max-w-[1868px] max-md:px-2 max-md:pb-4 md:min-h-0 md:basis-0 md:p-4 xl:grid xl:grid-cols-[380px_1fr_440px] xl:grid-rows-1'
+          ? 'max-w-[1880px] max-md:px-2 max-md:pb-4 md:min-h-0 md:basis-0 md:p-4 xl:grid xl:grid-cols-[380px_1fr_502px] xl:grid-rows-1'
           : 'min-h-0 max-w-[1412px] basis-0 md:grid md:grid-cols-[380px_1fr] md:grid-rows-1 md:p-4',
       )}
     >

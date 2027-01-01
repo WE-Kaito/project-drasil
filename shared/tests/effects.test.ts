@@ -4,6 +4,7 @@ import {
   KEYWORD_EXPLANATIONS,
   KEYWORD_SLUGS,
   TRAITS,
+  cardTraits,
   explainKeyword,
   isTrait,
   keywordRulingsUrl,
@@ -309,5 +310,41 @@ describe('tokenizeEffect: BT19-100 workaround', () => {
 
   it('without the marker the first chip stays blue', () => {
     expect(tokenizeEffect("[Opponent's Turn] x")[0]).toMatchObject({ variant: 'blue' });
+  });
+});
+
+// the card list's own traits besides the fixed list (human 2026-12-31, #159)
+describe('tokenizeEffect: traits of the card list', () => {
+  const traits = cardTraits([
+    { digiType: ['Bagra Army', ' Galaxy ', ''] },
+    { digiType: ['Bagra Army', 'Main'] },
+  ]);
+
+  it('cardTraits: every declared trait once, trimmed, no empty one', () => {
+    expect([...traits].sort()).toEqual(['Bagra Army', 'Galaxy', 'Main']);
+  });
+
+  it('a card list trait is a trait chip, without the list a name chip', () => {
+    expect(tokenizeEffect('[Bagra Army]', traits)).toEqual([
+      { type: 'trait', label: 'Bagra Army' },
+    ]);
+    expect(tokenizeEffect('[Bagra Army]')).toEqual([{ type: 'name', label: 'Bagra Army' }]);
+  });
+
+  it('the fixed list still counts, a timing stays a timing, other words stay names', () => {
+    expect(tokenizeEffect('[Royal Knight] [Main] [Agumon]', traits)).toEqual([
+      { type: 'trait', label: 'Royal Knight' },
+      { type: 'text', text: ' ' },
+      { type: 'timing', label: 'Main', variant: 'blue' },
+      { type: 'text', text: ' ' },
+      { type: 'name', label: 'Agumon' },
+    ]);
+  });
+
+  it('also inside a Burst Digivolve text', () => {
+    expect(tokenizeEffect('＜Burst Digivolve: [Galaxy] x＞', traits)).toContainEqual({
+      type: 'trait',
+      label: 'Galaxy',
+    });
   });
 });

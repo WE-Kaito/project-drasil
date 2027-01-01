@@ -76,11 +76,15 @@ function pushText(tokens: EffectToken[], text: string) {
   });
 }
 
-function bracketToken(word: string, variantWord: string): EffectToken {
+function bracketToken(
+  word: string,
+  variantWord: string,
+  traits: ReadonlySet<string> | undefined,
+): EffectToken {
   if (isEffectTiming(word))
     return { type: 'timing', label: word, variant: timingVariant(variantWord) };
   if (word === 'Rule') return { type: 'rule', label: word };
-  if (isTrait(word)) return { type: 'trait', label: word };
+  if (isTrait(word) || traits?.has(word)) return { type: 'trait', label: word };
   if (SPECIAL_EFFECTS.has(word)) return { type: 'special', label: word };
   if (EVOLUTION_EFFECTS.has(word) || ASSEMBLY.test(word)) return { type: 'evolution', label: word };
   return { type: 'name', label: word };
@@ -95,12 +99,14 @@ function bracketToken(word: string, variantWord: string): EffectToken {
  * - otherwise `[x]` and `＜x＞` are matched left to right without nesting; `[x]` classifies as
  *   timing, "Rule", trait, special, evolution, else card name; `＜x＞` is a keyword pill. ASCII
  *   `<x>` and every other character stay plain text.
+ * `traits` (human 2026-12-31, #159): further trait words besides the fixed list, the card list's
+ * own (`cardTraits`); a word in both the timing list and `traits` stays a timing.
  * Not from the old highlighter (human 2026-12-29, #157): a location in curly brackets (`{Hand}`,
  * `{Breeding}`, `{Trash}`, `{Security}`) and a per-turn limit in parentheses (`(Once Per Turn)`,
  * `(Twice Per Turn)`) are pink timing chips; they do not count as the "first" chip of the
  * BT19-100 workaround.
  */
-export function tokenizeEffect(text: string): EffectToken[] {
+export function tokenizeEffect(text: string, traits?: ReadonlySet<string>): EffectToken[] {
   let source = text;
   if (text.startsWith('[DNA Digivolve]')) {
     source = text
@@ -112,7 +118,7 @@ export function tokenizeEffect(text: string): EffectToken[] {
   if (text.startsWith('＜Burst Digivolve:')) {
     return [
       { type: 'burst-chip', label: 'Burst Digivolve' },
-      ...tokenizeEffect(text.substring(17, text.length - 1)),
+      ...tokenizeEffect(text.substring(17, text.length - 1), traits),
     ];
   }
 
@@ -135,7 +141,7 @@ export function tokenizeEffect(text: string): EffectToken[] {
     }
     if (match[0][0] === '[') {
       const word = match[2]!;
-      tokens.push(bracketToken(word, isBt19100 && first ? 'Per Turn' : word));
+      tokens.push(bracketToken(word, isBt19100 && first ? 'Per Turn' : word, traits));
     } else {
       // The old tooltip removed the first ＜ and the first ＞ of the full match.
       const keyword = match[1]!.replace('＜', '').replace('＞', '');

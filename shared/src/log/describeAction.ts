@@ -132,6 +132,11 @@ export type LogEvent =
   /** Relay-issued (#105): the seat left the running game, or ran out of time (ADR-067). */
   | { kind: 'forfeit'; reason: 'left' | 'timeout' }
   /**
+   * Relay-issued (human 2026-12-31, ADR-067 revision): the seat's inactivity countdown expired
+   * and its opponent took over the turn; `memory` as for a passed turn.
+   */
+  | { kind: 'turnClaimed'; memory?: { from: number; to: number } }
+  /**
    * Room-made (ADR-083): the seat's user was banned by an admin during the game; the room then
    * removes them and commits `forfeit` (`left`) for the seat.
    */
@@ -468,6 +473,11 @@ function describeEvent(
       return prev.result === null && next.result !== null
         ? { kind: 'forfeit', reason: action.reason }
         : null;
+    case 'claimTurn': {
+      const from = memoryOf(prev, seat);
+      const to = memoryOf(next, seat);
+      return { kind: 'turnClaimed', ...(from === to ? {} : { memory: { from, to } }) };
+    }
     case 'resetGame':
       return { kind: 'rematch' };
 

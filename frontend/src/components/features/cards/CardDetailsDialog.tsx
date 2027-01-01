@@ -19,12 +19,24 @@ const BOX_H = 'h-[min(calc(90dvh-2px-3.75rem),var(--dialog-content-max,100dvh))]
 const IMAGE = 'rounded-[10px] object-contain drop-shadow-[0_0_3px_#060e18]';
 
 /**
+ * Wide enough for image and details side by side also outside a landscape phone (human
+ * 2026-12-31, divergence #151 revision): a desktop window whose details column is collapsed, the
+ * deck editor below xl, the lobby's deck dialog.
+ */
+const ROOMY_QUERY = '(min-width: 900px)';
+// The roomy side-by-side box: as above, but no higher than 34rem, so the 7:10 image (as high as
+// the box) leaves the details more than half of the wider dialog.
+const BOX_H_ROOMY = 'h-[min(calc(90dvh-2px-3.75rem),var(--dialog-content-max,100dvh),34rem)]';
+
+/**
  * Below `md` (or the given media `query`; the deck editor uses it below xl) there is no details column: tapping a card selects it and this dialog shows the
  * selected card with the image/details toggle in its top row; closing clears the selection
  * (divergence #5). Both views share one fixed box, so toggling never resizes the dialog.
  * On a phone held sideways (`LANDSCAPE_PHONE_QUERY`, human 2026-12-25, divergence #151) there is
  * no toggle: the image (left) and the details (right, scrolling) lie side by side in a wider
- * dialog as high as the screen allows.
+ * dialog as high as the screen allows. The same wherever the width allows it (`ROOMY_QUERY`,
+ * human 2026-12-31), e.g. on a desktop board with its details column collapsed: a still wider
+ * dialog, its height capped. Only narrow upright screens keep the toggle.
  */
 export function CardDetailsDialog({
   query = '(max-width: 767px)',
@@ -41,7 +53,9 @@ export function CardDetailsDialog({
   suppress?: boolean;
 }) {
   const narrow = useMediaQuery(query);
-  const sideBySide = useMediaQuery(LANDSCAPE_PHONE_QUERY);
+  const landscapePhone = useMediaQuery(LANDSCAPE_PHONE_QUERY);
+  const roomy = useMediaQuery(ROOMY_QUERY) && !landscapePhone;
+  const sideBySide = landscapePhone || roomy;
   const { selectedId, selectedUid, detailsView } = useSyncExternalStore(
     cardSelectionStore.subscribe,
     cardSelectionStore.getSnapshot,
@@ -58,11 +72,15 @@ export function CardDetailsDialog({
       onClose={close}
       labelledBy={nameId}
       tone="dark"
-      size={sideBySide ? 'wide' : 'md'}
+      size={roomy ? 'lg' : sideBySide ? 'wide' : 'md'}
       header={card && !sideBySide && <DetailsViewToggle view={detailsView} />}
     >
       {card && sideBySide && (
-        <div data-testid="dialog-details-box" data-layout="side" className={`flex gap-3 ${BOX_H}`}>
+        <div
+          data-testid="dialog-details-box"
+          data-layout="side"
+          className={`flex gap-3 ${roomy ? BOX_H_ROOMY : BOX_H}`}
+        >
           <img
             src={card.imgUrl}
             alt={card.name}

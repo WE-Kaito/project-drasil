@@ -49,9 +49,14 @@ const card = (
 });
 
 const CARDS = [
-  card('BT1-009', 'Agumon', 'Digimon', 3, { dp: 3000 }),
-  card('BT1-009_P1', 'Agumon', 'Digimon', 3, { dp: 3000 }),
-  card('ST7-09', 'Gallantmon', 'Digimon', 6, { color: ['Red', 'Blue'], dp: 12000, rarity: 'SR' }),
+  card('BT1-009', 'Agumon', 'Digimon', 3, { dp: 3000, digiType: ['Reptile'] }),
+  card('BT1-009_P1', 'Agumon', 'Digimon', 3, { dp: 3000, digiType: ['Reptile'] }),
+  card('ST7-09', 'Gallantmon', 'Digimon', 6, {
+    color: ['Red', 'Blue'],
+    dp: 12000,
+    rarity: 'SR',
+    digiType: ['Holy Warrior', 'Royal Knight'],
+  }),
   card('ST1-16', 'Gaia Force', 'Option', null, { rarity: 'U' }),
   card('ST7-12', 'Takato Matsuki', 'Tamer', null),
   card('ST7-01', 'Gigimon', 'Digi-Egg', 2),
@@ -555,6 +560,81 @@ test('search form: debounce, filters, CLEAR, badges, right click pins details', 
   await expect(results(page).getByAltText('Gallantmon ST7-09')).toBeVisible();
 });
 
+test("search form: the trait is an autocomplete over the cards' traits", async ({ page }) => {
+  await backend(page);
+  await page.goto('/decks/new');
+  const form = page.getByRole('search', { name: 'Search cards' });
+  const trait = form.getByRole('combobox', { name: 'Trait' });
+  const options = page.getByRole('listbox', { name: 'Trait' }).getByRole('option');
+  // every trait of the card list, A–Z, as soon as the field has the focus
+  await trait.click();
+  await expect(options).toHaveText(['Holy Warrior', 'Reptile', 'Royal Knight']);
+  // typing narrows the suggestions (substring, any case) and filters nothing yet
+  await trait.fill('KNI');
+  await expect(options).toHaveText(['Royal Knight']);
+  await expect(page.getByTestId('search-empty')).toBeVisible();
+  // a pick applies at once (no debounce)
+  await options.first().click();
+  await expect(trait).toHaveValue('Royal Knight');
+  await expect(results(page).locator('[data-card]')).toHaveCount(1, { timeout: 500 });
+  await expect(results(page).getByAltText('Gallantmon ST7-09')).toBeVisible();
+  // keyboard: arrow + Enter picks; both arts of Agumon are Reptiles
+  await trait.fill('rep');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(trait).toHaveValue('Reptile');
+  await expect(results(page).locator('[data-card]')).toHaveCount(2, { timeout: 500 });
+  // text that is no trait falls back to the chosen one when the field is left
+  await trait.fill('nothing like that');
+  await expect(options).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Illustrator' }).focus();
+  await expect(trait).toHaveValue('Reptile');
+  // the field sits in the row like the other compact inputs
+  const [t, i] = [
+    (await trait.locator('..').boundingBox())!,
+    // (the glass input's box is two levels above its <input>)
+    (await page
+      .getByRole('textbox', { name: 'Illustrator' })
+      .locator('xpath=../..')
+      .boundingBox())!,
+  ];
+  expect(Math.abs(t.height - i.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(t.y - i.y)).toBeLessThanOrEqual(1);
+  await trait.click();
+  await page.screenshot({ path: `${SHOTS}/deck-editor-trait-autocomplete.png` });
+  // × and CLEAR empty it
+  await form.getByRole('button', { name: 'Clear Trait' }).click();
+  await expect(trait).toHaveValue('');
+  await expect(page.getByTestId('search-empty')).toBeVisible();
+  await trait.fill('holy');
+  await options.first().click();
+  await expect(results(page).locator('[data-card]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'CLEAR', exact: true }).click();
+  await expect(trait).toHaveValue('');
+});
+
+test('search form: the trait suggestions are not cut off (more than 80 traits)', async ({
+  page,
+}) => {
+  await backend(page);
+  // 120 more traits on one card (routes registered later win)
+  const many = Array.from({ length: 120 }, (_, n) => `Zeta ${String(n + 1).padStart(3, '0')}`);
+  await page.route('**/api/cards', (route) =>
+    route.fulfill(json([...CARDS, card('BT9-001', 'Manymon', 'Digimon', 4, { digiType: many })])),
+  );
+  await page.goto('/decks/new');
+  const trait = page.getByRole('combobox', { name: 'Trait' });
+  const options = page.getByRole('listbox', { name: 'Trait' }).getByRole('option');
+  await trait.click();
+  await expect(options).toHaveCount(123);
+  await expect(options.last()).toHaveText('Zeta 120');
+  // the list scrolls inside the window; the last trait can be reached and picked
+  await options.last().scrollIntoViewIfNeeded();
+  await options.last().click();
+  await expect(trait).toHaveValue('Zeta 120');
+  await expect(results(page).getByAltText('Manymon BT9-001')).toBeVisible();
+});
+
 test('search form: the Rarity select before the effect text filters by rarity', async ({
   page,
 }) => {
@@ -734,7 +814,7 @@ test.describe('import / export dialog', () => {
     page,
   }) => {
     const fake = await backend(page);
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     const dialog = await openDialog(page);
     await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Export' }).click();
@@ -759,7 +839,7 @@ test.describe('import / export dialog', () => {
 
   test('starter deck at 32 / 32 decks: "Add to my collection" is disabled', async ({ page }) => {
     await backend(page, { quotaFull: true });
-    await page.goto('/decks/starter-gallantmon');
+    await page.goto('/starter-decks/gallantmon');
     const dialog = await openDialog(page);
     await expect(dialog.getByRole('button', { name: 'Add to my collection' })).toBeDisabled();
     await expect(dialog.getByText('Your collection is full (32 / 32 decks).')).toBeVisible();
@@ -775,22 +855,60 @@ for (const viewport of [
   { width: 1920, height: 1080 },
   { width: 1280, height: 800 },
 ]) {
-  test(`${viewport.width}px editor: ${viewport.width === 1920 ? 'eight stacks in the first row' : 'no overflow'}`, async ({
+  test(`${viewport.width}px editor: ${viewport.width === 1920 ? 'exactly seven stacks and four result cards in a row' : 'no overflow'}`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
     await backend(page, { decks: [ALL_DECK] });
     await page.goto('/decks/d1');
     await expect(page.getByTestId('deck-stack')).toHaveCount(9);
-    const tops = await page
-      .getByTestId('deck-stack')
-      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
-    const firstRow = tops.filter((top) => top === tops[0]).length;
-    if (viewport.width === 1920) expect(firstRow).toBe(8);
-    else expect(firstRow).toBeLessThan(8);
+    /** Boxes of a wrapping row container's children, and the container's inner box. */
+    const rowsOf = (testId: string, child: string) =>
+      page.evaluate<{
+        tops: number[];
+        firstRight: number;
+        left: number;
+        width: number;
+        padL: number;
+        inner: number;
+      }>(
+        `(() => {
+          const box = document.querySelector('[data-testid="${testId}"]');
+          const rects = [...box.querySelectorAll('${child}')].map((el) => el.getBoundingClientRect());
+          const tops = rects.map((r) => Math.round(r.top));
+          const first = rects.filter((r) => Math.round(r.top) === tops[0]);
+          const b = box.getBoundingClientRect();
+          return {
+            tops,
+            firstRight: first[first.length - 1].right,
+            left: first[0].left,
+            width: first[0].width,
+            padL: parseFloat(getComputedStyle(box).paddingLeft),
+            inner: b.left + box.clientLeft + box.clientWidth,
+          };
+        })()`,
+      );
+    const stacks = await rowsOf('deck-stacks', '[data-testid="deck-stack"]');
+    const firstRow = stacks.tops.filter((top) => top === stacks.tops[0]).length;
+    if (viewport.width === 1920) {
+      // the editor's larger card: 110 px + the tile's padding and border; seven fill the row, the
+      // 8 px left over are the scrollbar's room (none here: nine stacks do not overflow)
+      expect(firstRow).toBe(7);
+      expect(stacks.width).toBe(120);
+      expect((await page.getByTestId('deck-window').boundingBox())!.width).toBe(934);
+      expect(stacks.inner - stacks.firstRight).toBe(8);
+    } else expect(firstRow).toBeLessThan(7);
     const section = (await page.getByRole('region', { name: 'Deck' }).boundingBox())!;
     const window = (await page.getByTestId('deck-window').boundingBox())!;
     expect(window.x + window.width).toBeLessThanOrEqual(section.x + section.width + 0.5);
+    // the search column: exactly four result cards in a row at every three-column width
+    await searchName(page, 'a');
+    await expect(results(page).locator('[data-card]')).toHaveCount(6);
+    const found = await rowsOf('search-results', '[data-card]');
+    expect(found.tops.filter((top) => top === found.tops[0]).length).toBe(4);
+    expect(found.width).toBe(105);
+    expect((await page.getByTestId('results-window').boundingBox())!.width).toBe(502);
+    expect(found.inner - found.firstRight).toBe(8);
     const overflow = await page.evaluate<number>(
       'document.documentElement.scrollWidth - document.documentElement.clientWidth',
     );

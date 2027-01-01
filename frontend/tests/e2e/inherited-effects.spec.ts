@@ -223,14 +223,30 @@ test.describe('desktop details column', () => {
 test.describe('details dialog (column closed)', () => {
   test.use({ viewport: { width: 1100, height: 800 } });
 
-  test('a click on the top card opens the dialog with the sources in the details view', async ({
+  test('a click on the top card opens the dialog: image left, details with the sources right, no toggle', async ({
     page,
   }) => {
     await open(page);
     await cardImg(page, mine.at(-1)!.uid).click();
     const dialog = page.getByTestId('dialog-details-box');
     await expect(dialog).toBeVisible();
-    await page.getByRole('switch', { name: 'Details' }).click();
+    // wide enough: side by side like on a phone held sideways (human 2026-12-31, #151 revision)
+    await expect(dialog).toHaveAttribute('data-layout', 'side');
+    await expect(page.getByRole('switch', { name: 'Details' })).toHaveCount(0);
+    const [i, t, b] = [
+      (await dialog.locator('> img').boundingBox())!,
+      (await dialog.locator('> div').boundingBox())!,
+      (await dialog.boundingBox())!,
+    ];
+    expect(i.width / i.height).toBeCloseTo(0.7, 2);
+    expect(Math.abs(i.height - b.height)).toBeLessThanOrEqual(1);
+    expect(t.x).toBeGreaterThanOrEqual(i.x + i.width + 8);
+    expect(t.width).toBeGreaterThan(i.width);
+    // no higher than 34rem, inside the window
+    expect(b.height).toBeLessThanOrEqual(544 + 1);
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(1100);
+    await page.screenshot({ path: `${SHOTS}/dialog-side-desktop-1100.png` });
     await expect(sources(dialog)).toHaveCount(2);
     await expect(sources(dialog).nth(0)).toContainText('Rookie Source • Lv.3');
   });

@@ -1,4 +1,9 @@
-import { MAX_CUSTOM_CARDS, type Card, type NsfwPrediction } from '@drasil/shared';
+import {
+  MAX_CUSTOM_CARDS,
+  type Card,
+  type CustomCardArt,
+  type NsfwPrediction,
+} from '@drasil/shared';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,7 +27,7 @@ interface FakeRow {
   id: number;
   ownerId: string;
   card: Card;
-  art: { x: number; y: number; scale: number };
+  art: CustomCardArt;
   artUrl: string | null;
   image: Buffer;
   imageMime: string;
@@ -319,6 +324,7 @@ describe('POST /api/custom-cards (create)', () => {
       [{ card: draft({ name: '' }) }, 'invalid_card'],
       [{ card: draft({ mainEffect: 'x'.repeat(1001) }) }, 'invalid_card'],
       [{ art: { x: 99, y: 0, scale: 100 } }, 'invalid_card'],
+      [{ art: { x: 0, y: 0, scale: 100, rotation: 45 } }, 'invalid_card'],
       [{ artUrl: 'http://images.example.com/a.png' }, 'invalid_url'],
       [{ artUrl: 'https://127.0.0.1/a.png' }, 'blocked_host'],
       [{ image: '' }, 'invalid_image'],
@@ -379,6 +385,29 @@ describe('POST /api/custom-cards (create)', () => {
 });
 
 describe('own cards', () => {
+  it('the art view, its rotation included, comes back from create, update and the list', async () => {
+    const mine = async () =>
+      ((await (await call('GET', '/custom-cards/mine', 'amy')).json()) as { cards: unknown[] })
+        .cards[0];
+    const turned = { x: 5, y: -5, scale: 120, rotation: 90 };
+    expect(await (await save('amy', body({ art: turned }))).json()).toMatchObject({ art: turned });
+    expect(await mine()).toMatchObject({ art: turned });
+    const again = { ...turned, rotation: 270 };
+    const res = await call('PUT', '/custom-cards/CUSTOM-001', 'amy', body({ art: again }));
+    expect(await res.json()).toMatchObject({ art: again });
+    expect(await mine()).toMatchObject({ art: again });
+    // turned back, or sent by a client without the field: stored as before
+    for (const extra of [{ rotation: 0 }, {}]) {
+      await call(
+        'PUT',
+        '/custom-cards/CUSTOM-001',
+        'amy',
+        body({ art: { x: 0, y: 0, scale: 100, ...extra } }),
+      );
+      expect(db.rows[0]!.art).toStrictEqual({ x: 0, y: 0, scale: 100 });
+    }
+  });
+
   it('list with status and quota; update resets approval; owner-only update / delete', async () => {
     await save('amy');
     await save('amy');

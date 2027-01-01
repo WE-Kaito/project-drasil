@@ -1,13 +1,18 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { expect, test, type Page, type Route } from '@playwright/test';
-import { FALLBACK_CARD, type Card, type CustomCardDto } from '@drasil/shared';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import {
+  FALLBACK_CARD,
+  type AdminCustomCardDto,
+  type Card,
+  type CustomCardDto,
+} from '@drasil/shared';
 import { installFriendsApi, installPresenceMock, type PresenceEntry } from './friendsMock';
 import { FIXTURE_DECK, SHOTS, loggedIn } from './gameFixtures';
 import { installLobbyMock, lobbyParticipant, lobbySent, lobbyStatus } from './lobbyMock';
 
 /*
  * Saved custom cards (ADR-091) end to end without a backend: the /custom-card save flow and the
- * own list, the admin Uploads tab, the deckbuilder's Alt. Art / Custom switches, the © on deck
+ * own list, the admins' review page, the deckbuilder's Alt. Art / Custom switches, the © on deck
  * panels, "Allow custom cards" when creating a room and the blocked custom deck in a room / Quick
  * Play. `/api/custom-cards/*` and `/api/admin/*` are stateful `page.route` fakes.
  */
@@ -86,6 +91,7 @@ async function installCustomCardApi(
       serial++;
       const number = `CUSTOM-${String(serial).padStart(3, '0')}`;
       const created = dto(number, false, {
+        art: body!.art as CustomCardDto['art'],
         card: {
           ...(body!.card as Card),
           uniqueCardNumber: number,
@@ -102,6 +108,7 @@ async function installCustomCardApi(
     if (method === 'PUT') {
       Object.assign(own, {
         approved: false,
+        art: body!.art,
         card: { ...(body!.card as Card), imgUrl: `/api/custom-cards/image/${number}?v=2` },
       });
       return route.fulfill(json(own));
@@ -131,6 +138,7 @@ test.describe('/custom-card: save and my cards', () => {
     await expect(mine.getByTestId('my-custom-card')).toHaveCount(1);
     await expect(mine.getByTestId('my-custom-card-status')).toHaveText('Approved');
 
+    await mine.getByRole('button', { name: 'New custom card' }).click();
     await page.getByLabel('Art image URL').fill(ART_URL);
     await page.getByRole('button', { name: 'Save' }).click();
     const notice = page.getByTestId('custom-card-save-notice');
@@ -162,14 +170,19 @@ test.describe('/custom-card: save and my cards', () => {
       Buffer.from((update!.body!.image as string).split(',')[1]!, 'base64'),
     );
     await expect(page.getByTestId('custom-card-number')).toHaveText('CUSTOM-002');
+    await expect(page.getByTestId('custom-card-editing')).toContainText('CUSTOM-002');
 
+    // back in the list: the new card first, nothing left unsaved
+    const back = page
+      .getByRole('navigation', { name: 'Page' })
+      .getByRole('button', { name: 'Back' });
+    await back.click();
+    await expect(page.getByTestId('custom-card-draft')).toHaveCount(0);
     await expect(mine.getByTestId('my-custom-cards-quota')).toHaveText('2 / 10');
     const rows = mine.getByTestId('my-custom-card');
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toHaveAttribute('data-number', 'CUSTOM-002');
-    await expect(rows.first()).toHaveAttribute('data-editing', 'true');
     await expect(rows.first().getByTestId('my-custom-card-status')).toHaveText('Pending');
-    await expect(page.getByTestId('custom-card-editing')).toContainText('CUSTOM-002');
     await mine.scrollIntoViewIfNeeded();
     await expect
       .poll(() =>
@@ -188,112 +201,583 @@ test.describe('/custom-card: save and my cards', () => {
     await expect(page.getByTestId('custom-card-number')).toHaveText('CUSTOM-007');
     await expect(page.getByLabel('Art image URL')).toHaveValue(ART_URL);
 
-    // delete asks first; the opened card is gone → a new draft
+    // delete asks first; an edited draft of the deleted card goes with it
+    await page.getByLabel('Name', { exact: true }).fill('Changed');
+    await back.click();
+    await expect(page.getByTestId('custom-card-draft')).toContainText('CUSTOM-007');
     await rows.nth(1).getByRole('button', { name: 'Delete CUSTOM-007' }).click();
     await rows.nth(1).getByTestId('my-custom-card-delete-confirm').click();
     await expect(rows).toHaveCount(1);
     expect(api.seen.some((r) => r.method === 'DELETE' && r.path === '/CUSTOM-007')).toBe(true);
-    await expect(page.getByTestId('custom-card-number')).toHaveText('CUSTOM-XXX');
+    await expect(page.getByTestId('custom-card-draft')).toHaveCount(0);
   });
 
-  test('at the limit a new card is not saved (quota message)', async ({ page }) => {
+  test('the tenth card reaches the limit: no new card from the list', async ({ page }) => {
     await loggedIn(page);
-    const mine = Array.from({ length: 10 }, (_, i) =>
+    const mine = Array.from({ length: 9 }, (_, i) =>
       dto(`CUSTOM-${String(i + 1).padStart(3, '0')}`, false),
     );
     const api = await installCustomCardApi(page, { mine });
     await page.goto('/custom-card');
+    const create = page.getByRole('button', { name: 'New custom card' });
+    await create.click();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByTestId('custom-card-save-notice')).toContainText('Saved as CUSTOM-010');
+    await page
+      .getByRole('navigation', { name: 'Page' })
+      .getByRole('button', { name: 'Back' })
+      .click();
     await expect(page.getByTestId('my-custom-cards-quota')).toHaveText('10 / 10');
+    await expect(create).toBeDisabled();
+    expect(api.seen.filter((r) => r.method === 'POST')).toHaveLength(1);
+  });
+
+  test('the turned art is in the saved image and comes back on Edit', async ({ page }) => {
+    await loggedIn(page);
+    const api = await installCustomCardApi(page);
+    // the art must load: the rotate buttons are off without an image (human 2026-12-31)
+    await page.route('https://images.example.com/**', (route) =>
+      route.fulfill({ contentType: 'image/jpeg', body: TOKEN_JPG }),
+    );
+    await page.goto('/custom-card');
+    await page.getByRole('button', { name: 'New custom card' }).click();
+    await page.getByLabel('Art image URL').fill(ART_URL);
+    const images: string[] = [];
+    for (const turns of [0, 1]) {
+      for (let i = 0; i < turns; i++)
+        await page.getByRole('button', { name: 'Rotate art right' }).click();
+      const before = api.seen.filter((r) => r.method === 'PUT').length;
+      await page.getByRole('button', { name: 'Save' }).click();
+      await expect
+        .poll(() => api.seen.filter((r) => r.method === 'PUT').length, { timeout: 15_000 })
+        .toBe(before + 1);
+      await expect(page.getByTestId('custom-card-save')).toHaveText('Save');
+      images.push(api.seen.filter((r) => r.method === 'PUT').at(-1)!.body!.image as string);
+    }
+    mkdirSync(SHOTS, { recursive: true });
+    images.forEach((image, i) =>
+      writeFileSync(
+        `${SHOTS}/custom-card-rendered-turn-${i * 90}.webp`,
+        Buffer.from(image.split(',')[1]!, 'base64'),
+      ),
+    );
+    expect(images[1]).not.toBe(images[0]);
+    // unturned art is sent as before, a turn as one more field
+    const arts = api.seen.filter((r) => r.method === 'PUT').map((r) => r.body!.art);
+    expect(arts[0]).toEqual({ x: 0, y: 0, scale: 100 });
+    expect(arts[1]).toEqual({ x: 0, y: 0, scale: 100, rotation: 90 });
+
+    // a fresh page (no draft in memory): Edit brings the turn back from the saved card
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit CUSTOM-001' }).click();
+    await expect(page.getByTestId('custom-card-art-rotation')).toHaveText('90°');
+    await expect(page.getByTestId('custom-card-art').locator('img')).toHaveCSS('rotate', '90deg');
+    // saved again untouched: the turn stays
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByTestId('custom-card-save-notice')).toContainText('Saved as CUSTOM-001', {
+      timeout: 15_000,
+    });
+    expect(api.seen.filter((r) => r.method === 'PUT').at(-1)!.body!.art).toEqual(arts[1]);
+  });
+
+  test('a draft continued at the limit is not saved (quota message)', async ({ page }) => {
+    await loggedIn(page);
+    const cards = Array.from({ length: 11 }, (_, i) =>
+      dto(`CUSTOM-${String(i + 1).padStart(3, '0')}`, false),
+    );
+    const api = await installCustomCardApi(page, { mine: cards.slice(0, 9) });
+    await page.goto('/custom-card');
+    await page.getByRole('button', { name: 'New custom card' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('One too many');
+    await page
+      .getByRole('navigation', { name: 'Page' })
+      .getByRole('button', { name: 'Back' })
+      .click();
+    // two more cards were saved elsewhere; a delete reloads the list: 10 / 10
+    api.state.mine.push(...cards.slice(9));
+    await page.getByRole('button', { name: 'Delete CUSTOM-001' }).click();
+    await page.getByTestId('my-custom-card-delete-confirm').click();
+    await expect(page.getByTestId('my-custom-cards-quota')).toHaveText('10 / 10');
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByTestId('custom-card-save-notice')).toContainText('already have 10');
     expect(api.seen.filter((r) => r.method === 'POST')).toEqual([]);
   });
 });
 
-test.describe('admin Uploads tab', () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
+type AdminCard = AdminCustomCardDto;
 
-  test('pending first, image + owner + art link; approve, revoke, delete with confirm', async ({
-    page,
-  }) => {
-    await loggedIn(page, { isAdmin: true, discordId: '9001' });
-    await installCustomCardApi(page);
-    const cards = [
-      {
-        ...dto('CUSTOM-003', false),
-        owner: { id: 'u-amy', displayName: 'Amy', discordId: '1001' },
-        approvedAt: null,
-        approvedBy: null,
-      },
-      {
-        ...dto('CUSTOM-001', true, { updatedAt: '2026-11-16T11:00:00.000Z' }),
-        owner: { id: 'u-bob', displayName: 'Bob', discordId: '1002' },
-        approvedAt: '2026-11-16T12:00:00.000Z',
-        approvedBy: 'Admin',
-      },
-    ];
-    const writes: string[] = [];
-    await page.route(/\/api\/admin\/.*/, async (route) => {
-      const request = route.request();
-      const url = new URL(request.url());
-      const path = url.pathname.replace(/^\/api\/admin/, '');
-      if (path === '/custom-cards' && request.method() === 'GET') {
-        const status = url.searchParams.get('status');
-        const list = cards.filter((c) => status !== 'pending' || !c.approved);
-        return route.fulfill(json({ cards: list, nextCursor: null }));
-      }
-      if (path.startsWith('/custom-cards/')) {
-        writes.push(`${request.method()} ${path} ${request.postData() ?? ''}`.trim());
-        const number = path.split('/')[2]!;
-        const card = cards.find((c) => c.number === number)!;
-        if (request.method() === 'DELETE') {
-          cards.splice(cards.indexOf(card), 1);
-          return route.fulfill({ status: 204, body: '' });
-        }
-        card.approved = (request.postDataJSON() as { approved: boolean }).approved;
-        return route.fulfill(json({ number, approved: card.approved, approvedAt: null }));
-      }
+const adminCard = (
+  number: string,
+  approved: boolean,
+  owner: string,
+  over: Partial<AdminCard> = {},
+): AdminCard => ({
+  ...dto(number, approved),
+  owner: { id: `u-${owner}`, displayName: owner, discordId: '1001' },
+  approvedAt: approved ? '2026-11-16T12:00:00.000Z' : null,
+  approvedBy: approved ? 'Root' : null,
+  ...over,
+});
+
+const REVIEW_CARDS = () => [
+  adminCard('CUSTOM-003', false, 'Amy', {
+    card: customCard('CUSTOM-003', {
+      name: 'Pending Dragon',
+      mainEffect: '[On Play] Draw 1 card.',
+      inheritedEffect: '[Your Turn] This Digimon gets +1000 DP.',
+      digiType: ['Dragon'],
+      attribute: 'Virus',
+    }),
+  }),
+  adminCard('CUSTOM-004', false, 'Cid', { artUrl: null }),
+  adminCard('CUSTOM-001', true, 'Bob', { updatedAt: '2026-11-16T11:00:00.000Z' }),
+];
+
+/**
+ * The admin custom card REST fake (pending first, like the server); `fail` holds the methods that
+ * are answered with 500. Returns the cards, the switch and the writes it saw.
+ */
+async function installAdminCardApi(page: Page, cards: AdminCard[], pageSize = 15) {
+  const state = { cards: [...cards], fail: new Set<string>(), writes: [] as string[] };
+  await page.route(/\/api\/admin\/.*/, async (route) => {
+    const request = route.request();
+    const method = request.method();
+    const url = new URL(request.url());
+    const path = url.pathname.replace(/^\/api\/admin/, '');
+    if (!path.startsWith('/custom-cards')) {
       return route.fulfill(json({ users: [], nextCursor: null }));
+    }
+    if (method !== 'GET') {
+      state.writes.push(`${method} ${path} ${request.postData() ?? ''}`.trim());
+    }
+    if (state.fail.has(method)) return route.fulfill(json({ error: 'internal' }, 500));
+    if (method === 'GET') {
+      const status = url.searchParams.get('status');
+      const list = state.cards
+        .filter((c) => status === 'all' || c.approved === (status === 'approved'))
+        .sort((a, b) => Number(a.approved) - Number(b.approved));
+      const from = Number(url.searchParams.get('cursor') ?? 0);
+      const to = from + pageSize;
+      return route.fulfill(
+        json({ cards: list.slice(from, to), nextCursor: to < list.length ? String(to) : null }),
+      );
+    }
+    const number = path.split('/')[2]!;
+    const card = state.cards.find((c) => c.number === number)!;
+    if (method === 'DELETE') {
+      state.cards = state.cards.filter((c) => c !== card);
+      return route.fulfill({ status: 204, body: '' });
+    }
+    card.approved = (request.postDataJSON() as { approved: boolean }).approved;
+    card.approvedAt = card.approved ? '2026-12-31T12:00:00.000Z' : null;
+    card.approvedBy = card.approved ? 'Tamer' : null;
+    return route.fulfill(json({ number, approved: card.approved, approvedAt: card.approvedAt }));
+  });
+  return state;
+}
+
+const ADMIN_ME = { isAdmin: true, discordId: '9001' };
+
+const noOverflow = async (page: Page) =>
+  expect(
+    await page.evaluate<number>(
+      'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+    ),
+  ).toBeLessThanOrEqual(0);
+
+const imageLoaded = (img: Locator) =>
+  expect
+    .poll(() => img.evaluate((el) => (el as unknown as { naturalWidth: number }).naturalWidth))
+    .toBeGreaterThan(0);
+
+test.describe('home: the gear beside Custom Cards (admins)', () => {
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+    [375, 667],
+  ] as const) {
+    test(`square, goldenrod, at the slot's right end, a link of its own (${width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      // the slot without the gear: the menu of a non-admin
+      await loggedIn(page);
+      await page.goto('/');
+      const nav = page.getByRole('navigation', { name: 'Main' });
+      const tile = nav.getByRole('link', { name: 'Custom Cards', exact: true });
+      const gear = nav.getByRole('link', { name: 'Review custom card uploads' });
+      await expect(tile).toBeVisible();
+      await expect(gear).toHaveCount(0);
+      // four tiles and the starter decks link (human 2027-01-01)
+      await expect(nav.getByRole('link')).toHaveCount(5);
+      const slot = (await tile.boundingBox())!;
+      const menu = (await nav.boundingBox())!;
+
+      await page.unroute('**/api/me');
+      await loggedIn(page, ADMIN_ME);
+      await installAdminCardApi(page, REVIEW_CARDS());
+      await page.reload();
+      await expect(gear).toBeVisible();
+      await expect(nav.getByRole('link')).toHaveCount(6);
+      const t = (await tile.boundingBox())!;
+      const g = (await gear.boundingBox())!;
+      expect(Math.abs(g.width - g.height)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(g.height - slot.height)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(t.height - slot.height)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(g.y - t.y)).toBeLessThanOrEqual(0.5);
+      // tile and gear fill exactly the former tile, side by side; the menu keeps its size
+      expect(Math.abs(t.x - slot.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(g.x + g.width - (slot.x + slot.width))).toBeLessThanOrEqual(0.5);
+      expect(g.x).toBeGreaterThan(t.x + t.width);
+      expect((await nav.boundingBox())!).toEqual(menu);
+      // the label is not cut off
+      const cut = await tile.locator('span').evaluate((el) => {
+        const e = el as unknown as { scrollWidth: number; clientWidth: number };
+        return e.scrollWidth - e.clientWidth;
+      });
+      expect(cut).toBeLessThanOrEqual(0);
+
+      const icon = gear.locator('svg[data-icon="gear"]');
+      await expect(icon).toHaveCSS('color', 'rgb(218, 165, 32)');
+      await expect(page.getByTestId('admin-button').locator('svg')).toHaveCSS(
+        'color',
+        'rgb(218, 165, 32)',
+      );
+      // (two of the fake's cards are pending)
+      await expect(gear).toHaveAttribute(
+        'title',
+        'Review custom card uploads (cards are waiting for approval)',
+      );
+      await expect(page.locator('a a, a button')).toHaveCount(0);
+      await noOverflow(page);
+      await page.screenshot({ path: `${SHOTS}/home-admin-${width}.png` });
+
+      await expect(tile).toHaveAttribute('href', '/custom-card');
+      await gear.click();
+      await expect(page).toHaveURL(/\/custom-card\/review$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Card Review' })).toBeVisible();
     });
+  }
+
+  test("the gear's frame blinks yellow while cards wait for approval", async ({ page }) => {
+    await loggedIn(page, ADMIN_ME);
+    const api = await installAdminCardApi(page, REVIEW_CARDS());
+    await page.goto('/');
+    const gear = page.getByRole('link', { name: 'Review custom card uploads' });
+    const frame = page.getByTestId('review-uploads-pending');
+    await expect(gear).toHaveAttribute('data-pending', 'true');
+    await expect(frame).toHaveCSS('border-top-color', 'rgb(218, 165, 32)');
+    await expect(frame).toHaveCSS('animation-name', 'chat-unread');
+    await expect(frame).toHaveCSS('animation-iteration-count', 'infinite');
+    // the frame lies exactly on the gear's own
+    const [f, g] = [(await frame.boundingBox())!, (await gear.boundingBox())!];
+    for (const key of ['x', 'y', 'width', 'height'] as const)
+      expect(Math.abs(f[key] - g[key]), key).toBeLessThan(1);
+    await page.screenshot({ path: `${SHOTS}/home-admin-pending-1440.png` });
+    // reduced motion: a steady yellow frame
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(frame).toHaveCSS('animation-name', 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    // approving the last pending cards on the review page ends it
+    await gear.click();
+    const pane = page.getByRole('region', { name: 'Card under review' });
+    for (const number of ['CUSTOM-003', 'CUSTOM-004']) {
+      await page
+        .locator(`[data-testid="admin-upload-row"][data-number="${number}"]`)
+        .getByRole('button')
+        .click();
+      await expect(page.getByTestId('admin-upload-review')).toHaveAttribute('data-number', number);
+      await pane.getByTestId('admin-upload-approve').click();
+      await expect.poll(() => api.cards.find((c) => c.number === number)!.approved).toBe(true);
+    }
+    await page
+      .getByRole('navigation', { name: 'Page' })
+      .getByRole('button', { name: 'Back' })
+      .click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(gear).toHaveAttribute('data-pending', 'false');
+    await expect(frame).toHaveCount(0);
+  });
+
+  test('no pending cards: the gear has no yellow frame', async ({ page }) => {
+    await loggedIn(page, ADMIN_ME);
+    await installAdminCardApi(page, [adminCard('CUSTOM-001', true, 'Bob')]);
+    await page.goto('/');
+    const gear = page.getByRole('link', { name: 'Review custom card uploads' });
+    await expect(gear).toHaveAttribute('data-pending', 'false');
+    await expect(page.getByTestId('review-uploads-pending')).toHaveCount(0);
+  });
+
+  test('the admin popover has no Uploads tab any more', async ({ page }) => {
+    await loggedIn(page, ADMIN_ME);
+    await installAdminCardApi(page, REVIEW_CARDS());
     await page.goto('/');
     await page.getByTestId('admin-button').first().click();
-    const panel = page.getByTestId('admin-panel');
-    const tabs = panel.getByRole('tab');
-    await expect(tabs).toHaveText(['Bans', 'Reports', 'Uploads']);
-    await panel.getByRole('tab', { name: 'Uploads' }).click();
-    const rows = panel.getByTestId('admin-upload-row');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.first()).toHaveAttribute('data-number', 'CUSTOM-003');
-    await expect(rows.first().getByTestId('admin-upload-status')).toHaveText('Pending');
-    await expect(rows.first()).toContainText('Amy');
-    // our rendered image, never the remote art; the art URL is a link
-    await expect(rows.first().locator('img')).toHaveAttribute(
-      'src',
-      /\/api\/custom-cards\/image\/CUSTOM-003\?v=1$/,
-    );
-    await expect(rows.first().getByTestId('admin-upload-art-url')).toHaveAttribute('href', ART_URL);
-    await expect(rows.nth(1)).toContainText('Approved');
-    await expect(rows.nth(1)).toContainText('by Admin');
-    for (const i of [0, 1]) {
-      const img = rows.nth(i).locator('img');
-      await expect
-        .poll(() => img.evaluate((el) => (el as unknown as { naturalWidth: number }).naturalWidth))
-        .toBeGreaterThan(0);
-    }
-    await page.screenshot({ path: `${SHOTS}/admin-uploads-1440.png` });
+    await expect(page.getByTestId('admin-panel').getByRole('tab')).toHaveText(['Bans', 'Reports']);
+  });
+});
 
-    await rows.first().getByTestId('admin-upload-approve').click();
-    await expect(rows.first().getByTestId('admin-upload-status')).toHaveText('Approved');
-    await rows.nth(1).getByTestId('admin-upload-revoke').click();
-    await expect(rows.nth(1).getByTestId('admin-upload-status')).toHaveText('Pending');
-    await rows.first().getByTestId('admin-upload-delete').click();
-    await expect(rows.first()).toContainText('Delete CUSTOM-003?');
-    await rows.first().getByTestId('admin-upload-delete-confirm').click();
+test.describe('/custom-card/review', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('non-admins land on /custom-card, no admin request is sent', async ({ page }) => {
+    await loggedIn(page);
+    await installCustomCardApi(page);
+    const requests: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/api/admin/')) requests.push(r.url());
+    });
+    await page.goto('/custom-card/review');
+    await expect(page).toHaveURL(/\/custom-card$/);
+    await expect(page.getByTestId('my-custom-cards')).toBeVisible();
+    expect(requests).toEqual([]);
+  });
+
+  test('list, filter and the review of one card with its details', async ({ page }) => {
+    await loggedIn(page, ADMIN_ME);
+    await installCustomCardApi(page);
+    await installAdminCardApi(page, REVIEW_CARDS());
+    await page.goto('/custom-card/review');
+    const rows = page.getByTestId('admin-upload-row');
+    await expect(rows).toHaveCount(3);
+    await expect(page.getByTestId('admin-uploads-count')).toHaveText('3 cards');
+    await expect(rows.getByTestId('admin-upload-status')).toHaveText([
+      'Pending',
+      'Pending',
+      'Approved',
+    ]);
+    await expect(rows.first()).toContainText('Amy');
+
+    // the first card is under review: our rendered image large, never the remote art
+    const review = page.getByTestId('admin-upload-review');
+    await expect(review).toHaveAttribute('data-number', 'CUSTOM-003');
+    const image = review.getByRole('img', { name: 'CUSTOM-003 Pending Dragon' });
+    await expect(image).toHaveAttribute('src', /\/api\/custom-cards\/image\/CUSTOM-003\?v=1$/);
+    await imageLoaded(image);
+    expect((await image.boundingBox())!.width).toBeGreaterThanOrEqual(300);
+    const details = review.getByTestId('admin-upload-details');
+    await expect(details.getByRole('heading', { name: 'Pending Dragon' })).toBeVisible();
+    await expect(details).toContainText('Draw 1 card.');
+    await expect(details).toContainText('INHERITED EFFECT');
+    await expect(review).toContainText('Amy (1001)');
+    await expect(review.getByTestId('admin-upload-art-url')).toHaveAttribute('href', ART_URL);
+    await imageLoaded(rows.first().locator('img'));
+    await noOverflow(page);
+    await page.waitForTimeout(700); // the title's decode animation
+    await page.screenshot({ path: `${SHOTS}/review-1440.png` });
+
+    // an approved card: approver and dates; no art
+    await rows.nth(2).getByRole('button').click();
+    await expect(review).toHaveAttribute('data-number', 'CUSTOM-001');
+    await expect(review).toContainText('by Root');
+    await expect(review).toContainText('Updated');
+    await expect(page.getByTestId('admin-upload-revoke')).toBeVisible();
+    await expect(page.getByTestId('admin-upload-approve')).toHaveCount(0);
+    await rows.nth(1).getByRole('button').click();
+    await expect(review).toHaveAttribute('data-number', 'CUSTOM-004');
+    await expect(review.getByTestId('admin-upload-art-url')).toHaveCount(0);
+
+    const filter = page.getByRole('tablist', { name: 'Status' });
+    await filter.getByRole('tab', { name: 'Approved' }).click();
     await expect(rows).toHaveCount(1);
-    expect(writes).toEqual([
+    await expect(rows.first()).toHaveAttribute('data-number', 'CUSTOM-001');
+    await expect(review).toHaveAttribute('data-number', 'CUSTOM-001');
+    await filter.getByRole('tab', { name: 'Pending' }).click();
+    await expect(rows).toHaveCount(2);
+  });
+
+  test('approve, revoke, delete with a confirmation', async ({ page }) => {
+    await loggedIn(page, ADMIN_ME);
+    await installCustomCardApi(page);
+    const api = await installAdminCardApi(page, REVIEW_CARDS());
+    await page.goto('/custom-card/review');
+    const rows = page.getByTestId('admin-upload-row');
+    const review = page.getByTestId('admin-upload-review');
+    const pane = page.getByRole('region', { name: 'Card under review' });
+    const status = pane.getByTestId('admin-upload-status');
+    await page.getByRole('tab', { name: 'Pending' }).click();
+    await expect(rows).toHaveCount(2);
+
+    // approved under "Pending": it leaves the list, the review stays on it and shows the result
+    await expect(review).toHaveAttribute('data-number', 'CUSTOM-003');
+    await pane.getByTestId('admin-upload-approve').click();
+    await expect(rows).toHaveCount(1);
+    await expect(review).toHaveAttribute('data-number', 'CUSTOM-003');
+    await expect(status).toHaveText('Approved');
+    // ... and it can be taken back right there
+    await pane.getByTestId('admin-upload-revoke').click();
+    await expect(rows).toHaveCount(2);
+    await expect(status).toHaveText('Pending');
+
+    await pane.getByTestId('admin-upload-delete').click();
+    await expect(pane).toContainText('Delete CUSTOM-003?');
+    await pane.getByRole('button', { name: 'Cancel' }).click();
+    expect(api.writes.filter((w) => w.startsWith('DELETE'))).toEqual([]);
+    await pane.getByTestId('admin-upload-delete').click();
+    await pane.getByTestId('admin-upload-delete-confirm').click();
+    await expect(rows).toHaveCount(1);
+    await expect(review).toHaveCount(0);
+    await expect(pane).toContainText('Choose a card to review it.');
+    expect(api.writes).toEqual([
       'PUT /custom-cards/CUSTOM-003/approval {"approved":true}',
-      'PUT /custom-cards/CUSTOM-001/approval {"approved":false}',
+      'PUT /custom-cards/CUSTOM-003/approval {"approved":false}',
       'DELETE /custom-cards/CUSTOM-003',
+    ]);
+  });
+
+  test('failed actions say so and change nothing; the text does not follow to another card', async ({
+    page,
+  }) => {
+    await loggedIn(page, ADMIN_ME);
+    await installCustomCardApi(page);
+    const api = await installAdminCardApi(page, REVIEW_CARDS());
+    api.fail.add('PUT').add('DELETE');
+    await page.goto('/custom-card/review');
+    const pane = page.getByRole('region', { name: 'Card under review' });
+    const failure = pane.getByTestId('admin-upload-failure');
+    await pane.getByTestId('admin-upload-approve').click();
+    await expect(failure).toHaveText('CUSTOM-003 could not be approved.');
+    await expect(pane.getByTestId('admin-upload-status')).toHaveText('Pending');
+    await pane.getByTestId('admin-upload-delete').click();
+    await pane.getByTestId('admin-upload-delete-confirm').click();
+    await expect(failure).toHaveText('CUSTOM-003 could not be deleted.');
+    const rows = page.getByTestId('admin-upload-row');
+    await expect(rows).toHaveCount(3);
+    await rows.nth(2).getByRole('button').click();
+    await expect(failure).toBeEmpty();
+    await pane.getByTestId('admin-upload-revoke').click();
+    await expect(failure).toHaveText('CUSTOM-001 could not be revoked.');
+  });
+
+  test('empty states, a failed list with Retry', async ({ page }) => {
+    await loggedIn(page, ADMIN_ME);
+    await installCustomCardApi(page);
+    const api = await installAdminCardApi(page, []);
+    await page.goto('/custom-card/review');
+    const empty = page.getByTestId('admin-uploads-empty');
+    await expect(empty).toHaveText('No custom cards.');
+    await expect(page.getByTestId('admin-uploads-count')).toHaveText('0 cards');
+    await page.getByRole('tab', { name: 'Pending' }).click();
+    await expect(empty).toHaveText('No cards are waiting for review.');
+
+    api.fail.add('GET');
+    await page.reload();
+    const alert = page.getByRole('alert').filter({ hasText: 'The list could not be loaded.' });
+    await expect(alert).toBeVisible();
+    await expect(empty).toHaveCount(0);
+    api.fail.clear();
+    api.cards = REVIEW_CARDS();
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByTestId('admin-upload-row')).toHaveCount(3);
+    await expect(alert).toHaveCount(0);
+  });
+
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
+    test(`more cards load at the end of the list (${width})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await loggedIn(page, ADMIN_ME);
+      await installCustomCardApi(page);
+      const many = Array.from({ length: 20 }, (_, i) =>
+        adminCard(`CUSTOM-${String(i + 1).padStart(3, '0')}`, i >= 10, 'Amy'),
+      );
+      const api = await installAdminCardApi(page, many);
+      await page.goto('/custom-card/review');
+      const rows = page.getByTestId('admin-upload-row');
+      const count = page.getByTestId('admin-uploads-count');
+      await expect(rows).toHaveCount(15);
+      await expect(count).toHaveText('15+ cards');
+      // a failed next page keeps the loaded cards and waits for Retry
+      api.fail.add('GET');
+      await rows.last().scrollIntoViewIfNeeded();
+      const retry = page.getByRole('button', { name: 'Retry' });
+      await expect(retry).toBeVisible();
+      await expect(rows).toHaveCount(15);
+      api.fail.clear();
+      await retry.click();
+      await expect(rows).toHaveCount(20);
+      await expect(count).toHaveText('20 cards');
+      await noOverflow(page);
+    });
+  }
+
+  for (const [width, height] of [
+    [1024, 768],
+    [844, 390],
+  ] as const) {
+    test(`tablet / landscape phone: image beside details, actions in reach (${width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await loggedIn(page, ADMIN_ME);
+      await installCustomCardApi(page);
+      await installAdminCardApi(page, REVIEW_CARDS());
+      await page.goto('/custom-card/review');
+      await page.getByTestId('admin-upload-row').first().getByRole('button').click();
+      const review = page.getByTestId('admin-upload-review');
+      const image = (await review.getByRole('img').first().boundingBox())!;
+      const details = (await review.getByTestId('admin-upload-details').boundingBox())!;
+      expect(details.x).toBeGreaterThanOrEqual(image.x + image.width);
+      expect(details.width).toBeGreaterThanOrEqual(300);
+      // the details' footer line (number, illustrator, Rulings) is not cut off
+      const cut = await review.getByTestId('admin-upload-details').evaluate((el) => {
+        const e = el as unknown as { scrollWidth: number; clientWidth: number };
+        return e.scrollWidth - e.clientWidth;
+      });
+      expect(cut).toBeLessThanOrEqual(0);
+      await expect(page.getByTestId('admin-upload-approve')).toBeInViewport({ ratio: 1 });
+      await noOverflow(page);
+      await page.waitForTimeout(700); // the title's decode animation
+      await page.screenshot({ path: `${SHOTS}/review-${width}.png` });
+    });
+  }
+
+  test('phone: the list, the review as a dialog with its actions in reach', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loggedIn(page, ADMIN_ME);
+    await installCustomCardApi(page);
+    const api = await installAdminCardApi(page, REVIEW_CARDS());
+    await page.goto('/custom-card/review');
+    const rows = page.getByTestId('admin-upload-row');
+    await expect(rows).toHaveCount(3);
+    const dialog = page.getByRole('dialog', { name: 'Pending Dragon' });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await imageLoaded(rows.first().locator('img'));
+    await noOverflow(page);
+    await page.waitForTimeout(700); // the title's decode animation
+    await page.screenshot({ path: `${SHOTS}/review-list-390.png` });
+
+    await rows.first().getByRole('button').click();
+    await expect(dialog).toBeVisible();
+    const image = dialog.getByRole('img', { name: 'CUSTOM-003 Pending Dragon' });
+    await imageLoaded(image);
+    expect((await image.boundingBox())!.width).toBeGreaterThanOrEqual(300);
+    await expect(dialog.getByTestId('admin-upload-approve')).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `${SHOTS}/review-dialog-390.png` });
+    await dialog.getByTestId('admin-upload-details').scrollIntoViewIfNeeded();
+    await expect(dialog.getByTestId('admin-upload-details')).toBeInViewport();
+    await page.screenshot({ path: `${SHOTS}/review-dialog-details-390.png` });
+    await dialog.getByTestId('admin-upload-approve').click();
+    await expect(dialog.getByTestId('admin-upload-status')).toHaveText('Approved');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[data-number="CUSTOM-003"]').getByRole('button')).toBeFocused();
+
+    // delete closes the dialog
+    await page.locator('[data-number="CUSTOM-004"]').getByRole('button').click();
+    // the next card opens at its image, not at the scroll position of the one before
+    await expect(page.getByRole('dialog').getByRole('img').first()).toBeInViewport({ ratio: 0.95 });
+    await page.getByTestId('admin-upload-delete').click();
+    await page.screenshot({ path: `${SHOTS}/review-dialog-delete-390.png` });
+    await page.getByTestId('admin-upload-delete-confirm').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(rows).toHaveCount(2);
+    expect(api.writes).toEqual([
+      'PUT /custom-cards/CUSTOM-003/approval {"approved":true}',
+      'DELETE /custom-cards/CUSTOM-004',
     ]);
   });
 });

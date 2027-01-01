@@ -244,14 +244,7 @@ test.describe('desktop 1440', () => {
         json(STARTER_DECKS.slice(0, 2).map((d) => ({ ...deck(d.id, d.name), ownerId: null }))),
       ),
     );
-    // no own decks here: only the starter tiles
-    await page.route('**/api/decks', (route) => route.fulfill(json([])));
-    await page.goto('/decks');
-    // the starter decks sit one slide right of My Decks (human 2026-11-11)
-    await page.getByRole('button', { name: 'Show starter decks' }).click();
-    await expect(
-      page.getByRole('region', { name: 'Starter decks' }).getByRole('article'),
-    ).toHaveCount(2);
+    await page.goto('/starter-decks');
     await expect(page.getByRole('article')).toHaveCount(2);
     await expect(page.getByTestId('sortable-deck')).toHaveCount(0);
     const see = page.getByTestId('deck-inner-action');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { loggedIn, startGame, type DevGame } from './gameFixtures';
+import { expectPlaygroundRunning, loggedIn, startGame, type DevGame } from './gameFixtures';
 
 // Playwright never makes a sound: `sfx.ts` records each play in `__drasilSfx.played` instead.
 const played = (page: Page) =>
@@ -52,19 +52,13 @@ test.describe('sound effects', () => {
     expect(await played(page)).toEqual([]);
   });
 
-  test('new game setup and the mulligan "keep" are silent; Rematch plays only the rematch sound', async ({
-    page,
-  }) => {
+  test('the new game setup is silent; Rematch plays only the rematch sound', async ({ page }) => {
     await enableSfx(page);
     await startGame(page, 'own');
     await expect(page.getByTestId('sfx-button')).toHaveAttribute('data-level', 'high');
     expect(await played(page)).toEqual([]);
     await page.getByRole('button', { name: 'Restart' }).click();
-    await page
-      .getByRole('dialog', { name: 'Keep this hand?' })
-      .getByRole('button', { name: 'Keep' })
-      .click();
-    await expect(page.getByTestId('phase')).toContainText('BREEDING');
+    await expectPlaygroundRunning(page);
     // The setup stays silent; the click sound (rule 6) is paused (human 2026-11-03); the restart
     // plays the rematch sound once (human 2026-11-07, ADR-063).
     expect(await played(page)).toEqual(['rematch']);
@@ -219,7 +213,7 @@ test.describe('sound effects', () => {
   }) => {
     await enableSfx(page);
     await page.goto('/');
-    await page.getByRole('link', { name: 'Decks' }).click();
+    await page.getByRole('link', { name: 'Decks', exact: true }).click();
     await expect(page).toHaveURL(/\/decks$/);
     await expect.poll(() => played(page)).toEqual(['button-press-new']);
     await clearPlayed(page);

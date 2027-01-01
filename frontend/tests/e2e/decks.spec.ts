@@ -109,18 +109,20 @@ async function loggedIn(page: Page) {
   await page.route('**/matchmake/**', (route) => route.abort());
 }
 
+const scrollWidth = (page: Page) =>
+  page.evaluate(
+    () =>
+      (globalThis as unknown as { document: { documentElement: { scrollWidth: number } } }).document
+        .documentElement.scrollWidth,
+  );
+
 /** The view toggle lives in the page bar, next to the back button and the "Decks" title. */
 const toggle = (page: Page) =>
   page.getByRole('navigation', { name: 'Page' }).getByRole('switch', { name: 'Browse' });
 
-/**
- * The starter decks sit one slide right of My Decks (human 2026-11-11; the old `?view=starter` is
- * gone): slide over with the side handle.
- */
+/** The starter decks' own page (human 2027-01-01). */
 async function gotoStarters(page: Page) {
-  await page.goto('/decks');
-  await page.getByRole('button', { name: 'Show starter decks' }).click();
-  await expect(page.getByTestId('own-decks-slider')).toHaveAttribute('data-pane', 'starter');
+  await page.goto('/starter-decks');
 }
 
 test('/decks defaults to own decks: only the new-deck tile when empty', async ({ page }) => {
@@ -131,7 +133,7 @@ test('/decks defaults to own decks: only the new-deck tile when empty', async ({
   await expect(page.getByRole('article')).toHaveCount(0);
 });
 
-test('the starter slide holds every starter panel', async ({ page }) => {
+test('the starter decks page holds every starter panel', async ({ page }) => {
   await loggedIn(page);
   await gotoStarters(page);
   const panels = page.getByRole('article');
@@ -292,7 +294,7 @@ test('the scroll button opens the starter deck view', async ({ page }) => {
   await loggedIn(page);
   await gotoStarters(page);
   await page.getByRole('button', { name: `See ${GALLANTMON}` }).click();
-  await expect(page).toHaveURL(/\/decks\/starter-gallantmon$/);
+  await expect(page).toHaveURL(/\/starter-decks\/gallantmon$/);
 });
 
 test('503 from /api/decks/starters shows an error with a working retry', async ({ page }) => {
@@ -332,14 +334,13 @@ test('a loader with label shows until the decks have arrived', async ({ page }) 
 });
 
 /**
- * The loader sits in its pane below the page bar (human 2026-11-11: the starter slide), centred both
- * ways in the area below the bar, and the page does not scroll sideways.
+ * The loader sits below the page bar, centred both ways in the area below the bar, and the page does
+ * not scroll sideways.
  */
 async function expectCentredWithoutScroll(page: Page) {
   const viewport = page.viewportSize()!;
   const header = (await page.getByRole('navigation', { name: 'Page' }).boundingBox())!;
   const loader = page.getByRole('status').filter({ hasText: 'Loading decks…' });
-  // after the slide (transform) has ended
   await expect
     .poll(async () => {
       const box = (await loader.boundingBox())!;
@@ -352,12 +353,7 @@ async function expectCentredWithoutScroll(page: Page) {
   const areaTop = header.y + header.height + 16;
   const areaBottom = viewport.height - 16;
   expect(Math.abs(status.y + status.height / 2 - (areaTop + areaBottom) / 2)).toBeLessThan(2);
-  const width = await page.evaluate(
-    () =>
-      (globalThis as unknown as { document: { documentElement: { scrollWidth: number } } }).document
-        .documentElement.scrollWidth,
-  );
-  expect(width).toBeLessThanOrEqual(viewport.width);
+  expect(await scrollWidth(page)).toBeLessThanOrEqual(viewport.width);
 }
 
 test('My Decks: the loader is centred in the page area while the decks load', async ({ page }) => {
@@ -381,10 +377,17 @@ test.describe('mobile 360x740', () => {
     await expectCentredWithoutScroll(page);
   });
 
-  test('/decks with the starter decks open has no horizontal scroll', async ({ page }) => {
+  test('/starter-decks has no horizontal scroll', async ({ page }) => {
     await loggedIn(page);
     await gotoStarters(page);
     await expect(page.getByRole('article')).toHaveCount(STARTER_DECKS.length);
+    expect(await scrollWidth(page)).toBeLessThanOrEqual(360);
+  });
+
+  test('/decks: back, title and toggle in one row, no horizontal scroll', async ({ page }) => {
+    await loggedIn(page);
+    await page.goto('/decks');
+    await expect(page.getByRole('button', { name: 'New deck' })).toBeVisible();
     // back + title + toggle in one 44px row; labels hidden, icons stay
     const bar = page.getByRole('navigation', { name: 'Page' });
     const back = await bar.getByRole('button', { name: 'Back' }).boundingBox();
@@ -392,12 +395,7 @@ test.describe('mobile 360x740', () => {
     expect(Math.abs(back!.y + back!.height / 2 - (sw!.y + sw!.height / 2))).toBeLessThan(1);
     expect(sw!.x + sw!.width).toBeLessThanOrEqual(360);
     await expect(toggle(page).getByText('Browse')).toBeHidden();
-    const scrollWidth = await page.evaluate(
-      () =>
-        (globalThis as unknown as { document: { documentElement: { scrollWidth: number } } })
-          .document.documentElement.scrollWidth,
-    );
-    expect(scrollWidth).toBeLessThanOrEqual(360);
+    expect(await scrollWidth(page)).toBeLessThanOrEqual(360);
   });
 });
 

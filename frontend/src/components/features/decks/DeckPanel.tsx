@@ -51,7 +51,7 @@ export interface DeckPanelProps {
   /**
    * The panel's button (human 2026-11-12: one place everywhere): icon only, the dialogs' glass
    * button, filling the format column between the inner box's top rim and the format icons
-   * (`/decks`: pen on own decks, scroll on starter and Browse decks; the game lobby tile's scroll
+   * (`/decks`: pen on own decks, scroll on Browse decks; `/starter-decks`: scroll; the game lobby tile's scroll
    * button). Leave out for a panel without a button.
    */
   action?: {

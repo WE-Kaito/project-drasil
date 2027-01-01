@@ -916,9 +916,14 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
   }
 }
 
+/*
+ * ... and so does everything drawn over it (human 2027-01-01; before: only the under-edge and the
+ * hand name): the overlays are later siblings of the card image in its wrapper — cost and
+ * digivolve balls, name banner, ACE chip, level / DP / colour badges, stack count — and would
+ * otherwise show at the landing place while the card is still on its way.
+ */
 [data-flight-hidden],
-[data-flight-hidden] + .under-edge,
-[data-flight-hidden] ~ .hand-name {
+[data-flight-hidden] ~ * {
   visibility: hidden;
 }
 
@@ -927,6 +932,20 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
  * (w·cos30 + h·sin30 − w) / 2 per side horizontally and (w·sin30 + h·cos30 − h) / 2 vertically
  * (≈ 28 px / 16 px for 100×140), plus 3 px. The padding keeps a tilted top card inside the cell.
  */
+/*
+ * Memory bar axis outside compact (human 2027-01-01; before: a fixed padding from 1600 px wide).
+ * Beside the battle area the left column (security, `--sec-col` = card height + 0.875rem) is wider
+ * than the right one (breeding, `--pile-w` = card width + 0.75rem), so the battle area's centre
+ * lies half that difference right of the board's. The memory bar takes a left padding of up to the
+ * whole difference (`--mem-shift-max`), which centres it on the battle area — but only from room
+ * the 21 hexagons do not need at full size (`--mem-full`): clamp(0, row − full bar, difference).
+ * The revealed cards and the reveal flip follow the same axis (`RevealOverlay`, `RevealFlight`).
+ */
+.game-board {
+  --mem-h: 38px;
+  --mem-full: calc(var(--mem-h) * 1.155 * 21 + 20px);
+  --mem-shift-max: calc(var(--card-h) - var(--card-w) + 0.125rem);
+}
 .game-board {
   --tilt-x: calc((var(--card-h) * 0.5 - var(--card-w) * 0.134) / 2 + 3px);
   --tilt-y: calc((var(--card-w) * 0.5 - var(--card-h) * 0.134) / 2 + 3px);
@@ -1048,10 +1067,13 @@ html[data-targeting='attack'] [data-target-id] [data-finishing-marker] {
      * Own hand (human 2026-12-25): collapsed, the cards' top `--hand-peek` stands above the board
      * bottom — the play-cost circle (2 + 24 px) and 2 px, clear of the iOS home indicator
      * (`--hand-lift`), at most the strip's height; extended, the row rises by `--hand-rise` to 70 %
-     * of the card + 5 px (the height of the centre card of the arch before).
+     * of the card + 5 px (the height of the centre card of the arch before). Collapsed, the row
+     * also stands `--hand-up` higher than that (human 2026-12-31): 7 px over the strip's top,
+     * into the battle area's bottom edge; the extended height is the same as before.
      */
     --hand-lift: max(0px, env(safe-area-inset-bottom));
     --hand-peek: min(var(--pivot-bottom), 28px + var(--hand-lift));
+    --hand-up: 7px;
     --hand-rise: calc(var(--card-h) * 0.7 + 5px + var(--hand-lift) - var(--hand-peek));
     /* the opponent's hand: a tiny straight row inside its strip at the top edge */
     --opp-hand-card-h: calc(var(--opp-hand-drop-h) - 4px);

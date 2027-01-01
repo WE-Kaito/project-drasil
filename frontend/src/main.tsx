@@ -10,13 +10,17 @@ import {
 } from 'react-router';
 import { AsciiWaveBackground } from './components/organisms/AsciiWaveBackground';
 import { ParticleEggBackground } from './components/organisms/ParticleEggBackground';
+import { UploadReviewPage } from './components/features/admin/UploadReviewPage';
 import { LoginPage } from './components/features/auth/LoginPage';
+import { RequireAdmin } from './components/features/auth/RequireAdmin';
 import { RequireAuth } from './components/features/auth/RequireAuth';
 import { CustomCardPage } from './components/features/customCard/CustomCardPage';
 import { DecksPage } from './components/features/decks/DecksPage';
 import { DeckDetailPage } from './components/features/decks/view/DeckDetailPage';
 import { GameLobbyPage } from './components/features/gameLobby/GameLobbyPage';
 import { HomePage } from './components/features/home/HomePage';
+import { StarterDeckPage } from './components/features/starterDecks/StarterDeckPage';
+import { StarterDecksPage } from './components/features/starterDecks/StarterDecksPage';
 import { ProfilePage } from './components/features/profile/ProfilePage';
 import { AppShell } from './components/features/shell/AppShell';
 import { SessionLayout } from './components/features/session/SessionLayout';
@@ -40,12 +44,19 @@ const router = createBrowserRouter(
             <Route path="/decks" element={<DecksPage />} />
             <Route path="/decks/new" element={<DeckDetailPage />} />
             <Route path="/decks/:id" element={<DeckDetailPage />} />
+            {/* The starter decks' own pages (human 2027-01-01; slug = id without `starter-`). */}
+            <Route path="/starter-decks" element={<StarterDecksPage />} />
+            <Route path="/starter-decks/:slug" element={<StarterDeckPage />} />
             <Route path="/game" element={<GameLobbyPage />} />
             {/* The former lobby route (renamed 2026-11-04). */}
             <Route path="/lobby" element={<Navigate to="/game" replace />} />
             <Route path="/profile" element={<ProfilePage />} />
             {/* Test route (no menu entry): the custom card creator. */}
             <Route path="/custom-card" element={<CustomCardPage />} />
+            {/* Admins only: the review of the uploaded custom cards (human 2026-12-31). */}
+            <Route element={<RequireAdmin to="/custom-card" />}>
+              <Route path="/custom-card/review" element={<UploadReviewPage />} />
+            </Route>
             {/* The old placeholder route; the test board replaced it. */}
             <Route path="/training" element={<Navigate to="/playground" replace />} />
             {/* The former name of the playground (renamed 2026-11-15). */}

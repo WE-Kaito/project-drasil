@@ -56,10 +56,10 @@ const sent = (page: Page) =>
 const status = (
   page: Page,
   inactiveSeat: 0 | 1 | null,
-  opts: { notice?: boolean; deadlineIn?: number } = {},
+  opts: { notice?: boolean; deadlineIn?: number; claims?: [number, number] } = {},
 ) =>
   page.evaluate(
-    ({ inactiveSeat, notice, deadlineIn }) => {
+    ({ inactiveSeat, notice, deadlineIn, claims }) => {
       const handlers = (globalThis as unknown as { __drasilGameRoom: { handlers: Handlers } })
         .__drasilGameRoom.handlers;
       // The room's clock runs 5 s ahead of the page's: the display must use the offset.
@@ -68,10 +68,11 @@ const status = (
         inactiveSeat,
         noticeAvailable: notice ?? false,
         deadline: deadlineIn === undefined ? null : serverNow + deadlineIn,
+        claims: claims ?? [0, 0],
         serverNow,
       });
     },
-    { inactiveSeat, notice: opts.notice, deadlineIn: opts.deadlineIn },
+    { inactiveSeat, notice: opts.notice, deadlineIn: opts.deadlineIn, claims: opts.claims },
   );
 
 const seconds = (text: string | null) => {
@@ -100,7 +101,13 @@ test.describe('inactivity timer', () => {
     await status(page, 0, { notice: true });
     await expect(notice).toBeVisible();
     await expect(notice).toContainText('Your opponent has been inactive for 2 minutes.');
-    const start = notice.getByRole('button', { name: 'Start inactivity timer' });
+    // the countdown hands the turn over; nothing was claimed yet (human 2026-12-31)
+    await expect(notice.getByTestId('inactivity-claims')).toHaveCount(0);
+    const start = notice.getByRole('button', { name: 'Claim turn' });
+    await expect(start).toHaveAttribute(
+      'title',
+      /the turn passes to you \(1 of 2; after that you win/,
+    );
     await expect(start).toBeVisible();
     await expect(notice.locator('svg[data-icon="stopwatch"]')).toBeAttached();
     await page.screenshot({ path: `${SHOTS}/inactivity-notice-1440.png` });
@@ -113,7 +120,10 @@ test.describe('inactivity timer', () => {
     const bar = page.getByRole('navigation', { name: 'Page' });
     const watch = bar.getByTestId('inactivity-stopwatch-bar');
     await expect(watch).toBeVisible();
-    await expect(watch).toHaveAttribute('title', 'Inactivity timer: Amy');
+    await expect(watch).toHaveAttribute(
+      'title',
+      'Inactivity timer: Amy (the turn is claimed at 0:00)',
+    );
     const first = seconds(await watch.locator('span').last().textContent());
     expect(first).toBeGreaterThanOrEqual(59);
     expect(first).toBeLessThanOrEqual(60);
@@ -136,6 +146,38 @@ test.describe('inactivity timer', () => {
     await expect(notice).toHaveCount(0);
   });
 
+  test('claimed turns are counted in the notice; with none left the button claims the victory', async ({
+    page,
+  }) => {
+    await openGame(page);
+    const notice = page.getByTestId('inactivity-notice');
+    // Amy's (seat 0) turn was claimed once: one claim left
+    await status(page, 0, { notice: true, claims: [1, 0] });
+    await expect(notice.getByTestId('inactivity-claims')).toHaveText('(turn claimed 1×)');
+    await expect(notice.getByRole('button', { name: 'Claim turn' })).toHaveAttribute(
+      'title',
+      /2 of 2/,
+    );
+    // claimed twice: the third countdown ends the game
+    await status(page, 0, { notice: true, claims: [2, 0] });
+    await expect(notice.getByTestId('inactivity-claims')).toHaveText('(turn claimed 2×)');
+    const win = notice.getByRole('button', { name: 'Claim victory' });
+    await expect(win).toHaveAttribute('title', /you win the game/);
+    await expect(notice.getByRole('button', { name: 'Claim turn' })).toHaveCount(0);
+    await page.screenshot({ path: `${SHOTS}/inactivity-notice-last-1440.png` });
+    await win.click();
+    await expect.poll(() => sent(page)).toContainEqual({ inactivity: 'start' });
+    await status(page, 0, { deadlineIn: 60_000, claims: [2, 0] });
+    await expect(page.getByTestId('inactivity-stopwatch-bar')).toHaveAttribute(
+      'title',
+      'Inactivity timer: Amy (the game ends at 0:00)',
+    );
+    // the other seat's count does not matter for Amy's notice
+    await status(page, 0, { notice: true, claims: [0, 2] });
+    await expect(notice.getByRole('button', { name: 'Claim turn' })).toBeVisible();
+    await expect(notice.getByTestId('inactivity-claims')).toHaveCount(0);
+  });
+
   test('the inactive seat itself sees no notice, but its own countdown ("You")', async ({
     page,
   }) => {
@@ -145,7 +187,10 @@ test.describe('inactivity timer', () => {
     await expect(page.getByTestId('inactivity-notice')).toHaveCount(0);
     await status(page, 1, { deadlineIn: 30_000 });
     const watch = page.getByTestId('inactivity-stopwatch-bar');
-    await expect(watch).toHaveAttribute('title', 'Inactivity timer: You');
+    await expect(watch).toHaveAttribute(
+      'title',
+      'Inactivity timer: You (the turn is claimed at 0:00)',
+    );
     expect(seconds(await watch.locator('span').last().textContent())).toBeLessThanOrEqual(30);
   });
 

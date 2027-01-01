@@ -39,7 +39,7 @@ describe('discordAvatarUrl (ADR-065)', () => {
     );
   });
 
-  it('unlocks at 100 wins', () => {
-    expect(DISCORD_AVATAR_UNLOCK_WINS).toBe(100);
+  it('unlocks at 25 wins', () => {
+    expect(DISCORD_AVATAR_UNLOCK_WINS).toBe(25);
   });
 });

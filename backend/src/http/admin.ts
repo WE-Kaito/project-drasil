@@ -125,7 +125,7 @@ adminRoutes.get('/reports/:userId/details', async (c) => {
 });
 
 /**
- * Custom cards (ADR-091), the Uploads tab: pending first (oldest first), then approved (newest
+ * Custom cards (ADR-091), the review page: pending first (oldest first), then approved (newest
  * approval first); `status` = all | pending | approved.
  */
 adminRoutes.get('/custom-cards', async (c) => {

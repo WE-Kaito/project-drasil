@@ -1,5 +1,6 @@
-import type { StarterDeckDto } from '@drasil/shared';
+import { expandDeck, starterDeckBySlug, type StarterDeckDto } from '@drasil/shared';
 import { useQuery } from '@tanstack/react-query';
+import type { ViewDeck } from './useDeck';
 
 export const starterDecksQueryKey = ['deck-starters'] as const;
 
@@ -19,4 +20,10 @@ export function useStarterDecks() {
     staleTime: 60 * 60 * 1000,
     retry: 2,
   });
+}
+
+/** The starter deck of a `/starter-decks/:slug` route from code; `undefined` = unknown slug. */
+export function starterViewDeck(slug: string): ViewDeck | undefined {
+  const deck = starterDeckBySlug(slug);
+  return deck && { ...deck, ownerId: null, main: expandDeck(deck.main), egg: expandDeck(deck.egg) };
 }

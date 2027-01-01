@@ -17,40 +17,10 @@ import {
   sectionsFor,
   overflowMessage,
   setSection,
-  withCardType,
 } from '../../src/components/features/customCard/customCardModel';
 
 describe('custom card model', () => {
-  it('switching to Tamer clears Digimon-only stats and sections', () => {
-    const ace = setSection(sampleCard('Digimon'), 'ace', true);
-    const tamer = withCardType(ace, 'Tamer');
-    expect(tamer).toMatchObject({
-      cardType: 'Tamer',
-      dp: null,
-      level: null,
-      stage: null,
-      attribute: null,
-      aceEffect: null,
-      digivolveConditions: [],
-    });
-    expect(tamer.playCost).toBe(5);
-    // a Digimon's inherited effect is no Tamer inherit: dropped (human 2026-11-16)
-    expect(tamer.inheritedEffect).toBeNull();
-  });
-
-  it('switching to Digimon fills missing stats with defaults', () => {
-    const digimon = withCardType(sampleCard('Option'), 'Digimon');
-    expect(digimon.dp).toBe(3000);
-    expect(digimon.level).toBe(3);
-    expect(digimon.stage).toBe('Rookie');
-    expect(digimon.digivolveConditions).toEqual([{ color: 'Red', cost: 1, level: 2 }]);
-  });
-
-  it('eggs have no play cost and no security section', () => {
-    const egg = withCardType(sampleCard('Tamer'), 'Digi-Egg');
-    expect(egg.playCost).toBeNull();
-    expect(egg.securityEffect).toBeNull();
-    expect(egg.level).toBe(2);
+  it('offers Digi-Eggs the inherited effect and the rule text only', () => {
     expect(sectionsFor('Digi-Egg').map((s) => s.id)).toEqual(['inherited', 'rule']);
   });
 
@@ -89,6 +59,7 @@ describe('custom card model', () => {
     ]);
   });
 
+  // four: a digivolve circle shared by four conditions, cards saved before the limit of three
   it('frame colours drop unknown names and cap at four', () => {
     expect(frameColors(['Unknown'])).toEqual(['White']);
     expect(frameColors(['Red', 'Blue', 'Green', 'Black', 'White'])).toHaveLength(4);
@@ -143,13 +114,12 @@ describe('effect text fitting (ADR-092)', () => {
 });
 
 describe('card number (human 2026-11-16)', () => {
-  it('every sample and type switch keeps the CUSTOM-XXX placeholder', () => {
+  it('every sample has the CUSTOM-XXX placeholder', () => {
     expect(CUSTOM_CARD_NUMBER_PLACEHOLDER).toBe('CUSTOM-XXX');
     for (const type of ['Digimon', 'Digimon/Option', 'Digi-Egg', 'Tamer', 'Option'] as const) {
       const card = sampleCard(type);
       expect(card.cardNumber).toBe('CUSTOM-XXX');
       expect(card.uniqueCardNumber).toBe('CUSTOM-XXX');
-      expect(withCardType(card, 'Tamer').cardNumber).toBe('CUSTOM-XXX');
     }
   });
 });

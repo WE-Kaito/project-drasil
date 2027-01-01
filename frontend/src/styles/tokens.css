@@ -123,10 +123,17 @@
   --unsuspend-glow: inset 1px 2px 10px 1px rgb(80 225 170 / 0.9), 0 0 8px rgb(110 240 190 / 0.35);
   --unsuspend-tint: linear-gradient(135deg, rgb(110 240 190 / 0.16), rgb(60 200 150 / 0.08));
   /* PASS TURN in the same slot in every other phase (human 2026-11-12, #126): the same shape in a
-     goldenrod tone */
-  --pass-turn-border: rgb(218 165 32 / 0.65);
-  --pass-turn-glow: inset 1px 2px 10px 1px rgb(218 165 32 / 0.9), 0 0 8px rgb(238 190 70 / 0.35);
-  --pass-turn-tint: linear-gradient(135deg, rgb(238 190 70 / 0.18), rgb(218 165 32 / 0.08));
+     dim grey-blue, a muted take on the breeding pane's ice glow (human 2027-01-01; before:
+     goldenrod) */
+  --pass-turn-border: rgb(170 190 215 / 0.55);
+  --pass-turn-glow: inset 1px 2px 10px 1px rgb(140 170 210 / 0.7), 0 0 8px rgb(160 190 225 / 0.3);
+  --pass-turn-tint: linear-gradient(135deg, rgb(170 190 215 / 0.12), rgb(140 170 210 / 0.05));
+  /* compact: PASS is a small round button beside the phase button, in the same grey-blue (human
+     2027-01-01) */
+  --pass-round-border: rgb(170 190 215 / 0.55);
+  --pass-round-glow:
+    inset 0 0 4px 0 rgb(190 210 235 / 0.55), inset 0 0 9px rgb(140 170 210 / 0.28),
+    0 0 8px rgb(140 170 210 / 0.4);
 }
 
 /*

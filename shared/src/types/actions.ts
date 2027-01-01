@@ -136,6 +136,12 @@ export type Action =
    */
   | (Base<'forfeit'> & { reason: 'left' | 'timeout' })
   /**
+   * Relay-only (human 2026-12-31, ADR-067 revision): the inactivity countdown of the turn `seat`
+   * expired and its opponent takes over the turn. Like PASS TURN, but from every phase: the other
+   * seat's UNSUSPEND; memory not yet on the opponent's side → the opponent gets 3.
+   */
+  | Base<'claimTurn'>
+  /**
    * Relay-only: a rematch starts from a fresh initial state (both seats empty, no result). The
    * relay follows it with the start burst (`rematchActions`) or the rock-paper-scissors stage.
    * `seat`: the seat whose vote completed the rematch.
@@ -162,7 +168,8 @@ export type RelayOnlyActionType =
   | 'setBootStage'
   | 'setStartingPlayer'
   | 'resetGame'
-  | 'forfeit';
+  | 'forfeit'
+  | 'claimTurn';
 
 /**
  * What a client sends: an `Action` without the fields the relay resolves (shuffle orders, uids,

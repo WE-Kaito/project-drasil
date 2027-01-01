@@ -680,6 +680,19 @@ export function applyAction(state: GameState, action: Action, ctx: ReducerContex
       if (state.result) return { state };
       return { state: { ...state, result: { winner: other(seat), reason: action.reason } } };
 
+    // Relay-only (human 2026-12-31, ADR-067 revision): the inactive turn seat's opponent takes
+    // over the turn. PASS TURN's handover and memory rule, from every phase (also UNSUSPEND: an
+    // absent player never left it).
+    case 'claimTurn': {
+      if (state.bootStage !== 3) return reject(state, 'not-started');
+      if (state.result) return reject(state, 'game-over');
+      if (seat !== state.turn) return reject(state, 'not-your-turn');
+      const handedOver = handOver(state, seat);
+      if (memoryOf(state, seat) < 0) return { state: handedOver };
+      const memory = seat === 0 ? -PASS_TURN_MEMORY : PASS_TURN_MEMORY;
+      return { state: { ...handedOver, memory } };
+    }
+
     case 'resetGame':
       return { state: createInitialState() };
   }

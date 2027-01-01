@@ -100,6 +100,9 @@ export function plainText(entry: LogEntry, mine: boolean): string | null {
     // Relay-issued (#105, ADR-067): the seat left the running game / its countdown expired.
     case 'forfeit':
       return entry.reason === 'left' ? 'left the game' : 'ran out of time';
+    // Relay-issued (ADR-067 revision): the seat's countdown expired, its opponent has the turn.
+    case 'turnClaimed':
+      return 'was inactive: the turn was claimed';
     // Room-made (ADR-083): an admin banned the seat's user during the game.
     case 'banned':
       return 'was banned';

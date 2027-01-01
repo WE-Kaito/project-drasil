@@ -16,7 +16,14 @@ import {
   startedGame,
   type GameScenario,
 } from './colyseusMock';
-import { CARDS, FIXTURE_DECK, SHOTS, loggedIn } from './gameFixtures';
+import {
+  CARDS,
+  FIXTURE_DECK,
+  SHOTS,
+  expectPlaygroundRunning,
+  loggedIn,
+  type DevGame,
+} from './gameFixtures';
 
 /*
  * Quick Play → countdown → online game, and the online board for a seat and a spectator. The
@@ -350,14 +357,179 @@ test.describe('online board', () => {
     await loggedIn(page);
     await installColyseusMock(page, scenario('seat'));
     await page.goto('/playground');
-    await expect(page.getByRole('dialog', { name: 'Keep this hand?' })).toBeVisible();
-    await page
-      .getByRole('dialog', { name: 'Keep this hand?' })
-      .getByRole('button', { name: 'Keep' })
-      .click();
-    await expect(page.getByTestId('hand').getByRole('img')).toHaveCount(5);
+    await expectPlaygroundRunning(page);
     expect(await sent(page)).toEqual([]);
   });
+});
+
+/*
+ * Look and behaviour of the "Keep this hand?" dialog (human 2026-10-24). Online only since the
+ * playground skips the mulligan (human 2027-01-01, divergence #170).
+ */
+test.describe('mulligan dialog', () => {
+  const keepDialog = (page: Page) => page.getByRole('dialog', { name: 'Keep this hand?' });
+  const handCards = (page: Page) => page.getByTestId('hand').locator(':scope > [data-uid]');
+  const handUids = (page: Page) =>
+    page.evaluate(() =>
+      (globalThis as unknown as { __drasilGame: DevGame }).__drasilGame
+        .getState()
+        .hand.map((c) => c.uid),
+    );
+  const controlsInert = (page: Page) =>
+    page
+      .getByTestId('board-controls')
+      .evaluate((el) => (el as unknown as { inert: boolean }).inert);
+
+  /** Seated in a game in boot stage MULLIGAN, nobody decided yet. */
+  async function openGame(page: Page, viewport: { width: number; height: number }) {
+    await page.setViewportSize(viewport);
+    await loggedIn(page);
+    await installColyseusMock(page, scenario('seat'));
+    await page.goto(`/game/${GAME_ID}`);
+    await expect(keepDialog(page)).toBeVisible();
+    const imgs = keepDialog(page).getByTestId('mulligan-hand').locator('img');
+    await expect(imgs).toHaveCount(5);
+    for (const img of await imgs.all()) await expect(img).toHaveAttribute('data-face-up', 'true');
+    return imgs;
+  }
+
+  /** The room: both seats decided, the game is in progress. */
+  async function bothDecided(page: Page, seq: number) {
+    await roomInfo(page, true, true);
+    await roomAction(page, { type: 'setBootStage', seat: 0, stage: 3, seq });
+    await expect(keepDialog(page)).toHaveCount(0);
+  }
+
+  test('required decision with the dealt hand face up; Keep keeps those 5 cards', async ({
+    page,
+  }) => {
+    const imgs = await openGame(page, { width: 1920, height: 1080 });
+    const dealt = await handUids(page);
+    expect(dealt).toHaveLength(5);
+    // the board's hand stays hidden while the dialog shows it
+    await expect(page.getByTestId('hand')).toHaveAttribute('data-mulligan', 'true');
+    await expect(page.getByTestId('hand').locator('img:visible')).toHaveCount(0);
+    // no close button; Escape (twice) and a backdrop click do not close it
+    await expect(keepDialog(page).getByRole('button', { name: 'Close' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    const board = (await page.getByTestId('game-board').boundingBox())!;
+    await page.mouse.click(board.x + 5, board.y + 200);
+    await expect(keepDialog(page)).toBeVisible();
+    // the cards have the board's card size
+    const w = (await imgs.first().boundingBox())!.width;
+    expect(Math.abs(w - 90)).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/mulligan-1920.png` });
+    await keepDialog(page).getByRole('button', { name: 'Keep' }).click();
+    await bothDecided(page, 9);
+    expect(await handUids(page)).toEqual(dealt);
+    await expect(page.getByTestId('hand').locator('img:visible')).toHaveCount(5);
+    await expect(handCards(page)).toHaveCount(5);
+  });
+
+  test('scoped to the board: header and details column stay usable, the board beneath does not', async ({
+    page,
+  }) => {
+    const imgs = await openGame(page, { width: 1920, height: 1080 });
+    // the backdrop covers exactly the board container
+    const backdrop = (await page.getByTestId('board-dialog-backdrop').boundingBox())!;
+    const board = (await page.getByTestId('game-board').boundingBox())!;
+    for (const k of ['x', 'y', 'width', 'height'] as const)
+      expect(Math.abs(backdrop[k] - board[k])).toBeLessThanOrEqual(1);
+    await expect(keepDialog(page)).toHaveAttribute('aria-modal', 'true');
+    // the board beneath is inert and covered: the pointer hits the overlay, not the hand card
+    expect(await controlsInert(page)).toBe(true);
+    const handCard = (await handCards(page).first().boundingBox())!;
+    expect(
+      await page.evaluate<boolean>(
+        `!!document.elementFromPoint(${handCard.x + handCard.width / 2}, ${handCard.y + handCard.height / 2})?.closest('[data-dialog-overlay]')`,
+      ),
+    ).toBe(true);
+    // hovering a dialog card fills the card details column (outside the overlay)
+    const name = await imgs.first().getAttribute('alt');
+    await imgs.first().hover();
+    const details = page.getByRole('complementary', { name: 'Card details' });
+    await expect(details.getByRole('img', { name: name! })).toBeVisible();
+    await details.click({ position: { x: 20, y: 20 } }); // not covered: Playwright would refuse
+    // a click selects the card: the details stay after the pointer leaves
+    await imgs.nth(1).click();
+    await page.mouse.move(5, 1070);
+    await expect(
+      details.getByRole('img', { name: (await imgs.nth(1).getAttribute('alt'))! }),
+    ).toBeVisible();
+    // the card row has 8 px padding
+    await expect(keepDialog(page).getByTestId('mulligan-hand')).toHaveCSS('padding', '8px');
+    await page.screenshot({ path: `${SHOTS}/mulligan-scoped-1920.png` });
+    // the pinned header stays clickable: the rematch vote goes out, the dialog stays
+    await page.getByTestId('rematch-button').click();
+    await expect.poll(() => sent(page)).toContainEqual({ rematch: true });
+    await expect(keepDialog(page)).toBeVisible();
+    // decided by both: the board is free again
+    await keepDialog(page).getByRole('button', { name: 'Keep' }).click();
+    await bothDecided(page, 9);
+    expect(await controlsInert(page)).toBe(false);
+  });
+
+  test("Mulligan: the room's redeal shows a new hand of 5; asked only once", async ({ page }) => {
+    const imgs = await openGame(page, { width: 1920, height: 1080 });
+    const dealt = await handUids(page);
+    await keepDialog(page).getByRole('button', { name: 'Mulligan' }).click();
+    await expect.poll(() => sent(page)).toEqual([{ mulligan: true }]);
+    // hand 5 + deck 40 (security is dealt): reversed, so none of the old cards comes back
+    const order = Array.from({ length: 45 }, (_, i) => 44 - i);
+    await roomInfo(page, true, false);
+    await roomAction(page, { type: 'mulligan', seat: 1, order, seq: 9 });
+    await expect
+      .poll(async () => (await handUids(page)).some((u) => dealt.includes(u)))
+      .toBe(false);
+    expect(await handUids(page)).toHaveLength(5);
+    // the dialog shows the new hand while the opponent decides, without a second question
+    await expect(imgs).toHaveCount(5);
+    await expect(keepDialog(page).getByTestId('mulligan-waiting')).toBeVisible();
+    await expect(keepDialog(page).getByRole('button', { name: 'Mulligan' })).toHaveCount(0);
+    await bothDecided(page, 10);
+    await expect(handCards(page)).toHaveCount(5);
+    await page.waitForTimeout(300);
+    await expect(keepDialog(page)).toHaveCount(0);
+  });
+
+  test('600 (narrowest board): the dialog fits, the five cards inside it', async ({ page }) => {
+    const imgs = await openGame(page, { width: 600, height: 900 });
+    const box = (await keepDialog(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(600);
+    const row = (await keepDialog(page).getByTestId('mulligan-hand').boundingBox())!;
+    for (const img of await imgs.all()) {
+      const r = (await img.boundingBox())!;
+      expect(r.x).toBeGreaterThanOrEqual(row.x - 0.5);
+      expect(r.x + r.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
+    }
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/mulligan-600.png` });
+  });
+
+  for (const [w, h] of [
+    [667, 375],
+    [600, 960],
+  ] as const)
+    test(`${w}×${h}: the header (and its handle) stays usable while the dialog is open`, async ({
+      page,
+    }) => {
+      await openGame(page, { width: w, height: h });
+      if (h < 600) {
+        // compact: the handle reveals the bar
+        const handle = page.getByTestId('page-bar-handle');
+        await handle.click();
+        await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      }
+      await page.getByTestId('rematch-button').click();
+      await expect.poll(() => sent(page)).toContainEqual({ rematch: true });
+      await expect(keepDialog(page)).toBeVisible();
+      await page.screenshot({ path: `${SHOTS}/mulligan-${w}x${h}.png` });
+      await keepDialog(page).getByRole('button', { name: 'Keep' }).click();
+      await expect.poll(() => sent(page)).toContainEqual({ mulligan: false });
+    });
 });
 
 test.describe('rock-paper-scissors (ADR-061)', () => {
@@ -691,7 +863,7 @@ test.describe('reveal flights and sounds from the action stream', () => {
       }
     });
 
-  test('PASS TURN: same box as the placeholder, one line, goldenrod; nothing else moves', async ({
+  test('PASS TURN: same box as the placeholder, one line, grey-blue; nothing else moves', async ({
     page,
   }) => {
     await open(page, playing('seat', phaseOf('MAIN', 0)));
@@ -718,7 +890,9 @@ test.describe('reveal flights and sounds from the action stream', () => {
     expect(label.x + label.width).toBeLessThanOrEqual(box.x + box.width);
     expect(label.y).toBeGreaterThanOrEqual(box.y);
     expect(label.y + label.height).toBeLessThanOrEqual(box.y + box.height);
-    await expect(pass).toHaveCSS('border-top-color', 'rgba(218, 165, 32, 0.65)');
+    // a dim grey-blue (human 2027-01-01; before: goldenrod), the label white
+    await expect(pass).toHaveCSS('border-top-color', 'rgba(170, 190, 215, 0.55)');
+    await expect(pass).toHaveCSS('color', 'rgb(248, 248, 255)');
     const [bgImage, glow] = await pass.evaluate((el) => {
       const c = (
         globalThis as unknown as {
@@ -727,8 +901,9 @@ test.describe('reveal flights and sounds from the action stream', () => {
       ).getComputedStyle(el);
       return [c.backgroundImage, c.boxShadow];
     });
-    expect(bgImage).toContain('rgba(238, 190, 70, 0.18)');
-    expect(glow).toContain('rgba(218, 165, 32, 0.9)');
+    expect(bgImage).toContain('rgba(170, 190, 215, 0.12)');
+    expect(glow).toContain('rgba(140, 170, 210, 0.7)');
+    expect(glow).not.toContain('218, 165, 32');
     await page.screenshot({ path: `${SHOTS}/online-pass-turn.png` });
   });
 

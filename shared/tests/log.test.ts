@@ -738,6 +738,16 @@ describe('describeAction: full visible log (human 2026-11-11, ADR-084)', () => {
     });
   });
 
+  it('claimed turn (ADR-067 revision): its own line, the memory change like a passed turn', () => {
+    expect(on(s, { type: 'claimTurn', seat: 0 })).toEqual({
+      kind: 'turnClaimed',
+      memory: { from: 0, to: -3 },
+      seat: 0,
+    });
+    const negative = play([{ type: 'setMemory', seat: 0, value: -2 }], s);
+    expect(on(negative, { type: 'claimTurn', seat: 0 })).toEqual({ kind: 'turnClaimed', seat: 0 });
+  });
+
   it('attack phase steps and their end; the same step again is silent', () => {
     expect(on(s, { type: 'setAttackPhase', seat: 0, step: 'WHEN_ATTACKING' })).toEqual({
       kind: 'attackPhase',

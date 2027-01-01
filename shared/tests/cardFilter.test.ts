@@ -15,6 +15,7 @@ import {
   filterCards,
   filterChange,
   isFilterEmpty,
+  searchTraits,
   type Card,
   type CardFilter,
 } from '../src';
@@ -131,6 +132,22 @@ describe('filterCards', () => {
   it('stage: exact', () => {
     const cards = [card('A', { stage: 'Rookie' }), card('B', { stage: 'Mega' })];
     expect(run(cards, { stage: 'Mega' })).toEqual(['B']);
+  });
+
+  it('searchTraits: every declared trait once, trimmed, A–Z without regard to case', () => {
+    const cards = [
+      card('A', { digiType: ['Royal Knight', ' Holy Warrior '] }),
+      card('B', { digiType: ['dragon', 'ROYAL KNIGHT', ''] }),
+      card('C', { digiType: [] }),
+      card('D', { digiType: ['Dragon', 'X Antibody'] }),
+    ];
+    expect(searchTraits(buildSearchIndex(cards))).toEqual([
+      'dragon',
+      'Holy Warrior',
+      'Royal Knight',
+      'X Antibody',
+    ]);
+    expect(searchTraits([])).toEqual([]);
   });
 
   it('trait: exact after trim, case-insensitive', () => {
@@ -265,7 +282,19 @@ describe('filterCards', () => {
 describe('search options', () => {
   it('match the old selects', () => {
     expect(CARD_TYPES).toEqual(['Digimon', 'Digimon/Option', 'Digi-Egg', 'Option', 'Tamer']);
+    // plus what newer sets brought (checked against upstream 2026-12-31): "NO DATA",
+    // "Entertainment"; stages "Unknown", "Unknown/Appmon"
+    expect(ATTRIBUTES.filter((a) => a.group === 'default').map((a) => a.value)).toEqual([
+      'Data',
+      'Free',
+      'NO DATA',
+      'Unknown',
+      'Variable',
+      'Vaccine',
+      'Virus',
+    ]);
     expect(ATTRIBUTES.filter((a) => a.group === 'appmon').map((a) => a.value)).toEqual([
+      'Entertainment',
       'Game',
       'God',
       'Life',
@@ -277,8 +306,12 @@ describe('search options', () => {
     expect(STAGES.filter((s) => s.group === 'other').map((s) => s.value)).toEqual([
       'D-Reaper',
       'Eater',
+      'Unknown',
     ]);
-    expect(STAGES).toHaveLength(14);
+    expect(STAGES.filter((s) => s.group === 'appmon').map((s) => s.value)).toContain(
+      'Unknown/Appmon',
+    );
+    expect(STAGES).toHaveLength(16);
     expect(PLAY_COSTS).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20]);
     expect(DIGIVOLVE_COSTS).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(LEVELS).toEqual([2, 3, 4, 5, 6, 7]);

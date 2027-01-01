@@ -195,7 +195,8 @@ export async function dealSoloSecurity(page: Page) {
 
 /**
  * /playground → the default deck (first own deck: "Fixture Deck") starts by itself; the "Gallantmon"
- * starter (`starter-gallantmon`) is picked in the page bar (restarts at once) → mulligan NO.
+ * starter (`starter-gallantmon`) is picked in the page bar (restarts at once). No mulligan there
+ * (divergence #170): the game runs as soon as the hand is dealt.
  */
 export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter') {
   await page.goto('/playground');
@@ -205,19 +206,26 @@ export async function startGame(page: Page, deck: 'starter' | 'own' = 'starter')
     );
   await expect.poll(async () => (await session()).deckName).toBe('Fixture Deck');
   if (deck === 'starter') {
-    // the default game's mulligan is modal: decide it first, then switch decks
-    await page
-      .getByRole('dialog', { name: 'Keep this hand?' })
-      .getByRole('button', { name: 'Keep' })
-      .click();
     await page.getByRole('combobox', { name: 'Deck' }).click();
     await page.getByRole('option', { name: GALLANTMON_DECK }).click();
     await expect.poll(async () => (await session()).deckName).toBe(GALLANTMON_DECK);
   }
-  await page
-    .getByRole('dialog', { name: 'Keep this hand?' })
-    .getByRole('button', { name: 'Keep' })
-    .click();
+  await expectPlaygroundRunning(page);
+}
+
+/**
+ * The /playground game is in progress without a mulligan question (human 2027-01-01, divergence
+ * #170): no dialog, the 5 dealt cards on the board (landed: a restart flies them in), own phase.
+ */
+export async function expectPlaygroundRunning(page: Page) {
+  const hand = page.getByTestId('hand');
+  await expect(hand.locator(':scope > [data-uid]')).toHaveCount(5);
+  await expect(hand).toHaveAttribute('data-mulligan', 'false');
+  await expect(page.getByRole('dialog', { name: 'Keep this hand?' })).toHaveCount(0);
+  await expect(page.getByTestId('phase')).toContainText('BREEDING');
+  await expect(page.getByTestId('phase')).toHaveAttribute('data-state', 'mine');
+  await expect(page.getByTestId('card-flight')).toHaveCount(0);
+  await expect(hand.locator('img:visible')).toHaveCount(5);
 }
 
 /** Compact: taps the collapsed own hand (its strip at the bottom edge) and waits until it is up. */

@@ -19,7 +19,8 @@ export interface GlassRangeSliderProps {
  * Lightswind range-slider (single value, `glass` variant) in our look: no backdrop blur of its own
  * (it always sits on a glass pane), a dark recessed track with the glass border, a blue → neon
  * turquoise fill and a glowing light thumb; no ticks, no tooltip (the caller shows the value).
- * The CLI file has no `aria-label` prop, so the name is set on its `role="slider"` thumb here.
+ * The CLI file has no `aria-label` prop and no `aria-disabled`, so both are set on its
+ * `role="slider"` thumb here.
  * Dumb: value in, `onValueChange` out.
  */
 export function GlassRangeSlider({
@@ -35,8 +36,10 @@ export function GlassRangeSlider({
 }: GlassRangeSliderProps) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    root.current?.querySelector('[role="slider"]')?.setAttribute('aria-label', label);
-  }, [label]);
+    const thumb = root.current?.querySelector('[role="slider"]');
+    thumb?.setAttribute('aria-label', label);
+    thumb?.setAttribute('aria-disabled', String(!!disabled));
+  }, [label, disabled]);
 
   return (
     <div ref={root} data-testid={testId} data-value={value} className={cn('w-full', className)}>

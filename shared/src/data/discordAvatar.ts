@@ -1,5 +1,8 @@
-/** Wins (standard + starter) that unlock the Discord avatar option (ADR-065). */
-export const DISCORD_AVATAR_UNLOCK_WINS = 100;
+/**
+ * Wins (standard + starter) that unlock the Discord avatar option (ADR-065; 25 since human
+ * 2027-01-01, before 100).
+ */
+export const DISCORD_AVATAR_UNLOCK_WINS = 25;
 
 const CDN = 'https://cdn.discordapp.com';
 

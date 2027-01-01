@@ -65,7 +65,10 @@ for (const [label, path] of [
   test(`home tile ${label} navigates to ${path}`, async ({ page }) => {
     await loggedIn(page);
     await page.goto('/');
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: label }).click();
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: label, exact: true })
+      .click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
   });
 }
@@ -243,7 +246,8 @@ test.describe('mobile 360 (touch): no backdrop blur', () => {
   test('tiles have no effective backdrop blur', async ({ page }) => {
     await loggedIn(page);
     await page.goto('/');
-    await expect(tilePanes(page)).toHaveCount(4);
+    // four tiles and the starter decks link (human 2027-01-01)
+    await expect(tilePanes(page)).toHaveCount(5);
     for (const pane of await tilePanes(page).all()) {
       const computed = await pane.evaluate(style);
       expect(computed.backdropFilter).toMatch(/^(none|blur\(0px\))$/);
