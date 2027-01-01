@@ -1295,3 +1295,10 @@
 - Frontend: `decks/DeckFormatIcons.tsx` (the wrench), `atoms/CustomCardMark.tsx` (wrench instead of ©), `styles/tokens.css` (`--custom-card-mark` yellow), `decks/DeckPanel.tsx`, `gameLobby/*` (format list, switch removed, deck choices), `game/lobby/LobbyStage.tsx`, `LobbySettings.tsx`.
 - Tests: `shared/tests/lobby.test.ts`, `deckFormats.test.ts`, `customCardRules.test.ts`; `backend/tests/CustomRoom.test.ts`, `QuickPlayRoom.test.ts`, `deckFormats.test.ts`; e2e `custom-cards-flow.spec.ts`, `custom-rooms.spec.ts`.
 - Assets copied: none. No migration, no env. Divergence: #186. ADR-096.
+
+## 2027-01-02 — Compact stack count under the top card (human request)
+
+- Old code provided: none.
+- Frontend: `game/zones/StackCount.tsx` (`StackCount` hidden on the compact table; new `StackCountTab`), `game/zones/NameBanner.tsx` (`bannerEndColor`), `game/zones/StackView.tsx`, `game/zones/OpponentZones.tsx` (the tab in the box of the card under the top card), `styles/game.css` (`.stack-count-tab`: placed by `--fan-step`, hidden during the top card's flight).
+- Tests: e2e `stack-count.spec.ts` (mobile: tab on the card under the top card, flush under it at the right, banner colour; silver-white under a face-down top card).
+- Assets copied: none. No migration, no env. Divergence: #188.

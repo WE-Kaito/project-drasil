@@ -1007,6 +1007,18 @@ html[data-theme='nature'] [data-memory-axis] {
 }
 
 /*
+ * Compact stack count (`StackCountTab`, human 2027-01-02): on the first card under the top card,
+ * at the top of the strip that peeks out below the top card (`--fan-step` high), so it hangs
+ * directly under the top card's name banner. Hidden while the card above it is still flying in.
+ */
+.stack-count-tab {
+  top: calc(100% - var(--fan-step));
+}
+.stack-card:has(+ .stack-card [data-flight-hidden]) > .stack-count-tab {
+  visibility: hidden;
+}
+
+/*
  * Compact, a dual card's name banner with two bands. Hand: the upper band reaches under the
  * digivolve ball of the cost column, so its name starts right of the ball instead of being
  * centred under it. Field: the level badge stays above both bands.

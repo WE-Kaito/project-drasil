@@ -13,7 +13,7 @@ import { DropZone } from '../dnd/DropZone';
 import type { DragSource } from '../dnd/dropModel';
 import { AceLabel } from './AceLabel';
 import { BoardCard } from './BoardCard';
-import { StackCount } from './StackCount';
+import { StackCount, StackCountTab } from './StackCount';
 import { StackName } from './StackName';
 import { TopBadges } from './TopBadges';
 
@@ -134,6 +134,14 @@ export function StackView({ stackId, zone }: { stackId: string; zone: Zone }) {
           {/* the count first and a layer lower: everything on the card paints over it */}
           {i === n - 1 && card.faceUp && <StackName cardId={card.cardId} />}
           {i === n - 1 && <StackCount under={n - 1} />}
+          {/* compact: the count hangs under the top card, on the card below it */}
+          {i === n - 2 && (
+            <StackCountTab
+              under={n - 1}
+              cardId={stack.cards[n - 1]!.cardId}
+              faceUp={stack.cards[n - 1]!.faceUp}
+            />
+          )}
           {card.faceUp && <AceLabel cardId={card.cardId} />}
           {i === n - 1 && info && <TopBadges info={info} />}
         </StackCard>

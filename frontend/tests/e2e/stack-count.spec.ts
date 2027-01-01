@@ -13,6 +13,7 @@ import { APPMON, CARDS, FIXTURE_DECK, SHOTS, loggedIn } from './gameFixtures';
  * Stack count (human 2026-11-14, divergence #127): the top card of every battle-area / breeding
  * stack shows "+X" (X = cards under it, linked cards not counted) on a silver-white tab in its
  * bottom-right corner, hidden at X = 0; on the own half, the opponent's and the spectator's view.
+ * Compact (human 2027-01-02): a tab in the banner's colour on the card under the top card.
  * Online mock: the viewer is seat 1 ("Tamer"), Amy seat 0.
  */
 
@@ -114,18 +115,77 @@ async function expectCorner(stack: Locator, text: string) {
   const box = (await pill.boundingBox())!;
   expect(box.x + box.width / 2).toBeGreaterThan(card.x + card.width / 2);
   expect(box.y + box.height / 2).toBeGreaterThan(card.y + card.height / 2);
+  await expect(stack.getByTestId('stack-count-tab')).toBeHidden();
 }
 
-async function expectSeat(page: Page, seat: 0 | 1) {
+type Tab = {
+  text: string;
+  holder: number;
+  cards: number;
+  gap: number;
+  right: number;
+  color: string | null;
+  fill: string;
+  banner: string;
+};
+
+/**
+ * Compact (human 2027-01-02): the count is a tab on the first card under the top card, directly
+ * under the top card's bottom edge (its name banner) at the right, in the banner's colour;
+ * silver-white under a face-down top card, which has no banner.
+ * Layout numbers, so a suspended top card's turn does not matter (page-side: no DOM lib here).
+ */
+async function expectTab(page: Page, id: string, text: string, faceUp = true) {
+  const stack = stackEl(page, id);
+  await expect(stack.getByTestId('stack-count')).toBeHidden();
+  await expect(stack.getByTestId('stack-count-tab')).toBeVisible();
+  const tab = await page.evaluate<Tab>(`(() => {
+    const stack = document.querySelector('[data-stack-id="${id}"]');
+    const cards = [...stack.querySelectorAll('.stack-card')];
+    const el = stack.querySelector('[data-testid="stack-count-tab"]');
+    const holder = el.closest('.stack-card');
+    const top = cards.at(-1);
+    const bg = (node) => getComputedStyle(node).backgroundColor;
+    return {
+      text: el.textContent,
+      holder: cards.indexOf(holder),
+      cards: cards.length,
+      gap: holder.offsetTop + el.offsetTop - (top.offsetTop + top.offsetHeight),
+      right: holder.offsetWidth - el.offsetLeft - el.offsetWidth,
+      color: el.getAttribute('data-color'),
+      fill: bg(el.querySelector('[data-color]') ?? el),
+      banner: bg([...top.querySelectorAll('[data-testid="stack-name"] [data-color]')].at(-1) ?? el),
+    };
+  })()`);
+  expect(tab.text).toBe(text);
+  expect(stack.getByTestId('stack-count-tab')).toHaveCount(1);
+  expect(tab.holder).toBe(tab.cards - 2);
+  expect(Math.abs(tab.gap)).toBeLessThan(0.75);
+  expect(tab.right).toBe(0);
+  expect(tab.color).toBe(faceUp ? 'Red' : null);
+  expect(tab.fill).toBe(faceUp ? tab.banner : 'rgb(228, 230, 234)');
+  if (faceUp) expect(tab.fill).not.toBe('rgb(228, 230, 234)');
+}
+
+async function expectSeat(page: Page, seat: 0 | 1, mobile = false) {
   const [three, one, two] = STATE.players[seat].battleArea.map((x) => x.id) as [
     string,
     string,
     string,
   ];
-  await expectCorner(stackEl(page, three), '+2');
+  const breeding = STATE.players[seat].breedingArea!.id;
+  if (mobile) {
+    await expectTab(page, three, '+2');
+    await expectTab(page, two, '+1');
+    // the fixture's breeding top card lies face down: no banner, so the desktop's silver-white
+    await expectTab(page, breeding, '+1', false);
+  } else {
+    await expectCorner(stackEl(page, three), '+2');
+    await expectCorner(stackEl(page, two), '+1');
+    await expectCorner(stackEl(page, breeding), '+1');
+  }
   await expect(stackEl(page, one).getByTestId('stack-count')).toHaveCount(0);
-  await expectCorner(stackEl(page, two), '+1');
-  await expectCorner(stackEl(page, STATE.players[seat].breedingArea!.id), '+1');
+  await expect(stackEl(page, one).getByTestId('stack-count-tab')).toHaveCount(0);
   // ACE chips on every face-up stack card, not only the top (human 2026-11-15, #131): only the
   // overflow, "-4" (human 2026-12-25)
   const ace = stackEl(page, STATE.players[seat].battleArea.at(-1)!.id);
@@ -151,7 +211,6 @@ type Banner = {
   cardW: number;
   gap: number;
   z: number;
-  countZ: number;
   banners: number;
 };
 
@@ -185,7 +244,6 @@ const bannerOf = (page: Page, id: string) =>
       cardW: card.offsetWidth,
       gap: card.offsetHeight - el.offsetTop - el.offsetHeight,
       z: Number(getComputedStyle(el).zIndex),
-      countZ: Number(getComputedStyle(stack.querySelector('[data-testid="stack-count"]')).zIndex),
       banners: stack.querySelectorAll('[data-testid="stack-name"]').length,
     };
   })()`);
@@ -209,13 +267,15 @@ for (const size of [
   test.describe(`stack count, ${size.tag}`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
-    test('top cards show +X on both halves, hidden on single cards', async ({ page }) => {
+    test('stacks show +X on both halves (desktop: top card corner, mobile: tab under the top card), hidden on single cards', async ({
+      page,
+    }) => {
       await loggedIn(page);
       await installColyseusMock(page, scenario('seat'));
       await page.goto(`/game/${GAME_ID}`);
       await expect(stackEl(page, STATE.players[0].battleArea[0]!.id)).toBeVisible();
-      await expectSeat(page, 1);
-      await expectSeat(page, 0);
+      await expectSeat(page, 1, size.tag === 'mobile');
+      await expectSeat(page, 0, size.tag === 'mobile');
       await page.mouse.move(1, 1);
       await page.screenshot({ path: `${SHOTS}/stack-count-${size.tag}.png` });
     });
@@ -255,7 +315,7 @@ for (const size of [
           expect(Math.abs(level.bottom - (mobile ? Math.max(plain, 14) : plain))).toBeLessThan(0.6);
         }
 
-        // the name banner: mobile only, along the top card's bottom edge, under the "+X"
+        // the name banner: mobile only, along the top card's bottom edge
         const name = stackEl(page, three).getByTestId('stack-name');
         if (!mobile) {
           await expect(name).toBeHidden();
@@ -270,7 +330,6 @@ for (const size of [
           cardW: banner.cardW,
           gap: 0,
           z: 5,
-          countZ: 10,
           banners: 1,
         });
       }

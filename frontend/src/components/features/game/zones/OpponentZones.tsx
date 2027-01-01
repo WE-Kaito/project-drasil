@@ -45,7 +45,7 @@ import { AceLabel } from './AceLabel';
 import { TopBadges } from './TopBadges';
 import { AVATAR_AREA, AVATAR_ROUND, AVATAR_SPRITE, BADGE, NAME_OPP, NAME_OWN } from './boardAvatar';
 import { halfPrefix, useHalfSide } from './halfSide';
-import { StackCount } from './StackCount';
+import { StackCount, StackCountTab } from './StackCount';
 import { StackName } from './StackName';
 import { useBottomDiscordAvatar, useTopDiscordAvatar } from './useDiscordAvatars';
 import { OpponentAvatarMenu } from './OpponentAvatarMenu';
@@ -467,6 +467,14 @@ function ReadonlyStack({
           {/* the count first and a layer lower: everything on the card paints over it */}
           {i === stack.cards.length - 1 && c.faceUp && <StackName cardId={c.cardId} />}
           {i === stack.cards.length - 1 && <StackCount under={i} />}
+          {/* compact: the count hangs under the top card, on the card below it */}
+          {i === stack.cards.length - 2 && (
+            <StackCountTab
+              under={i + 1}
+              cardId={stack.cards[i + 1]!.cardId}
+              faceUp={stack.cards[i + 1]!.faceUp}
+            />
+          )}
           {c.faceUp && <AceLabel cardId={c.cardId} />}
           {i === stack.cards.length - 1 && info && <TopBadges info={info} />}
         </div>

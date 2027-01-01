@@ -33,6 +33,15 @@ function bandsKey(card: Card | undefined): string {
 }
 
 /**
+ * The colour a tab hanging under a card's banner at its right end continues: the last colour of
+ * the lowest band (`StackCountTab`); '' for a card without a banner.
+ */
+export function bannerEndColor(card: Card | undefined): string {
+  const lowest = bandsKey(card).split(BAND).at(-1)!;
+  return lowest.split(PART)[1]?.split(',').at(-1) ?? '';
+}
+
+/**
  * The name's width in its own em on its clip box (`--name-w`), measured outside React
  * (`lib/fitEm.ts`); `.name-fit` in game.css turns it into the font size.
  */
