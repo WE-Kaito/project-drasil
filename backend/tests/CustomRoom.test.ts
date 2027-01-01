@@ -91,11 +91,9 @@ vi.mock('../src/rooms/quickPlayDecks', () => {
     'mine:ready': own(Array<string>(50).fill('ST7-02'), ['standard', 'unlimited']),
     'mine:incomplete': own(Array<string>(12).fill('ST7-02'), []),
     'mine:pauper': own(Array<string>(50).fill('ST7-03'), ['standard', 'unlimited', 'pauper']),
-    // ADR-091: a complete standard deck with one custom card.
-    'mine:custom': own(
-      [...Array<string>(49).fill('ST7-02'), 'CUSTOM-001'],
-      ['standard', 'unlimited'],
-    ),
+    // ADR-096: a deck with a custom card plays no format, complete or not.
+    'mine:custom': own([...Array<string>(49).fill('ST7-02'), 'CUSTOM-001'], []),
+    'mine:custom-short': own([...Array<string>(12).fill('ST7-02'), 'CUSTOM-001'], []),
   };
   return { loadQuickPlayDeck: vi.fn(async (_userId: string, key: string) => decks[key] ?? null) };
 });
@@ -404,59 +402,87 @@ describe('lobby stage', () => {
     expect(cat.leftCode()).toBeNull();
   });
 
-  it('custom cards (ADR-091): off by default; a custom deck is refused, allowed once the leader switches it on', async () => {
-    const gameId = await newLobby('amy');
+  it('custom cards (ADR-096): a custom deck is refused in other formats, allowed in "Unlimited + Custom Cards"', async () => {
+    const gameId = await newLobby('amy', 'unlimited');
     const amy = await enter('tok-amy', gameId);
     const bob = await enter('tok-bob', gameId);
-    await until(() => expect(last(amy.lobby).customCardsAllowed).toBe(false));
     amy.send({ kind: 'deck', deckKey: 'mine:ready' });
     bob.send({ kind: 'deck', deckKey: 'mine:custom' }); // refused by the server
     await until(() => expect(last(amy.lobby).participants[0]!.deck?.hasCustomCards).toBe(false));
     await settle();
     expect(last(bob.lobby).participants[1]!.deck).toBeNull();
-    bob.send({ kind: 'customCards', customCardsAllowed: true }); // not the leader: dropped
+    bob.send({ kind: 'format', format: 'custom' }); // not the leader: dropped
     await settle();
-    expect(last(bob.lobby).customCardsAllowed).toBe(false);
-    amy.send({ kind: 'customCards', customCardsAllowed: true });
-    await until(() => expect(last(bob.lobby).customCardsAllowed).toBe(true));
+    expect(last(bob.lobby).format).toBe('unlimited');
+    amy.send({ kind: 'format', format: 'custom' });
+    await until(() => expect(last(bob.lobby).format).toBe('custom'));
+    // Unlimited's rule: a complete deck without custom cards plays here too.
+    expect(last(bob.lobby).participants[0]!.deck?.eligible).toBe(true);
     bob.send({ kind: 'deck', deckKey: 'mine:custom' });
     await until(() =>
       expect(last(bob.lobby).participants[1]!.deck).toMatchObject({
         hasCustomCards: true,
+        complete: true,
         eligible: true,
       }),
     );
-    // Switched off again: the deck stays chosen but is not eligible; the start is refused.
-    amy.send({ kind: 'customCards', customCardsAllowed: false });
-    await until(() => expect(last(bob.lobby).participants[1]!.deck?.eligible).toBe(false));
-    amy.send({ kind: 'start' });
-    await settle();
-    expect(last(amy.lobby).started).toBe(false);
-    amy.send({ kind: 'customCards', customCardsAllowed: true });
+    // Another format: the deck stays chosen but is not eligible; the start is refused.
+    for (const format of ['unlimited', 'standard'] as const) {
+      amy.send({ kind: 'format', format });
+      await until(() => expect(last(bob.lobby).format).toBe(format));
+      expect(last(bob.lobby).participants[1]!.deck).toMatchObject({
+        hasCustomCards: true,
+        eligible: false,
+      });
+      amy.send({ kind: 'start' });
+      await settle();
+      expect(last(amy.lobby).started).toBe(false);
+    }
+    amy.send({ kind: 'format', format: 'custom' });
     await until(() => expect(last(bob.lobby).participants[1]!.deck?.eligible).toBe(true));
     amy.send({ kind: 'start' });
     await until(() => expect(last(bob.lobby).started).toBe(true));
   });
 
-  it('custom cards: POST /api/lobbies takes customCardsAllowed (boolean only)', async () => {
-    expect(
-      (
-        await createLobby('dan', {
-          format: 'standard',
-          visibility: 'public',
-          customCardsAllowed: 'yes',
-        })
-      ).status,
-    ).toBe(400);
-    const res = await createLobby('dan', {
+  it('custom cards (ADR-096): an incomplete custom deck may be chosen but blocks the start', async () => {
+    const gameId = await newLobby('amy', 'custom');
+    const amy = await enter('tok-amy', gameId);
+    const bob = await enter('tok-bob', gameId);
+    amy.send({ kind: 'deck', deckKey: 'mine:ready' });
+    bob.send({ kind: 'deck', deckKey: 'mine:custom-short' });
+    await until(() =>
+      expect(last(amy.lobby).participants[1]!.deck).toMatchObject({
+        hasCustomCards: true,
+        complete: false,
+        eligible: false,
+      }),
+    );
+    amy.send({ kind: 'start' });
+    await settle();
+    expect(last(amy.lobby).started).toBe(false);
+  });
+
+  it('custom cards (ADR-096): POST /api/lobbies takes the format; the old flag does nothing', async () => {
+    const res = await createLobby('dan', { format: 'custom', visibility: 'private' });
+    expect(res.status).toBe(201);
+    const { gameId } = (await res.json()) as { gameId: string };
+    const dan = await enter('tok-dan', gameId);
+    await until(() => expect(last(dan.lobby).format).toBe('custom'));
+    await dan.room.leave();
+    // an old client's body
+    const old = await createLobby('dan', {
       format: 'standard',
       visibility: 'private',
       customCardsAllowed: true,
     });
-    expect(res.status).toBe(201);
-    const { gameId } = (await res.json()) as { gameId: string };
-    const dan = await enter('tok-dan', gameId);
-    await until(() => expect(last(dan.lobby).customCardsAllowed).toBe(true));
+    expect(old.status).toBe(201);
+    const oldId = ((await old.json()) as { gameId: string }).gameId;
+    const again = await enter('tok-dan', oldId);
+    await until(() => expect(last(again.lobby).format).toBe('standard'));
+    expect(last(again.lobby)).not.toHaveProperty('customCardsAllowed');
+    again.send({ kind: 'deck', deckKey: 'mine:custom' });
+    await settle();
+    expect(last(again.lobby).participants[0]!.deck).toBeNull();
   });
 
   it('deck formats (ADR-080): a room in every format; the start needs both decks allowed in it', async () => {
@@ -538,7 +564,6 @@ describe('private rooms, blocks and the room list', () => {
           spectators: 0,
           hasPassword: false,
           spectatorsAllowed: true,
-          customCardsAllowed: false,
         },
       ]),
     );

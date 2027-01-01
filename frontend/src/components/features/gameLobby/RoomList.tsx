@@ -17,7 +17,6 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { setRoomPassword } from '../../../state/roomPasswords';
-import { CustomCardMark } from '../../atoms/CustomCardMark';
 import { GlassDialog } from '../../atoms/GlassDialog';
 import { GlassInput } from '../../atoms/GlassInput';
 import { GlassButton } from '../../atoms/GlassButton';
@@ -216,13 +215,6 @@ export function RoomList({ disabled }: { disabled: boolean }) {
                         title="Password needed"
                         data-testid="room-lock"
                         className="shrink-0 text-xs text-amber-200"
-                      />
-                    )}
-                    {room.customCardsAllowed && (
-                      <CustomCardMark
-                        label="Custom cards allowed"
-                        testId="room-custom-cards"
-                        className="text-xs"
                       />
                     )}
                     <span className="truncate" title={room.title}>

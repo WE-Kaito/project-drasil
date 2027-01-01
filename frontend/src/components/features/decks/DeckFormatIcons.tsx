@@ -1,7 +1,10 @@
 import {
   DECK_FORMAT_LABEL,
   FORMAT_BLOCK_TEXT,
+  deckHasCustomCards,
   formatBlockReason,
+  isMainDeckComplete,
+  lobbyFormatLabel,
   type DeckFormat,
 } from '@drasil/shared';
 import highlanderSvg from '../../../assets/formats/highlander.svg?raw';
@@ -9,6 +12,7 @@ import pauperSvg from '../../../assets/formats/pauper.svg?raw';
 import standardSvg from '../../../assets/formats/standard.svg?raw';
 import unlimitedSvg from '../../../assets/formats/unlimited.svg?raw';
 import { cn } from '@/lib/utils';
+import { CustomCardMark } from '../../atoms/CustomCardMark';
 import { InlineSvg } from '../../atoms/InlineSvg';
 
 const SVG: Record<DeckFormat, string> = {
@@ -38,8 +42,15 @@ const GRID: readonly DeckFormat[] = ['standard', 'unlimited', 'highlander', 'pau
 /** The deck window title bar's inline row keeps its order (human 2026-11-09). */
 const ROW: readonly DeckFormat[] = ['standard', 'highlander', 'pauper', 'unlimited'];
 
-const ICON =
-  'drop-shadow-[0_0_2px_rgba(0,0,0,0.9)] data-[allowed=false]:text-[coral] data-[allowed=true]:text-[aquamarine]';
+const SHADOW = 'drop-shadow-[0_0_2px_rgba(0,0,0,0.9)]';
+
+const ICON = 'data-[allowed=false]:text-[coral] data-[allowed=true]:text-[aquamarine]';
+
+/** What the wrench of a deck with custom cards says (ADR-096). */
+const customDeckLabel = (deck: { main: readonly string[] }) =>
+  `Contains custom cards: only playable in "${lobbyFormatLabel('custom')}" rooms${
+    isMainDeckComplete(deck) ? '' : ` (${FORMAT_BLOCK_TEXT.incomplete})`
+  }`;
 
 /**
  * The deck's format icons (ADR-080), all the same size, aquamarine when `allowed` holds the format,
@@ -47,6 +58,10 @@ const ICON =
  * `grid` (deck tiles): a compact 2×2 grid (see `GRID`) of 12 px icons. `row` (deck window title
  * bar, 36 px high): one inline row of 14 px icons (see `ROW`). `copy` drops the test id (the
  * title bar's marquee repeat).
+ *
+ * A deck with custom cards plays no format (human 2027-01-01, ADR-096): one wrench replaces the
+ * four icons, yellow, or coral while the main deck is incomplete; 20 px centred in the grid's box,
+ * 16 px in the row.
  */
 export function DeckFormatIcons({
   main,
@@ -64,6 +79,33 @@ export function DeckFormatIcons({
   className?: string;
 }) {
   const row = layout === 'row';
+  if (deckHasCustomCards({ main, egg })) {
+    const label = customDeckLabel({ main });
+    return (
+      // the tooltip sits on the HTML box: browsers show none for an svg's `title` attribute
+      <span
+        title={label}
+        data-testid={copy ? undefined : 'deck-formats'}
+        data-layout={layout}
+        data-custom
+        className={cn(
+          'flex shrink-0 items-center justify-center',
+          !row && 'size-[26px]',
+          className,
+        )}
+      >
+        <CustomCardMark
+          label={label}
+          testId={copy ? 'custom-deck-icon-copy' : 'custom-deck-icon'}
+          className={cn(
+            SHADOW,
+            row ? 'text-[16px]' : 'text-[20px]',
+            !isMainDeckComplete({ main }) && 'text-[color:coral]',
+          )}
+        />
+      </span>
+    );
+  }
   return (
     <ul
       aria-label="Formats"
@@ -87,7 +129,7 @@ export function DeckFormatIcons({
               title={label}
               data-format={format}
               data-allowed={allowed.includes(format)}
-              className={cn(row ? 'size-[14px]' : 'size-[12px]', ICON)}
+              className={cn(row ? 'size-[14px]' : 'size-[12px]', SHADOW, ICON)}
             />
           </li>
         );

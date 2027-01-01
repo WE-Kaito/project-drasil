@@ -2631,7 +2631,7 @@ test.describe('/playground entry: deck button and dialog in the page bar', () =>
     await expect(deckDialog(page)).toBeVisible();
     await expect(deckButton(page)).toHaveText('Fixture Deck');
     await expect(deckButton(page).getByTestId('custom-card-mark')).toHaveCount(0);
-    // custom cards are allowed here (ADR-091): © on the card and then on the button
+    // custom cards are allowed here (ADR-091): the wrench on the card and then on the button
     const custom = deckDialog(page).locator('[data-deck-id="mine:d-custom"]');
     await expect(custom.getByTestId('custom-card-mark')).toBeVisible();
     await deckChoice(page, 'Custom Deck, contains custom cards').click();

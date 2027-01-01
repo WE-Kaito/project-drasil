@@ -60,7 +60,10 @@ const CARDS = [
   card('ST1-16', 'Gaia Force', 'Option', null, { rarity: 'U' }),
   card('ST7-12', 'Takato Matsuki', 'Tamer', null),
   card('ST7-01', 'Gigimon', 'Digi-Egg', 2),
-  card('BT11-061', 'Rulemon', 'Digimon', 4, { rule: '[Rule] any number of copies' }),
+  // the copy limit is read from the rule text (human 2027-01-01; before: a fixed list of numbers)
+  card('BT11-061', 'Rulemon', 'Digimon', 4, {
+    rule: "[Rule] You can include up to 50 copies of cards with this card's card number in your deck.",
+  }),
   card('BT5-109', 'Bannedmon', 'Digimon', 5, {
     restrictions: { english: 'Banned', japanese: '', chinese: '', korean: '' },
   }),
@@ -266,7 +269,7 @@ test('search, add, +/−, copy limit, exemption, save as a new deck', async ({ p
   await expect(count(page, 'BT1-009')).toHaveText('3');
   await expect(plus).toBeEnabled();
 
-  // "Rule" card: exempt from the copy limit, no warning glow.
+  // "Rule" card: its rule text allows 50 copies, no warning glow.
   await searchName(page, 'rulemon');
   const rule = results(page).getByAltText('Rulemon BT11-061');
   for (let i = 0; i < 5; i++) await rule.click();

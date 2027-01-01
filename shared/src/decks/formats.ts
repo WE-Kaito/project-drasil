@@ -14,7 +14,12 @@
  * - `pauper`: base rule + every main and egg entry has rarity C or U (the entry's card as the game
  *   resolves it: exact id, else its base art; an unknown card has no rarity and fails) + the ban /
  *   restriction list.
+ *
+ * A deck with a custom card (any `CUSTOM-…` entry, approved or not) plays none of them (human
+ * 2027-01-01, ADR-096); only the room format "Unlimited + Custom Cards" takes it
+ * (`lobbyDeckEligible`).
  */
+import { deckHasCustomCards } from '../customCards/ids';
 import { resolveCard, type CardIndex } from './resolveCard';
 import { violatesRestrictions } from './readiness';
 import { MAX_MAIN, type DeckLists } from './rules';
@@ -47,14 +52,19 @@ export const DECK_FORMAT_DESCRIPTION: Record<DeckFormat, string> = {
 export const PAUPER_RARITIES: ReadonlySet<CardRarity> = new Set(['C', 'U']);
 
 /** Why a deck may not play a format; checked in this order. */
-export type FormatBlock = 'incomplete' | 'banlist' | 'duplicates' | 'rarity';
+export type FormatBlock = 'custom' | 'incomplete' | 'banlist' | 'duplicates' | 'rarity';
 
 export const FORMAT_BLOCK_TEXT: Record<FormatBlock, string> = {
+  custom: 'custom cards',
   incomplete: 'main deck not 50 cards',
   banlist: 'banned / restricted cards',
   duplicates: 'duplicate cards',
   rarity: 'rare cards',
 };
+
+/** The base rule of every format: the main deck has exactly `MAX_MAIN` cards. */
+export const isMainDeckComplete = (deck: { main: readonly string[] }): boolean =>
+  deck.main.length === MAX_MAIN;
 
 /** True when some base card number (part before `_`) appears more than once over both lists. */
 export function hasDuplicateNumbers(deck: DeckLists): boolean {
@@ -80,7 +90,8 @@ export function onlyPauperRarities(deck: DeckLists, index: CardIndex): boolean {
  * check needs the card set and is not part of it.
  */
 function listBlock(format: DeckFormat, deck: DeckLists): FormatBlock | null {
-  if (deck.main.length !== MAX_MAIN) return 'incomplete';
+  if (deckHasCustomCards(deck)) return 'custom';
+  if (!isMainDeckComplete(deck)) return 'incomplete';
   if (format !== 'unlimited' && violatesRestrictions(deck.main, deck.egg)) return 'banlist';
   if (format === 'highlander' && hasDuplicateNumbers(deck)) return 'duplicates';
   return null;

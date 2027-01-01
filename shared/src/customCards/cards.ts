@@ -386,6 +386,3 @@ export const CUSTOM_CARD_ERROR_TEXT: Record<
   not_found: 'This custom card does not exist (any more).',
   nsfw: 'The card image is not allowed.',
 };
-
-/** The room rule text (ADR-091): a deck with custom cards in a room that does not allow them. */
-export const CUSTOM_CARDS_NOT_ALLOWED = 'Custom cards are not allowed in this room.';

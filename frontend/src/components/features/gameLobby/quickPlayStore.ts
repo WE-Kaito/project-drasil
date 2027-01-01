@@ -1,5 +1,5 @@
 import {
-  LOBBY_FORMATS,
+  QUICK_PLAY_FORMATS,
   isQuickPlayFormat,
   lobbyFormatDescription,
   lobbyFormatLabel,
@@ -14,14 +14,14 @@ export type { QuickPlayFormat };
 
 /**
  * Quick Play's modes with their one-line description (the Mode select): the Create room card's
- * formats — Standard, Unlimited, Highlander, Pauper with their rule, Starter Matchups last with
+ * formats without "Unlimited + Custom Cards" (ADR-096) — Standard, Unlimited, Highlander, Pauper with their rule, Starter Matchups last with
  * "Random starter deck pair" (human 2026-11-09).
  */
-export const QUICK_PLAY_FORMATS: readonly {
+export const QUICK_PLAY_MODES: readonly {
   value: QuickPlayFormat;
   label: string;
   description: string;
-}[] = LOBBY_FORMATS.map((format) => ({
+}[] = QUICK_PLAY_FORMATS.map((format) => ({
   value: format,
   label: lobbyFormatLabel(format),
   description: format === 'starter' ? 'Random starter deck pair' : lobbyFormatDescription(format),

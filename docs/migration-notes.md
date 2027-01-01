@@ -1278,3 +1278,20 @@
 - Frontend: `atoms/GlassDialog.tsx` (`bare`, `label`), new `molecules/WindowCloseButton.tsx`, `decks/view/DeckWindow.tsx` (`onClose`), `gameLobby/LobbyDeckDialog.tsx` (the window as the dialog; loading and error in the same frame).
 - Tests: e2e `game-lobby.spec.ts`.
 - Assets copied: none. No shared or backend change. Divergence: #184.
+
+## 2027-01-01 — Copy limit from the rule text (human request)
+
+- Old code provided: none. Checked against the public upstream card list (read only): the six numbers of the old fixed list all carry "[Rule] You can include up to 50 copies of cards with this card's card number in your deck."; five cards carry "[Rule] Card Number: Also treated as [P-0xx]. A deck may not have more than 4 total copies of this and [P-0xx]."; no other field holds either text.
+- Shared: `decks/rules.ts` (`copyLimit`, `copyNumber`; `CARDS_WITHOUT_LIMIT` removed; `canAddCard`, `isOverCopyLimit`), `decks/importExport.ts` (copy check).
+- Frontend: `customCard/CustomCardEditor.tsx` (hint under the rule text field, `custom-card-rule-hint`).
+- Tests: `shared/tests/deckRules.test.ts`, `importExport.test.ts`; e2e `deck-editor.spec.ts` (fixture with the real rule text), `custom-card.spec.ts`.
+- Assets copied: none. No backend change. Divergence: #187.
+
+## 2027-01-01 — Custom decks play no format, room format "Unlimited + Custom Cards" (human request)
+
+- Old code provided: none.
+- Shared: `decks/formats.ts` (`FormatBlock` `custom`, checked first; `isMainDeckComplete`), `types/lobby.ts` (`LobbyFormat` `custom`, `LobbyDeckFacts`, `CUSTOM_CARDS_NOT_ALLOWED` moved here and reworded; `customCardsAllowed` and the `customCards` request removed), `lobby/index.ts` (`lobbyDeckFacts`, `lobbyDeckEligible`, `lobbyStartBlocker`), `types/quickPlay.ts` (`QUICK_PLAY_FORMATS`, without `custom`).
+- Backend: `http/lobbies.ts`, `rooms/gameSetups.ts`, `rooms/GameRoom.ts` (flag removed, a custom deck only in a `custom` room), `db/deckFormats.ts` (`rowFormats`: none for a deck with custom cards, whatever the row stores).
+- Frontend: `decks/DeckFormatIcons.tsx` (the wrench), `atoms/CustomCardMark.tsx` (wrench instead of ©), `styles/tokens.css` (`--custom-card-mark` yellow), `decks/DeckPanel.tsx`, `gameLobby/*` (format list, switch removed, deck choices), `game/lobby/LobbyStage.tsx`, `LobbySettings.tsx`.
+- Tests: `shared/tests/lobby.test.ts`, `deckFormats.test.ts`, `customCardRules.test.ts`; `backend/tests/CustomRoom.test.ts`, `QuickPlayRoom.test.ts`, `deckFormats.test.ts`; e2e `custom-cards-flow.spec.ts`, `custom-rooms.spec.ts`.
+- Assets copied: none. No migration, no env. Divergence: #186. ADR-096.

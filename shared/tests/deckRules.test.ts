@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CARDS_WITHOUT_LIMIT,
   FALLBACK_CARD,
   MAX_DECKS,
   addCard,
   canAddCard,
+  copyLimit,
+  copyNumber,
   coverCode,
   defaultCover,
   indexCards,
@@ -32,7 +33,9 @@ const DIGI = card('BT1-009');
 const ALT = card('BT1-009_P1');
 const EGG = card('ST7-01', 'Digi-Egg', { level: 2 });
 const EGG2 = card('ST1-01', 'Digi-Egg', { level: 2 });
-const RULE = card('BT11-061');
+const RULE_50 =
+  "[Rule] You can include up to 50 copies of cards with this card's card number in your deck.";
+const RULE = card('BT11-061', 'Digimon', { rule: RULE_50 });
 const OPTION = card('ST1-16', 'Option');
 const TAMER = card('ST7-12', 'Tamer');
 const index = indexCards([DIGI, ALT, EGG, EGG2, RULE, OPTION, TAMER]);
@@ -81,19 +84,69 @@ describe('canAddCard / addCard', () => {
     expect(canAddCard(deck, EGG, index).ok).toBe(true);
   });
 
-  it('cards without limit are exempt in the main deck', () => {
-    expect(CARDS_WITHOUT_LIMIT.has('BT11-061')).toBe(true);
-    const deck = { main: times('BT11-061', 10), egg: [] };
-    expect(canAddCard(deck, RULE, index).ok).toBe(true);
+  it('the copy limit is read from the rule text: "You can include up to X copies"', () => {
+    expect(copyLimit(RULE)).toBe(50);
+    expect(copyLimit(DIGI)).toBe(4);
+    expect(copyLimit({ rule: '[Rule] you can include up to 7 Copies of this card.' })).toBe(7);
+    expect(copyLimit({ rule: '[Rule] You can include up to 1 copy of this card.' })).toBe(1);
+    expect(copyLimit({ rule: '[Rule] Name: Also treated as [Agumon].' })).toBe(4);
+    expect(copyLimit({ rule: null })).toBe(4);
+    expect(canAddCard({ main: times('BT11-061', 10), egg: [] }, RULE, index).ok).toBe(true);
+    // the list's own size limit ends it at 50
+    expect(canAddCard({ main: times('BT11-061', 49), egg: [] }, RULE, index).ok).toBe(true);
+    // a number that no longer carries the rule is held to 4 (no fixed list of card numbers)
+    const plain = card('BT11-061');
+    expect(canAddCard({ main: times('BT11-061', 4), egg: [] }, plain, indexCards([plain]))).toEqual(
+      { ok: false, reason: 'copy_limit' },
+    );
   });
 
-  it('cards without limit are not exempt in the egg deck', () => {
-    const ruleEgg = card('EX2-046', 'Digi-Egg');
-    const idx = indexCards([ruleEgg]);
-    expect(canAddCard({ main: [], egg: times('EX2-046', 4) }, ruleEgg, idx)).toEqual({
+  it('a smaller limit from the rule text holds too, in the egg deck as well', () => {
+    const two = card('XX1-001', 'Digimon', { rule: '[Rule] You can include up to 2 copies.' });
+    const idx = indexCards([two]);
+    expect(canAddCard({ main: ['XX1-001'], egg: [] }, two, idx).ok).toBe(true);
+    expect(canAddCard({ main: times('XX1-001', 2), egg: [] }, two, idx)).toEqual({
       ok: false,
       reason: 'copy_limit',
     });
+    expect(isOverCopyLimit(two, { main: times('XX1-001', 3), egg: [] }, idx)).toBe(true);
+    expect(isOverCopyLimit(two, { main: times('XX1-001', 2), egg: [] }, idx)).toBe(false);
+    const ruleEgg = card('EX2-046', 'Digi-Egg', { rule: RULE_50 });
+    expect(
+      canAddCard({ main: [], egg: times('EX2-046', 4) }, ruleEgg, indexCards([ruleEgg])).ok,
+    ).toBe(true);
+  });
+
+  it('"Also treated as <card number>": the card counts as that number, one limit for both', () => {
+    const treated = card('RB1-004', 'Digimon', {
+      rule: '[Rule] Card Number: Also treated as [P-009]. A deck may not have more than 4 total copies of this and [P-009].',
+    });
+    const promo = card('P-009');
+    const idx = indexCards([treated, promo, DIGI]);
+    expect(copyNumber(treated)).toBe('P-009');
+    expect(copyNumber(promo)).toBe('P-009');
+    expect(copyNumber(DIGI)).toBe('BT1-009');
+    // without brackets, any case; a name is never a card number
+    expect(copyNumber({ cardNumber: 'X-01', rule: 'also treated as bt5-086' })).toBe('BT5-086');
+    expect(copyNumber({ cardNumber: 'X-01', rule: '[Rule] Name: Also treated as [Agumon].' })).toBe(
+      'X-01',
+    );
+    expect(copyNumber({ cardNumber: 'X-01', rule: '[Rule] Name: Also treated as [D-3].' })).toBe(
+      'X-01',
+    );
+    expect(copyNumber({ cardNumber: null, rule: null })).toBeNull();
+
+    const mixed = { main: [...times('RB1-004', 2), ...times('P-009', 2)], egg: [] };
+    expect(canAddCard(mixed, treated, idx)).toEqual({ ok: false, reason: 'copy_limit' });
+    expect(canAddCard(mixed, promo, idx)).toEqual({ ok: false, reason: 'copy_limit' });
+    expect(canAddCard(mixed, DIGI, idx).ok).toBe(true);
+    expect(canAddCard({ main: [...times('RB1-004', 2), 'P-009'], egg: [] }, promo, idx).ok).toBe(
+      true,
+    );
+    const over = { main: [...times('RB1-004', 3), ...times('P-009', 2)], egg: [] };
+    expect(isOverCopyLimit(treated, over, idx)).toBe(true);
+    expect(isOverCopyLimit(promo, over, idx)).toBe(true);
+    expect(isOverCopyLimit(treated, mixed, idx)).toBe(false);
   });
 
   it('the fallback card is exempt', () => {

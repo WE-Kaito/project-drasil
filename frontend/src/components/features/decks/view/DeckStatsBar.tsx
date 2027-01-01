@@ -97,7 +97,8 @@ function StatsRow({
 /**
  * Deck stats (old DeckSelection `Stats`) in the deck window's title bar (divergence #13): main deck
  * size of 50, level chart (from md, scaled to 2/3 so its tallest bar is 12px), egg count of 5,
- * Option / Tamer / Digimon counts of the main deck, then the four format icons (divergence #118).
+ * Option / Tamer / Digimon counts of the main deck, then the four format icons (divergence #118;
+ * one wrench for a deck with custom cards, ADR-096).
  * Font Awesome type icons at 16px (divergence #2), AwsumSans 14px. Below md the level chart is not
  * rendered (divergence #11). Where the sort buttons would cover the stats, the strip clips them
  * with a fade towards the buttons and loops them (`MarqueeStrip`, divergence #118).

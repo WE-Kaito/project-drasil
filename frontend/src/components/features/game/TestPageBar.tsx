@@ -142,7 +142,7 @@ export function TestPageBar() {
             onClick={() => setChoosing(true)}
             className="h-9 max-w-[7.5rem] min-w-0 text-sm max-sm:min-h-9 max-sm:px-3 sm:max-w-56 [&>span:last-child]:min-w-0"
           >
-            {/* Custom cards are allowed here (ADR-091); the © marks the deck like everywhere. */}
+            {/* Custom cards are allowed here (ADR-091); the wrench marks the deck like everywhere. */}
             {current && !decksPending && deckHasCustomCards(current) && customCardMark()}
             <span className="min-w-0 truncate">{label}</span>
           </GlassButton>

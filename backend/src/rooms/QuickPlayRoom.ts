@@ -40,7 +40,7 @@ const MATCHED_LEAVE_FALLBACK_MS = 10_000;
 
 /**
  * Quick Play queue, one room per format (`define(...).filterBy(['format'])`, ADR-060): the
- * custom rooms' five formats (human 2026-11-09, `LOBBY_FORMATS`), so players are only paired
+ * `QUICK_PLAY_FORMATS` (human 2026-11-09; never "Unlimited + Custom Cards", ADR-096), so players are only paired
  * within one format and the queue counts are per format. Plain messages, no schema state.
  *
  * - `onAuth` signs the user in (session token). A deck format: it loads the chosen deck

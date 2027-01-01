@@ -12,15 +12,27 @@ export const NEW_DECK_NAME = 'New Deck';
 /** Decks per account (old app: 16, client-side only; divergence #17). */
 export const MAX_DECKS = 40; // raised from 32 (human 2026-11-17)
 
-/** Base numbers whose "Rule" effect lifts the copy limit in the main deck (old `cardsWithoutLimit`). */
-export const CARDS_WITHOUT_LIMIT: ReadonlySet<string> = new Set([
-  'BT11-061',
-  'EX2-046',
-  'BT6-085',
-  'BT22-079',
-  'EX9-048',
-  'EX11-027',
-]);
+/**
+ * The copies of a card a deck may hold, from the card's rule text (human 2027-01-01; before: a
+ * fixed list of card numbers without any limit, the old `cardsWithoutLimit`): "You can include up
+ * to 50 copies of cards with this card's card number in your deck." → 50; a card without such a
+ * rule → `MAX_COPIES`.
+ */
+export function copyLimit(card: Pick<Card, 'rule'>): number {
+  const match = /you can include up to\s+(\d+)\s+cop(?:y|ies)/i.exec(card.rule ?? '');
+  return match ? Number(match[1]) : MAX_COPIES;
+}
+
+/**
+ * The card number a card counts as for the copy limit (human 2027-01-01): "Card Number: Also
+ * treated as [P-009]." in its rule text → that number, so the card and that card share one limit;
+ * else its own base number. Only a card number after "Also treated as" counts (letters and digits,
+ * a hyphen, at least two digits), never a name ("Name: Also treated as [Agumon]").
+ */
+export function copyNumber(card: Pick<Card, 'rule' | 'cardNumber'>): string | null {
+  const match = /also treated as\s*\[?\s*([A-Z][A-Z0-9]*-\d{2,})(?![\w-])/i.exec(card.rule ?? '');
+  return match ? match[1]!.toUpperCase() : card.cardNumber;
+}
 
 /** The two lists of a deck, one unique card number per copy. */
 export interface DeckLists {
@@ -35,31 +47,30 @@ export type AddCardResult =
 /** Deck entry → card as the deckbuilder loads decks: exact unique number, else the fallback card. */
 export const deckCard = (index: CardIndex, id: string): Card => index.byId.get(id) ?? FALLBACK_CARD;
 
-/** Copies in `list` whose card has this base number (`null` counts with `null`, as before). */
-function copies(list: readonly string[], cardNumber: string | null, index: CardIndex): number {
+/** Copies in `list` that count as this card number (`copyNumber`; `null` counts with `null`). */
+function copies(list: readonly string[], number: string | null, index: CardIndex): number {
   let count = 0;
-  for (const id of list) if (deckCard(index, id).cardNumber === cardNumber) count++;
+  for (const id of list) if (copyNumber(deckCard(index, id)) === number) count++;
   return count;
 }
 
-/** No copy limit: a "Rule" card (main deck only) or the fallback card. */
-const unlimited = (card: Card, target: 'main' | 'egg') =>
-  card.cardNumber === FALLBACK_CARD_NUMBER ||
-  (target === 'main' && card.cardNumber !== null && CARDS_WITHOUT_LIMIT.has(card.cardNumber));
+/** The copies of `card` one list may hold; the fallback card has no limit. */
+const limitOf = (card: Card) =>
+  card.cardNumber === FALLBACK_CARD_NUMBER ? Infinity : copyLimit(card);
 
 const targetOf = (card: Card) => (card.cardType === 'Digi-Egg' ? 'egg' : 'main');
 
 /**
- * Whether `card` may be added: Digi-Eggs go to the egg deck (at most 5, at most 4 per base
- * number), everything else to the main deck (at most 50, at most 4 per base number unless
- * exempt). Bans and one-copy restrictions do not block (the ready chip reports them).
+ * Whether `card` may be added: Digi-Eggs go to the egg deck (at most 5), everything else to the
+ * main deck (at most 50); per list at most `copyLimit` copies of what counts as the card's number
+ * (`copyNumber`). Bans and one-copy restrictions do not block (the ready chip reports them).
  */
 export function canAddCard(deck: DeckLists, card: Card, index: CardIndex): AddCardResult {
   const target = targetOf(card);
   const list = deck[target];
   if (target === 'egg' && list.length >= MAX_EGG) return { ok: false, reason: 'egg_full' };
   if (target === 'main' && list.length >= MAX_MAIN) return { ok: false, reason: 'main_full' };
-  if (!unlimited(card, target) && copies(list, card.cardNumber, index) >= MAX_COPIES) {
+  if (copies(list, copyNumber(card), index) >= limitOf(card)) {
     return { ok: false, reason: 'copy_limit' };
   }
   return { ok: true, target };
@@ -88,13 +99,12 @@ export function removeFromDeck<T extends DeckLists>(deck: T, id: string): T {
 }
 
 /**
- * True when the deck holds more copies of this card's base number than allowed (more than 4 in
- * its list, unless exempt there). Drives the stack's warning glow.
+ * True when a list of the deck holds more copies of what counts as this card's number than the
+ * card allows (`copyNumber`, `copyLimit`). Drives the stack's warning glow.
  */
 export function isOverCopyLimit(card: Card, deck: DeckLists, index: CardIndex): boolean {
   return (['main', 'egg'] as const).some(
-    (target) =>
-      !unlimited(card, target) && copies(deck[target], card.cardNumber, index) > MAX_COPIES,
+    (target) => copies(deck[target], copyNumber(card), index) > limitOf(card),
   );
 }
 

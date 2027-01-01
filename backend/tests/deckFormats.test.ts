@@ -105,6 +105,20 @@ describe('refreshDeckFormats (ADR-080 backfill / refresh)', () => {
     expect(await refreshDeckFormats(db)).toBe(0);
   });
 
+  it('a deck with custom cards loses the formats stored before ADR-096', async () => {
+    const main = [...commons.slice(1), 'CUSTOM-001'];
+    const rows: Row[] = [
+      { id: 'a', main, egg: [], allowedFormats: ['standard', 'unlimited'], traits: null },
+    ];
+    // until the refresh reaches the row, its stored value is not served either
+    expect(rowFormats(rows[0]!)).toEqual([]);
+    expect(rowFormats({ main, egg: [], allowedFormats: null })).toEqual([]);
+    const { db } = fakeDb(rows);
+    expect(await refreshDeckFormats(db)).toBe(1);
+    expect(rows[0]!.allowedFormats).toEqual([]);
+    expect(await refreshDeckFormats(db)).toBe(0);
+  });
+
   it('a no-op before the first card load', async () => {
     resetCardStore();
     const { db, updates } = fakeDb([{ id: 'a', main: commons, egg: [], allowedFormats: null }]);

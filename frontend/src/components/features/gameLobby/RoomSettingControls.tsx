@@ -31,22 +31,18 @@ export function RoomPasswordInput(props: Omit<ComponentProps<typeof GlassInput>,
 }
 
 /**
- * "Allow spectators", "Allow custom cards" (ADR-091, default off) and "Private room (not
- * listed)", each label + right-aligned switch.
+ * "Allow spectators" and "Private room (not listed)", each label + right-aligned switch. Custom
+ * cards are a room format (ADR-096), no switch.
  */
 export function RoomSettingSwitches({
   spectatorsAllowed,
-  customCardsAllowed,
   visibility,
   onSpectatorsChange,
-  onCustomCardsChange,
   onVisibilityChange,
 }: {
   spectatorsAllowed: boolean;
-  customCardsAllowed: boolean;
   visibility: LobbyVisibility;
   onSpectatorsChange: (allowed: boolean) => void;
-  onCustomCardsChange: (allowed: boolean) => void;
   onVisibilityChange: (visibility: LobbyVisibility) => void;
 }) {
   return (
@@ -57,15 +53,6 @@ export function RoomSettingSwitches({
           checked={spectatorsAllowed}
           onCheckedChange={onSpectatorsChange}
           data-testid="spectators-toggle"
-        />
-      </label>
-      <label className={SWITCH_ROW}>
-        <span>Allow custom cards</span>
-        <GlassSwitch
-          checked={customCardsAllowed}
-          onCheckedChange={onCustomCardsChange}
-          aria-label="Allow custom cards"
-          data-testid="custom-cards-toggle"
         />
       </label>
       <label className={SWITCH_ROW}>

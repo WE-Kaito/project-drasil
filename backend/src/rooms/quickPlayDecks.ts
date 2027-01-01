@@ -14,7 +14,7 @@ export interface QuickPlayDeck {
   eggSleeveId: string;
   /** Server-computed formats (ADR-080): stored on own decks, computed for starters. */
   allowedFormats: DeckFormat[];
-  /** The deck holds a custom card (ADR-091): never in Quick Play, only in rooms that allow them. */
+  /** The deck holds a custom card (ADR-091): never in Quick Play, only in `custom` rooms (ADR-096). */
   hasCustomCards: boolean;
 }
 

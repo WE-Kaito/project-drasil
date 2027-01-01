@@ -202,11 +202,12 @@ export function DeckPanel({
   owner,
 }: DeckPanelProps) {
   const cover = coverCardNumber ? coverImageUrl(coverCardNumber) : TOKEN_IMAGE_PATH;
-  // ADR-091: a dark-yellow © before the title of a deck with custom cards (from the lists alone,
-  // so `/decks` still needs no card data).
-  const mark = deckHasCustomCards({ main, egg }) ? (
-    <CustomCardMark className="mr-[5px] text-[0.85em]" />
-  ) : null;
+  // ADR-091: a deck with custom cards is marked before the title where the panel shows no format
+  // icons (else `DeckFormatIcons` shows the same wrench, ADR-096).
+  const mark =
+    !allowedFormats && deckHasCustomCards({ main, egg }) ? (
+      <CustomCardMark className="mr-[5px] text-[0.85em]" />
+    ) : null;
 
   return (
     <article aria-label={name} className={framed ? `${PANEL_BOX} ${DECK_PANEL_FRAME}` : PANEL_BOX}>

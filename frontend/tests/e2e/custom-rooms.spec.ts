@@ -41,7 +41,6 @@ const ROOMS = [
     spectators: 2,
     hasPassword: false,
     spectatorsAllowed: true,
-    customCardsAllowed: false,
   },
   {
     gameId: 'g-starter',
@@ -52,7 +51,6 @@ const ROOMS = [
     spectators: 0,
     hasPassword: true,
     spectatorsAllowed: false,
-    customCardsAllowed: true,
   },
 ];
 
@@ -181,6 +179,7 @@ test.describe('/game: create section and room list', () => {
       'UnlimitedNo ban list',
       'HighlanderEach card number only once',
       'PauperOnly C / U rarity',
+      'Unlimited + Custom CardsNo ban list, custom cards allowed',
       'Starter MatchupsStarter decks, picked in the room',
     ]);
     await page.screenshot({ path: `${SHOTS}/create-room-format-open-1440.png` });
@@ -194,7 +193,6 @@ test.describe('/game: create section and room list', () => {
         format: 'pauper',
         visibility: 'public',
         spectatorsAllowed: true,
-        customCardsAllowed: false,
         title: "Tamer's room",
       },
     ]);
@@ -240,7 +238,6 @@ test.describe('/game: create section and room list', () => {
         format: 'starter',
         visibility: 'private',
         spectatorsAllowed: false,
-        customCardsAllowed: false,
         title: 'Friday night',
         password: 's3cret',
       },
@@ -308,6 +305,7 @@ test.describe('/game: create section and room list', () => {
       'Unlimited',
       'Highlander',
       'Pauper',
+      'Unlimited + Custom Cards',
       'Starter Matchups',
     ]);
     await expect(hide).not.toBeChecked();
@@ -517,7 +515,14 @@ test.describe('lobby stage', () => {
     // the format pills: the four deck formats, then Starter Matchups
     await expect(
       page.getByRole('radiogroup', { name: 'Format' }).getByTestId('pill-radio'),
-    ).toHaveText(['Standard', 'Unlimited', 'Highlander', 'Pauper', 'Starter Matchups']);
+    ).toHaveText([
+      'Standard',
+      'Unlimited',
+      'Highlander',
+      'Pauper',
+      'Unlimited + Custom Cards',
+      'Starter Matchups',
+    ]);
     await expect(page.getByRole('radio', { name: 'Pauper' })).toBeChecked();
     // The fixture cards carry no rarity: no deck is Pauper legal, every option disabled, and no
     // deck goes to the room by itself.

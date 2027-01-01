@@ -8,13 +8,13 @@ import {
 } from '@drasil/shared';
 import { installFriendsApi, installPresenceMock, type PresenceEntry } from './friendsMock';
 import { FIXTURE_DECK, SHOTS, loggedIn } from './gameFixtures';
-import { installLobbyMock, lobbyParticipant, lobbySent, lobbyStatus } from './lobbyMock';
+import { installLobbyMock, lobbyParticipant, lobbySent, lobbyStatus, pushLobby } from './lobbyMock';
 
 /*
  * Saved custom cards (ADR-091) end to end without a backend: the /custom-card save flow and the
- * own list, the admins' review page, the deckbuilder's Alt. Art / Custom switches, the © on deck
- * panels, "Allow custom cards" when creating a room and the blocked custom deck in a room / Quick
- * Play. `/api/custom-cards/*` and `/api/admin/*` are stateful `page.route` fakes.
+ * own list, the admins' review page, the deckbuilder's Alt. Art / Custom switches, the wrench on deck
+ * tiles and in the deck window, the room format "Unlimited + Custom Cards" and the blocked custom
+ * deck in other rooms / Quick Play (ADR-096). `/api/custom-cards/*` and `/api/admin/*` are stateful `page.route` fakes.
  */
 
 const json = (body: unknown, status = 200) => ({
@@ -839,19 +839,113 @@ const CUSTOM_DECK = {
   main: [...FIXTURE_DECK.main.slice(0, 49), 'CUSTOM-001'],
 };
 
-test('deck panel: © before the title of a deck with custom cards', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await loggedIn(page);
-  await page.route('**/api/decks', (route) => route.fulfill(json([FIXTURE_DECK, CUSTOM_DECK])));
-  await page.goto('/decks');
-  const custom = page.getByRole('article', { name: 'Custom Deck' });
-  const plain = page.getByRole('article', { name: 'Fixture Deck' });
-  await expect(custom.getByTestId('custom-card-mark')).toBeVisible();
-  await expect(custom.getByRole('img', { name: 'Contains custom cards' })).toBeVisible();
-  await expect(plain.getByTestId('custom-card-mark')).toHaveCount(0);
-  await expect(custom.getByTestId('custom-card-mark')).toHaveCSS('color', 'rgb(201, 162, 39)');
-  await custom.screenshot({ path: `${SHOTS}/deck-panel-custom-mark.png` });
-});
+const SHORT_CUSTOM_DECK = {
+  ...CUSTOM_DECK,
+  id: 'd-custom-short',
+  name: 'Short Custom',
+  main: CUSTOM_DECK.main.slice(20),
+};
+const YELLOW = 'rgb(255, 216, 61)';
+const CORAL = 'rgb(255, 127, 80)';
+const WRENCH_LABEL = 'Contains custom cards: only playable in "Unlimited + Custom Cards" rooms';
+
+for (const width of [1440, 390])
+  for (const theme of ['digital', 'nature'] as const)
+    test(`deck tile ${width} ${theme}: one wrench instead of the format icons`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.addInitScript(
+        `globalThis.localStorage.setItem('drasil.theme', ${JSON.stringify(theme)})`,
+      );
+      await loggedIn(page);
+      await page.route('**/api/decks', (route) =>
+        route.fulfill(json([FIXTURE_DECK, CUSTOM_DECK, SHORT_CUSTOM_DECK])),
+      );
+      await page.goto('/decks');
+      const plain = page.getByRole('article', { name: 'Fixture Deck' });
+      const custom = page.getByRole('article', { name: 'Custom Deck' });
+      const short = page.getByRole('article', { name: 'Short Custom' });
+      const wrench = custom.getByTestId('custom-deck-icon');
+      await expect(wrench).toBeVisible();
+      await expect(wrench).toHaveAttribute('data-icon', 'screwdriver-wrench');
+      await expect(wrench).toHaveAccessibleName(WRENCH_LABEL);
+      await expect(custom.getByTestId('deck-formats')).toHaveAttribute('title', WRENCH_LABEL);
+      await expect(wrench).toHaveCSS('color', YELLOW);
+      // the only mark of the tile, no format icon left
+      await expect(custom.locator('[data-format]')).toHaveCount(0);
+      await expect(custom.getByTestId('custom-card-mark')).toHaveCount(0);
+      // an incomplete one: coral, the label says why
+      await expect(short.getByTestId('custom-deck-icon')).toHaveCSS('color', CORAL);
+      await expect(short.getByTestId('custom-deck-icon')).toHaveAccessibleName(
+        `${WRENCH_LABEL} (main deck not 50 cards)`,
+      );
+      // a deck without custom cards: the 2×2 grid as before
+      await expect(plain.locator('[data-format]')).toHaveCount(4);
+      await expect(plain.getByTestId('custom-deck-icon')).toHaveCount(0);
+      // 20 px high, centred in a box of the grid's size at the grid's place
+      const icon = (await wrench.boundingBox())!;
+      const box = (await custom.getByTestId('deck-formats').boundingBox())!;
+      const grid = (await plain.getByTestId('deck-formats').boundingBox())!;
+      const tile = (await custom.boundingBox())!;
+      const plainTile = (await plain.boundingBox())!;
+      expect(icon.height).toBeCloseTo(20, 0);
+      expect([box.width, box.height]).toEqual([grid.width, grid.height]);
+      expect(box.x - tile.x).toBeCloseTo(grid.x - plainTile.x, 0);
+      expect(box.y - tile.y).toBeCloseTo(grid.y - plainTile.y, 0);
+      expect(icon.x + icon.width / 2).toBeCloseTo(box.x + box.width / 2, 0);
+      expect(icon.y + icon.height / 2).toBeCloseTo(box.y + box.height / 2, 0);
+      await custom.screenshot({ path: `${SHOTS}/tile-custom-${theme}-${width}.png` });
+      await page.screenshot({ path: `${SHOTS}/decks-custom-${theme}-${width}.png` });
+    });
+
+for (const width of [1440, 390])
+  for (const theme of ['digital', 'nature'] as const)
+    test(`deck editor ${width} ${theme}: the title bar's wrench follows the lists live`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
+      await page.addInitScript(
+        `globalThis.localStorage.setItem('drasil.theme', ${JSON.stringify(theme)})`,
+      );
+      await loggedIn(page);
+      await installCustomCardApi(page, {
+        approved: [customCard('CUSTOM-001', { name: 'Guilmon Custom' })],
+      });
+      // 49 cards: the custom card completes the deck
+      const edited = { ...FIXTURE_DECK, id: 'd-edit', main: FIXTURE_DECK.main.slice(0, 49) };
+      await page.route('**/api/decks/d-edit', (route) => route.fulfill(json(edited)));
+      await page.goto('/decks/d-edit');
+      const deckWindow = page.getByTestId('deck-window');
+      const formats = deckWindow.getByTestId('deck-formats');
+      const wrench = deckWindow.getByTestId('custom-deck-icon');
+      await expect(formats.locator('[data-format]')).toHaveCount(4);
+      await expect(wrench).toHaveCount(0);
+
+      const form = page.getByRole('search', { name: 'Search cards' });
+      await form.getByRole('switch', { name: 'Custom' }).click();
+      await form.getByRole('textbox', { name: 'Name', exact: true }).fill('guilmon custom');
+      await page.getByTestId('search-results').getByAltText('Guilmon Custom CUSTOM-001').click();
+      await expect(deckWindow.getByTestId('stat-main')).toHaveText('50 / 50');
+      await expect(formats.locator('[data-format]')).toHaveCount(0);
+      await expect(wrench).toHaveAttribute('data-icon', 'screwdriver-wrench');
+      await expect(wrench).toHaveAccessibleName(WRENCH_LABEL);
+      await expect(wrench).toHaveCSS('color', YELLOW);
+      expect((await wrench.boundingBox())!.height).toBeCloseTo(16, 0);
+      await deckWindow.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(700); // the title's decode animation
+      await page.screenshot({ path: `${SHOTS}/editor-custom-${theme}-${width}.png` });
+      if (width > 500)
+        await deckWindow.screenshot({
+          path: `${SHOTS}/editor-header-${theme}-${width}.png`,
+        });
+
+      // without it: the four format icons again
+      const stack = deckWindow.locator('[data-testid="deck-stack"][data-card="CUSTOM-001"]');
+      await stack.getByRole('button', { name: 'Remove Guilmon Custom' }).click();
+      await expect(wrench).toHaveCount(0);
+      await expect(formats.locator('[data-format]')).toHaveCount(4);
+    });
 
 const ME: PresenceEntry = { id: 'u1', displayName: 'Tamer', inGame: false };
 
@@ -867,7 +961,9 @@ async function lobbySetup(page: Page, options: Parameters<typeof installLobbyMoc
 test.describe('rooms', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('create: "Allow custom cards" (default off) goes into the POST', async ({ page }) => {
+  test('create: "Unlimited + Custom Cards" is a format, no switch for custom cards', async ({
+    page,
+  }) => {
     const lobby = await lobbySetup(page, {
       createdId: 'g-new',
       rooms: [
@@ -875,32 +971,43 @@ test.describe('rooms', () => {
           gameId: 'g-open',
           title: 'Custom night',
           leaderName: 'Amy',
-          format: 'standard',
+          format: 'custom',
           players: 1,
           spectators: 0,
           hasPassword: false,
           spectatorsAllowed: true,
-          customCardsAllowed: true,
         },
       ],
-      lobbies: [lobbyStatus('g-new', { customCardsAllowed: true })],
+      lobbies: [lobbyStatus('g-new', { format: 'custom' })],
     });
     await page.goto('/game');
     const section = page.getByRole('region', { name: 'Create room' });
-    // the room list marks rooms that allow custom cards
-    await expect(page.getByTestId('room-custom-cards')).toBeVisible();
-    const toggle = section.getByRole('switch', { name: 'Allow custom cards' });
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await section.screenshot({ path: `${SHOTS}/create-room-custom-cards-1440.png` });
+    await expect(page.getByTestId('room-row')).toContainText('Amy · Unlimited + Custom Cards');
+    await expect(section.getByRole('switch')).toHaveCount(2); // spectators, private
+    await section.getByRole('combobox', { name: 'Room format' }).click();
+    await page
+      .getByRole('listbox')
+      .getByRole('option', { name: /^Unlimited \+ Custom Cards/ })
+      .click();
+    await expect(page.getByTestId('create-room-format-help')).toHaveText(
+      'No ban list, custom cards allowed',
+    );
+    await page.screenshot({ path: `${SHOTS}/create-room-custom-1440.png`, fullPage: true });
     await section.getByRole('button', { name: 'Create room' }).click();
     await expect(page).toHaveURL(/\/game\/g-new$/);
-    expect(lobby.created).toEqual([expect.objectContaining({ customCardsAllowed: true })]);
-    await expect(page.getByTestId('lobby-custom-cards')).toHaveText('Custom cards');
+    expect(lobby.created).toEqual([
+      {
+        format: 'custom',
+        visibility: 'public',
+        spectatorsAllowed: true,
+        title: "Tamer's room",
+      },
+    ]);
+    await expect(page.getByRole('radio', { name: 'Unlimited + Custom Cards' })).toBeChecked();
+    await expect(page.getByTestId('lobby-settings').getByRole('switch')).toHaveCount(2);
   });
 
-  test('a room without custom cards: the custom deck is greyed out with a reason', async ({
+  test('a room of another format: the custom deck is greyed out with a reason', async ({
     page,
   }) => {
     await lobbySetup(page, {
@@ -912,9 +1019,8 @@ test.describe('rooms', () => {
     });
     await page.goto('/game/g1');
     await expect(page.getByTestId('lobby-stage')).toBeVisible();
-    await expect(page.getByTestId('lobby-custom-cards')).toHaveText('No custom cards');
-    await expect(page.getByTestId('lobby-custom-cards-hint')).toContainText(
-      'Custom cards are not allowed in this room.',
+    await expect(page.getByTestId('lobby-custom-cards-hint')).toHaveText(
+      'Decks with custom cards can only be played in "Unlimited + Custom Cards" rooms.',
     );
     // the default deck is the playable one, never the custom deck
     const select = page.getByRole('combobox', { name: 'Deck' });
@@ -929,30 +1035,86 @@ test.describe('rooms', () => {
     expect(await lobbySent(page)).not.toContainEqual({ kind: 'deck', deckKey: 'mine:d-custom' });
   });
 
-  test('a room that allows them: the custom deck can be picked, © in the select', async ({
+  test('an "Unlimited + Custom Cards" room: a complete custom deck can be picked', async ({
     page,
   }) => {
     await lobbySetup(page, {
       lobbies: [
         lobbyStatus('g1', {
-          customCardsAllowed: true,
+          format: 'custom',
           participants: [lobbyParticipant('u1', 'Tamer', 'player')],
         }),
       ],
     });
+    await page.route('**/api/decks', (route) =>
+      route.fulfill(json([CUSTOM_DECK, SHORT_CUSTOM_DECK, FIXTURE_DECK])),
+    );
     await page.goto('/game/g1');
     const select = page.getByRole('combobox', { name: 'Deck' });
     await select.click();
+    await expect(page.getByRole('option', { name: /Short Custom \(incomplete\)/ })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(page.getByRole('option', { name: 'Fixture Deck' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     await page.getByRole('option', { name: 'Custom Deck' }).click();
     await expect
       .poll(() => lobbySent(page))
       .toContainEqual({ kind: 'deck', deckKey: 'mine:d-custom' });
     await expect(page.getByTestId('lobby-custom-cards-hint')).toHaveCount(0);
+    // the room took it: the tile shows the wrench, the start is free
+    const participants = (format: 'custom' | 'unlimited') => ({
+      format,
+      participants: [
+        lobbyParticipant(
+          'u1',
+          'Tamer',
+          'player',
+          { name: 'Custom Deck', eligible: format === 'custom', hasCustomCards: true },
+          'mine:d-custom',
+        ),
+        lobbyParticipant('u-amy', 'Amy', 'player', { name: 'Ready', eligible: true }),
+      ],
+    });
+    await pushLobby(page, lobbyStatus('g1', participants('custom')));
+    await expect(page.getByTestId('lobby-deck').getByTestId('custom-deck-icon')).toBeVisible();
+    await expect(page.getByTestId('lobby-start')).toBeEnabled();
+    await page.screenshot({ path: `${SHOTS}/lobby-custom-format-1440.png` });
+    // the leader picks another format: the deck stays and blocks the start with the reason
+    await pushLobby(page, lobbyStatus('g1', participants('unlimited')));
+    await expect(page.getByTestId('lobby-start')).toBeDisabled();
+    await expect(page.getByTestId('lobby-hint')).toHaveText(
+      'Decks with custom cards can only be played in "Unlimited + Custom Cards" rooms.',
+    );
+    await expect(page.getByTestId('lobby-deck-state').first()).toContainText(
+      'Custom Deck (custom cards)',
+    );
   });
 
-  test('Quick Play: decks with custom cards cannot search', async ({ page }) => {
+  test('Quick Play: no custom format, decks with custom cards cannot search', async ({ page }) => {
     await lobbySetup(page);
+    // remembered by hand: an unknown mode falls back to Standard, the deck stays but is blocked
+    await page.addInitScript(
+      `globalThis.localStorage.setItem('drasil.quickPlay.u1', '{"format":"custom","deckKey":"mine:d-custom"}')`,
+    );
     await page.goto('/game');
+    const mode = page.getByRole('combobox', { name: 'Mode' });
+    await expect(mode).toHaveText('Standard');
+    await mode.click();
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+      /^Standard/,
+      /^UnlimitedNo ban list$/,
+      /^Highlander/,
+      /^Pauper/,
+      /^Starter Matchups/,
+    ]);
+    await page.keyboard.press('Escape');
+    const find = page.getByTestId('quick-play-action').getByRole('button');
+    await expect(find).toBeDisabled();
+    await expect(find).toHaveAttribute('title', 'Custom cards are not allowed in Quick Play');
     const select = page.getByRole('combobox', { name: 'Deck' }).first();
     await select.click();
     await expect(

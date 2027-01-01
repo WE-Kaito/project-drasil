@@ -6,6 +6,8 @@ import {
   lobbyFormatLabel,
   lobbyPlayerCount,
   lobbyStartBlocker,
+  type LobbyDeckInfo,
+  type LobbyFormat,
   type LobbyParticipant,
   type LobbyStatus,
 } from '@drasil/shared';
@@ -42,6 +44,14 @@ import { LobbySettings } from './LobbySettings';
 const HEADLINE =
   'font-frutiger text-lg leading-5 font-bold text-[color:var(--headline-dodger)] [text-shadow:var(--headline-dodger-glow)]';
 
+/** Why a chosen deck cannot play in the room, like the deck select's marks. */
+const ineligibleText = (format: LobbyFormat, deck: LobbyDeckInfo) =>
+  format === 'custom'
+    ? 'incomplete'
+    : deck.hasCustomCards
+      ? 'custom cards'
+      : `not ${lobbyFormatLabel(format)}`;
+
 /** One participant: avatar, name, leader crown, role, deck state (Standard players), kick. */
 function ParticipantRow({
   participant: p,
@@ -49,8 +59,7 @@ function ParticipantRow({
   leader,
   canKick,
   showDeck,
-  formatLabel,
-  customCardsAllowed,
+  format,
   onKick,
 }: {
   participant: LobbyParticipant;
@@ -58,9 +67,8 @@ function ParticipantRow({
   leader: boolean;
   canKick: boolean;
   showDeck: boolean;
-  formatLabel: string;
-  /** The room allows custom cards (ADR-091): names why a custom deck is not eligible. */
-  customCardsAllowed: boolean;
+  /** The room's format: names why a deck is not eligible. */
+  format: LobbyFormat;
   onKick: () => void;
 }) {
   return (
@@ -112,13 +120,7 @@ function ParticipantRow({
               {p.deck?.hasCustomCards && <CustomCardMark className="text-[10px]" />}
               <span className="truncate">
                 {p.deck
-                  ? `${p.deck.name}${
-                      p.deck.eligible
-                        ? ''
-                        : p.deck.hasCustomCards && !customCardsAllowed
-                          ? ' (custom cards)'
-                          : ` (not ${formatLabel})`
-                    }`
+                  ? `${p.deck.name}${p.deck.eligible ? '' : ` (${ineligibleText(format, p.deck)})`}`
                   : 'No deck yet'}
               </span>
             </span>
@@ -151,7 +153,7 @@ function ParticipantRow({
 export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }) {
   const { lobbyRequest } = useGameRelay();
   // Decks not allowed in the room's format are marked and disabled (ADR-080).
-  const choices = useDeckChoices(lobby.format, lobby.customCardsAllowed);
+  const choices = useDeckChoices(lobby.format);
   const [viewing, setViewing] = useState(false);
   const [aboutStarter, setAboutStarter] = useState(false);
   const hintId = useId();
@@ -213,16 +215,6 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
                 />
                 {lobby.visibility === 'public' ? 'Public' : 'Private'}
               </span>
-              <span
-                data-testid="lobby-custom-cards"
-                data-allowed={lobby.customCardsAllowed}
-                className="flex items-center gap-1.5 text-xs font-semibold data-[allowed=false]:text-white/55 data-[allowed=true]:text-[color:var(--custom-card-mark)]"
-              >
-                {lobby.customCardsAllowed ? (
-                  <CustomCardMark label="Custom cards allowed" testId="lobby-custom-cards-mark" />
-                ) : null}
-                {lobby.customCardsAllowed ? 'Custom cards' : 'No custom cards'}
-              </span>
             </span>
           </div>
           <ul aria-label="Participants" className="flex flex-col">
@@ -234,8 +226,7 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
                 leader={p.userId === lobby.leaderId}
                 canKick={isLeader && p.userId !== meId}
                 showDeck={ownDecks}
-                formatLabel={lobbyFormatLabel(lobby.format)}
-                customCardsAllowed={lobby.customCardsAllowed}
+                format={lobby.format}
                 onKick={() => lobbyRequest({ kind: 'kick', userId: p.userId })}
               />
             ))}
@@ -344,13 +335,13 @@ export function LobbyStage({ lobby, meId }: { lobby: LobbyStatus; meId: string }
                 Decks are unavailable right now.
               </p>
             )}
-            {/* ADR-091: why decks with custom cards are greyed out in the select. */}
-            {!lobby.customCardsAllowed && choices.mine.some((o) => o.customBlocked) && (
+            {/* ADR-096: why decks with custom cards are greyed out in the select. */}
+            {choices.mine.some((o) => o.customBlocked) && (
               <p
                 data-testid="lobby-custom-cards-hint"
                 className="loose-label max-w-[286px] text-center text-xs text-amber-200/90"
               >
-                {CUSTOM_CARDS_NOT_ALLOWED} Decks with custom cards cannot be picked.
+                {CUSTOM_CARDS_NOT_ALLOWED}
               </p>
             )}
           </>

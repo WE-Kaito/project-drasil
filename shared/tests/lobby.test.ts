@@ -2,20 +2,38 @@ import { describe, expect, it } from 'vitest';
 import {
   LOBBY_TITLE_MAX,
   defaultLobbyTitle,
+  CUSTOM_CARDS_NOT_ALLOWED,
+  LOBBY_FORMATS,
   LOBBY_PASSWORD_MAX,
+  QUICK_PLAY_FORMATS,
+  isLobbyFormat,
+  isQuickPlayFormat,
   lobbyDeckEligible,
+  lobbyDeckFacts,
   lobbyEntryBlocker,
+  lobbyFormatDescription,
+  lobbyFormatLabel,
   lobbyInviteDecision,
   lobbyJoinRole,
   lobbyListed,
+  lobbyPlayMode,
   lobbyPlayerCount,
   lobbyStartBlocker,
   normalizeLobbyPassword,
   normalizeLobbyTitle,
   visibleRooms,
+  type DeckFormat,
+  type LobbyDeckFacts,
   type LobbyInviteCheck,
   type LobbyListEntry,
 } from '../src/index';
+
+/** A deck without custom cards, complete unless it plays nothing. */
+const plain = (...allowedFormats: DeckFormat[]): LobbyDeckFacts => ({
+  allowedFormats,
+  hasCustomCards: false,
+  complete: allowedFormats.length > 0,
+});
 
 const entry = (gameId: string, patch: Partial<LobbyListEntry> = {}): LobbyListEntry => ({
   listing: {
@@ -27,7 +45,6 @@ const entry = (gameId: string, patch: Partial<LobbyListEntry> = {}): LobbyListEn
     spectators: 0,
     hasPassword: false,
     spectatorsAllowed: true,
-    customCardsAllowed: false,
   },
   visibility: 'public',
   started: false,
@@ -91,7 +108,7 @@ describe('password and spectators (human 2026-11-09)', () => {
 describe('seats and start', () => {
   const p = (role: 'player' | 'spectator', eligible: boolean | null = null) => ({
     role,
-    deck: eligible === null ? null : { allowedFormats: eligible ? ['standard' as const] : [] },
+    deck: eligible === null ? null : eligible ? plain('standard') : plain(),
   });
 
   it('a newcomer plays while a seat is free', () => {
@@ -127,18 +144,18 @@ describe('seats and start', () => {
   });
 
   it('deck eligibility: the room format must be among the deck formats (ADR-080)', () => {
-    const deck = { allowedFormats: ['standard', 'unlimited'] as const };
-    expect(lobbyDeckEligible('standard', { allowedFormats: [...deck.allowedFormats] })).toBe(true);
-    expect(lobbyDeckEligible('unlimited', { allowedFormats: [...deck.allowedFormats] })).toBe(true);
-    expect(lobbyDeckEligible('pauper', { allowedFormats: [...deck.allowedFormats] })).toBe(false);
+    const deck = plain('standard', 'unlimited');
+    expect(lobbyDeckEligible('standard', deck)).toBe(true);
+    expect(lobbyDeckEligible('unlimited', deck)).toBe(true);
+    expect(lobbyDeckEligible('pauper', deck)).toBe(false);
     expect(lobbyDeckEligible('highlander', null)).toBe(false);
     expect(lobbyDeckEligible('starter', null)).toBe(true);
   });
 
   it('a deck format needs both decks allowed in it; the hint names the format', () => {
-    const with_ = (formats: ('standard' | 'unlimited' | 'highlander' | 'pauper')[]) => ({
+    const with_ = (formats: DeckFormat[]) => ({
       role: 'player' as const,
-      deck: { allowedFormats: formats },
+      deck: plain(...formats),
     });
     const both = [with_(['standard', 'unlimited']), with_(['unlimited', 'pauper'])];
     expect(lobbyStartBlocker({ format: 'unlimited', participants: both })).toBeNull();
@@ -148,6 +165,83 @@ describe('seats and start', () => {
     expect(lobbyStartBlocker({ format: 'pauper', participants: both })).toMatch(/Pauper/);
     expect(lobbyStartBlocker({ format: 'highlander', participants: both })).toMatch(/Highlander/);
     expect(lobbyStartBlocker({ format: 'starter', participants: both })).toBeNull();
+  });
+});
+
+describe('"Unlimited + Custom Cards" rooms (human 2027-01-01, ADR-096)', () => {
+  const fill = (n: number, ...ids: string[]) => [
+    ...Array<string>(n - ids.length).fill('ST7-02'),
+    ...ids,
+  ];
+  // Stored formats from before the rule: never asked for a custom deck.
+  const stale: DeckFormat[] = ['standard', 'unlimited'];
+  const custom = lobbyDeckFacts({ main: fill(50, 'CUSTOM-001'), egg: [], allowedFormats: stale });
+  const customEgg = lobbyDeckFacts({ main: fill(50), egg: ['CUSTOM-002'], allowedFormats: [] });
+  const shortCustom = lobbyDeckFacts({
+    main: fill(49, 'CUSTOM-001'),
+    egg: [],
+    allowedFormats: stale,
+  });
+
+  it('is a room format between the deck formats and Starter Matchups, never a Quick Play one', () => {
+    expect(LOBBY_FORMATS).toEqual([
+      'standard',
+      'unlimited',
+      'highlander',
+      'pauper',
+      'custom',
+      'starter',
+    ]);
+    expect(isLobbyFormat('custom')).toBe(true);
+    expect(lobbyFormatLabel('custom')).toBe('Unlimited + Custom Cards');
+    expect(lobbyFormatDescription('custom')).toBe('No ban list, custom cards allowed');
+    expect(lobbyPlayMode('custom')).toBe('standard');
+    expect(QUICK_PLAY_FORMATS).toEqual(LOBBY_FORMATS.filter((f) => f !== 'custom'));
+    expect(isQuickPlayFormat('custom')).toBe(false);
+  });
+
+  it('lobbyDeckFacts reads the lists', () => {
+    expect(custom).toEqual({ allowedFormats: stale, hasCustomCards: true, complete: true });
+    expect(customEgg).toMatchObject({ hasCustomCards: true, complete: true });
+    expect(shortCustom).toMatchObject({ hasCustomCards: true, complete: false });
+    expect(lobbyDeckFacts({ main: fill(51), egg: [], allowedFormats: [] })).toMatchObject({
+      hasCustomCards: false,
+      complete: false,
+    });
+  });
+
+  it('a complete custom deck plays there and nowhere else (Starter needs no deck)', () => {
+    for (const deck of [custom, customEgg])
+      for (const format of LOBBY_FORMATS)
+        expect(lobbyDeckEligible(format, deck), format).toBe(
+          format === 'custom' || format === 'starter',
+        );
+    expect(lobbyDeckEligible('custom', shortCustom)).toBe(false);
+  });
+
+  it('a deck without custom cards needs Unlimited there', () => {
+    expect(lobbyDeckEligible('custom', plain('unlimited'))).toBe(true);
+    expect(lobbyDeckEligible('custom', plain())).toBe(false);
+    expect(lobbyDeckEligible('custom', null)).toBe(false);
+  });
+
+  it('start: blocked in every other format, with a text naming the format', () => {
+    const start = (format: (typeof LOBBY_FORMATS)[number], deck: LobbyDeckFacts) =>
+      lobbyStartBlocker({
+        format,
+        participants: [
+          { role: 'player', deck: plain('standard', 'unlimited', 'highlander', 'pauper') },
+          { role: 'player', deck },
+        ],
+      });
+    expect(start('custom', custom)).toBeNull();
+    expect(start('custom', shortCustom)).toBe(
+      'Both players need a deck allowed in Unlimited + Custom Cards.',
+    );
+    for (const format of ['standard', 'unlimited', 'highlander', 'pauper'] as const)
+      expect(start(format, custom)).toBe(CUSTOM_CARDS_NOT_ALLOWED);
+    expect(CUSTOM_CARDS_NOT_ALLOWED).toContain('Unlimited + Custom Cards');
+    expect(start('starter', custom)).toBeNull();
   });
 });
 

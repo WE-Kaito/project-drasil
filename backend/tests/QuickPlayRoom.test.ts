@@ -50,12 +50,13 @@ vi.mock('../src/rooms/quickPlayDecks', async (importOriginal) => {
     eggSleeveId: 'koromon',
     // As the deck routes store them (ADR-080).
     allowedFormats: allowedFormats({ main, egg: ['ST7-01'] }, indexCards([])),
-    hasCustomCards: false,
+    hasCustomCards: main.some((id) => id.startsWith('CUSTOM-')),
   });
   const decks: Record<string, ReturnType<typeof own>> = {
     'mine:ready': own(Array<string>(50).fill('ST7-02')),
     'mine:restricted': own([...Array<string>(49).fill('ST7-02'), 'BT5-109']),
     'mine:incomplete': own(Array<string>(12).fill('ST7-02')),
+    'mine:custom': own([...Array<string>(49).fill('ST7-02'), 'CUSTOM-001']),
   };
   return {
     loadQuickPlayDeck: vi.fn(async (userId: string, key: string) => {
@@ -189,6 +190,17 @@ describe('QuickPlayRoom eligibility', () => {
     const amy = await queue('tok-amy', 'unlimited', 'mine:restricted');
     await until(() => expect(amy.queued.at(-1)).toEqual({ count: 1 }));
     expect(await waiting('unlimited')).toEqual(['u-amy']);
+  });
+
+  it('"Unlimited + Custom Cards" is no Quick Play format and a custom deck plays in none (ADR-096)', async () => {
+    for (const deckKey of ['mine:ready', 'mine:custom'])
+      await expect(
+        client.joinOrCreate(QUICK_PLAY_ROOM, { token: 'tok-amy', format: 'custom', deckKey }),
+      ).rejects.toMatchObject({ code: 400 });
+    for (const format of ['standard', 'unlimited', 'highlander', 'pauper'])
+      await expect(
+        client.joinOrCreate(QUICK_PLAY_ROOM, { token: 'tok-amy', format, deckKey: 'mine:custom' }),
+      ).rejects.toMatchObject({ code: 422, message: 'deck_not_eligible' });
   });
 
   it('a deck format still needs a deck key', async () => {

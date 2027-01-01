@@ -6,8 +6,8 @@
  * game room; both receive `QUICK_PLAY_MATCHED` and are dropped from the queue.
  */
 import { deckHasCustomCards } from '../customCards/ids';
-import { DECK_FORMAT_LABEL, type DeckFormat } from '../decks/formats';
-import { isLobbyFormat, type LobbyFormat } from './lobby';
+import { DECK_FORMATS, DECK_FORMAT_LABEL, type DeckFormat } from '../decks/formats';
+import type { LobbyFormat } from './lobby';
 
 /** Colyseus room name of the Quick Play queue. */
 export const QUICK_PLAY_ROOM = 'quickPlay';
@@ -23,11 +23,15 @@ export const QUICK_PLAY_REPLACED_CODE = 4409;
 
 /**
  * Quick Play formats: the custom rooms' formats (human 2026-11-09, was Standard / Starter since
- * 2026-11-04) — the four deck formats and Starter Matchups, one queue each.
+ * 2026-11-04) without "Unlimited + Custom Cards" (human 2027-01-01, ADR-096) — the four deck
+ * formats and Starter Matchups, one queue each.
  */
-export type QuickPlayFormat = LobbyFormat;
+export type QuickPlayFormat = Exclude<LobbyFormat, 'custom'>;
 
-export const isQuickPlayFormat = (value: unknown): value is QuickPlayFormat => isLobbyFormat(value);
+export const QUICK_PLAY_FORMATS: readonly QuickPlayFormat[] = [...DECK_FORMATS, 'starter'];
+
+export const isQuickPlayFormat = (value: unknown): value is QuickPlayFormat =>
+  typeof value === 'string' && (QUICK_PLAY_FORMATS as readonly string[]).includes(value);
 
 /**
  * How a game runs once seated (ADR-064 / ADR-080): `standard` = both players' own decks (every

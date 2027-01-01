@@ -26,7 +26,7 @@ export interface GlassDropdownOption {
   /** A short second line under the label in the list (the trigger shows the label only). */
   description?: string;
   disabled?: boolean;
-  /** A small mark before the label, in the list and in the trigger (e.g. the custom-card ©). */
+  /** A small mark before the label, in the list and in the trigger (e.g. the custom-card wrench). */
   icon?: ReactNode;
 }
 

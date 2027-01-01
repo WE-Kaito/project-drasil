@@ -125,6 +125,7 @@ export type {
   RpsStatus,
 } from './types/gameRoom';
 export {
+  QUICK_PLAY_FORMATS,
   QUICK_PLAY_MATCHED,
   QUICK_PLAY_QUEUED,
   QUICK_PLAY_REPLACED_CODE,
@@ -348,6 +349,7 @@ export {
   LOBBY_TITLE_MAX,
   ROOM_LIST,
   ROOM_LIST_ROOM,
+  CUSTOM_CARDS_NOT_ALLOWED,
   LOBBY_FORMATS,
   isLobbyFormat,
   isLobbyVisibility,
@@ -359,6 +361,7 @@ export type {
   CreateLobbyRequest,
   CreateLobbyResult,
   GameJoinOptions,
+  LobbyDeckFacts,
   LobbyDeckInfo,
   LobbyFormat,
   LobbyInvite,
@@ -380,6 +383,7 @@ export type {
 export {
   defaultLobbyTitle,
   lobbyDeckEligible,
+  lobbyDeckFacts,
   lobbyEntryBlocker,
   lobbyInviteDecision,
   lobbyJoinRole,

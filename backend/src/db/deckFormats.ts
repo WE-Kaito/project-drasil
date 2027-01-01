@@ -1,4 +1,10 @@
-import { allowedFormats, deckTraits, normalizeFormats, type DeckFormat } from '@drasil/shared';
+import {
+  allowedFormats,
+  deckHasCustomCards,
+  deckTraits,
+  normalizeFormats,
+  type DeckFormat,
+} from '@drasil/shared';
 import { and, eq } from 'drizzle-orm';
 import { getCardIndex } from '../cards/cardIndex';
 import { db } from './client';
@@ -15,13 +21,15 @@ export function computeFormats(
 
 /**
  * A row's formats: the stored value, else (a row the boot refresh has not reached yet) computed
- * from the current card set, else none.
+ * from the current card set, else none. A deck with custom cards has none (ADR-096), whatever a row
+ * saved before that rule still holds.
  */
 export function rowFormats(row: {
   main: readonly string[];
   egg: readonly string[];
   allowedFormats: readonly string[] | null;
 }): DeckFormat[] {
+  if (deckHasCustomCards(row)) return [];
   if (row.allowedFormats) return normalizeFormats(row.allowedFormats);
   return computeFormats(row.main, row.egg) ?? [];
 }

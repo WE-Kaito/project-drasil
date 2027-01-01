@@ -143,6 +143,23 @@ describe('allowedFormats', () => {
     expect(formatBlock('pauper', dupRare, index)).toBe('rarity');
   });
 
+  it('a deck with a custom card in either list plays no format (ADR-096)', () => {
+    for (const deck of [
+      { main: main('CUSTOM-001'), egg: [] },
+      { main: commons, egg: ['CUSTOM-999'] },
+      { main: [...commons.slice(5), 'CUSTOM-001'], egg: [] },
+    ]) {
+      expect(allowedFormats(deck, index)).toEqual([]);
+      for (const format of DECK_FORMATS) {
+        expect(formatBlock(format, deck, index)).toBe('custom');
+        expect(formatBlockReason(format, deck, [])).toBe('custom');
+      }
+    }
+    // the card's data (approved, in the card set) makes no difference
+    const known = indexCards([...cards, { ...cards[0]!, uniqueCardNumber: 'CUSTOM-001' }]);
+    expect(allowedFormats({ main: main('CUSTOM-001'), egg: [] }, known)).toEqual([]);
+  });
+
   it('standard is exactly the old ready check', () => {
     const decks = [
       { main: commons, egg: [] },

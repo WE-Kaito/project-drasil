@@ -3,12 +3,14 @@
  * rooms a user sees in the room list and whether an invite may go out. The game room, the room
  * list room, the presence room and the UI all decide with these.
  */
-import { CUSTOM_CARDS_NOT_ALLOWED } from '../customCards/cards';
-import type { DeckFormat } from '../decks/formats';
+import { deckHasCustomCards } from '../customCards/ids';
+import { isMainDeckComplete, type DeckFormat } from '../decks/formats';
 import {
+  CUSTOM_CARDS_NOT_ALLOWED,
   LOBBY_MAX_PLAYERS,
   LOBBY_PASSWORD_MAX,
   lobbyFormatLabel,
+  type LobbyDeckFacts,
   type LobbyFormat,
   LOBBY_TITLE_MAX,
   type LobbyInviteError,
@@ -76,40 +78,54 @@ export const lobbyJoinRole = (participants: readonly { role: LobbyRole }[]): Lob
 
 /**
  * Why the leader may not start yet, or null. A deck format (ADR-080): both players need a deck
- * whose server-computed `allowedFormats` holds it; Starter Matchups: only two players. A deck with
- * custom cards needs a room that allows them (ADR-091; `customCardsAllowed` absent = allowed).
+ * they may play in it (`lobbyDeckEligible`); Starter Matchups: only two players. A deck with custom
+ * cards outside "Unlimited + Custom Cards" gets its own text.
  */
 export function lobbyStartBlocker(lobby: {
   format: LobbyFormat;
-  customCardsAllowed?: boolean;
   participants: readonly {
     role: LobbyRole;
-    deck: { allowedFormats: readonly DeckFormat[]; hasCustomCards?: boolean } | null;
+    deck: LobbyDeckFacts | null;
   }[];
 }): string | null {
   const players = lobby.participants.filter((p) => p.role === 'player');
   if (players.length < LOBBY_MAX_PLAYERS) return 'Two players are needed.';
   const { format } = lobby;
   if (format === 'starter') return null;
-  if (lobby.customCardsAllowed === false && players.some((p) => p.deck?.hasCustomCards))
+  if (format !== 'custom' && players.some((p) => p.deck?.hasCustomCards))
     return CUSTOM_CARDS_NOT_ALLOWED;
   if (players.some((p) => !lobbyDeckEligible(format, p.deck)))
     return `Both players need a deck allowed in ${lobbyFormatLabel(format)}.`;
   return null;
 }
 
+/** The facts `lobbyDeckEligible` decides with, from a deck's lists and its stored formats. */
+export const lobbyDeckFacts = (deck: {
+  main: readonly string[];
+  egg: readonly string[];
+  allowedFormats: readonly DeckFormat[];
+}): LobbyDeckFacts => ({
+  allowedFormats: deck.allowedFormats,
+  hasCustomCards: deckHasCustomCards(deck),
+  complete: isMainDeckComplete(deck),
+});
+
 /**
- * Whether a deck may be played in a custom room of `format` (Starter Matchups: any or none): its
- * `allowedFormats` holds the format and, unless the room allows custom cards (ADR-091; default
- * allowed), it has none.
+ * Whether a deck may be played in a custom room of `format` (ADR-080, ADR-096):
+ * - Starter Matchups: any or none.
+ * - A deck with custom cards: only `custom` ("Unlimited + Custom Cards"), with a complete main deck
+ *   (Unlimited's rule). Its stored formats are never asked: rows from before ADR-096 may hold some.
+ * - Any other deck: its `allowedFormats` holds the format; in `custom`, Unlimited.
  */
-export const lobbyDeckEligible = (
+export function lobbyDeckEligible(
   format: LobbyFormat,
-  deck: { allowedFormats: readonly DeckFormat[]; hasCustomCards?: boolean } | null | undefined,
-  customCardsAllowed = true,
-) =>
-  format === 'starter' ||
-  (!!deck?.allowedFormats.includes(format) && (customCardsAllowed || !deck.hasCustomCards));
+  deck: LobbyDeckFacts | null | undefined,
+): boolean {
+  if (format === 'starter') return true;
+  if (!deck) return false;
+  if (deck.hasCustomCards) return format === 'custom' && deck.complete;
+  return deck.allowedFormats.includes(format === 'custom' ? 'unlimited' : format);
+}
 
 /** A custom room as the server's lobby registry describes it. */
 export interface LobbyListEntry {

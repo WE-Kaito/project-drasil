@@ -36,13 +36,10 @@ lobbyRoutes.use(async (c, next) => {
 lobbyRoutes.post('/', async (c) => {
   const user = c.get('user');
   const body: unknown = await c.req.json().catch(() => null);
-  const { format, visibility, title, spectatorsAllowed, customCardsAllowed, password } = (
+  const { format, visibility, title, spectatorsAllowed, password } = (
     typeof body === 'object' && body !== null ? body : {}
   ) as Partial<
-    Record<
-      'format' | 'visibility' | 'title' | 'spectatorsAllowed' | 'customCardsAllowed' | 'password',
-      unknown
-    >
+    Record<'format' | 'visibility' | 'title' | 'spectatorsAllowed' | 'password', unknown>
   >;
   // Title: omitted / blank → the default; spectators: default allowed; password: optional.
   const blankTitle = title === undefined || (typeof title === 'string' && title.trim() === '');
@@ -53,7 +50,6 @@ lobbyRoutes.post('/', async (c) => {
     !isLobbyVisibility(visibility) ||
     (!blankTitle && roomTitle === null) ||
     (spectatorsAllowed !== undefined && typeof spectatorsAllowed !== 'boolean') ||
-    (customCardsAllowed !== undefined && typeof customCardsAllowed !== 'boolean') ||
     roomPassword === undefined
   )
     return c.json({ error: 'invalid_request' }, 400);
@@ -68,8 +64,6 @@ lobbyRoutes.post('/', async (c) => {
       visibility,
       title: roomTitle,
       spectatorsAllowed: spectatorsAllowed ?? true,
-      // ADR-091: off unless asked for.
-      customCardsAllowed: customCardsAllowed ?? false,
       password: roomPassword,
     },
   });

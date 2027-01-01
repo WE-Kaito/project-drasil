@@ -24,7 +24,12 @@ export const lobbyParticipant = (
   userId: string,
   displayName: string,
   role: 'player' | 'spectator',
-  deck: { name: string; eligible: boolean; hasCustomCards?: boolean } | null = null,
+  deck: {
+    name: string;
+    eligible: boolean;
+    hasCustomCards?: boolean;
+    complete?: boolean;
+  } | null = null,
   deckKey: string | null = null,
 ) => ({
   userId,
@@ -35,8 +40,13 @@ export const lobbyParticipant = (
   // ADR-080: the formats as the server sends them (here: Standard + Unlimited when eligible)
   deck: deck && {
     hasCustomCards: false,
+    complete: true,
     ...deck,
-    allowedFormats: (deck.eligible ? ['standard', 'unlimited'] : ['unlimited']) as DeckFormat[],
+    allowedFormats: (deck.hasCustomCards
+      ? []
+      : deck.eligible
+        ? ['standard', 'unlimited']
+        : ['unlimited']) as DeckFormat[],
   },
   deckKey,
 });
@@ -49,7 +59,6 @@ export function lobbyStatus(gameId: string, patch: Partial<LobbyStatus> = {}): L
     format: 'standard',
     visibility: 'public',
     spectatorsAllowed: true,
-    customCardsAllowed: false,
     hasPassword: false,
     participants: [lobbyParticipant('u1', 'Tamer', 'player')],
     started: false,

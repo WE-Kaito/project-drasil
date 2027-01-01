@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   CARD_TYPES,
-  CUSTOM_CARDS_NOT_ALLOWED,
   CUSTOM_CARD_NAME_MAX,
   CUSTOM_CARD_TEXT_MAX,
   EMPTY_FILTER,
@@ -22,8 +21,6 @@ import {
   indexCards,
   isCustomCardId,
   isFilterEmpty,
-  lobbyDeckEligible,
-  lobbyStartBlocker,
   normalizeEffectText,
   normalizeEffectTexts,
   parseCustomCard,
@@ -320,31 +317,10 @@ describe('deck rules count custom cards by their number', () => {
   });
 });
 
-describe('rooms (ADR-091)', () => {
+describe('Quick Play (ADR-091)', () => {
+  // (the room formats' rules: lobby.test.ts)
   const plain = { allowedFormats: ['standard' as const], hasCustomCards: false };
   const customDeck = { allowedFormats: ['standard' as const], hasCustomCards: true };
-
-  it('a custom deck is eligible only where custom cards are allowed', () => {
-    expect(lobbyDeckEligible('standard', customDeck, false)).toBe(false);
-    expect(lobbyDeckEligible('standard', customDeck, true)).toBe(true);
-    expect(lobbyDeckEligible('standard', plain, false)).toBe(true);
-    expect(lobbyDeckEligible('starter', customDeck, false)).toBe(true);
-    // Playground and other callers without a room rule: allowed.
-    expect(lobbyDeckEligible('standard', customDeck)).toBe(true);
-  });
-
-  it('start blocked while a player has a custom deck in a room without custom cards', () => {
-    const lobby = (customCardsAllowed: boolean) => ({
-      format: 'standard' as const,
-      customCardsAllowed,
-      participants: [
-        { role: 'player' as const, deck: plain },
-        { role: 'player' as const, deck: customDeck },
-      ],
-    });
-    expect(lobbyStartBlocker(lobby(false))).toBe(CUSTOM_CARDS_NOT_ALLOWED);
-    expect(lobbyStartBlocker(lobby(true))).toBeNull();
-  });
 
   it('Quick Play never takes custom cards', () => {
     expect(quickPlayBlocker('standard', customDeck)).toMatch(/Custom cards/);

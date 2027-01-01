@@ -16,7 +16,10 @@ const index = indexCards([
   card('ST1-16', 'Gaia Force', 'Option'),
   card('ST7-01', 'Gigimon', 'Digi-Egg'),
   card('ST1-01', 'Koromon', 'Digi-Egg'),
-  card('BT11-061', 'Rulemon'),
+  {
+    ...card('BT11-061', 'Rulemon'),
+    rule: "[Rule] You can include up to 50 copies of cards with this card's card number in your deck.",
+  },
 ]);
 const deck = {
   name: 'My Deck',
@@ -123,7 +126,19 @@ describe('parseDeck', () => {
     expect(parseDeck(text, 'pd', index).errors).toEqual(['copy_limit']);
   });
 
-  it('rule cards are exempt from the copy limit', () => {
+  it('a card whose rule allows 50 copies is not held to 4', () => {
     expect(parseDeck(JSON.stringify(times('BT11-061', 10)), 'pd', index).ok).toBe(true);
+  });
+
+  it('"Also treated as <card number>" cards count together with that number', () => {
+    const treated = {
+      ...card('RB1-004', 'Treated'),
+      rule: '[Rule] Card Number: Also treated as [P-009]. A deck may not have more than 4 total copies of this and [P-009].',
+    };
+    const idx = indexCards([treated, card('P-009', 'Promo')]);
+    const list = (a: number, b: number) =>
+      JSON.stringify([...times('RB1-004', a), ...times('P-009', b)]);
+    expect(parseDeck(list(2, 2), 'pd', idx).ok).toBe(true);
+    expect(parseDeck(list(3, 2), 'pd', idx).errors).toEqual(['copy_limit']);
   });
 });

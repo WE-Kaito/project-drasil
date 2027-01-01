@@ -8,7 +8,7 @@ import { LobbyDeckDialog } from './LobbyDeckDialog';
 import { StarterInfoCard } from './StarterInfoCard';
 import { StarterMatchupsDialog } from './StarterMatchupsDialog';
 import {
-  QUICK_PLAY_FORMATS,
+  QUICK_PLAY_MODES,
   cancelSearch,
   readQuickPlayPrefs,
   searchBlocker,
@@ -19,7 +19,7 @@ import {
 } from './quickPlayStore';
 
 /** The Mode select's options: the five formats with their description (human 2026-11-09). */
-const MODE_GROUPS = [{ label: 'Mode', options: QUICK_PLAY_FORMATS }];
+const MODE_GROUPS = [{ label: 'Mode', options: QUICK_PLAY_MODES }];
 
 /**
  * `/game` Quick Play card (layout: human 2026-11-04, restyled 2026-11-08, one column 2026-11-09):
@@ -40,8 +40,8 @@ export function PlayView({ userId }: { userId: string }) {
   const [prefs, setPrefs] = useState<QuickPlayPrefs>(() => readQuickPlayPrefs(userId));
   // Decks not allowed in the selected mode are marked "(not <Format>)" and disabled, like the
   // custom room's deck select (human 2026-11-09).
-  // Custom cards never play in Quick Play (ADR-091).
-  const choices = useDeckChoices(prefs.format, false);
+  // Custom cards never play in Quick Play (ADR-091): no mode allows them.
+  const choices = useDeckChoices(prefs.format);
   const status = useQuickPlayStore((s) => s.status);
   const error = useQuickPlayStore((s) => s.error);
   // Inputs lock from the join request on; "searching" (stop icon, spinner) only once the server
@@ -93,7 +93,7 @@ export function PlayView({ userId }: { userId: string }) {
                 value={prefs.format}
                 disabled={locked}
                 onChange={(value) => {
-                  const mode = QUICK_PLAY_FORMATS.find((f) => f.value === value);
+                  const mode = QUICK_PLAY_MODES.find((f) => f.value === value);
                   if (mode) update({ format: mode.value });
                 }}
                 className="w-full"
@@ -102,7 +102,7 @@ export function PlayView({ userId }: { userId: string }) {
                 data-testid="quick-play-mode-help"
                 className="px-1 text-center text-xs text-white/60"
               >
-                {QUICK_PLAY_FORMATS.find((f) => f.value === prefs.format)?.description}
+                {QUICK_PLAY_MODES.find((f) => f.value === prefs.format)?.description}
               </p>
             </div>
           </div>

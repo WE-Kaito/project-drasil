@@ -233,7 +233,7 @@ test('a condition from a stage: the level text as it is, in the hand and in the 
 
   const line = page.getByTestId('details-digivolve');
   await inHand('BT1-009').hover();
-  await expect(line).toHaveText('Digivolve: 4 from 🔴 Lv.5 | ALL 🌈 Ult.');
+  await expect(line).toHaveText('Digivolve: 4 from 🔴 Lv.5 | 🌈 Ult.');
   await inHand('ST7-10').hover();
   await expect(line).toHaveText('Digivolve: 3 from 🔴 | 🔵 Lv.5 | 4 from 🟡 Lv.4');
 });

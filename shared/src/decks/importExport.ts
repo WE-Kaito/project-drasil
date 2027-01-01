@@ -1,14 +1,7 @@
 import { isCustomCardId } from '../customCards/ids';
 import type { Card } from '../types/card';
 import type { CardIndex } from './resolveCard';
-import {
-  CARDS_WITHOUT_LIMIT,
-  MAX_COPIES,
-  MAX_EGG,
-  MAX_MAIN,
-  deckCard,
-  type DeckLists,
-} from './rules';
+import { MAX_EGG, MAX_MAIN, copyLimit, copyNumber, deckCard, type DeckLists } from './rules';
 
 /**
  * Deck import / export formats of the old DeckImport panel:
@@ -153,9 +146,9 @@ export function parseDeck(text: string, format: DeckFileFormat, index: CardIndex
     return fail(['deck_limits'], name);
   }
   for (const card of cards) {
-    const copies = cards.filter((c) => c.cardNumber === card.cardNumber).length;
-    const exempt = card.cardNumber !== null && CARDS_WITHOUT_LIMIT.has(card.cardNumber);
-    if (copies > MAX_COPIES && !exempt) return fail(['copy_limit'], name);
+    const number = copyNumber(card);
+    const copies = cards.filter((c) => copyNumber(c) === number).length;
+    if (copies > copyLimit(card)) return fail(['copy_limit'], name);
   }
 
   return {

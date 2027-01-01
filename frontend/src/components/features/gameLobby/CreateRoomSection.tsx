@@ -21,7 +21,10 @@ import { GlassDropdown } from '../../molecules/GlassDropdown';
 import { readQuickPlayPrefs } from './quickPlayStore';
 import { FIELD_LABEL, RoomPasswordInput, RoomSettingSwitches } from './RoomSettingControls';
 
-/** The format select's options: the four deck formats, then Starter Matchups (a mode, ADR-080). */
+/**
+ * The format select's options: the four deck formats, "Unlimited + Custom Cards" (ADR-096), then
+ * Starter Matchups (a mode, ADR-080).
+ */
 const FORMAT_GROUPS = [
   {
     label: 'Format',
@@ -37,7 +40,7 @@ const FORMAT_GROUPS = [
  * "Create room" on `/game` (ADR-078), beside the Quick Play card (below it on mobile), one column
  * (human 2026-11-09): the room name (prefilled "<Name>'s room", the title the lobby page bar
  * shows), an optional password (empty = none), the format select (Standard / Unlimited /
- * Highlander / Pauper with their one-line rule, then Starter Matchups; default the remembered
+ * Highlander / Pauper / Unlimited + Custom Cards with their one-line rule, then Starter Matchups; default the remembered
  * Quick Play format), "Allow spectators" and "Private room" (not listed, invite only) as label +
  * right-aligned on / off switch, and the full-width Create button at the card's bottom, which
  * opens the new room's lobby (`/game/:id`). Disabled while I am seated in a running game.
@@ -50,7 +53,6 @@ export function CreateRoomSection({ userId, disabled }: { userId: string; disabl
   const [format, setFormat] = useState<LobbyFormat>(() => readQuickPlayPrefs(userId).format);
   const [visibility, setVisibility] = useState<LobbyVisibility>('public');
   const [spectatorsAllowed, setSpectatorsAllowed] = useState(true);
-  const [customCardsAllowed, setCustomCardsAllowed] = useState(false);
   const [title, setTitle] = useState(() =>
     me && !me.banned ? defaultLobbyTitle(me.displayName) : '',
   );
@@ -109,10 +111,8 @@ export function CreateRoomSection({ userId, disabled }: { userId: string; disabl
         </div>
         <RoomSettingSwitches
           spectatorsAllowed={spectatorsAllowed}
-          customCardsAllowed={customCardsAllowed}
           visibility={visibility}
           onSpectatorsChange={setSpectatorsAllowed}
-          onCustomCardsChange={setCustomCardsAllowed}
           onVisibilityChange={setVisibility}
         />
         {/* The last group: Create and its error line. */}
@@ -132,7 +132,6 @@ export function CreateRoomSection({ userId, disabled }: { userId: string; disabl
                   format,
                   visibility,
                   spectatorsAllowed,
-                  customCardsAllowed,
                   ...(title.trim() !== '' && { title }),
                   ...(password !== '' && { password }),
                 },

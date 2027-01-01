@@ -117,8 +117,8 @@
     inset 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 0 6px 0 rgba(148, 224, 255, 0.18);
   /* Quick Play headline (human 2026-11-08): pastel dodger blue with a soft dodger-blue glow */
   --headline-dodger: #8ecbff;
-  /* the © mark of decks with custom cards and rooms that allow them (ADR-091): dark yellow */
-  --custom-card-mark: #c9a227;
+  /* the wrench of decks with custom cards (ADR-096): yellow */
+  --custom-card-mark: #ffd83d;
   --headline-dodger-glow: 0 0 6px rgb(30 144 255 / 0.85), 0 0 16px rgb(30 144 255 / 0.5);
   /* glow accent (hover / focus): the luminous blue of the deck panel edge */
   --glass-glow: rgba(148, 224, 255, 0.55);

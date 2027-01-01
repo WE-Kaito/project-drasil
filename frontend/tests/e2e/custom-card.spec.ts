@@ -292,6 +292,20 @@ test.describe('custom card creator', () => {
     await expect(details(page).getByRole('link', { name: /Rulings/ })).toHaveCount(0);
   });
 
+  test('Rule text: a hint names the two rules the deck builder reads', async ({ page }) => {
+    await open(page);
+    const hint = page.getByTestId('custom-card-rule-hint');
+    await expect(hint).toHaveCount(0);
+    await page.getByRole('switch', { name: 'Rule text' }).click();
+    await expect(hint).toContainText('You can include up to X copies');
+    await expect(hint).toContainText('Also treated as');
+    // directly under the rule text field
+    const field = (await page.getByRole('textbox', { name: 'Rule text' }).boundingBox())!;
+    const box = (await hint.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(field.y + field.height);
+    expect(box.y - (field.y + field.height)).toBeLessThan(12);
+  });
+
   test('Inherited effect and Link exclude each other', async ({ page }) => {
     await open(page);
     const inherited = page.getByRole('switch', { name: 'Inherited effect' });

@@ -15,23 +15,38 @@ import type { PlayMode } from './quickPlay';
 
 /**
  * A custom room's format (human 2026-11-09, ADR-080): one of the deck formats (each player's deck
- * must allow it) or Starter Matchups (no own deck; a mode, listed last).
+ * must allow it), `custom` = "Unlimited + Custom Cards" (human 2027-01-01, ADR-096: Unlimited's rule,
+ * custom cards permitted; a room format only, never in Quick Play) or Starter Matchups (no own
+ * deck; a mode, listed last).
  */
-export type LobbyFormat = DeckFormat | 'starter';
+export type LobbyFormat = DeckFormat | 'custom' | 'starter';
 
-export const LOBBY_FORMATS: readonly LobbyFormat[] = [...DECK_FORMATS, 'starter'];
+export const LOBBY_FORMATS: readonly LobbyFormat[] = [...DECK_FORMATS, 'custom', 'starter'];
 
 export const isLobbyFormat = (value: unknown): value is LobbyFormat =>
   typeof value === 'string' && (LOBBY_FORMATS as readonly string[]).includes(value);
 
-export const lobbyFormatLabel = (format: LobbyFormat) =>
-  format === 'starter' ? 'Starter Matchups' : DECK_FORMAT_LABEL[format];
+const LOBBY_FORMAT_LABEL: Record<LobbyFormat, string> = {
+  ...DECK_FORMAT_LABEL,
+  custom: 'Unlimited + Custom Cards',
+  starter: 'Starter Matchups',
+};
 
-export const lobbyFormatDescription = (format: LobbyFormat) =>
-  format === 'starter' ? 'Starter decks, picked in the room' : DECK_FORMAT_DESCRIPTION[format];
+const LOBBY_FORMAT_DESCRIPTION: Record<LobbyFormat, string> = {
+  ...DECK_FORMAT_DESCRIPTION,
+  custom: 'No ban list, custom cards allowed',
+  starter: 'Starter decks, picked in the room',
+};
+
+export const lobbyFormatLabel = (format: LobbyFormat) => LOBBY_FORMAT_LABEL[format];
+
+export const lobbyFormatDescription = (format: LobbyFormat) => LOBBY_FORMAT_DESCRIPTION[format];
+
+/** Why a deck with custom cards cannot be used in a room of another format (ADR-096). */
+export const CUSTOM_CARDS_NOT_ALLOWED = `Decks with custom cards can only be played in "${LOBBY_FORMAT_LABEL.custom}" rooms.`;
 
 /**
- * How the started game runs: every deck format plays like Standard (the players' own decks),
+ * How the started game runs: every format with own decks (the deck formats, `custom`) plays like Standard,
  * Starter Matchups opens the deck-pick stage. Also the win counter the result goes to (ADR-064).
  */
 export const lobbyPlayMode = (format: LobbyFormat): PlayMode =>
@@ -67,18 +82,21 @@ export const GAME_LOBBY_CLOSED_CODE = 4411;
 
 export type LobbyRole = 'player' | 'spectator';
 
-/** A player's chosen deck as everyone sees it. */
-export interface LobbyDeckInfo {
-  name: string;
-  /** The deck's server-computed formats (ADR-080). */
-  allowedFormats: DeckFormat[];
-  /**
-   * `allowedFormats` holds the room's current format (always true in Starter Matchups) and, when
-   * the deck has custom cards, the room allows them (ADR-091).
-   */
-  eligible: boolean;
+/** What `lobbyDeckEligible` needs to know about a deck. */
+export interface LobbyDeckFacts {
+  /** The deck's server-computed formats (ADR-080); none with custom cards (ADR-096). */
+  allowedFormats: readonly DeckFormat[];
   /** The deck holds a custom card (`CUSTOM-…`, ADR-091). */
   hasCustomCards: boolean;
+  /** The main deck has exactly 50 cards. */
+  complete: boolean;
+}
+
+/** A player's chosen deck as everyone sees it. */
+export interface LobbyDeckInfo extends LobbyDeckFacts {
+  name: string;
+  /** May be played in the room's current format (`lobbyDeckEligible`). */
+  eligible: boolean;
 }
 
 export interface LobbyParticipant {
@@ -105,11 +123,6 @@ export interface LobbyStatus {
    * (human 2026-11-11); current spectators stay.
    */
   spectatorsAllowed: boolean;
-  /**
-   * Decks with custom cards may be played (ADR-091, default off). The leader may change it until
-   * the start; a chosen custom deck then stays chosen but blocks the start.
-   */
-  customCardsAllowed: boolean;
   /** Joining needs the room password (unless invited or already admitted). Never the password. */
   hasPassword: boolean;
   /** In join order. */
@@ -121,7 +134,7 @@ export interface LobbyStatus {
 export type LobbyRequest =
   /** Leader only. */
   | { kind: 'title'; title: string }
-  /** Leader only. */
+  /** Leader only. A chosen deck the new format does not allow stays chosen and blocks the start. */
   | { kind: 'format'; format: LobbyFormat }
   /**
    * Leader only (human 2026-11-11): the create form's other settings, editable until the start.
@@ -130,8 +143,6 @@ export type LobbyRequest =
   | { kind: 'visibility'; visibility: LobbyVisibility }
   /** Leader only. Off: current spectators stay (they may still take a free seat). */
   | { kind: 'spectators'; spectatorsAllowed: boolean }
-  /** Leader only (ADR-091). */
-  | { kind: 'customCards'; customCardsAllowed: boolean }
   /**
    * Leader only: set / change (1–`LOBBY_PASSWORD_MAX` characters, kept as typed) or remove
    * (`null` or `''`). Same rule as `CreateLobbyRequest.password` (`normalizeLobbyPassword`).
@@ -155,8 +166,6 @@ export interface CreateLobbyRequest {
   title?: string;
   /** Default true. */
   spectatorsAllowed?: boolean;
-  /** Decks with custom cards may be played (ADR-091). Default false. */
-  customCardsAllowed?: boolean;
   /** Omitted or empty: no password. At most `LOBBY_PASSWORD_MAX` characters. */
   password?: string;
 }
@@ -195,8 +204,6 @@ export interface RoomListing {
   /** A password is needed to join (the list shows a lock; the password itself never leaves). */
   hasPassword: boolean;
   spectatorsAllowed: boolean;
-  /** Decks with custom cards may be played (ADR-091). */
-  customCardsAllowed: boolean;
 }
 
 /** One player of a running game in the Spectate list. */

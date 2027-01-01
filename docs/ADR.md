@@ -636,6 +636,7 @@
 - Why: one pure rule set decides on the server and in the UI; storing the result keeps `/decks`, the lobby and the queue free of card data; recomputing after each card load keeps stored values honest when the ban list (a deploy) or rarities change.
 - Date / status: 2026-11-09, accepted (human 2026-11-09)
 - Note 2026-11-09 (human request): Quick Play takes the same five formats (`QuickPlayFormat` = `LobbyFormat`); the queue model is unchanged (one queue room per format, ADR-060); a Quick Play setup runs through `lobbyPlayMode` exactly like a custom room. The play mode got its own type `PlayMode` (`standard` | `starter`: how the seated game runs and which win column counts).
+- Revision 2027-01-01 (ADR-096): a deck with custom cards has no allowed format; rooms have the additional format `custom` ("Unlimited + Custom Cards"), which is not a deck format and not in Quick Play.
 
 ### ADR-081: Spectators get a server-redacted view — redacted snapshot + per-action zone patches, uid aliases renewed on shuffles
 
@@ -738,6 +739,7 @@
 - Revision (human request 2026-12-31, art rotation; the API field approved by the orchestrator): `CustomCardArt` has an optional `rotation` (90, 180 or 270 degrees clockwise) in the save body, the `art` jsonb and the DTO, so Edit brings the turn back. Missing = 0: rows stored before and older clients keep working, no migration. Unturned art is sent and stored without the field, exactly as before (`parseCustomCardArt` drops a 0); any value other than 0 / 90 / 180 / 270 is refused like a bad offset or zoom (400 `invalid_card`).
 - Revision 2026-12-31 (human request): admins review uploads on `/custom-card/review` instead of the popover's "Uploads" tab; entry: a gear link beside the home page's Custom Cards tile (admins only). Same API and hooks (`useAdminCustomCards`, `useModerateCustomCard`), same order (pending first) and paging. The page shows the rendered image together with the `Card`'s details text, so an admin checks what the game will use, not only the picture. Alternatives: a grid with the actions on every tile (approving without having read the card; tiles too small to read); a route per card (the API has no single-card read, a deep link would need a backend change); totals per filter (the API sends none).
 - Revision (human request 2027-01-01): `CustomCardArt.rotation` is a whole number of degrees from -180 to 180 (clockwise positive, missing = 0, 0 not stored); the former 270 is accepted and becomes -90; anything else is refused (400 `invalid_card`). No migration (`jsonb`).
+- Revision 2027-01-01 (ADR-096): the room opt-in `customCardsAllowed` is replaced by the room format "Unlimited + Custom Cards"; the © mark is a yellow wrench.
 
 ### ADR-092: Custom card effect texts: Cousine, trimmed text, measured fit with a 7-line main effect
 
@@ -773,4 +775,12 @@
 - Alternatives considered: keeping the number and adding a second field for the stage (two fields of which one is always empty, and every display has to pick); mapping the known short forms to full stage names (a list to maintain, and upstream can add forms).
 - Why: the server never interprets the level (no rules engine), it is only shown; text keeps whatever upstream writes.
 - Consequence: data from before holds numbers: custom cards in the database are served through `digivolveLevelText`, a custom card save accepts a number from an older client. Custom cards themselves still allow levels 0 to 99 only. No migration, no env.
+- Date: 2027-01-01
+
+### ADR-096: Custom cards are a room format, not a room setting; a deck with custom cards has no deck format
+
+- Decision (human 2027-01-01): `allowedFormats` is empty for a deck with any `CUSTOM-…` entry, approved or not (`FormatBlock` `custom`, checked first). `LobbyFormat` gets `custom` ("Unlimited + Custom Cards"), a room format only: `DeckFormat` stays the four formats and `QuickPlayFormat` excludes it. `lobbyDeckEligible(format, facts)` is the one rule for server and client: a custom deck plays only in `custom` and needs 50 main deck cards; any other deck needs `unlimited` there. The room setting `customCardsAllowed` is removed from every message and request.
+- Alternatives considered: `custom` as a fifth deck format stored in `allowed_formats` (it would show up in the format icons, the Browse filter and Quick Play, where it must not); keeping the switch and adding the format (two controls for one thing); a migration that clears the stored formats (the boot refresh recomputes them anyway).
+- Why: the format alone now says what a room accepts, in the room list too, and a custom deck can no longer look legal in Standard.
+- Consequence: no migration, no env. `refreshDeckFormats` rewrites the stored formats at every boot; until then `rowFormats` and the eligibility rules treat a custom deck as having none. A client from before this change does not know the format: it cannot start such a room or pick a custom deck until it is reloaded.
 - Date: 2027-01-01

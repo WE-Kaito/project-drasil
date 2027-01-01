@@ -44,6 +44,7 @@ import {
   isPilePeekRequest,
   isRpsChoice,
   lobbyDeckEligible,
+  lobbyDeckFacts,
   lobbyEntryBlocker,
   lobbyFormatLabel,
   lobbyPlayMode,
@@ -86,6 +87,7 @@ import {
   type LobbyRole,
   type LobbyStatus,
   type LobbyVisibility,
+  type LobbyDeckInfo,
   type LobbyFormat,
   type PeekPile,
   type PilePeekStatus,
@@ -142,6 +144,12 @@ interface LobbyMember {
   deckRequest: number;
 }
 
+/** A member's deck as the lobby status shows it. */
+function lobbyDeckInfo(format: LobbyFormat, deck: QuickPlayDeck): LobbyDeckInfo {
+  const facts = lobbyDeckFacts(deck);
+  return { name: deck.name, ...facts, eligible: lobbyDeckEligible(format, facts) };
+}
+
 /** A custom room's lobby (ADR-078); kept after the start for the private-room join rule. */
 interface Lobby {
   title: string;
@@ -151,8 +159,6 @@ interface Lobby {
   visibility: LobbyVisibility;
   /** Set at creation (human 2026-11-09); the leader may change it until the start (2026-11-11). */
   spectatorsAllowed: boolean;
-  /** Decks with custom cards may be played (ADR-091); the leader may change it until the start. */
-  customCardsAllowed: boolean;
   /** Null: none. Only ever compared here, never sent. */
   password: string | null;
   /** Join order. */
@@ -386,16 +392,8 @@ export class GameRoom extends Room {
     this.autoDispose = false;
     this.maxClients = GAME_MAX_CLIENTS;
     if (isLobbySetup(setup)) {
-      const {
-        leaderId,
-        leaderName,
-        format,
-        visibility,
-        title,
-        spectatorsAllowed,
-        customCardsAllowed,
-        password,
-      } = setup.lobby;
+      const { leaderId, leaderName, format, visibility, title, spectatorsAllowed, password } =
+        setup.lobby;
       this.format = lobbyPlayMode(format);
       this.lobby = {
         title: title ?? defaultLobbyTitle(leaderName),
@@ -404,7 +402,6 @@ export class GameRoom extends Room {
         format,
         visibility,
         spectatorsAllowed,
-        customCardsAllowed,
         password,
         members: new Map(),
         kicked: new Set(),
@@ -966,7 +963,6 @@ export class GameRoom extends Room {
       format: lobby.format,
       visibility: lobby.visibility,
       spectatorsAllowed: lobby.spectatorsAllowed,
-      customCardsAllowed: lobby.customCardsAllowed,
       hasPassword: lobby.password !== null,
       participants: [...lobby.members.values()].map((m) => ({
         userId: m.userId,
@@ -974,14 +970,7 @@ export class GameRoom extends Room {
         avatarId: m.avatarId,
         discordAvatarUrl: m.discordAvatarUrl,
         role: m.role,
-        deck: m.deck
-          ? {
-              name: m.deck.name,
-              allowedFormats: m.deck.allowedFormats,
-              eligible: lobbyDeckEligible(lobby.format, m.deck, lobby.customCardsAllowed),
-              hasCustomCards: m.deck.hasCustomCards,
-            }
-          : null,
+        deck: m.deck ? lobbyDeckInfo(lobby.format, m.deck) : null,
         deckKey: m.userId === viewerId ? m.deckKey : null,
       })),
       started: lobby.started,
@@ -1017,7 +1006,6 @@ export class GameRoom extends Room {
         spectators: members.length - players,
         hasPassword: lobby.password !== null,
         spectatorsAllowed: lobby.spectatorsAllowed,
-        customCardsAllowed: lobby.customCardsAllowed,
       },
       visibility: lobby.visibility,
       started: lobby.started,
@@ -1064,12 +1052,6 @@ export class GameRoom extends Room {
         if (!leader || typeof request.spectatorsAllowed !== 'boolean') return;
         if (request.spectatorsAllowed === lobby.spectatorsAllowed) return;
         lobby.spectatorsAllowed = request.spectatorsAllowed;
-        break;
-      case 'customCards':
-        // ADR-091. Off: a chosen custom deck stays chosen but blocks the start (`lobbyStartBlocker`).
-        if (!leader || typeof request.customCardsAllowed !== 'boolean') return;
-        if (request.customCardsAllowed === lobby.customCardsAllowed) return;
-        lobby.customCardsAllowed = request.customCardsAllowed;
         break;
       case 'password': {
         // `null` / `''` removes; a missing field is malformed, not a removal.
@@ -1127,9 +1109,9 @@ export class GameRoom extends Room {
       (deck) =>
         this.guard('lobby deck', () => {
           if (!deck || !current()) return;
-          // ADR-091: a deck with custom cards only where the room allows them (the client's
-          // picker already blocks it; this is the server's word).
-          if (deck.hasCustomCards && !this.lobby!.customCardsAllowed) return;
+          // ADR-096: a deck with custom cards only in an "Unlimited + Custom Cards" room (the
+          // client's picker already blocks it; this is the server's word).
+          if (deck.hasCustomCards && this.lobby!.format !== 'custom') return;
           member.deck = deck;
           member.deckKey = deckKey;
           this.lobbyChanged();

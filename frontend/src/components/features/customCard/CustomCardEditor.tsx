@@ -480,6 +480,21 @@ function SectionInputs({ section, card }: { section: SectionDef; card: Card }) {
           />
         </Field>
       );
+    case 'rule':
+      return (
+        <div className="flex flex-col gap-1">
+          <EffectArea label={section.label} field="rule" rows={2} />
+          {/* What the deck builder reads from a rule text (`copyLimit`, `copyNumber`; human 2027-01-01). */}
+          <p
+            data-testid="custom-card-rule-hint"
+            className="text-xs leading-relaxed text-neutral-400"
+          >
+            The deck builder reads two rules from this text: “You can include up to X copies” sets
+            how many copies a deck may hold (instead of 4), and “Also treated as” followed by a card
+            number (e.g. BT5-086) makes this card count as that card, so both share one copy limit.
+          </p>
+        </div>
+      );
     default: {
       const field = section.fields[0] as TextField;
       return <EffectArea label={section.label} field={field} rows={2} />;

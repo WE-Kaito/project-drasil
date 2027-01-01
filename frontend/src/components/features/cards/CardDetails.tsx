@@ -67,7 +67,8 @@ const ATTRIBUTE_ICONS: Readonly<Record<string, string>> = {
   Tool: 'appmon/tool',
 };
 
-// Old CardDetails getDnaColor (the digivolve line's variant: "all" → "ALL 🌈", else word + " ").
+// Old CardDetails getDnaColor (the digivolve line's variant: else word + " "). "all" is the
+// rainbow alone (human 2027-01-01; the old app wrote "ALL 🌈").
 const DIGIVOLVE_COLOR: Readonly<Record<string, string>> = {
   red: '🔴',
   yellow: '🟡',
@@ -76,7 +77,7 @@ const DIGIVOLVE_COLOR: Readonly<Record<string, string>> = {
   purple: '🟣',
   black: '⚫',
   white: '⚪',
-  all: 'ALL 🌈',
+  all: '🌈',
 };
 
 // Shared box look (old CardDetails `Card` / EffectCard `Wrapper`).

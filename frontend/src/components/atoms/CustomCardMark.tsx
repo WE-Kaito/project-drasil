@@ -1,10 +1,11 @@
-import { faCopyright } from '@fortawesome/free-solid-svg-icons';
+import { faScrewdriverWrench } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { cn } from '@/lib/utils';
 
 /**
- * The custom-card mark (ADR-091): a dark-yellow © (`--custom-card-mark`) before the title of a
- * deck that holds custom cards, and on rooms that allow them. Named for screen readers by `label`.
+ * The custom-card mark (ADR-091, a wrench since ADR-096): a yellow (`--custom-card-mark`)
+ * screwdriver + wrench on everything that shows a deck holding custom cards. Named for screen
+ * readers by `label`.
  */
 export function CustomCardMark({
   label = 'Contains custom cards',
@@ -17,7 +18,7 @@ export function CustomCardMark({
 }) {
   return (
     <FontAwesomeIcon
-      icon={faCopyright}
+      icon={faScrewdriverWrench}
       role="img"
       aria-label={label}
       aria-hidden={false}
