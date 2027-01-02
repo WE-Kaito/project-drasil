@@ -19,19 +19,19 @@ import {
   faChild,
   faDragon,
   faEgg,
-  faLayerGroup,
   faMicrochip,
   faPlus,
   faTrash,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useId, type ReactNode } from 'react';
+import { useId, type ReactElement, type ReactNode } from 'react';
 import { GlassButton } from '../../atoms/GlassButton';
 import { GlassInput } from '../../atoms/GlassInput';
 import { GlassPanel } from '../../atoms/GlassPanel';
 import { GlassSelect } from '../../atoms/GlassSelect';
 import { GlassSwitch } from '../../atoms/GlassSwitch';
 import { GlassTextarea } from '../../atoms/GlassTextarea';
+import { SplitIcon } from '../../atoms/SplitIcon';
 import { SegmentedControl, type SegmentedOption } from '../../molecules/SegmentedControl';
 import {
   CONDITION_COLORS,
@@ -53,9 +53,17 @@ import { CustomCardSaveButton } from './CustomCardSave';
 import { TraitInput } from './TraitInput';
 import type { CustomCardSave } from './useCustomCardSave';
 
-const TYPE_ICONS: Record<CreatorCardType, IconDefinition> = {
+const TYPE_ICONS: Record<CreatorCardType, IconDefinition | ReactElement> = {
   Digimon: faDragon,
-  'Digimon/Option': faLayerGroup,
+  // half Option, half Digimon, cut along a diagonal (human 2027-01-02; before: a stack icon)
+  'Digimon/Option': (
+    <SplitIcon
+      first={faMicrochip}
+      second={faDragon}
+      className="text-xs"
+      data-testid="custom-card-type-dual-icon"
+    />
+  ),
   'Digi-Egg': faEgg,
   Tamer: faChild,
   Option: faMicrochip,

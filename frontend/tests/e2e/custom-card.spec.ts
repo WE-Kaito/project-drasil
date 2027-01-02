@@ -207,6 +207,32 @@ test.describe('custom card creator', () => {
     await expect(page.getByTestId('digivolve-row')).toHaveCount(1);
   });
 
+  test('the Dual type shows half a dragon and half the Option symbol, cut by a diagonal', async ({
+    page,
+  }) => {
+    await open(page);
+    const tabs = page.getByRole('tablist', { name: 'Card type' });
+    const dual = tabs.getByRole('tab', { name: 'Dual' });
+    const icon = dual.getByTestId('custom-card-type-dual-icon');
+    await expect(icon).toBeVisible();
+    // two clipped halves and the line between them; no stack icon
+    await expect(icon.locator('g[clip-path] > path')).toHaveCount(2);
+    await expect(icon.locator('line')).toHaveCount(1);
+    await expect(dual.locator('[data-icon="layer-group"]')).toHaveCount(0);
+    // as large as the other types' icons are high
+    const box = (await icon.boundingBox())!;
+    const other = (await tabs.getByRole('tab', { name: 'Option' }).locator('svg').boundingBox())!;
+    expect(Math.abs(box.height - other.height)).toBeLessThan(1.5);
+    // as wide as the wider half, the dragon
+    const dragon = (await tabs.getByRole('tab', { name: 'Digimon' }).locator('svg').boundingBox())!;
+    expect(Math.abs(box.width - dragon.width)).toBeLessThan(1.5);
+    if (SHOTS) {
+      await tabs.screenshot({ path: `${SHOTS}/custom-card-type-toggle.png` });
+      await dual.click();
+      await tabs.screenshot({ path: `${SHOTS}/custom-card-type-toggle-dual.png` });
+    }
+  });
+
   test('digivolve conditions: the Appmon grades are levels too (human 2027-01-02)', async ({
     page,
   }) => {
@@ -923,6 +949,9 @@ test.describe('art rotation slider (human 2027-01-01)', () => {
 
   test('screenshots: art fields and turned previews', async ({ page }) => {
     test.skip(!SHOTS, 'E2E_SHOTS not set');
+    // Many rendered card pictures in one test: beside the other workers of a full run they take
+    // longer than the default 30 s.
+    test.setTimeout(90_000);
     const controls = page.getByTestId('custom-card-art-controls');
     const turnTo = async (angle: number) => {
       const at = await rotationPoint(page, angle);

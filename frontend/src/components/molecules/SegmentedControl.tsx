@@ -1,13 +1,17 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent, type ReactElement } from 'react';
 import { cn } from '@/lib/utils';
 import { SEGMENT_PILL, SEGMENT_TEXT, SEGMENT_TRACK } from './segmentedStyles';
 
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
-  icon: IconDefinition;
+  /**
+   * A Font Awesome icon, or a ready icon element (e.g. a `SplitIcon`); an element sizes itself
+   * (`text-xs`, like the Font Awesome icons here).
+   */
+  icon: IconDefinition | ReactElement;
   /** `id` of the tab panel this segment shows (`aria-controls`). */
   panelId?: string;
 }
@@ -95,7 +99,11 @@ export function SegmentedControl<T extends string>({
               selected && SEGMENT_PILL,
             )}
           >
-            <FontAwesomeIcon icon={option.icon} aria-hidden className="text-xs" />
+            {'iconName' in option.icon ? (
+              <FontAwesomeIcon icon={option.icon} aria-hidden className="text-xs" />
+            ) : (
+              option.icon
+            )}
             <span className={cn(compact && 'max-sm:hidden')}>{option.label}</span>
           </button>
         );
