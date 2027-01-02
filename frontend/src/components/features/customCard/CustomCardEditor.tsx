@@ -3,6 +3,7 @@ import {
   CARD_RARITIES,
   CARD_TYPES,
   CUSTOM_CARD_COLORS_MAX,
+  CUSTOM_CARD_CONDITION_GRADES,
   CUSTOM_CARD_CONDITIONS_MAX,
   CUSTOM_CARD_NAME_MAX,
   CUSTOM_CARD_SHORT_MAX,
@@ -365,7 +366,7 @@ function DigivolveRows({ card }: { card: Card }) {
           <GlassSelect
             aria-label={`Condition ${i + 1} level`}
             value={row.level ?? NONE}
-            // the level as text, like the card data ("3"); none = null
+            // the level as text, like the card data ("3", "Ult."); none = null
             onChange={(event) => setRow(i, { level: event.target.value || null })}
             className="w-full"
           >
@@ -373,6 +374,12 @@ function DigivolveRows({ card }: { card: Card }) {
             {LEVELS.map((level) => (
               <option key={level} value={level}>
                 from Lv.{level}
+              </option>
+            ))}
+            {/* Appmon grades, as the card data writes them (human 2027-01-02) */}
+            {CUSTOM_CARD_CONDITION_GRADES.map((grade) => (
+              <option key={grade} value={grade}>
+                from {grade}
               </option>
             ))}
           </GlassSelect>

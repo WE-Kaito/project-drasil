@@ -207,6 +207,35 @@ test.describe('custom card creator', () => {
     await expect(page.getByTestId('digivolve-row')).toHaveCount(1);
   });
 
+  test('digivolve conditions: the Appmon grades are levels too (human 2027-01-02)', async ({
+    page,
+  }) => {
+    await open(page);
+    const level = page.getByLabel('Condition 1 level');
+    await expect(level.locator('option')).toHaveText([
+      '—',
+      'from Lv.2',
+      'from Lv.3',
+      'from Lv.4',
+      'from Lv.5',
+      'from Lv.6',
+      'from Lv.7',
+      'from Stnd.',
+      'from Sup.',
+      'from Ult.',
+      'from God',
+    ]);
+    for (const grade of ['Ult.', 'God', 'Sup.', 'Stnd.']) {
+      await level.selectOption(grade);
+      await expect(page.getByTestId('custom-card-digivolve')).toContainText(grade);
+      await expect(page.getByTestId('custom-card-digivolve')).not.toContainText('Lv.');
+    }
+    if (SHOTS)
+      await page
+        .getByTestId('custom-card-digivolve')
+        .screenshot({ path: `${SHOTS}/custom-card-digivolve-grade.png` });
+  });
+
   test('special sections: ACE and Link', async ({ page }) => {
     await open(page);
     await page.getByRole('switch', { name: 'ACE (Overflow)' }).click();

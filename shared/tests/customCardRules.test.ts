@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CARD_TYPES,
+  CUSTOM_CARD_CONDITION_GRADES,
   CUSTOM_CARD_NAME_MAX,
   CUSTOM_CARD_TEXT_MAX,
   EMPTY_FILTER,
@@ -164,8 +165,25 @@ describe('parseCustomCard', () => {
     expect(levels('3', 4, '0', 99)).toEqual(['3', '4', '0', '99']);
     expect(levels(null)).toEqual([null]);
     expect(levels('04')).toEqual(['4']);
-    for (const bad of ['Ult.', '100', 100, -1, 2.5, '', ' 3', true])
+    for (const bad of ['100', 100, -1, 2.5, '', ' 3', true])
       expect(levels(bad), String(bad)).toBeUndefined();
+  });
+
+  it('a condition level may be an Appmon grade, written as the card data writes it', () => {
+    const levels = (...raw: unknown[]) =>
+      parseCustomCard(
+        draft({
+          digivolveConditions: raw.map((level) => ({
+            color: 'Red',
+            cost: 1,
+            level,
+          })) as Card['digivolveConditions'],
+        }),
+      )?.digivolveConditions.map((condition) => condition.level);
+    expect(CUSTOM_CARD_CONDITION_GRADES).toEqual(['Stnd.', 'Sup.', 'Ult.', 'God']);
+    expect(levels('Stnd.', 'Sup.', 'Ult.', 'God')).toEqual(['Stnd.', 'Sup.', 'Ult.', 'God']);
+    for (const bad of ['Ult', 'ult.', 'Ult. ', 'Mega', 'Tamer', 'Appmon'])
+      expect(levels(bad), bad).toBeUndefined();
   });
 
   it('takes up to three colours, for every card type (human 2026-12-31)', () => {

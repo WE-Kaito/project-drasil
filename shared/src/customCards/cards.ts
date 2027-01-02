@@ -25,6 +25,11 @@ export const CUSTOM_CARD_TRAITS_MAX = 6;
 /** Colours per card: no real card of any type has more than three (human 2026-12-31; before: 4). */
 export const CUSTOM_CARD_COLORS_MAX = 3;
 export const CUSTOM_CARD_CONDITIONS_MAX = 4;
+/**
+ * Digivolve condition levels that are not numbers: the Appmon grades, written as the card data
+ * writes them ("Ult." on a God Appmon; human 2027-01-02).
+ */
+export const CUSTOM_CARD_CONDITION_GRADES: readonly string[] = ['Stnd.', 'Sup.', 'Ult.', 'God'];
 
 /** Colours a custom card (and a digivolve condition, plus "All") may have. */
 export const CUSTOM_CARD_COLORS = [
@@ -149,10 +154,14 @@ function parseCondition(value: unknown): DigivolveCondition | null {
   const { color, cost, level } = value;
   if (typeof color !== 'string' || !CONDITION_COLORS.includes(color)) return null;
   const c = optInt(cost, 0, 99);
+  if (c === null || c === undefined) return null;
+  // An Appmon grade, exactly as the card data writes it.
+  if (typeof level === 'string' && CUSTOM_CARD_CONDITION_GRADES.includes(level))
+    return { color, cost: c, level };
   // A level from 0 to 99 as text; as a number from a client before 2027-01-01.
   const l = typeof level === 'string' && /^\d{1,2}$/.test(level) ? Number(level) : level;
   const checked = optInt(l, 0, 99);
-  if (c === null || c === undefined || checked === undefined) return null;
+  if (checked === undefined) return null;
   return { color, cost: c, level: checked === null ? null : String(checked) };
 }
 
