@@ -1481,3 +1481,10 @@
 - Implementer choices (approved by human: yes, human 2027-01-02): (a) a top card with several colours: the tab takes the colour the banner ends in at the right (the last one; for a dual card the Option band's), digits white or black by the same contrast rule as the name; (b) a top card without a banner (face down, unknown card) keeps the silver-white tab with black digits; (c) the tab lies on the lower card, so it does not turn with a suspended top card and stays upright beside its corner; (d) it is hidden while the top card is still flying in.
 - Kind: display (human request)
 - Approved by human: requirement yes (human 2027-01-02); (a)–(d) yes (human 2027-01-02: "ja klingt alles gut")
+
+### #190 Card details: a number the card does not have reads "–" — 2027-01-02
+
+- Old: a missing level, play cost or link DP read 0 ("Lv.0" on an Appmon, "Play: 0" on a card without a play cost).
+- New: it reads "–". A level of 0 counts as missing (no card is level 0); a cost of 0 the card data names stays "0" (54 Option cards are used for 0). A digivolve cost is untouched.
+- Kind: display (human request)
+- Approved by human: requirement yes (human 2027-01-02); keeping a real cost of 0 as "0" is an implementer choice, no

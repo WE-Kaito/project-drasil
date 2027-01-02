@@ -51,20 +51,22 @@ const TYPE_ICONS: Readonly<Record<string, IconDefinition>> = {
   'Digi-Egg': faEgg,
 };
 
+/** Attribute → icon file under `/icons/attribute/`. Other attributes show no icon. */
 const ATTRIBUTE_ICONS: Readonly<Record<string, string>> = {
-  Virus: 'virus',
-  Data: 'data',
-  Vaccine: 'vaccine',
-  Free: 'free',
-  Variable: 'variable',
-  Unknown: 'unknown',
-  God: 'appmon/god',
-  Game: 'appmon/game',
-  Life: 'appmon/life',
-  Navi: 'appmon/navi',
-  Social: 'appmon/social',
-  System: 'appmon/system',
-  Tool: 'appmon/tool',
+  Virus: 'virus.webp',
+  Data: 'data.webp',
+  Vaccine: 'vaccine.webp',
+  Free: 'free.webp',
+  Variable: 'variable.webp',
+  Unknown: 'unknown.webp',
+  'NO DATA': 'no-data.webp',
+  God: 'appmon/god.png',
+  Game: 'appmon/game.png',
+  Life: 'appmon/life.png',
+  Navi: 'appmon/navi.png',
+  Social: 'appmon/social.png',
+  System: 'appmon/system.png',
+  Tool: 'appmon/tool.png',
 };
 
 // Old CardDetails getDnaColor (the digivolve line's variant: else word + " "). "all" is the
@@ -106,7 +108,11 @@ function EvoLevel({ level }: { level: string | null }) {
 const separatedText = `${effectFont} font-light text-[1rem] px-[5px] pt-[5px] pb-[0.4em] mb-[0.25em] border-b border-dotted border-[rgba(255,255,255,0.35)]`;
 // MUI indigo[500] tooltips of the old details header.
 const HEADER_TIP_BG = '#3f51b5';
+/** Stands where a card has no number (level, play cost, link DP). */
+const NO_VALUE = '–';
 const headerTip = 'bg-[#3f51b5] font-sans text-[1.2rem] font-normal text-[ghostwhite]';
+// The tooltip's trigger fills the header's height; its icon stands in the middle of it.
+const headerIconTrigger = 'flex items-center';
 
 type HeadedVariant = 'main' | 'inherited' | 'security';
 
@@ -321,7 +327,8 @@ function TypeIcons({ cardType }: { cardType: string }) {
  * 2026-12-25; before: name, traits, then the header with the colours' words), traits, stats,
  * effect boxes in the old order (in a game with the "LINKED CARDS" and "DIGIVOLUTION CARDS" boxes
  * of the inspected stack before the card's own inherited effect), footer with illustrator and Rulings link. Missing
- * numbers default as in the old app (level, play cost, DP and link DP 0; stage and illustrator "").
+ * numbers read "–" (level, play cost, link DP; human 2027-01-02, the old app wrote 0); DP without a
+ * value is left out; stage and illustrator default to "".
  * `nameId` names the dialog that shows it.
  */
 export function CardDetails({
@@ -344,8 +351,10 @@ export function CardDetails({
   // A dual card (human 2026-12-25): the Digimon's and the Option's name each on its own header.
   const dual = isDualCard(card);
   const [digimonName = name, optionName = digimonName] = dual ? dualNames(name) : [name];
-  const level = card.level ?? 0;
-  const playCost = card.playCost ?? 0;
+  // A number the card does not have reads "–" (human 2027-01-02; before: 0, as in the old app).
+  // No card is level 0; a cost of 0 is a real cost ("Use: 0").
+  const level = card.level || NO_VALUE;
+  const playCost = card.playCost ?? NO_VALUE;
   const dp = card.dp ?? 0;
   const stage = card.stage ?? '';
   const illustrator = card.illustrator ?? '';
@@ -394,6 +403,7 @@ export function CardDetails({
             content={dual ? 'Digimon' : cardType}
             className={headerTip}
             arrowColor={HEADER_TIP_BG}
+            triggerClassName={headerIconTrigger}
           >
             <TypeIcons cardType={dual ? 'Digimon' : cardType} />
           </Tooltip>
@@ -407,14 +417,19 @@ export function CardDetails({
         />
 
         {!!attribute && (
-          <Tooltip content={attribute} className={headerTip} arrowColor={HEADER_TIP_BG}>
+          <Tooltip
+            content={attribute}
+            className={headerTip}
+            arrowColor={HEADER_TIP_BG}
+            triggerClassName={headerIconTrigger}
+          >
             <img
               width={30}
               className="w-[30px] max-w-none p-[2px]"
               alt="attribute"
               src={
                 ATTRIBUTE_ICONS[attribute]
-                  ? `/icons/attribute/${ATTRIBUTE_ICONS[attribute]}.png`
+                  ? `/icons/attribute/${ATTRIBUTE_ICONS[attribute]}`
                   : undefined
               }
             />
@@ -572,7 +587,7 @@ export function CardDetails({
               </div>
               <div className="mb-[0.15em] flex w-fit flex-col items-center rounded-[3px] border border-[rgba(255,255,255,0.25)] bg-[linear-gradient(to_right_top,rgba(47,225,172,0.4)_0%,rgba(67,245,192,0.4)_20%,rgba(67,245,192,0.3)_75%,rgba(77,255,200,0.2)_100%)] px-[10px] pt-[8px] pb-[4px] [text-shadow:0_0_2px_#000000]">
                 <span className="text-[1.1em] leading-none font-medium">{'+ DP'}</span>
-                <span className="min-w-[4ch] font-awsum">{linkDP}</span>
+                <span className="min-w-[4ch] font-awsum">{linkDP || NO_VALUE}</span>
               </div>
             </div>
           </EffectBox>
@@ -604,7 +619,12 @@ export function CardDetails({
               data-testid="option-header"
               className={`relative z-[1] flex w-[calc(100%-4px)] flex-row justify-between gap-[2px] ${boxSurface} ${boxBg} ${boxBorder}`}
             >
-              <Tooltip content="Option" className={headerTip} arrowColor={HEADER_TIP_BG}>
+              <Tooltip
+                content="Option"
+                className={headerTip}
+                arrowColor={HEADER_TIP_BG}
+                triggerClassName={headerIconTrigger}
+              >
                 <TypeIcons cardType="Option" />
               </Tooltip>
               <ColorHeader colors={optionSideColors(card)} title={optionName} />

@@ -180,6 +180,17 @@ test('dual card details: a header per side, "Can\'t play", the Option header wit
     },
   ]);
 
+  // each header's type icon stands in the middle of its header's height (human 2027-01-02)
+  const iconOffsets = await page.evaluate<number[]>(`
+    [...document.querySelectorAll('[aria-label="Card details"] [data-side-header]')].map((el) => {
+      const row = el.parentElement.getBoundingClientRect();
+      const icon = el.parentElement.querySelector('svg[data-icon]').getBoundingClientRect();
+      return Math.abs((icon.top + icon.bottom) / 2 - (row.top + row.bottom) / 2);
+    })
+  `);
+  expect(iconOffsets).toHaveLength(2);
+  for (const offset of iconOffsets) expect(offset).toBeLessThanOrEqual(0.5);
+
   // the traits stand under the Digimon header, above the stats
   const traits = (await details.getByTestId('details-traits').boundingBox())!;
   expect(traits.y).toBeGreaterThan(sides[0]!.top);
@@ -211,6 +222,58 @@ test('dual card details: a header per side, "Can\'t play", the Option header wit
   await expect(boxes.nth(0)).toContainText('Draw 1.');
   await expect(boxes.nth(1)).toContainText('Delete 1 of your opponent');
   await details.screenshot({ path: `${SHOTS}/dual-card-details.png` });
+});
+
+test('card details: a number the card does not have reads "–", a cost of 0 stays 0', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await loggedIn(page);
+  // (human 2027-01-02; before, a missing level or cost read 0)
+  await withCards(page, { 'BT1-009': { level: null, playCost: null } });
+  await startGame(page, 'own');
+  await page.locator('[data-testid="hand"] > [data-card-id="BT1-009"] img').first().hover();
+  const details = page.getByRole('complementary', { name: 'Card details' });
+  await expect(details.getByText('Lv.–', { exact: true })).toBeVisible();
+  await expect(details.getByText('Play: –', { exact: true })).toBeVisible();
+
+  // a cost of 0 is a real cost
+  await withCards(page, { 'BT1-009': { level: null, playCost: 0 } });
+  await startGame(page, 'own');
+  await page.locator('[data-testid="hand"] > [data-card-id="BT1-009"] img').first().hover();
+  await expect(details.getByText('Play: 0', { exact: true })).toBeVisible();
+});
+
+test('card details: the attribute icons are the new files, "NO DATA" has one too', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await loggedIn(page);
+  // (human 2027-01-02: new icons for the six attributes, "NO DATA" had none; Appmon icons stay)
+  await withCards(page, { 'BT1-009': { attribute: 'NO DATA' } });
+  await startGame(page, 'own');
+  await page.locator('[data-testid="hand"] > [data-card-id="BT1-009"] img').first().hover();
+  const details = page.getByRole('complementary', { name: 'Card details' });
+  const icon = details.getByAltText('attribute');
+  await expect(icon).toHaveAttribute('src', '/icons/attribute/no-data.webp');
+  await expect
+    .poll(() => icon.evaluate((img) => (img as { naturalWidth: number }).naturalWidth))
+    .toBe(128);
+  if (SHOTS)
+    await details
+      .locator('[data-side-header]')
+      .locator('..')
+      .screenshot({ path: `${SHOTS}/details-attribute-no-data.png` });
+
+  // every file is there
+  const types = await page.evaluate<string[]>(`
+    Promise.all(
+      ['virus', 'data', 'vaccine', 'free', 'variable', 'unknown', 'no-data'].map((name) =>
+        fetch('/icons/attribute/' + name + '.webp').then((r) => r.status + ' ' + r.headers.get('content-type')),
+      ),
+    )
+  `);
+  expect(types).toEqual(Array(7).fill('200 image/webp'));
 });
 
 test("every card: the name stands on the header's colours, the colour word tiny in the corner", async ({
